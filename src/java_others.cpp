@@ -96,7 +96,7 @@ unsigned long JSECAccessController::j_doPrivilegedL(Frame *callerFrame) {
 		Java *clHndl = objInf->getClassHandler();
 		if(clHndl) {
 			callerFrame->push(actRef);
-			return clHndl->runMethod("run()V", callerFrame);
+			return clHndl->runMethod("run()Ljava/lang/Object;", callerFrame);
 		}
 		else
 			return newException("java/lang/NullPointerException", callerFrame);
@@ -118,7 +118,7 @@ unsigned long JSECAccessController::j_doPrivilegedLL(Frame *callerFrame) {
 		Java *clHndl = objInf->getClassHandler();
 		if(clHndl) {
 			callerFrame->push(actRef);
-			return clHndl->runMethod("run()V", callerFrame);
+			return clHndl->runMethod("run()Ljava/lang/Object;", callerFrame);
 		}
 		else
 			return newException("java/lang/NullPointerException", callerFrame);
