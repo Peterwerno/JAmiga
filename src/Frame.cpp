@@ -15,6 +15,10 @@
 #include "Frame.h"
 #include "Exceptions.h"
 
+#ifdef JDEBUG
+	extern int debug;
+#endif
+
 // Create a new Frame
 
 Frame::Frame(int iMaxLocals, int iMaxStack, Frame *parentFrame, unsigned long newThreadHash) {
@@ -77,7 +81,7 @@ unsigned long Frame::pop() {
 		return stack[--stackPtr];
 	}
 #ifdef JDEBUG
-	else {
+	else if(debug) {
 		Forbid();
 		printf("Nothing to pull from stack !!!!\n");
 		Permit();

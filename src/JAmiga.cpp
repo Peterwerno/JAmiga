@@ -75,30 +75,36 @@ int main(int argc, char *argv[]) {
 					else
 						printf("Cannot allocate sufficient memory for Virtual Machine!\n");
 #ifdef JDEBUG
-	Forbid();
-	printf("Main line 1\n");
-	Permit();
-	Delay(50);
+	if(debug > 1) {
+		Forbid();
+		printf("Main line 1\n");
+		Permit();
+		Delay(50);
+	}
 #endif
 					delete globalObjectStack;
 				}
 				else
 					printf("Cannot allocate sufficient memory for Virtual Machine!\n");
 #ifdef JDEBUG
-	Forbid();
-	printf("Main line 2\n");
-	Permit();
-	Delay(50);
+	if(debug > 1) {
+		Forbid();
+		printf("Main line 2\n");
+		Permit();
+		Delay(50);
+	}
 #endif
 				delete globalClassStack;
 			}
 			else
 				printf("Cannot allocate sufficient memory for Virtual Machine!\n");
 #ifdef JDEBUG
-	Forbid();
-	printf("Main line 3\n");
-	Permit();
-	Delay(50);
+	if(debug > 1) {
+		Forbid();
+		printf("Main line 3\n");
+		Permit();
+		Delay(50);
+	}
 #endif
 			delete globalThreadStack;
 		}
@@ -106,10 +112,12 @@ int main(int argc, char *argv[]) {
 			printf("Cannot allocate sufficient memory for Virtual Machine!\n");
 
 #ifdef JDEBUG
-	Forbid();
-	printf("Main line 4\n");
-	Permit();
-	Delay(50);
+	if(debug > 1) {
+		Forbid();
+		printf("Main line 4\n");
+		Permit();
+		Delay(50);
+	}
 #endif
 		closeAllLibraries();
 	}
@@ -118,10 +126,12 @@ int main(int argc, char *argv[]) {
 	}
 
 #ifdef JDEBUG
-	Forbid();
-	printf("Main line 5\n");
-	Permit();
-	Delay(50);
+	if(debug > 1) {
+		Forbid();
+		printf("Main line 5\n");
+		Permit();
+		Delay(50);
+	}
 #endif
 	return 0;
 }
