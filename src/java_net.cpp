@@ -19,10 +19,15 @@
 #include <clib/dos_protos.h>
 #include <dos/dostags.h>
 
+#ifndef NOSOCKETS
 #include <clib/socket_protos.h>
-
+#else
+#include <netinet/in.h>
+#include <sys/socket.h>
+#endif
 #include <netdb.h>
 
+#include "native/java/lang/reflect.h"
 #include "java_lang.h"
 #include "java_net.h"
 #include "JavaStream.h"
@@ -72,8 +77,10 @@ Java *JavaNetLoader::loadClass(char *className) {
 	}
 #endif
 	if(!strcmp(className, "java/net/DatagramPacket")) return new JNETDatagramPacket();
+#ifdef USE_OLD_INETADDRESS
 	if(!strcmp(className, "java/net/InetAddress")) return new JNETInetAddress();
 	if(!strcmp(className, "java/net/InetAddressImpl")) return new JNETInetAddressImpl();
+#endif
 	if(!strcmp(className, "java/net/PlainDatagramSocketImpl")) return new JNETPlainDatagramSocketImpl();
 	if(!strcmp(className, "java/net/PlainSocketImpl")) return new JNETPlainSocketImpl();
 	if(!strcmp(className, "java/net/SocketInputStream")) return new JNETSocketInputStream();
@@ -126,6 +133,9 @@ unsigned long JNETDatagramPacket::j_init(Frame *callerFrame) {
 }
 
 //>
+
+#ifdef USE_OLD_INETADDRESS
+
 /*
  * JJJJJ N   N EEEEE TTTTT III N   N EEEEE TTTTT  AAA  DDDD  DDDD  RRRR  EEEEE  SSSS  SSSS
  *     J NN  N E       T    I  NN  N E       T   A   A D   D D   D R   R E     S     S
@@ -851,6 +861,9 @@ unsigned long JNETInetAddressImpl::j_getInetFamily(Frame *callerFrame) {
 }
 
 //>
+
+#endif
+
 /*
  * JJJJJ N   N EEEEE TTTTT PPPP  L      AAA  III N   N DDDD   AAA  TTTTT  AAA   GGGG RRRR   AAA  M   M  SSSS  OOO   CCCC K   K EEEEE TTTTT III M   M PPPP  L
  *     J NN  N E       T   P   P L     A   A  I  NN  N D   D A   A   T   A   A G     R   R A   A MM MM S     O   O C     K  K  E       T    I  MM MM P   P L
@@ -1314,7 +1327,7 @@ unsigned long JNETPlainSocketImpl::j_socketCloseZ(Frame *callerFrame) {
 	if(!field) return newException("java/net/SocketException", callerFrame);
 	unsigned long socketid = field->getLong();
 
-	CloseSocket((int)socketid);
+//	CloseSocket((int)socketid); // COME BACK !!!!
 
 	return 0L;
 }
@@ -1474,7 +1487,7 @@ unsigned long JNETSocketInputStream::j_socketReadABII(Frame *callerFrame) {
 
 	unsigned long bytesRead = 0L;
 
-	unsigned long *result = (unsigned long *)sendMessage(MESSAGE_TYPE_BSDSOCKETREAD, socketid, &arrContent[intVal1], intVal2);
+	unsigned long *result = (unsigned long *)sendMessage(MESSAGE_TYPE_BSDSOCKETREAD, socketid, (char *)&arrContent[intVal1], intVal2);
 	if(result) {
 		if(*result >= 0L) bytesRead = *result;
 		delete result;
@@ -1586,7 +1599,7 @@ unsigned long JNETSocketOutputStream::j_socketWriteLABII(Frame *callerFrame) {
 	if((intVal1 + intVal2) > arrSize) return newException("java/lang/ArrayOutOfBoundsException", callerFrame);
 
 	for(int i=intVal1; i<intVal2; i++) {
-		void *result = sendMessage(MESSAGE_TYPE_BSDSOCKETWRITE, socketid, &arrContent[i]);
+		void *result = sendMessage(MESSAGE_TYPE_BSDSOCKETWRITE, socketid, (char *)&arrContent[i]);
 		if(!result) return newException("java/net/SocketException", callerFrame);
 	}
 	return 0L;
