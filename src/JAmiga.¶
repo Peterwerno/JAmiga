@@ -15,11 +15,15 @@ Includepath (End)
 C/C++ Preprozessor
 0 "NDEBUG" ""
 0
+1 "JDEBUG" ""
+0
+1 "JDEBUG2" ""
+0
 Defines (End)
-1 1 1
+0 1 1
 0 0
 C/C++ Options
-1 1 1 2 1 0 0 0 1 0 0 3 0 0 0
+1 1 1 2 1 0 0 0 1 0 0 0 0 0 0
 0 0 0
 0
 0 1 0
@@ -49,7 +53,7 @@ Assembler
 0 0
 0 1 60 0 1 0 0 20 0
 Sets (End)
-0 5 0 0 0 2 1 0 1
+0 1 0 0 0 2 1 0 1
 1 1 1 1 0 0 0 0 0
 1 0
 0 0 0 0 0
@@ -62,7 +66,7 @@ Linker
 Run
 204 "" "" "" 0
 ""
-MathTest
+ExceptionTest
 1 "CON://400/180/Storm Console/AUTO/WAIT/SCREEN StormScreen" "RAM:Output" "RAM:Input"
 1 0
 0 0 0 "" ""
