@@ -8,6 +8,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <debug.h>
 
 #include <exec/libraries.h>
 #include <exec/types.h>
@@ -16,6 +17,12 @@
 #include <clib/exec_protos.h>
 #include <dos/dosextens.h>
 #include <dos/dostags.h>
+
+#ifdef DEBUG
+#define D(x) x
+#else
+#define D(x)
+#endif
 
 #ifndef NOSOCKETS
 #include <clib/socket_protos.h>
@@ -283,7 +290,11 @@ void checkAcceptors() {
 		struct java_message *myMsg = (struct java_message *)acceptSockets[i];
 
 #ifndef NOSOCKETS
+		unsigned long blockFlag = 1L;
+		IoctlSocket(myMsg->hashRef, FIONBIO, (char *)&blockFlag);
 		int result = accept((int)myMsg->hashRef, (struct sockaddr *)myMsg->message, (int *)&myMsg->sizeRef);
+		blockFlag = 0L;
+		IoctlSocket(myMsg->hashRef, FIONBIO, (char *)&blockFlag);
 #else
 		int result = 0;
 #endif
@@ -319,7 +330,9 @@ void socketThread(void) {
 			if(fdwait > 0) {
 				// If there are sockets pending, wait for them
 				ULONG signals = 0L;
+				D( kprintf("Now waiting for %ld socket(s)\n", (int)fdwait) );
 				int nfds = WaitSelect(fdwait, &readWaits, NULL, NULL, NULL, &signals);
+				D( kprintf("Waiting ended ... have %ld sockets waiting\n", (int)nfds) );
 				if(nfds > 0) {
 					checkReaders();
 					checkAcceptors();
@@ -410,7 +423,7 @@ void socketThread(void) {
 						{
 							// Switch to non-blocking mode
 							unsigned long noblock = 1L;
-							IoctlSocket(msg->hashRef, FIONBIO, (char *)&noblock);
+//							IoctlSocket(msg->hashRef, FIONBIO, (char *)&noblock);
 							// Then add to list
 							addAcceptor((struct Message *)msg);
 							// THIS IS A BLOCKING FUNCTION
