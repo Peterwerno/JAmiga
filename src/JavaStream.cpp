@@ -16,6 +16,10 @@
 #include<stdlib.h>
 #include<string.h>
 
+#include <clib/dos_protos.h>
+#include <clib/exec_protos.h>
+
+#include "Stack.h"
 #include "JavaStream.h"
 
 /*
@@ -66,27 +70,57 @@ unsigned long JavaStream::readLong() {
 
 JavaFileStream::JavaFileStream(char *fileName) : JavaStream() {
 	handle = NULL;
-	handle = fopen(fileName, "r");
+	completeName = NULL;
+	int cppos = 0;
+	while(!handle && (cppos < globalClassStack->getClassPathCount())) {
+		// When there's more than 1 entry in the
+		// Classpath, browse through it
+		if(completeName) delete[] completeName;
+		completeName = new char[strlen(fileName) + strlen(globalClassStack->getClassPath(cppos))+2];
+		strcpy(completeName, globalClassStack->getClassPath(cppos));
+		if(strlen(completeName) > 0) if(completeName[strlen(completeName)-1] != '/') strcat(completeName, "/");
+		strcat(completeName, fileName);
+
+		handle = Open(completeName, MODE_OLDFILE);
+		cppos++;
+	}
+	handle = Open(completeName, MODE_OLDFILE);
+//	handle = fopen(completeName, "r");
+	if(!handle) { Printf("ERROR: File-Handle couldnt be generated\n"); Delay(200); }
 }
 
 JavaFileStream::~JavaFileStream() {
-	if(handle) fclose(handle);
+//	if(handle) fclose(handle);
+	if(handle) Close(handle);
+	if(completeName) delete[] completeName;
 }
 
 long JavaFileStream::available() {
-	if(feof(handle))
-		return 0L;
-	else
-		return 1L;
+//	if(handle) {
+//		if(feof(handle))
+//		if(
+//			return 0L;
+//		else
+			return 1L;
+//	}
+//	return 0L;
 }
 
 unsigned char JavaFileStream::readByte() {
 	unsigned char retVal = 0x00;
 
 	if(handle) {
-		if(!feof(handle)) {
-			fread((void *)&retVal, 1, 1, handle);
+		long ret = FGetC(handle);
+		byteCount++;
+		if(ret < 0) {
+			return 0;
+			overRead++;
 		}
+		else return ret;
+
+//		if(!feof(handle)) {
+//			fread((void *)&retVal, 1, 1, handle);
+//		}
 	}
 
 	return retVal;
