@@ -62,7 +62,7 @@ Linker
 Run
 204 "" "" "" 0
 ""
-DoubleTest
+MathTest
 1 "CON://400/180/Storm Console/AUTO/WAIT/SCREEN StormScreen" "RAM:Output" "RAM:Input"
 1 0
 0 0 0 "" ""
@@ -105,6 +105,7 @@ File
 "JavaStream.h"
 "Stack.h"
 "java_lang.h"
+"Mnemonics.h"
 Storm Shell Project (Dependencies)
 "objects_debug/Java.o" "objects_debug/Java.debug"
 ""
@@ -134,18 +135,6 @@ File
 "java_lang.h"
 Storm Shell Project (Dependencies)
 "objects_debug/monitor.o" "objects_debug/monitor.debug"
-""
-1 1
-File
-1 "Stack.cpp"
-"Stack.cpp"
-"Stack.h"
-"Exceptions.h"
-"Java.h"
-"Frame.h"
-"JavaStream.h"
-Storm Shell Project (Dependencies)
-"objects_debug/Stack.o" "objects_debug/Stack.debug"
 ""
 1 1
 File
@@ -187,10 +176,29 @@ Storm Shell Project (Dependencies)
 "objects_debug/java_util.o" "objects_debug/java_util.debug"
 ""
 1 1
+File
+1 "Stack.cpp"
+"Stack.cpp"
+"Stack.h"
+"Java.h"
+"Frame.h"
+"JavaStream.h"
+"Exceptions.h"
+Storm Shell Project (Dependencies)
+"objects_debug/Stack.o" "objects_debug/Stack.debug"
+""
+1 1
 Section
 2 1 95
 0 1 1 0
 2
+File
+2 "Mnemonics.h"
+"Mnemonics.h"
+Storm Shell Project (Dependencies)
+"" ""
+""
+0 0
 File
 2 "java_util.h"
 "java_util.h"
