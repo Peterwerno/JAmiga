@@ -32,6 +32,8 @@ ClassStack  *globalClassStack;
 ObjectStack *globalObjectStack;
 FrameStack  *globalFrameStack;
 FileStack   *globalFileStack;
+SpecStack	*globalMethodSpecStack;
+SpecStack	*globalFieldSpecStack;
 
 struct IntuitionBase *IntuitionBase;
 struct Library *GfxBase;
@@ -58,41 +60,49 @@ void closeAllLibraries() {
 	if(IntuitionBase) CloseLibrary((Library *)IntuitionBase);
 }
 
+int openAllStacks() {
+	globalThreadStack			= NULL;
+	globalClassStack			= NULL;
+	globalObjectStack			= NULL;
+	globalFrameStack			= NULL;
+	globalFileStack			= NULL;
+	globalMethodSpecStack	= NULL;
+	globalFieldSpecStack		= NULL;
+
+	globalThreadStack     = new ThreadStack();
+	globalClassStack      = new ClassStack();
+	globalObjectStack     = new ObjectStack();
+	globalFrameStack      = new FrameStack();
+	globalFileStack       = new FileStack();
+	globalMethodSpecStack = new SpecStack();
+	globalFieldSpecStack  = new SpecStack();
+
+	if(!globalThreadStack || !globalClassStack || !globalObjectStack ||
+	   !globalFrameStack  || !globalFileStack  || !globalMethodSpecStack ||
+	   !globalFieldSpecStack)
+		return 0;
+
+	return 1;
+}
+
+void closeAllStacks() {
+	if(globalThreadStack)     delete globalThreadStack;
+	if(globalClassStack)      delete globalClassStack;
+	if(globalObjectStack)     delete globalObjectStack;
+	if(globalFrameStack)      delete globalFrameStack;
+	if(globalFileStack)       delete globalFileStack;
+	if(globalMethodSpecStack) delete globalMethodSpecStack;
+	if(globalFieldSpecStack)  delete globalFieldSpecStack;
+}
+
 int main(int argc, char *argv[]) {
 	if(openAllLibraries()) {
-		globalThreadStack = new ThreadStack();
-		if(globalThreadStack) {
-			globalClassStack = new ClassStack();
-			if(globalClassStack) {
-				globalObjectStack = new ObjectStack();
-				if(globalObjectStack) {
-					globalFrameStack = new FrameStack();
-					if(globalFrameStack) {
-						globalFileStack = new FileStack();
-						if(globalFileStack) {
-							monitor(argc, argv);
-
-							delete globalFileStack;
-						}
-						else
-							printf("Cannot allocate sufficient memory for Virtual Machine!\n");
-						delete globalFrameStack;
-					}
-					else
-						printf("Cannot allocate sufficient memory for Virtual Machine!\n");
-					delete globalObjectStack;
-				}
-				else
-					printf("Cannot allocate sufficient memory for Virtual Machine!\n");
-				delete globalClassStack;
-			}
-			else
-				printf("Cannot allocate sufficient memory for Virtual Machine!\n");
-			delete globalThreadStack;
+		if(openAllStacks()) {
+			monitor(argc, argv);
 		}
 		else
-			printf("Cannot allocate sufficient memory for Virtual Machine!\n");
-
+			printf("Not enough memory for VM!");
+		closeAllStacks();
 		closeAllLibraries();
 	}
 	else {
