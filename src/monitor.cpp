@@ -113,10 +113,12 @@ void startThread(void) {
 		delete mainMsg;
 	}
 #ifdef JDEBUG
-	Forbid();
-	printf("End of Thread\n");
-	Delay(50);
-	Permit();
+	if(debug) {
+		Forbid();
+		printf("End of Thread\n");
+		Delay(50);
+		Permit();
+	}
 #endif
 }
 
@@ -186,6 +188,8 @@ void monitor(int argc, char* argv[]) {
 			Printf("    -version      print version information\n");
 			Printf("    -? -help      print this help message\n");
 			Printf("    -p CLASSNAME  print information about class (like 'javap')\n");
+			Printf("    -o            print Debug-Output\n");
+			Printf("    -o2           print Debug-Output (Level 2)\n");
 			return;
 		}
 		// PRINT only
@@ -198,6 +202,13 @@ void monitor(int argc, char* argv[]) {
 			}
 			return;
 		}
+		// DEBUG option
+		else if(!strcmp(argv[argpos], "-o")) {
+			debug = 1;
+		}
+		else if(!strcmp(argv[argpos], "-o2")) {
+			debug = 2;
+		}
 		// PROPERT(Y/IES)
 		else if((argv[argpos][0] == '-') && (argv[argpos][1] == 'D')) {
 			// COME BACK
@@ -206,12 +217,12 @@ void monitor(int argc, char* argv[]) {
 	}
 
 /*	Frame *myFrame = globalFrameStack->getNewFrame(10,10,NULL, 0xFF000000L);
-	char *clName = "java/lang/Thread";
+	char *clName = "HashtableTest";
 	myFrame->push(0xFF000000L);
 	globalClassStack->loadClass(clName);
-//	globalClassStack->getClass(clName)->runMethod("main([Ljava/lang/String;)V", myFrame, 0xFF000000);
-	globalClassStack->getClass(clName)->printClassInfo();
-	globalFrameStack->removeFrame(myFrame);
+	globalClassStack->getClass(clName)->runMethod("main([Ljava/lang/String;)V", myFrame);
+//	globalClassStack->getClass(clName)->printClassInfo();
+//	globalFrameStack->removeFrame(myFrame);
 
 	printf("Total number of prints: %i\n", (int)count);
 
@@ -225,7 +236,7 @@ void monitor(int argc, char* argv[]) {
 
 		if(globalThreadStack->getTotalThreads()) {
 			printf("New Process...\n");
-			CreateNewProcTags(NP_Entry, startThread,NP_Name, "java_thread_1", TAG_END);
+			CreateNewProcTags(NP_Entry, startThread,NP_StackSize, 262144,NP_Name, "java_thread_1", TAG_END);
 		}
 		while(globalThreadStack->getTotalThreads()) {
 			signals = Wait (portsig | SIGBREAKF_CTRL_C);
