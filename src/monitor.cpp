@@ -27,6 +27,12 @@
 #include "java_net.h"
 #include "java_others.h"
 
+#include <netdb.h>
+#include <netinet/in.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <arpa/inet.h>
+
 /*
  * A little helper method to wrap the FindPort
  * call within Forbid and Permit!
@@ -326,6 +332,13 @@ void monitor(int argc, char* argv[]) {
 										CreateNewProcTags(NP_Entry, startThread,NP_Name, field->getGeneric(), TAG_END);
 									}
 								}
+								ReplyMsg(msg);
+							}
+							break;
+						case MESSAGE_TYPE_BSDHOSTBYNAME:
+							{
+								struct hostent *host = gethostbyname(currentMessage->message);
+								currentMessage->message = (char *)host;
 								ReplyMsg(msg);
 							}
 							break;
