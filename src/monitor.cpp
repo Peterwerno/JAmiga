@@ -47,6 +47,37 @@ struct MsgPort *getGlobalPort() {
 }
 
 /*
+ * This function will open the bsdsocket.library
+ * for the new task. It requires the Task-Hash-
+ * Ref as parameter and stores the SocketBase
+ * Pointer in a variable <socketbase> of this
+ * Object.
+ */
+
+void openThreadSocketBase(int threadHashRef) {
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(threadHashRef);
+	if(!objInf) return;
+	Library *sockbase = OpenLibrary("bsdsocket.library", 0);
+	if(!sockbase) return;
+	objInf->addField("<socketbase>", "G");
+	ObjectField *field = objInf->getField("<socketbase>");
+	if(field) field->setGeneric((char *)sockbase);
+}
+
+/*
+ * This function frees the socketbase of a Thread
+ */
+
+void closeThreadSocketBase(int threadHashRef) {
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(threadHashRef);
+	if(!objInf) return;
+	Library *sockbase = NULL;
+	ObjectField *field = objInf->getField("<socketbase>");
+	if(field) sockbase = (Library *)field->getGeneric();
+	if(sockbase) CloseLibrary(sockbase);
+}
+
+/*
  * This function will start a new Thread.
  * There are MANY steps to perform.
  * First, it needs to obtain a link to the
@@ -94,9 +125,11 @@ void startThread(void) {
 						if(threadClass) {
 							Frame *myFrame = globalFrameStack->getNewFrame(10,10,NULL, mainMsg->hashRef);
 							if(myFrame) {
+								openThreadSocketBase(mainMsg->hashRef);
 								myFrame->push(mainMsg->hashRef);
 								threadClass->runMethod("run()V", myFrame);
 								globalFrameStack->removeFrame(myFrame);
+								closeThreadSocketBase(mainMsg->hashRef);
 							}
 						}
 
@@ -355,6 +388,7 @@ void monitor(int argc, char* argv[]) {
 								}
 								unsigned long *result = NULL;
 								if(sd != -1) {
+									long tmp = 1;
 									result = new unsigned long;
 									*result = sd;
 								}
@@ -362,6 +396,10 @@ void monitor(int argc, char* argv[]) {
 								currentMessage->message = (char *)result;
 								ReplyMsg(msg);
 							}
+							break;
+						case MESSAGE_TYPE_BSDCLOSESOCKET:
+//							CloseSocket(currentMessage->hashRef);
+							ReplyMsg(msg);
 							break;
 						case MESSAGE_TYPE_BSDSOCKETCONNECT:
 							{
@@ -379,7 +417,8 @@ void monitor(int argc, char* argv[]) {
 							break;
 						case MESSAGE_TYPE_BSDSOCKETREAD:
 							{
-								int result = recv(currentMessage->hashRef, currentMessage->message, 1, 0);
+								unsigned long result = recv(currentMessage->hashRef, currentMessage->message, 1, 0);
+								currentMessage->message = (char *)result;
 								ReplyMsg(msg);
 							}
 							break;
@@ -395,9 +434,13 @@ void monitor(int argc, char* argv[]) {
 		Permit();
 	}
 
-	Forbid();
-	printf("Total Number of prints: %i\n", (int)count);
-	Permit();
+#ifdef JDEBUG
+	if(debug) {
+		Forbid();
+		printf("Total Number of prints: %i\n", (int)count);
+		Permit();
+	}
+#endif
 
 	Delay(20);
 }
