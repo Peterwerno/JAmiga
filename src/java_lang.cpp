@@ -5192,7 +5192,7 @@ unsigned long JStringBuffer::j_appendJ(Frame *callerFrame) {
 
 		// Generate string from Parameter
 		Forbid();
-		sprintf(help, "%f", (float)dbVal);
+		sprintf(help, "%0.0f", (float)dbVal);
 		Permit();
 
 		newContent = new unsigned short[oldSize + strlen(help)];
