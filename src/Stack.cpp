@@ -429,6 +429,8 @@ int ClassStack::hasClass(char *className) {
 
 Java *ClassStack::getClass(char *className) {
 	// REPLACE WITH QUICKSEARCH LATER, AS LIST IS ALREADY SORTED !!!!
+	if(!hasClass(className)) loadClass(className);
+
 	for(int i=0; i<classesCount; i++) {
 		if(!strcmp(classNames[i], className)) return classes[i];
 	}
@@ -458,6 +460,10 @@ ObjectStack::~ObjectStack() {
 
 		delete[] objects;
 	}
+}
+
+void ObjectStack::garbageCollect() {
+	// COME BACK !!!!
 }
 
 unsigned long ObjectStack::getNewInstance(Java *classHandler) {
