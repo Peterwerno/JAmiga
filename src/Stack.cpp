@@ -603,7 +603,10 @@ int FileStack::openFileRead(char *fileName) {
 
 	Permit();
 
-	return handleNum;
+	if(fileList[handleNum])
+		return handleNum;
+	else
+		return -1;
 }
 
 int FileStack::openFileWrite(char *fileName) {
@@ -615,7 +618,25 @@ int FileStack::openFileWrite(char *fileName) {
 
 	Permit();
 
-	return handleNum;
+	if(fileList[handleNum])
+		return handleNum;
+	else
+		return -1;
+}
+
+int FileStack::openFileAppend(char *fileName) {
+	int handleNum;
+	Forbid();
+
+	handleNum = findNextAvailable();
+	fileList[handleNum] = fopen(fileName, "a");
+
+	Permit();
+
+	if(fileList[handleNum])
+		return handleNum;
+	else
+		return -1;
 }
 
 int FileStack::openFileRW(char *fileName) {
@@ -627,7 +648,10 @@ int FileStack::openFileRW(char *fileName) {
 
 	Permit();
 
-	return handleNum;
+	if(fileList[handleNum])
+		return handleNum;
+	else
+		return -1;
 }
 
 void FileStack::closeFile(int handle) {
@@ -642,6 +666,87 @@ void FileStack::closeFile(int handle) {
 FILE *FileStack::getFileHandle(int handle) {
 	if(handle < count) return fileList[handle];
 	return NULL;
+}
+
+int FileStack::isValidHandle(int handle) {
+	if(handle < count) {
+		if(fileList[handle]) return 1;
+	}
+	return 0;
+}
+
+unsigned long FileStack::fileSize(int handle) {
+	// COME BACK !!!! add semaphore !!!!
+	if(handle < count) {
+		if(fileList[handle]) {
+			long currPos = ftell(fileList[handle]);
+			fseek(fileList[handle], 0, SEEK_END);
+			long len = ftell(fileList[handle]);
+			fseek(fileList[handle], currPos, SEEK_SET);
+			return len;
+		}
+	}
+	return 0L;
+}
+
+unsigned long FileStack::setLength(int handle, unsigned long length) {
+	// COME BACK !!!! This needs to be coded to
+	// eventually expand or shrink a file !!!
+	return 0L;
+}
+
+unsigned long FileStack::skip(int handle, unsigned long bytes) {
+	if(handle < count) {
+		if(fileList[handle]) {
+			long currPos = ftell(fileList[handle]);
+			fseek(fileList[handle], bytes, SEEK_CUR);
+			long len = ftell(fileList[handle]);
+			return len-currPos;
+		}
+	}
+	return 0L;
+}
+
+unsigned long FileStack::setPos(int handle, unsigned long pos) {
+	if(handle < count) {
+		if(fileList[handle]) {
+			fseek(fileList[handle], pos, SEEK_SET);
+			return ftell(fileList[handle]);
+		}
+	}
+	return 0L;
+}
+
+unsigned long FileStack::getPos(int handle) {
+	if(handle < count) {
+		if(fileList[handle]) {
+			return ftell(fileList[handle]);
+		}
+	}
+	return 0L;
+}
+
+unsigned long FileStack::read(int handle, char *buffer, unsigned long size) {
+	// COME BACK !!!! add semaphore!
+	if(handle < count) {
+		if(fileList[handle]) {
+			int read = fread(buffer, size, 1, fileList[handle]);
+			if(read == 0) {
+				if(feof(fileList[handle])) read = -1; // to indicate EOF
+			}
+			return read;
+		}
+	}
+	return 0L;
+}
+
+unsigned long FileStack::write(int handle, char *buffer, unsigned long size) {
+	if(handle < count) {
+		if(fileList[handle]) {
+			return fwrite(buffer, size, 1, fileList[handle]);
+		}
+	}
+	return 0L;
 }
 
 //>
