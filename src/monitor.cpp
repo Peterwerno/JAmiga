@@ -25,6 +25,7 @@
 #include "java_lang.h"
 #include "java_io.h"
 #include "java_net.h"
+#include "java_others.h"
 
 /*
  * A little helper method to wrap the FindPort
@@ -128,6 +129,7 @@ void loadInitialClasses() {
 	globalClassStack->addHandler(new JavaLangLoader());
 	globalClassStack->addHandler(new JavaIOLoader());
 	globalClassStack->addHandler(new JavaNetLoader());
+	globalClassStack->addHandler(new JavaOthersLoader());
 
 	globalClassStack->loadClassNoObject("java/lang/Object");
 	globalClassStack->loadClassNoObject("java/lang/Class");
