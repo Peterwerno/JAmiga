@@ -15,12 +15,19 @@
 #include<stdio.h>
 #include<stdlib.h>
 #include<string.h>
+#include<debug.h>
 
 #include <clib/dos_protos.h>
 #include <clib/exec_protos.h>
 
 #include "Stack.h"
 #include "JavaStream.h"
+
+#ifdef DEBUG
+#define D(x) x
+#else
+#define D(x)
+#endif
 
 /*
  * JJJJJ  AAA  V   V  AAA   SSSS TTTTT RRRR  EEEEE  AAA  M   M
@@ -36,6 +43,10 @@ JavaStream::JavaStream() {
 
 JavaStream::~JavaStream() {
 	// Again, do nothing!
+}
+
+int JavaStream::exists() {
+	return 0;
 }
 
 long JavaStream::available() {
@@ -82,17 +93,20 @@ JavaFileStream::JavaFileStream(char *fileName) : JavaStream() {
 		strcat(completeName, fileName);
 
 		handle = Open(completeName, MODE_OLDFILE);
+//		D( kprintf("tried %02ld: %s, result: %lx\n",cppos, completeName, handle) );
 		cppos++;
 	}
-	handle = Open(completeName, MODE_OLDFILE);
-//	handle = fopen(completeName, "r");
-	if(!handle) { Printf("ERROR: File-Handle couldnt be generated\n"); Delay(200); }
+	if(!handle) { D( kprintf("ERROR: File-Handle couldnt be generated\n") ); }
 }
 
 JavaFileStream::~JavaFileStream() {
 //	if(handle) fclose(handle);
 	if(handle) Close(handle);
 	if(completeName) delete[] completeName;
+}
+
+int JavaFileStream::exists() {
+	return handle?1:0;
 }
 
 long JavaFileStream::available() {
