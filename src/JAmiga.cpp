@@ -30,6 +30,7 @@ ThreadStack *globalThreadStack;
 ClassStack  *globalClassStack;
 ObjectStack *globalObjectStack;
 FrameStack  *globalFrameStack;
+FileStack   *globalFileStack;
 
 struct IntuitionBase *IntuitionBase;
 struct Library *GfxBase;
@@ -66,10 +67,16 @@ int main(int argc, char *argv[]) {
 				if(globalObjectStack) {
 					globalFrameStack = new FrameStack();
 					if(globalFrameStack) {
-						loadInitialClasses();
+						globalFileStack = new FileStack();
+						if(globalFileStack) {
+							loadInitialClasses();
 
-						monitor(argc, argv);
+							monitor(argc, argv);
 
+							delete globalFileStack;
+						}
+						else
+							printf("Cannot allocate sufficient memory for Virtual Machine!\n");
 						delete globalFrameStack;
 					}
 					else
