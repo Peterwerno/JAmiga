@@ -25,7 +25,7 @@
 
 #include <math.h>
 
-char *VERSION = "$VER: JAmiga 0.0.0.0.0.5 (C)2003 jamiga.org\n";
+char *VERSION = "$VER: JAmiga V0.0.0.0.0.6 (25.07.2003) (C)2003 jamiga.org\n";
 
 ThreadStack *globalThreadStack;
 ClassStack  *globalClassStack;
