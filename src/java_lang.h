@@ -522,6 +522,7 @@ protected:
 	virtual unsigned long j_printlnL2(Frame *callerFrame);
 	virtual unsigned long j_setError(Frame *callerFrame);
 	virtual unsigned long j_writeABII(Frame *callerFrame);
+	virtual unsigned long j_writeAB(Frame *callerFrame);
 	virtual unsigned long j_writeI(Frame *callerFrame);
 	
 	virtual void printString(char *str);
