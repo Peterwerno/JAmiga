@@ -238,11 +238,44 @@ protected:
 	virtual unsigned long j_initLL2(Frame *callerFrame);
 	virtual unsigned long j_initLLL(Frame *callerFrame);
 	virtual unsigned long j_initLL3(Frame *callerFrame);
+	
+	virtual unsigned long j_activeCount(Frame *callerFrame);
+	virtual unsigned long j_checkAccess(Frame *callerFrame);
+	virtual unsigned long j_countStackFrames(Frame *callerFrame);
+	virtual unsigned long j_currentThread(Frame *callerFrame);
+	virtual unsigned long j_destroy(Frame *callerFrame);
+	virtual unsigned long j_dumpStack(Frame *callerFrame);
+	virtual unsigned long j_enumerateAL(Frame *callerFrame);
+	virtual unsigned long j_getContextClassLoader(Frame *callerFrame);
+	virtual unsigned long j_getName(Frame *callerFrame);
+	virtual unsigned long j_getPriority(Frame *callerFrame);
+	virtual unsigned long j_getThreadGroup(Frame *callerFrame);
+	virtual unsigned long j_interrupt(Frame *callerFrame);
+	virtual unsigned long j_interrupted(Frame *callerFrame);
+	virtual unsigned long j_isAlive(Frame *callerFrame);
+	virtual unsigned long j_isDaemon(Frame *callerFrame);
+	virtual unsigned long j_isInterrupted(Frame *callerFrame);
+	virtual unsigned long j_join(Frame *callerFrame);
+	virtual unsigned long j_joinJ(Frame *callerFrame);
+	virtual unsigned long j_joinJI(Frame *callerFrame);
+	virtual unsigned long j_resume(Frame *callerFrame);
 	virtual unsigned long j_run(Frame *callerFrame);
+	virtual unsigned long j_setContextClassLoaderL(Frame *callerFrame);
+	virtual unsigned long j_setDaemonZ(Frame *callerFrame);
+	virtual unsigned long j_setNameL(Frame *callerFrame);
+	virtual unsigned long j_setPriorityI(Frame *callerFrame);
+	virtual unsigned long j_sleepJ(Frame *callerFrame);
+	virtual unsigned long j_sleepJI(Frame *callerFrame);
 	virtual unsigned long j_start(Frame *callerFrame);
+	virtual unsigned long j_stop(Frame *callerFrame);
+	virtual unsigned long j_stopL(Frame *callerFrame);
+	virtual unsigned long j_suspend(Frame *callerFrame);
+	virtual unsigned long j_toString(Frame *callerFrame);
+	virtual unsigned long j_yield(Frame *callerFrame);
 	
 public:
 	JThread();
+	JThread(int noload);
 	virtual ~JThread();
 	
 	virtual void addObjectFields(ObjectInfo *objInstance);
@@ -250,9 +283,11 @@ public:
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
 };
 
-class JThreadMain : public Java {
+class JThreadMain : public JThread {
 protected:
 	char *mainClassName;
+	int mainClassArgC;
+	char **mainClassArgV;
 	
 	virtual unsigned long j_clinit(Frame *callerFrame);
 	virtual unsigned long j_run(Frame *callerFrame);
