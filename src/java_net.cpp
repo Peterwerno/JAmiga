@@ -162,6 +162,19 @@ unsigned long JNETInetAddress::runMethod(char *methodName, Frame *callerFrame) {
  */
 
 unsigned long JNETInetAddress::j_init(Frame *callerFrame) {
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(classHashRef);
+	if(objInf) {
+		ObjectField *field = objInf->getField("impl");
+		if(field) {
+			Java *implCl = globalClassStack->getClass("java/net/InetAddressImpl");
+			if(implCl) {
+				unsigned long implRef = implCl->instantiate();
+				callerFrame->push(implRef);
+				implCl->runMethod("<init>()V", callerFrame);
+				field->setLong(implRef);
+			}
+		}
+	}
 	return 0L;
 }
 
