@@ -1,0 +1,37 @@
+#ifndef MONITOR_H
+#define MONITOR_H
+
+#include <clib/exec_protos.h>
+
+#define MESSAGE_TYPE_WHICHTHREAD		1
+#define MESSAGE_TYPE_THREADCOMPLETE	2
+#define MESSAGE_TYPE_NOTIFY			3
+#define MESSAGE_TYPE_MONITORENTER	4
+#define MESSAGE_TYPE_MONITOREXIT		5
+#define MESSAGE_TYPE_WRITESTDOUT		6
+#define MESSAGE_TYPE_NEWTHREAD		7
+
+/* The java_message - structure will be used
+ * in the messaging-mechanism. It contains
+ * all the necessary information for all cases */
+
+struct java_message {
+	struct Message amigaMessage;
+	int messageType;		// See MESSAGE_TYPE_XXX above
+	ULONG hashRef;			// The hashRef into the objectStack
+	char *message;			// A pointer to a string (or null)
+};
+
+/* The monitor method should be called by the main
+ * method with the same parameters. It will then
+ * initiate the class given as the first parameter! */
+
+struct MsgPort *getGlobalPort();
+void loadInitialClasses();
+void monitor(int argc, char *argv[]);
+//__saveds
+void startThread(void);
+
+
+
+#endif
