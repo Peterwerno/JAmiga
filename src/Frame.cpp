@@ -76,7 +76,16 @@ unsigned long Frame::pop() {
 	if(stackPtr > 0) {
 		return stack[--stackPtr];
 	}
+#ifdef JDEBUG
+	else {
+		Forbid();
+		printf("Nothing to pull from stack !!!!\n");
+		Permit();
+		return 0L;
+	}
+#else
 	else throw new StackOverflowException();
+#endif
 }
 
 // Return a value which is "offset" steps
