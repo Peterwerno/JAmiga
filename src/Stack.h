@@ -55,6 +55,12 @@ protected:
 	char **classNames;
 	int classesCount;
 	char *classPath;
+	char *cpBackup;
+	char **classPathList;
+	int cpCount;
+	
+	virtual void scanClasspath();
+	
 #ifdef JDEBUG
 	FILE *debugFile;
 #endif
@@ -71,6 +77,8 @@ public:
 	virtual Java *getClass(char *className);
 	virtual void setClassPath(char *newClassPath);
 	virtual char *getClassPath();
+	virtual int getClassPathCount();
+	virtual char *getClassPath(int num);
 	
 #ifdef JDEBUG
 	virtual void debugLog(char *str);
@@ -134,6 +142,8 @@ public:
 	
 	virtual void addField(char *fieldName, char *fieldType);
 	virtual ObjectField *getField(char *fieldName);
+	virtual int getFieldCount();
+	virtual ObjectField *getField(int num);
 	
 	virtual Java *getClassHandler();
 };
@@ -157,6 +167,5 @@ extern ClassStack  *globalClassStack;
 extern ObjectStack *globalObjectStack;
 extern FrameStack  *globalFrameStack;
 extern FileStack   *globalFileStack;
-extern SignalSemaphore *SocketBaseLock;
 
 #endif
