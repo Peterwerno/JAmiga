@@ -61,7 +61,9 @@ unsigned long JBoolean::runMethod(char *methodName, Frame *callerFrame) {
 	if(!strcmp(methodName, "getBoolean(Ljava/lang/String;)Z")) return j_getBooleanL(callerFrame);
 	if(!strcmp(methodName, "hashCode()I")) return j_hashCode(callerFrame);
 	if(!strcmp(methodName, "toString()Ljava/lang/String;")) return j_toString(callerFrame);
+	if(!strcmp(methodName, "toString(Z)Ljava/lang/String;")) return j_toStringZ(callerFrame);
 	if(!strcmp(methodName, "valueOf(Ljava/lang/String;)Ljava/lang/Boolean;")) return j_valueOfL(callerFrame);
+	if(!strcmp(methodName, "valueOf(Z)Ljava/lang/Boolean;")) return j_valueOfZ(callerFrame);
 	return Java::runMethod(methodName, callerFrame);
 }
 
@@ -298,6 +300,27 @@ unsigned long JBoolean::j_toString(Frame *callerFrame) {
 	return 0L;
 }
 
+/* j_toStringZ
+ *
+ * Since 1.4: turn a boolean into a String
+ */
+
+unsigned long JBoolean::j_toStringZ(Frame *callerFrame) {
+	unsigned long boolVal = callerFrame->pop();
+	JString *strCl = (JString *)globalClassStack->getClass("java/lang/String");
+
+	unsigned long newStr = strCl->instantiate();
+
+	if(boolVal == 0L)
+		strCl->initStringFromCString(newStr, "false");
+	else
+		strCl->initStringFromCString(newStr, "true");
+
+	callerFrame->push(newStr);
+	return 0L;
+}
+
+
 /* j_valueOfL
  *
  * Turns a String into a Boolean Class
@@ -316,6 +339,25 @@ unsigned long JBoolean::j_valueOfL(Frame *callerFrame) {
 	callerFrame->push(newBool);
 	return 0L;
 }
+
+/* j_valueOfZ
+ *
+ * since 1.4: Turns a boolean into a Boolean...
+ */
+
+unsigned long JBoolean::j_valueOfZ(Frame *callerFrame) {
+	unsigned long boolVal = callerFrame->pop();
+	unsigned long hashRef = instantiate();
+	ObjectInfo *hashInf = globalObjectStack->getObjectInfo(hashRef);
+	if(!hashInf) return newException("java/lang/OutOfMemoryError", callerFrame);
+	callerFrame->push(hashRef);
+	callerFrame->push(boolVal);
+	unsigned long err = j_initZ(callerFrame);
+	if(err != 0L) return err;
+	callerFrame->push(hashRef);
+	return 0L;
+}
+
 //>
 /*
  * JJJJJ BBBB  Y   Y TTTTT EEEEE
@@ -953,6 +995,7 @@ unsigned long JCharacter::runMethod(char *methodName, Frame *callerFrame) {
 	if(!strcmp(methodName, "digit(CI)I")) return j_digitCI(callerFrame);
 	if(!strcmp(methodName, "equals(Ljava/lang/Object;)Z")) return j_equalsL(callerFrame);
 	if(!strcmp(methodName, "forDigit(II)C")) return j_forDigitII(callerFrame);
+	if(!strcmp(methodName, "getDirectionality(C)B")) return j_getDirectionalityC(callerFrame);
 	if(!strcmp(methodName, "getNumericValue(C)I")) return j_getNumericValueC(callerFrame);
 	if(!strcmp(methodName, "getType(C)I")) return j_getTypeC(callerFrame);
 	if(!strcmp(methodName, "hashCode()I")) return j_hashCode(callerFrame);
@@ -967,6 +1010,7 @@ unsigned long JCharacter::runMethod(char *methodName, Frame *callerFrame) {
 	if(!strcmp(methodName, "isLetter(C)Z")) return j_isLetterC(callerFrame);
 	if(!strcmp(methodName, "isLetterOrDigit(C)Z")) return j_isLetterOrDigitC(callerFrame);
 	if(!strcmp(methodName, "isLowerCase(C)Z")) return j_isLowerCaseC(callerFrame);
+	if(!strcmp(methodName, "isMirrored(C)Z")) return j_isMirroredC(callerFrame);
 	if(!strcmp(methodName, "isSpace(C)Z")) return j_isSpaceC(callerFrame);
 	if(!strcmp(methodName, "isSpaceChar(C)Z")) return j_isSpaceCharC(callerFrame);
 	if(!strcmp(methodName, "isTitleCase(C)Z")) return j_isTitleCaseC(callerFrame);
@@ -976,6 +1020,7 @@ unsigned long JCharacter::runMethod(char *methodName, Frame *callerFrame) {
 	if(!strcmp(methodName, "isWhitespace(C)Z")) return j_isWhitespaceC(callerFrame);
 	if(!strcmp(methodName, "toLowerCase(C)C")) return j_toLowerCaseC(callerFrame);
 	if(!strcmp(methodName, "toString()Ljava/lang/String;")) return j_toString(callerFrame);
+	if(!strcmp(methodName, "toString(C)Ljava/lang/String;")) return j_toStringC(callerFrame);
 	if(!strcmp(methodName, "toTitleCase(C)C")) return j_toTitleCaseC(callerFrame);
 	if(!strcmp(methodName, "toUpperCase(C)C")) return j_toUpperCaseC(callerFrame);
 	return Java::runMethod(methodName, callerFrame);
@@ -1053,6 +1098,51 @@ unsigned long JCharacter::j_clinit(Frame *callerFrame) {
 		if(field) field->setLong(0L);
 		field = objInf->getField("UPPERCASE_LETTER");
 		if(field) field->setLong(1L);
+		field = objInf->getField("INITIAL_QUOTE_PUNCTUATION");
+		if(field) field->setLong(29L);	// COME BACK !!!!
+		field = objInf->getField("FINAL_QUOTE_PUNCTUATION");
+		if(field) field->setLong(30L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_UNDEFINED");
+		if(field) field->setLong(-1L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_LEFT_TO_RIGHT");
+		if(field) field->setLong(0L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_RIGHT_TO_LEFT");
+		if(field) field->setLong(1L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC");
+		if(field) field->setLong(2L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_EUROPEAN_NUMBER");
+		if(field) field->setLong(3L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_EUROPEAN_NUMBER_SEPARATOR");
+		if(field) field->setLong(4L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_EUROPEAN_NUMBER_TERMINATOR");
+		if(field) field->setLong(5L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_ARABIC_NUMBER");
+		if(field) field->setLong(6L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_COMMON_NUMBER_SEPARATOR");
+		if(field) field->setLong(7L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_NONSPACING_MARK");
+		if(field) field->setLong(8L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_BOUNDARY_NEUTRAL");
+		if(field) field->setLong(9L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_PARAGRAPH_SEPARATOR");
+		if(field) field->setLong(10L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_SEGMENT_SEPARATOR");
+		if(field) field->setLong(11L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_WHITESPACE");
+		if(field) field->setLong(12L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_OTHER_NEUTRALS");
+		if(field) field->setLong(13L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_LEFT_TO_RIGHT_EMBEDDING");
+		if(field) field->setLong(14L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_LEFT_TO_RIGHT_OVERRIDE");
+		if(field) field->setLong(15L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_RIGHT_TO_LEFT_EMBEDDING");
+		if(field) field->setLong(16L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_RIGHT_TO_LEFT_OVERRIDE");
+		if(field) field->setLong(17L);	// COME BACK !!!!
+		field = objInf->getField("DIRECTIONALITY_POP_DIRECTIONAL_FORMAT");
+		if(field) field->setLong(18L);	// COME BACK !!!!
+
 		field = objInf->getField("TYPE");
 		// COME BACK !!!! Once the Class-Class is finished
 		if(field) field->setLong(0xFF000000L);
@@ -1223,6 +1313,17 @@ unsigned long JCharacter::j_forDigitII(Frame *callerFrame) {
 	else
 		callerFrame->push(digit + 'a' - 10);
 	return 0;
+}
+
+/* j_getDirectionalityC
+ *
+ * Since 1.4: Returns directionality
+ */
+
+unsigned long JCharacter::j_getDirectionalityC(Frame *callerFrame) {
+	callerFrame->pop();
+	callerFrame->push(-1L);	// COME BACK !!!!
+	return 0L;
 }
 
 /* j_getNumericValueC
@@ -1514,6 +1615,17 @@ unsigned long JCharacter::j_isLowerCaseC(Frame *callerFrame) {
 	return 0L;
 }
 
+/* j_isMirroredC
+ *
+ * Since 1.4: Returns true, if char is mirrored
+ */
+
+unsigned long JCharacter::j_isMirroredC(Frame *callerFrame) {
+	callerFrame->pop();
+	callerFrame->push(0L);	// COME BACK !!!!
+	return 0L;
+}
+
 /* j_isSpaceC
  *
  * Deprecated, replaced by isWhiteSpace
@@ -1696,6 +1808,22 @@ unsigned long JCharacter::j_toString(Frame *callerFrame) {
 		return newException("java/lang/NullPointerException", callerFrame);
 }
 
+/* j_toStringC
+ *
+ * Since: 1.4: converts a char into a String
+ */
+
+unsigned long JCharacter::j_toStringC(Frame *callerFrame) {
+	unsigned long chVal = callerFrame->pop();
+	unsigned long ownRef = instantiate();
+	callerFrame->push(ownRef);
+	callerFrame->push(chVal);
+	unsigned long err = j_initC(callerFrame);
+	if(err != 0L) return err;
+	callerFrame->push(ownRef);
+	return j_toString(callerFrame);
+}
+
 /* j_toTitleCaseC
  *
  * Converts the character to titlecase
@@ -1764,6 +1892,7 @@ unsigned long JDouble::runMethod(char *methodName, Frame *callerFrame) {
 	if(!strcmp(methodName, "<init>(D)V")) return j_initD(callerFrame);
 	if(!strcmp(methodName, "<init>(Ljava/lang/String;)V")) return j_initL(callerFrame);
 	if(!strcmp(methodName, "byteValue()B")) return j_byteValue(callerFrame);
+	if(!strcmp(methodName, "compare(DD)I")) return j_compareDD(callerFrame);
 	if(!strcmp(methodName, "compareTo(Ljava/lang/Double;)I")) return j_compareToL(callerFrame);
 	if(!strcmp(methodName, "compareTo(Ljava/lang/Object;)I")) return j_compareToL2(callerFrame);
 	if(!strcmp(methodName, "doubleToLongBits(D)J")) return j_doubleToLongBitsD(callerFrame);
@@ -1878,6 +2007,34 @@ unsigned long JDouble::j_byteValue(Frame *callerFrame) {
 	}
 	else
 		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_compareDD
+ *
+ * static compares two doubles.
+ */
+
+unsigned long JDouble::j_compareDD(Frame *callerFrame) {
+	double dbVal2 = 0.0;
+	double dbVal1 = 0.0;
+	unsigned long *dbPtr = (unsigned long *)&dbVal2;
+
+	dbPtr[1] = callerFrame->pop();
+	dbPtr[0] = callerFrame->pop();
+
+	dbPtr = (unsigned long *)&dbVal1;
+
+	dbPtr[1] = callerFrame->pop();
+	dbPtr[0] = callerFrame->pop();
+
+	if(dbVal1 < dbVal2)
+		callerFrame->push(-1L);
+	else if(dbVal1 > dbVal2)
+		callerFrame->push(1L);
+	else
+		callerFrame->push(0L);
+
+	return 0L;
 }
 
 /* j_compareToL
@@ -2439,6 +2596,7 @@ unsigned long JFloat::runMethod(char *methodName, Frame *callerFrame) {
 	if(!strcmp(methodName, "<init>(F)V")) return j_initF(callerFrame);
 	if(!strcmp(methodName, "<init>(Ljava/lang/String;)V")) return j_initL(callerFrame);
 	if(!strcmp(methodName, "byteValue()B")) return j_byteValue(callerFrame);
+	if(!strcmp(methodName, "compare(FF)I")) return j_compareFF(callerFrame);
 	if(!strcmp(methodName, "compareTo(Ljava/lang/Float;)I")) return j_compareToL(callerFrame);
 	if(!strcmp(methodName, "compareTo(Ljava/lang/Object;)I")) return j_compareToL2(callerFrame);
 	if(!strcmp(methodName, "doubleValue()D")) return j_doubleValue(callerFrame);
@@ -2573,6 +2731,28 @@ unsigned long JFloat::j_byteValue(Frame *callerFrame) {
 	}
 	else
 		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_compareFF
+ *
+ * Since 1.4: Compares two float-values
+ */
+
+unsigned long JFloat::j_compareFF(Frame *callerFrame) {
+	float flVal2 = 0.0;
+	float flVal1 = 0.0;
+	unsigned long *flPtr = (unsigned long *)&flVal2;
+	*flPtr = callerFrame->pop();
+	flPtr = (unsigned long *)&flVal1;
+	*flPtr = callerFrame->pop();
+
+	if(flVal1 < flVal2)
+		callerFrame->push(-1L);
+	else if(flVal1 > flVal2)
+		callerFrame->push(1L);
+	else
+		callerFrame->push(0L);
+	return 0L;
 }
 
 /* j_compareToL
