@@ -17,11 +17,13 @@
 #include <dos/dosextens.h>
 #include <dos/dostags.h>
 
+#ifndef NOSOCKETS
 #include <clib/socket_protos.h>
 
 #include <netdb.h>
 //#include <netinet/in.h>
 #include <sys/filio.h>
+#endif
 
 //#include <unistd.h>
 //#include <sys/socket.h>
@@ -236,19 +238,29 @@ void checkReaders() {
 
 		unsigned long *retVal = new unsigned long;
 		*retVal = 0L;
+#ifndef NOSOCKETS
 		int success = IoctlSocket(myMsg->hashRef, FIONREAD, (char *)retVal);
+#else
+		int success = 0;
+#endif
 		if(*retVal > 0) {
 			if(*retVal >= size) {
 				// Able to read full data-set
 				unsigned long *read = new unsigned long;
+#ifndef NOSOCKETS
 				*read = recv(myMsg->hashRef, myMsg->message, myMsg->sizeRef, 0);
+#endif
 				myMsg->message = (char *)read;
 				ReplyMsg((struct Message *)myMsg);
 				removeReader((struct Message *)myMsg);
 			}
 			else {
 				// Only able to read partially!
+#ifndef NOSOCKETS
 				int read = recv(myMsg->hashRef, myMsg->message, *retVal, 0);
+#else
+				int read = 0;
+#endif
 				myMsg->message = &myMsg->message[*retVal];
 				i++;
 			}
@@ -270,7 +282,11 @@ void checkAcceptors() {
 	while(i<acceptCount) {
 		struct java_message *myMsg = (struct java_message *)acceptSockets[i];
 
+#ifndef NOSOCKETS
 		int result = accept((int)myMsg->hashRef, (struct sockaddr *)myMsg->message, (int *)&myMsg->sizeRef);
+#else
+		int result = 0;
+#endif
 		if(result > 0) {
 			unsigned long *clientid = new unsigned long;
 			*clientid = result;
@@ -289,8 +305,10 @@ void checkAcceptors() {
  * Sockets
  */
 
-// __saveds
+//__saveds
 void socketThread(void) {
+
+#ifndef NOSOCKETS
 	SocketBase = OpenLibrary("bsdsocket.library", 0L);
 	struct java_message *msg;
 	fd_set readWaits; //, writeWaits;
@@ -420,6 +438,7 @@ void socketThread(void) {
 
 		CloseLibrary(SocketBase);
 	}
+#endif
 	runSockets = 0;
 }
 
