@@ -100,6 +100,8 @@ public:
 	virtual ~JIOFileSystem();
 	
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
+	
+	virtual char *javaToCString(unsigned long strRef);
 };
 
 class JavaIOLoader : public PackageLoader {
