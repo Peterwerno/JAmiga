@@ -19,7 +19,9 @@
 #include <clib/alib_protos.h>
 #include <clib/dos_protos.h>
 #include <dos/dostags.h>
+#include <dos/dosextens.h>
 
+#include "java_lang.h"
 #include "java_io.h"
 #include "JavaStream.h"
 #include "monitor.h"
@@ -59,7 +61,6 @@ int JavaIOLoader::handleClass(char *className) {
 	if(!strcmp(className, "java/io/RandomAccessFile")) return 1;
 	if(!strcmp(className, "java/io/Win32FileSystem")) return 1;
 	if(!strcmp(className, "java/io/WinNTFileSystem")) return 1;
-//	if(!strcmp(className, "java/io/InputStream")) return 1;
 	return 0;
 }
 
@@ -75,7 +76,6 @@ Java *JavaIOLoader::loadClass(char *className) {
 	if(!strcmp(className, "java/io/FileInputStream")) return new JIOFileInputStream();
 	if(!strcmp(className, "java/io/FileOutputStream")) return new JIOFileOutputStream();
 	if(!strcmp(className, "java/io/FileSystem")) return new JIOFileSystem();
-//	if(!strcmp(className, "java/io/InputStream")) return new JIOInputStream();
 	return NULL;
 }
 
@@ -100,6 +100,7 @@ JIOFileDescriptor::~JIOFileDescriptor() {
 }
 
 unsigned long JIOFileDescriptor::runMethod(char *methodName, Frame *callerFrame) {
+	if((status & JAVA_STATUS_INITIALIZED)==0) initialize();
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>()V")) return j_init(callerFrame);
 	if(!strcmp(methodName, "<init>(I)V")) return j_initI(callerFrame);
@@ -231,6 +232,7 @@ JIOFileInputStream::~JIOFileInputStream() {
 }
 
 unsigned long JIOFileInputStream::runMethod(char *methodName, Frame *callerFrame) {
+	if((status & JAVA_STATUS_INITIALIZED)==0) initialize();
 #ifdef JDEBUG
 	if(debug) {
 		Forbid();
@@ -379,7 +381,37 @@ int JIOFileInputStream::openFile(char *fileName, int type) {
 }
 
 void JIOFileInputStream::closeFile(int fileHandle) {
-	// Do nothing (yet) --- COME BACK !!!!
+	struct MsgPort *mainport;
+	struct MsgPort *replyport;
+	struct Message *replyMsg;
+	struct java_message *mainMsg = new java_message;
+	ULONG mysignal;
+	int retVal = NULL;;
+
+	if(mainMsg) {
+		mainMsg->amigaMessage.mn_Length = sizeof(struct java_message);
+		mainMsg->messageType = MESSAGE_TYPE_CLOSEFILE;
+		mainMsg->hashRef = fileHandle;
+
+		if(replyport = CreatePort(NULL,0)) {
+			mysignal = 1L << replyport->mp_SigBit;
+			if(mainport = getGlobalPort()) {
+				mainMsg->amigaMessage.mn_Node.ln_Name = NULL;
+				mainMsg->amigaMessage.mn_ReplyPort = replyport;
+
+				// Send message to syncer
+				PutMsg(mainport, (Message *)mainMsg);
+
+				// Now wait for reply
+				WaitPort(replyport);
+				while(replyMsg = GetMsg(replyport));
+			}
+			DeletePort(replyport);
+		}
+
+		retVal = mainMsg->hashRef;
+		delete mainMsg;
+	}
 }
 
 /* j_openL
@@ -653,6 +685,7 @@ JIOFileOutputStream::~JIOFileOutputStream() {
 }
 
 unsigned long JIOFileOutputStream::runMethod(char *methodName, Frame *callerFrame) {
+	if((status & JAVA_STATUS_INITIALIZED)==0) initialize();
 #ifdef JDEBUG
 	if(debug) {
 		Forbid();
@@ -975,6 +1008,14 @@ JIOFileSystem::~JIOFileSystem() {
 }
 
 unsigned long JIOFileSystem::runMethod(char *methodName, Frame *callerFrame) {
+	if((status & JAVA_STATUS_INITIALIZED)==0) initialize();
+#ifdef JDEBUG
+	if(debug) {
+		Forbid();
+		printf("Runnig FileSystem::%s\n", methodName);
+		Permit();
+	}
+#endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>()V")) return j_init(callerFrame);
 	if(!strcmp(methodName, "getFileSystem()Ljava/io/FileSystem;")) return j_getFileSystem(callerFrame);
@@ -1003,6 +1044,29 @@ unsigned long JIOFileSystem::runMethod(char *methodName, Frame *callerFrame) {
 	if(!strcmp(methodName, "compare(Ljava/io/File;Ljava/io/File;)I")) return j_compareLL(callerFrame);
 	if(!strcmp(methodName, "hashCode(Ljava/io/File;)I")) return j_hashCodeL(callerFrame);
 	return Java::runMethod(methodName, callerFrame);
+}
+
+char *JIOFileSystem::javaToCString(unsigned long strRef) {
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(strRef);
+	if(objInf) {
+		signed long length = 0L;
+		unsigned short *content = NULL;
+		ObjectField *field = objInf->getField("<length>");
+		if(field) length = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) content = (unsigned short *)field->getGeneric();
+
+		if((length > 0L) && content) {
+			char *retVal = new char[length+1];
+			if(retVal) {
+				for(int i=0; i<length;i++) retVal[i] = content[i] & 0x00FF;
+				retVal[length] = 0x00;
+			}
+			return retVal;
+		}
+		else return NULL;
+	}
+	else return NULL;
 }
 
 /* j_clinit
@@ -1203,12 +1267,43 @@ unsigned long JIOFileSystem::j_getLastModifiedTimeL(Frame *callerFrame) {
 /* j_getLengthL
  *
  * return the file-length
- * COME BACK !!!!
  */
 
 unsigned long JIOFileSystem::j_getLengthL(Frame *callerFrame) {
 	unsigned long fileRef = callerFrame->pop();
 	unsigned long me = callerFrame->pop();
+	ObjectInfo *fileInf = globalObjectStack->getObjectInfo(fileRef);
+	if(fileInf) {
+		Java *fileCl = fileInf->getClassHandler();
+		if(fileCl) {
+			callerFrame->push(fileRef);
+			unsigned long exc = fileCl->runMethod("toString()Ljava/lang/String;", callerFrame);
+			if(exc != 0L) return exc;
+			char *fileName = javaToCString(callerFrame->pop());
+			if(fileName) {
+				FILE *myHandle = fopen(fileName, "r");
+				unsigned long len = 0L;
+				if(myHandle) {
+					fseek(myHandle, 0L, SEEK_END);
+					len = ftell(myHandle);
+					fclose(myHandle);
+				}
+				delete[] fileName;
+
+				callerFrame->push(0L);	// Hi
+				callerFrame->push(len);	// Lo
+				return 0L;
+			}
+			else
+				return newException("java/lang/NullPointerException", callerFrame);
+		}
+		else
+			return newException("java/lang/NullPointerException", callerFrame);
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+
+
 	callerFrame->push(0L);
 	callerFrame->push(0L);
 	return 0L;
@@ -1327,7 +1422,64 @@ unsigned long JIOFileSystem::j_setReadOnlyL(Frame *callerFrame) {
 
 unsigned long JIOFileSystem::j_listRoots(Frame *callerFrame) {
 	unsigned long me = callerFrame->pop();
-	callerFrame->push(0xFF000000L);
+
+	int count = 0;
+	DosList *dl = LockDosList(LDF_VOLUMES|LDF_READ);
+
+	while(dl = NextDosEntry(dl, LDF_VOLUMES)) {
+		count++;
+	}
+	UnLockDosList(LDF_VOLUMES|LDF_READ);
+
+	JArray *arrCl = (JArray *)globalClassStack->getClass("java/lang/reflect/Array");
+	JString *strCl = (JString *)globalClassStack->getClass("java/lang/String");
+	Java   *fileCl = globalClassStack->getClass("java/io/File");
+	if(arrCl && strCl) {
+		unsigned long arrRef = arrCl->aCreate("Ljava/io/File;", count);
+		ObjectInfo *arrInf = globalObjectStack->getObjectInfo(arrRef);
+		if(arrInf) {
+			unsigned long *content = new unsigned long[count];
+			if(content) {
+				ObjectField *field = arrInf->getField("<size>");
+				if(field) field->setLong(count);
+
+				int pos = 0;
+				dl = LockDosList(LDF_VOLUMES|LDF_READ);
+
+				while((dl = NextDosEntry(dl, LDF_VOLUMES)) && (pos < count)) {
+					unsigned char *dlName = (unsigned char *)BADDR(dl->dol_Name);
+					char *realName = new char[dlName[0]+2];
+					if(realName) {
+						for(int i=0; i<dlName[0]; i++) realName[i] = dlName[i+1];
+						realName[dlName[0]] = ':';
+						realName[dlName[0]+1] = 0x00;
+
+						unsigned long strRef = strCl->instantiate();
+						strCl->initStringFromCString(strRef, realName);
+						unsigned long fileRef = fileCl->instantiate();
+						callerFrame->push(fileRef);
+						callerFrame->push(strRef);
+						unsigned long exc = fileCl->runMethod("<init>(Ljava/lang/String;)V", callerFrame);
+						if(exc != 0L) {
+							UnLockDosList(LDF_VOLUMES|LDF_READ);
+							return exc;
+						}
+
+						content[pos++] = fileRef;
+						delete[] realName;
+					}
+				}
+				UnLockDosList(LDF_VOLUMES|LDF_READ);
+
+				field = arrInf->getField("<content>");
+				if(field) field->setGeneric((unsigned char *)content);
+			}
+		}
+		callerFrame->push(arrRef);
+	}
+	else
+		callerFrame->push(0xFF000000L);
+
 	return 0L;
 }
 
