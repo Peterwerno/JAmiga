@@ -216,9 +216,16 @@ protected:
 	
 public:
 	JMath();
+	JMath(int noLoad);
 	virtual ~JMath();
 	
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
+};
+
+class JStrictMath : public JMath {
+public:
+	JStrictMath();
+	virtual ~JStrictMath();
 };
 
 class JThread : public Java {
@@ -261,7 +268,30 @@ public:
 
 class JSystem : public Java {
 protected:
+	virtual unsigned long addProperty(Frame *callerFrame, unsigned long propHash, char *key, char *val);
+
 	virtual unsigned long j_clinit(Frame *callerFrame);
+	virtual unsigned long j_arraycopyLILII(Frame *callerFrame);
+	virtual unsigned long j_currentTimeMillis(Frame *callerFrame);
+	virtual unsigned long j_exitI(Frame *callerFrame);
+	virtual unsigned long j_gc(Frame *callerFrame);
+	virtual unsigned long j_getenvL(Frame *callerFrame);
+	virtual unsigned long j_getProperties(Frame *callerFrame);
+	virtual unsigned long j_getPropertyL(Frame *callerFrame);
+	virtual unsigned long j_getPropertyLL(Frame *callerFrame);
+	virtual unsigned long j_getSecurityManager(Frame *callerFrame);
+	virtual unsigned long j_identityHashCodeL(Frame *callerFrame);
+	virtual unsigned long j_loadL(Frame *callerFrame);
+	virtual unsigned long j_loadLibraryL(Frame *callerFrame);
+	virtual unsigned long j_mapLibraryNameL(Frame *callerFrame);
+	virtual unsigned long j_runFinalization(Frame *callerFrame);
+	virtual unsigned long j_runFinalizersOnExitZ(Frame *callerFrame);
+	virtual unsigned long j_setErrL(Frame *callerFrame);
+	virtual unsigned long j_setInL(Frame *callerFrame);
+	virtual unsigned long j_setOutL(Frame *callerFrame);
+	virtual unsigned long j_setPropertiesL(Frame *callerFrame);
+	virtual unsigned long j_setPropertyLL(Frame *callerFrame);
+	virtual unsigned long j_setSecurityManagerL(Frame *callerFrame);
 	
 public:
 	JSystem();
