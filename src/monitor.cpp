@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <debug.h>
 
 #include "JAmiga.h"
 #include "Java.h"
@@ -26,7 +27,6 @@
 #include "native/java/lang/java_lang_loader.h"
 #include "native/java/lang/ThreadMain.h"
 #include "java_lang.h"
-#include "java_io.h"
 #include "java_net.h"
 #include "java_others.h"
 
@@ -35,6 +35,12 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <arpa/inet.h>
+
+#ifdef DEBUG
+#define D(x) x
+#else
+#define D(x)
+#endif
 
 /*
  * A little helper method to wrap the FindPort
@@ -57,11 +63,11 @@ struct MsgPort *getGlobalPort() {
  */
 
 //__saveds
-void startThread(void) {
-	struct MsgPort *mainport;
-	struct MsgPort *replyport;
-	struct Message *replyMsg;
-	struct java_message *mainMsg;
+void __saveds startThread(void) {
+	struct MsgPort *mainport = NULL;
+	struct MsgPort *replyport = NULL;
+	struct Message *replyMsg = NULL;
+	struct java_message *mainMsg = NULL;
 	ULONG mysignal;
 
 	// Ask for a class representation
@@ -72,32 +78,44 @@ void startThread(void) {
 		mainMsg->message		 = NULL;
 
 		if(replyport = CreatePort(NULL,0)) {
+D( kprintf("STEP 1: CREATING PORT SUCCESSFULL\n") );
 			mysignal = 1L << replyport->mp_SigBit;
 			if(mainport = getGlobalPort()) {
+D( kprintf("STEP 2: GETTING GLOBAL PORT SUCCESSFULL\n") );
 				mainMsg->amigaMessage.mn_Node.ln_Name = NULL;
 				mainMsg->amigaMessage.mn_ReplyPort = replyport;
 
 				// Send message to syncer
 				PutMsg(mainport, (Message *)mainMsg);
 
+D( kprintf("STEP 3: SENT MESSAGE SUCCESSFULL\n") );
 				// Now wait for reply
 				WaitPort(replyport);
 				while(replyMsg = GetMsg(replyport));
 				DeletePort(replyport);
+				replyport = NULL;
+D( kprintf("STEP 4: RECEIVED MESSAGE. HASHREF: %lx SUCCESSFULL\n", (int)mainMsg->hashRef) );
 				// Check HashRef
 				if(mainMsg->hashRef != 0xFF000000) {
+D( kprintf("STEP 5: OBJID IS NOT NULL: %lx SUCCESSFULL\n", (int)mainMsg->hashRef) );
 					ObjectInfo *objInf = globalObjectStack->getObjectInfo(mainMsg->hashRef);
 					if(objInf) {
+D( kprintf("STEP 6: OBJECT INFO FOUND!\n") );
 						Java *threadClass = objInf->getClassHandler();
-						ObjectField *field = objInf->getField("<running>");
+						ObjectField *field = objInf->getField("<alive>");
 						if(field) field->setLong(1L);
 
 						if(threadClass) {
-							Frame *myFrame = globalFrameStack->getNewFrame(10,10,NULL, mainMsg->hashRef);
+D( kprintf("STEP 7: CLASS HANDLER FOUND\n") );
+							Frame *myFrame = globalFrameStack->getNewFrame(100,100,NULL, mainMsg->hashRef);
 							if(myFrame) {
+D( kprintf("STEP 8: FRAME CREATED!\n");
+   kprintf("Classname: %s\n", threadClass->getClassName()) );
 								myFrame->push(mainMsg->hashRef);
+//								if(mainMsg->hashRef == -33554432L)
 								threadClass->runMethod("run()V", myFrame);
 								globalFrameStack->removeFrame(myFrame);
+D( kprintf("STEP 9: FINISHED!!!\n") );
 							}
 						}
 
@@ -106,7 +124,7 @@ void startThread(void) {
 
 					replyport=NULL;
 					while(!replyport) replyport = CreatePort(NULL,0);
-
+					// COME BACK !!!! Make exit more gracefully, e.g. after a number of tries/time just exit!
 					mainMsg->amigaMessage.mn_Node.ln_Name = NULL;
 					mainMsg->amigaMessage.mn_ReplyPort = replyport;
 					mainMsg->amigaMessage.mn_Length = sizeof(struct java_message);
@@ -115,6 +133,7 @@ void startThread(void) {
 
 					PutMsg(mainport, (Message *)mainMsg);
 					WaitPort(replyport);	// Wait for OK!
+D( kprintf("STEP 10: GOT REPLY!!!\n") );
 				}
 			}
 			if(replyport) DeletePort(replyport);
@@ -123,13 +142,11 @@ void startThread(void) {
 		delete mainMsg;
 	}
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("End of Thread\n");
-		Delay(50);
-		Permit();
-	}
+//	if(debug) {
+		D( kprintf("End of Thread\n") );
+//	}
 #endif
+	return;
 }
 
 void loadInitialClasses() {
@@ -262,7 +279,9 @@ void monitor(int argc, char* argv[]) {
 	return;*/
 
 	// start sockets
+#ifndef NOSOCKETS
 	initSockets();
+#endif
 
 	if(port = CreatePort(NULL, 0)) {
 		globalPort = port;
@@ -272,7 +291,9 @@ void monitor(int argc, char* argv[]) {
 		setupMainClass(argc-argpos, &argv[argpos]);
 
 		if(globalThreadStack->getTotalThreads()) {
+			D( kprintf("Now starting new process\n") );
 			CreateNewProcTags(NP_Entry, startThread,NP_StackSize, 262144,NP_Name, "java_thread_1", TAG_END);
+			D( kprintf("DONE !!!\n") );
 		}
 		while(globalThreadStack->getTotalThreads()) {
 			signals = Wait(portsig | SIGBREAKF_CTRL_C);
@@ -283,9 +304,7 @@ void monitor(int argc, char* argv[]) {
 				// A Message has arrived!
 				while(msg = GetMsg(port)) {
 					struct java_message *currentMessage = (struct java_message*)msg;
-//					Forbid();
-//					printf("Request arrived, type %i, threads: %i\n", (int)currentMessage->messageType, (int)globalThreadStack->getTotalThreads());
-//					Permit();
+D( kprintf("Request arrived, type %ld, threads: %ld\n", (int)currentMessage->messageType, (int)globalThreadStack->getTotalThreads()) );
 					switch(currentMessage->messageType) {
 						case MESSAGE_TYPE_WHICHTHREAD:
 							if(globalThreadStack->newStackSize() > 0)
@@ -293,7 +312,7 @@ void monitor(int argc, char* argv[]) {
 							else
 								hash = 0xFF000000L;
 							currentMessage->hashRef = hash;
-							globalThreadStack->addThread(hash);
+							if(hash != 0xFF000000L) globalThreadStack->addThread(hash);
 							ReplyMsg(msg);
 							break;
 						case MESSAGE_TYPE_THREADCOMPLETE:
@@ -305,24 +324,76 @@ void monitor(int argc, char* argv[]) {
 							break;
 						case MESSAGE_TYPE_MONITOREXIT:
 							break;
+						case MESSAGE_TYPE_CHECKHANDLE:
+							{
+								int myHandle = currentMessage->hashRef;
+								int *result = new int;
+								*result = globalFileStack->isValidHandle(myHandle);
+								currentMessage->message = (char *)result;
+							}
+							ReplyMsg(msg);
+							break;
+						case MESSAGE_TYPE_FILESIZE:
+							{
+								unsigned long *result = new unsigned long;
+								*result = globalFileStack->fileSize(currentMessage->hashRef);
+								currentMessage->message = (char *)result;
+							}
+							ReplyMsg(msg);
+							break;
+						case MESSAGE_TYPE_FILESKIP:
+							{
+								unsigned long *result = new unsigned long;
+								*result = globalFileStack->skip(currentMessage->hashRef, currentMessage->sizeRef);
+								currentMessage->message = (char *)result;
+							}
+							ReplyMsg(msg);
+							break;
+						case MESSAGE_TYPE_FILESETPOS:
+							{
+								unsigned long *result = new unsigned long;
+								*result = globalFileStack->setPos(currentMessage->hashRef, currentMessage->sizeRef);
+								currentMessage->message = (char *)result;
+							}
+							ReplyMsg(msg);
+							break;
+						case MESSAGE_TYPE_FILEGETPOS:
+							{
+								unsigned long *result = new unsigned long;
+								*result = globalFileStack->getPos(currentMessage->hashRef);
+								currentMessage->message = (char *)result;
+							}
+							ReplyMsg(msg);
+							break;
 						case MESSAGE_TYPE_OPENFILEREAD:
 							{
-								int myHandle = globalFileStack->openFileRead(currentMessage->message);
-								currentMessage->hashRef = myHandle;
+								int *myHandle = new int;
+								*myHandle = globalFileStack->openFileRead(currentMessage->message);
+								currentMessage->message = (char *)myHandle;
 							}
 							ReplyMsg(msg);
 							break;
 						case MESSAGE_TYPE_OPENFILEWRITE:
 							{
-								int myHandle = globalFileStack->openFileWrite(currentMessage->message);
-								currentMessage->hashRef = myHandle;
+								int *myHandle = new int;
+								*myHandle = globalFileStack->openFileWrite(currentMessage->message);
+								currentMessage->message = (char *)myHandle;
+							}
+							ReplyMsg(msg);
+							break;
+						case MESSAGE_TYPE_OPENFILEAPPEND:
+							{
+								int *myHandle = new int;
+								*myHandle = globalFileStack->openFileAppend(currentMessage->message);
+								currentMessage->message = (char *)myHandle;
 							}
 							ReplyMsg(msg);
 							break;
 						case MESSAGE_TYPE_OPENFILERW:
 							{
-								int myHandle = globalFileStack->openFileRW(currentMessage->message);
-								currentMessage->hashRef = myHandle;
+								int *myHandle = new int;
+								*myHandle = globalFileStack->openFileRW(currentMessage->message);
+								currentMessage->message = (char *)myHandle;
 							}
 							ReplyMsg(msg);
 							break;
@@ -330,9 +401,35 @@ void monitor(int argc, char* argv[]) {
 							globalFileStack->closeFile(currentMessage->hashRef);
 							ReplyMsg(msg);
 							break;
+						case MESSAGE_TYPE_FILEREAD:
+							{
+								unsigned long *result = new unsigned long;
+								*result = globalFileStack->read(currentMessage->hashRef, currentMessage->message, currentMessage->sizeRef);
+								currentMessage->message = (char *)result;
+							}
+							ReplyMsg(msg);
+							break;
+						case MESSAGE_TYPE_FILEWRITE:
+							{
+								int *result = new int;
+								*result = globalFileStack->write(currentMessage->hashRef, currentMessage->message, currentMessage->sizeRef);
+								currentMessage->message = (char *)result;
+							}
+							ReplyMsg(msg);
+							break;
+						case MESSAGE_TYPE_FILESETLEN:
+							{
+								unsigned long *result = new unsigned long;
+								*result = globalFileStack->setLength(currentMessage->hashRef, currentMessage->sizeRef);
+								currentMessage->message = (char *)result;
+							}
+							ReplyMsg(msg);
+							break;
 						case MESSAGE_TYPE_WRITESTDOUT:
 //							Forbid();
-							Printf("%s", currentMessage->message);
+							D( kprintf("Writing to StdOut: %s\n", currentMessage->message) );
+							PutStr(currentMessage->message);
+//							Printf("%s", currentMessage->message);
 //							Permit();
 							ReplyMsg(msg);
 							break;
@@ -341,10 +438,16 @@ void monitor(int argc, char* argv[]) {
 								hash = currentMessage->hashRef;
 								ObjectInfo *objInf = globalObjectStack->getObjectInfo(hash);
 								if(objInf) {
-									ObjectField *field = objInf->getField("<name>");
-									if(field) {
+									ObjectField *field = objInf->getField("name");
+									JString *myCSClass = (JString *)globalClassStack->getClass("java/lang/String");
+									if(field && myCSClass) {
 										globalThreadStack->pushNew(hash);
-										CreateNewProcTags(NP_Entry, startThread,NP_Name, field->getGeneric(), TAG_END);
+//										Forbid();
+//										printf("Now starting new thread: ");
+//										myCSClass->print(field->getLong());
+//										printf("\n");
+//										Permit();
+										CreateNewProcTags(NP_Entry, startThread, NP_StackSize, 262144, TAG_END); // NP_Name, field->getGeneric(), TAG_END);
 									}
 								}
 								ReplyMsg(msg);
@@ -383,7 +486,9 @@ void monitor(int argc, char* argv[]) {
 #endif
 
 	// Stop Sockets
+#ifndef NOSOCKETS
 	stopSockets();
+#endif
 
 	Delay(20);
 }
