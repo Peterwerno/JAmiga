@@ -11,6 +11,8 @@ protected:
 	int stackPtr;
 	Frame *parent;
 	
+	virtual void resizeLocals(int newSize);
+	
 public:
 	Frame(int iMaxLocals, int iMaxStack, Frame *parentFrame, unsigned long newThreadHash);
 	virtual ~Frame();
@@ -21,6 +23,9 @@ public:
 	virtual unsigned long pop();
 	virtual unsigned long peek(int offset);
 	virtual int find(unsigned long value);
+	
+	virtual unsigned long *getLocals();
+	virtual int getLocalSize();
 	
 	virtual unsigned long getThreadHash();
 	virtual void setThreadHash(unsigned long newThreadHash);
