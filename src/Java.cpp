@@ -20,6 +20,8 @@
 #include "java_lang.h"
 #include "Mnemonics.h"
 
+int debug = 0;
+
 /*
  * JJJJJ  AAA  V   V  AAA
  *     J A   A V   V A   A
@@ -27,6 +29,7 @@
  * J   J A   A  V V  A   A
  *  JJJ  A   A   V   A   A
  */
+//<
 
 Java::Java() {
 	initVars();
@@ -146,7 +149,7 @@ void Java::load(JavaStream *streamLoader) {
 		if(fieldsCount > 0) {
 			fields = new FieldInfo *[fieldsCount];
 			for(i=0; i<fieldsCount; i++) {
-				fields[i] = new FieldInfo(streamLoader, constPool);
+				fields[i] = new FieldInfo(streamLoader, constPool, this);
 			}
 		}
 
@@ -154,7 +157,7 @@ void Java::load(JavaStream *streamLoader) {
 		if(methodsCount > 0) {
 			methods = new MethodInfo *[methodsCount];
 			for(i=0; i<methodsCount; i++) {
-				methods[i] = new MethodInfo(streamLoader, constPool);
+				methods[i] = new MethodInfo(streamLoader, constPool, this);
 			}
 		}
 
@@ -162,7 +165,7 @@ void Java::load(JavaStream *streamLoader) {
 		if(attributesCount > 0) {
 			attributes = new AttributeInfo *[attributesCount];
 			for(i=0; i<attributesCount; i++) {
-				attributes[i] = new AttributeInfo(streamLoader, constPool);
+				attributes[i] = new AttributeInfo(streamLoader, constPool, this);
 			}
 		}
 	}
@@ -208,7 +211,7 @@ void Java::link() {
 }
 
 void Java::initialize() {
-//	if(status & JAVA_STATUS_INITIALIZED) return;
+	if((status & JAVA_STATUS_INITIALIZED) != 0) return;
 	status |= JAVA_STATUS_INITIALIZED;
 	if(!(status & JAVA_STATUS_LINKED)) link();
 
@@ -219,6 +222,22 @@ void Java::initialize() {
 
 		if(classClass) {
 			classHashRef = globalObjectStack->getNewInstance(classClass);
+		}
+	}
+
+	if(superClass) {
+		Java *superCl = globalClassStack->getClass(getSuperClass());
+		if(superCl) {
+			superCl->initialize();
+		}
+	}
+
+	for(int interf=0; interf<interfacesCount; interf++) {
+		if(constPool[interfaces[interf]]->isClass()) {
+			unsigned short helps = constPool[interfaces[interf]]->getWord();
+			Java *interfClass = globalClassStack->getClass(constPool[helps]->getCString());
+			if(interfClass)
+				interfClass->initialize();
 		}
 	}
 
@@ -274,9 +293,11 @@ unsigned long Java::runMethod(char *methodName, Frame *callerFrame) {
 	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 
 #ifdef JDEBUG
-	Forbid();
-	printf("Running JAVA (%s) %s\n", getClassName(), methodName);
-	Permit();
+	if(debug) {
+		Forbid();
+		printf("Running JAVA (%s) %s\n", getClassName(), methodName);
+		Permit();
+	}
 #endif
 
 	for(int i=0; i<methodsCount; i++) {
@@ -296,7 +317,17 @@ unsigned long Java::runMethod(char *methodName, Frame *callerFrame) {
 		delete[] fullName;
 	}
 
-	return newException("java/lang/NoSuchMethodError", callerFrame);
+	if(superClass && (methodName[0] != '<')) {
+		Java *supCl = globalClassStack->getClass(getSuperClass());
+		if(supCl) {
+			return supCl->runMethod(methodName, callerFrame);
+		}
+	}
+
+	if(strcmp("<clinit>()V", methodName))
+		return newException("java/lang/NoSuchMethodError", callerFrame);
+	else
+		return 0L;
 }
 
 unsigned long Java::runMethod(int methodNum, Frame *callerFrame) {
@@ -369,36 +400,11 @@ void Java::addObjectFields(ObjectInfo *objInstance) {
  */
 
 ObjectField *Java::getStaticField(char *fieldName, char *fieldDescriptor) {
-#ifdef JDEBUG2
-	Forbid();
-	printf("getStaticField Line 0\n");
-	Permit();
-#endif
 	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
-#ifdef JDEBUG2
-	Forbid();
-	printf("getStaticField Line 1\n");
-	Permit();
-#endif
 	ObjectInfo *objInf = globalObjectStack->getObjectInfo(classHashRef);
-#ifdef JDEBUG2
-	Forbid();
-	printf("getStaticField Line 2\n");
-	Permit();
-#endif
 	if(objInf) {
-#ifdef JDEBUG2
-	Forbid();
-	printf("getStaticField Line 3\n");
-	Permit();
-#endif
 		return objInf->getField(fieldName);
 	}
-#ifdef JDEBUG2
-	Forbid();
-	printf("getStaticField Line 4\n");
-	Permit();
-#endif
 	return NULL;
 }
 
@@ -536,10 +542,14 @@ unsigned long Java::newException(char *className, Frame *exceptionFrame) {
 	Java *exc = globalClassStack->getClass(className);
 
 	if(exc) {
-		return exc->instantiate();
+		unsigned long excRef = exc->instantiate();
+		exceptionFrame->push(excRef);
+		exc->runMethod("<init>()V", exceptionFrame);
+		return excRef;
 	}
 	else
-		return newException("java/lang/VirtualMachineError", exceptionFrame);
+		return 0xFF000000L;
+//		return newException("java/lang/VirtualMachineError", exceptionFrame);
 }
 
 void Java::getConstName(int index, char *buffer) {
@@ -577,6 +587,31 @@ void Java::getConstName(int index, char *buffer) {
 				break;
 		}
 	}
+}
+
+int Java::isPublic() {
+	if(accessFlags && JAVA_FLAG_PUBLIC) return 1;
+	return 0;
+}
+
+int Java::isFinal() {
+	if(accessFlags && JAVA_FLAG_FINAL) return 1;
+	return 0;
+}
+
+int Java::isSuper() {
+	if(accessFlags && JAVA_FLAG_SUPER) return 1;
+	return 0;
+}
+
+int Java::isInterface() {
+	if(accessFlags && JAVA_FLAG_INTERFACE) return 1;
+	return 0;
+}
+
+int Java::isAbstract() {
+	if(accessFlags && JAVA_FLAG_ABSTRACT) return 1;
+	return 0;
 }
 
 void Java::printClassInfo() {
@@ -678,7 +713,7 @@ void Java::printMethods(int disassemble) {
 	}
 	Permit();
 }
-
+//>
 /*
  * PPPP   AAA   CCCC K   K  AAA   GGGG EEEEE L      OOO   AAA  DDDD  EEEEE RRRR
  * P   P A   A C     K  K  A   A G     E     L     O   O A   A D   D E     R   R
@@ -1007,9 +1042,10 @@ unsigned char *ConstPoolItem::getQWord() {
  * A   A   T     T   R   R III BBBB   UUU    T   EEEEE H   H A   A N   N DDDD  LLLLL EEEEE R   R
  */
 
-AttributeHandler::AttributeHandler(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength) {
+AttributeHandler::AttributeHandler(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent) {
 	constPool = iConstPool;
 	length    = iLength;
+	parent    = iParent;
 	dummyData = NULL;
 
 	if(length) {
@@ -1031,7 +1067,7 @@ AttributeHandler::~AttributeHandler() {
  *  CCCC  OOO  N   N SSSS    T   A   A N   N   T     V   A   A LLLLL  UUU  EEEEE A   A   T     T   R   R III BBBB   UUU    T   EEEEE
  */
 
-ConstantValueAttribute::ConstantValueAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength) : AttributeHandler(streamLoader, iConstPool, 0L) {
+ConstantValueAttribute::ConstantValueAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent) : AttributeHandler(streamLoader, iConstPool, 0L, iParent) {
 	if(iLength == 2)
 		constantValueIndex = streamLoader->readWord();
 	else {
@@ -1056,7 +1092,7 @@ unsigned short ConstantValueAttribute::getConstPoolIndex() {
  *  CCCC  OOO  DDDD  EEEEE A   A   T     T   R   R III BBBB   UUU    T   EEEEE
  */
 
-CodeAttribute::CodeAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength) : AttributeHandler(streamLoader, iConstPool, 0L) {
+CodeAttribute::CodeAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent) : AttributeHandler(streamLoader, iConstPool, 0L, iParent) {
 	unsigned long lLength = iLength;
 	unsigned long count;
 	int i;
@@ -1098,7 +1134,7 @@ CodeAttribute::CodeAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPoo
 	if(lLength > 0L) {
 		attributes = new AttributeInfo *[attributesCount];
 		for(i=0; i<attributesCount; i++) {
-			attributes[i] = new AttributeInfo(streamLoader, constPool);
+			attributes[i] = new AttributeInfo(streamLoader, constPool, parent);
 			lLength -= 6L;
 			lLength -= attributes[i]->getLength();
 		}
@@ -1158,16 +1194,52 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 	unsigned long exception = 0L;
 
 	while(!stop) {
-#ifdef JDEBUG
-		Forbid();
-		printf("Code: %3i (%s)\n", (int)code[pc], mnemonics[((int)code[pc]) & 0xff]);
-		Permit();
-		Delay(25);
-#endif
 		if(exception) {
-			return exception;
-			// LATER --- COME BACK !!!!
+			ObjectInfo *excInf = globalObjectStack->getObjectInfo(exception);
+			if(excInf) {
+#ifdef JDEBUG
+				if(debug) {
+					Forbid();
+					printf("EXCEPTION THROWN!\n");
+					Permit();
+				}
+#endif
+				Java *excCl = excInf->getClassHandler();
+				if(excCl) {
+					for(int i=0; i<exceptionTableLength; i++) {
+						if((pc >= exceptionTable[i].startPC) && (pc <= exceptionTable[i].endPC)) {
+							// Exception found, so check if we need to catch it!
+							if(exceptionTable[i].catchType) {
+								if(constPool[exceptionTable[i].catchType]->isClass()) {
+									unsigned short clName = constPool[exceptionTable[i].catchType]->getWord();
+									if(excCl->checkCast(constPool[clName]->getCString())) {
+										methodFrame->push(exception);
+										exception = 0L;
+										pc = exceptionTable[i].handlerPC;
+										break;
+									}
+								}
+							}
+							else {
+								methodFrame->push(exception);
+								exception = 0L;
+								pc = exceptionTable[i].handlerPC;
+								break;
+							}
+						}
+					}
+				}
+			}
+			if(exception) return exception;
 		}
+#ifdef JDEBUG
+		if(debug) {
+			Forbid();
+			printf("Pos: %5i, Code: %3i (%s)\n", (int)pc, (int)code[pc], mnemonics[((int)code[pc]) & 0xff]);
+			Permit();
+			if(debug > 1) Delay(25);
+		}
+#endif
 		switch(code[pc]) {
 			case 0x00:	// nop
 				pc++;
@@ -1291,6 +1363,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 						Java *exc = globalClassStack->getClass("java/lang/LinkageError");
 						if(exc) {
 							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
 						}
 					}
 				}
@@ -1303,9 +1377,11 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 						helps = constPool[helps]->getWord();
 						if(constPool[helps]->isUtf8()) {
 #ifdef JDEBUG2
-							Forbid();
-							printf("Pushing String %s\n", constPool[helps]->getCString());
-							Permit();
+							if(debug) {
+								Forbid();
+								printf("Pushing String %s\n", constPool[helps]->getCString());
+								Permit();
+							}
 #endif
 							JString *sClass = (JString *)globalClassStack->getClass("java/lang/String");
 							helpl = sClass->instantiate();
@@ -1319,6 +1395,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 						Java *exc = globalClassStack->getClass("java/lang/LinkageError");
 						if(exc) {
 							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
 						}
 					}
 				}
@@ -1423,6 +1501,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -1434,6 +1514,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -1445,6 +1527,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -1478,6 +1562,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -1489,6 +1575,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -1500,6 +1588,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -1532,6 +1622,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -1543,6 +1635,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -1554,6 +1648,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -1587,6 +1683,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -1598,6 +1696,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -1609,6 +1709,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -1641,6 +1743,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -1652,6 +1756,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -1663,6 +1769,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -1695,6 +1803,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -1706,6 +1816,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -1717,6 +1829,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -1749,6 +1863,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -1760,6 +1876,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -1771,6 +1889,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -1803,6 +1923,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -1814,6 +1936,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -1825,6 +1949,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -1928,6 +2054,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -1939,6 +2067,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -1950,6 +2080,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -1985,6 +2117,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -1996,6 +2130,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -2007,6 +2143,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -2040,6 +2178,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -2051,6 +2191,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -2062,6 +2204,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -2097,6 +2241,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -2108,6 +2254,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -2119,6 +2267,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -2152,6 +2302,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -2163,6 +2315,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -2174,6 +2328,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -2207,6 +2363,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -2218,6 +2376,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -2229,6 +2389,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -2262,6 +2424,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -2273,6 +2437,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -2284,6 +2450,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -2317,6 +2485,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 												Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 												if(exc) {
 													exception = exc->instantiate();
+													methodFrame->push(exception);
+													exc->runMethod("<init>()V", methodFrame);
 												}
 											}
 										}
@@ -2328,6 +2498,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										if(exc) {
 											exception = exc->instantiate();
+											methodFrame->push(exception);
+											exc->runMethod("<init>()V", methodFrame);
 										}
 									}
 								}
@@ -2339,6 +2511,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 								Java *exc = globalClassStack->getClass("java/lang/ArrayIndexOutOfBoundsException");
 								if(exc) {
 									exception = exc->instantiate();
+									methodFrame->push(exception);
+									exc->runMethod("<init>()V", methodFrame);
 								}
 							}
 						}
@@ -2708,7 +2882,16 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 				{
 					signed long st1 = methodFrame->pop();
 					signed long st2 = methodFrame->pop();
-					methodFrame->push(st2/st1);
+					if(st1 == 0L) {
+						Java *exc = globalClassStack->getClass("java/lang/ArithmeticException");
+						if(exc) {
+							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
+						}
+					}
+					else
+						methodFrame->push(st2/st1);
 				}
 				pc++;
 				break;
@@ -2751,27 +2934,37 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					dbVal2 *= 65536.0;
 					dbVal2 += val2lo;
 
-					dbVal1 /= dbVal2;
-
-					dbVal2 = dbVal1;
-					dbVal2 /= 65536.0;
-					dbVal2 /= 65536.0;
-					val1hi = (unsigned long)dbVal2;
-					dbVal2 = val1hi;
-					dbVal2 *= 65536.0;
-					dbVal2 *= 65536.0;
-					dbVal1 -= dbVal2;
-					val1lo = (unsigned long)dbVal1;
-
-					if(helps) {
-						val1lo ^= 0xFFFFFFFFL;
-						val1hi ^= 0xFFFFFFFFL;
-						val1lo++;
-						if(val1lo == 0L) val1hi++;
+					if(dbVal2 == 0.0) {
+						Java *exc = globalClassStack->getClass("java/lang/ArithmeticException");
+						if(exc) {
+							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
+						}
 					}
+					else {
+						dbVal1 /= dbVal2;
 
-					methodFrame->push(val1hi);
-					methodFrame->push(val1lo);
+						dbVal2 = dbVal1;
+						dbVal2 /= 65536.0;
+						dbVal2 /= 65536.0;
+						val1hi = (unsigned long)dbVal2;
+						dbVal2 = val1hi;
+						dbVal2 *= 65536.0;
+						dbVal2 *= 65536.0;
+						dbVal1 -= dbVal2;
+						val1lo = (unsigned long)dbVal1;
+
+						if(helps) {
+							val1lo ^= 0xFFFFFFFFL;
+							val1hi ^= 0xFFFFFFFFL;
+							val1lo++;
+							if(val1lo == 0L) val1hi++;
+						}
+
+						methodFrame->push(val1hi);
+						methodFrame->push(val1lo);
+					}
 				}
 				pc++;
 				break;
@@ -2784,9 +2977,18 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					*flPtr2 = methodFrame->pop();
 					*flPtr1 = methodFrame->pop();
 
-					flVal1 /= flVal2;
-
-					methodFrame->push(*flPtr1);
+					if(flVal2 == 0.0) {
+						Java *exc = globalClassStack->getClass("java/lang/ArithmeticException");
+						if(exc) {
+							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
+						}
+					}
+					else {
+						flVal1 /= flVal2;
+						methodFrame->push(*flPtr1);
+					}
 				}
 				pc++;
 				break;
@@ -2801,10 +3003,19 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					dbPtr1[1] = methodFrame->pop();
 					dbPtr1[0] = methodFrame->pop();
 
-					dbVal1 /= dbVal2;
-
-					methodFrame->push(dbPtr1[0]);
-					methodFrame->push(dbPtr1[1]);
+					if(dbVal2 == 0.0) {
+						Java *exc = globalClassStack->getClass("java/lang/ArithmeticException");
+						if(exc) {
+							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
+						}
+					}
+					else {
+						dbVal1 /= dbVal2;
+						methodFrame->push(dbPtr1[0]);
+						methodFrame->push(dbPtr1[1]);
+					}
 				}
 				pc++;
 				break;
@@ -2812,7 +3023,16 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 				{
 					signed long st1 = methodFrame->pop();
 					signed long st2 = methodFrame->pop();
-					methodFrame->push(st2%st1);
+					if(st1 == 0L) {
+						Java *exc = globalClassStack->getClass("java/lang/ArithmeticException");
+						if(exc) {
+							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
+						}
+					}
+					else
+						methodFrame->push(st2%st1);
 				}
 				pc++;
 				break;
@@ -2855,27 +3075,37 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					dbVal2 *= 65536.0;
 					dbVal2 += val2lo;
 
-					dbVal1 = fmod(dbVal1, dbVal2);
-
-					dbVal2 = dbVal1;
-					dbVal2 /= 65536.0;
-					dbVal2 /= 65536.0;
-					val1hi = (unsigned long)dbVal2;
-					dbVal2 = val1hi;
-					dbVal2 *= 65536.0;
-					dbVal2 *= 65536.0;
-					dbVal1 -= dbVal2;
-					val1lo = (unsigned long)dbVal1;
-
-					if(helps) {
-						val1lo ^= 0xFFFFFFFFL;
-						val1hi ^= 0xFFFFFFFFL;
-						val1lo++;
-						if(val1lo == 0L) val1hi++;
+					if(dbVal2 == 0.0) {
+						Java *exc = globalClassStack->getClass("java/lang/ArithmeticException");
+						if(exc) {
+							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
+						}
 					}
+					else {
+						dbVal1 = fmod(dbVal1, dbVal2);
 
-					methodFrame->push(val1hi);
-					methodFrame->push(val1lo);
+						dbVal2 = dbVal1;
+						dbVal2 /= 65536.0;
+						dbVal2 /= 65536.0;
+						val1hi = (unsigned long)dbVal2;
+						dbVal2 = val1hi;
+						dbVal2 *= 65536.0;
+						dbVal2 *= 65536.0;
+						dbVal1 -= dbVal2;
+						val1lo = (unsigned long)dbVal1;
+
+						if(helps) {
+							val1lo ^= 0xFFFFFFFFL;
+							val1hi ^= 0xFFFFFFFFL;
+							val1lo++;
+							if(val1lo == 0L) val1hi++;
+						}
+
+						methodFrame->push(val1hi);
+						methodFrame->push(val1lo);
+					}
 				}
 				pc++;
 				break;
@@ -2888,9 +3118,18 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					*flPtr2 = methodFrame->pop();
 					*flPtr1 = methodFrame->pop();
 
-					flVal1 = fmod(flVal1, flVal2);
-
-					methodFrame->push(*flPtr1);
+					if(flVal2 == 0.0) {
+						Java *exc = globalClassStack->getClass("java/lang/ArithmeticException");
+						if(exc) {
+							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
+						}
+					}
+					else {
+						flVal1 = fmod(flVal1, flVal2);
+						methodFrame->push(*flPtr1);
+					}
 				}
 				pc++;
 				break;
@@ -2905,10 +3144,20 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					dbPtr1[1] = methodFrame->pop();
 					dbPtr1[0] = methodFrame->pop();
 
-					dbVal1 = fmod(dbVal1, dbVal2);
+					if(dbVal2 == 0.0) {
+						Java *exc = globalClassStack->getClass("java/lang/ArithmeticException");
+						if(exc) {
+							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
+						}
+					}
+					else {
+						dbVal1 = fmod(dbVal1, dbVal2);
 
-					methodFrame->push(dbPtr1[0]);
-					methodFrame->push(dbPtr1[1]);
+						methodFrame->push(dbPtr1[0]);
+						methodFrame->push(dbPtr1[1]);
+					}
 				}
 				pc++;
 				break;
@@ -3669,151 +3918,38 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 				stop = 1;
 				break;
 			case 0xB2:	// getstatic
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 1\n");
-	Permit();
-#endif
 				helps = (((unsigned short)code[pc+1])<<8) + ((unsigned short)code[pc+2]);
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 2\n");
-	Permit();
-#endif
 				if(constPool[helps]->isFieldRef()) {
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 3\n");
-	Permit();
-#endif
 					unsigned short classRef = constPool[helps]->getWord();
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 4\n");
-	Permit();
-#endif
 					unsigned short nameType = constPool[helps]->getWord2();
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 5\n");
-	Permit();
-#endif
 					unsigned short className= constPool[classRef]->getWord();
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 6\n");
-	Permit();
-#endif
 					unsigned short fieldName= constPool[nameType]->getWord();
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 7\n");
-	Permit();
-#endif
 					unsigned short fieldType= constPool[nameType]->getWord2();
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 8\n");
-	Permit();
-#endif
 					char *fieldTypeS = constPool[fieldType]->getCString();
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 9\n");
-	Permit();
-#endif
 
 					if(!globalClassStack->hasClass(constPool[className]->getCString()))
 						globalClassStack->loadClass(constPool[className]->getCString());
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 10\n");
-	printf("Classname is: %s\n", constPool[className]->getCString());
-	Permit();
-#endif
 
 					Java *theClass = globalClassStack->getClass(constPool[className]->getCString());
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 11\n");
-	printf("Class Pointer: %i\n", (int)theClass);
-//	theClass->printClassInfo();
-	Permit();
-#endif
 
 					if(theClass) {
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 12\n");
-	Permit();
-#endif
 						ObjectField *objField = theClass->getStaticField(constPool[fieldName]->getCString(), NULL);
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 13\n");
-	Permit();
-#endif
 						if(objField) {
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 14\n");
-	Permit();
-#endif
 							if((fieldTypeS[0] == 'D') || (fieldTypeS[0] == 'J')) {
 								// Field is 64 Bit
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 15\n");
-	Permit();
-#endif
 								unsigned char *qwd = objField->getQWord();
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 16\n");
-	Permit();
-#endif
 
 								methodFrame->push((((unsigned long)qwd[0])<<24) + (((unsigned long)qwd[1])<<16) + (((unsigned long)qwd[2])<<8) + ((unsigned long)qwd[3]));
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 17\n");
-	Permit();
-#endif
 								methodFrame->push((((unsigned long)qwd[4])<<24) + (((unsigned long)qwd[5])<<16) + (((unsigned long)qwd[6])<<8) + ((unsigned long)qwd[7]));
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 18\n");
-	Permit();
-#endif
 							}
 							else {
 								// Field is 32 Bit
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 19\n");
-	Permit();
-#endif
 								methodFrame->push(objField->getLong());
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 20\n");
-	Permit();
-#endif
 							}
 						}
 					}
 				}
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 21\n");
-	Permit();
-#endif
 				pc+=3L;
-#ifdef JDEBUG2
-	Forbid();
-	printf("Line 22\n");
-	Permit();
-#endif
 				break;
 			case 0xB3:	// putstatic
 				helps = (((unsigned short)code[pc+1])<<8) + ((unsigned short)code[pc+2]);
@@ -3894,37 +4030,42 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 			case 0xB5:	// putfield
 				{
 					helps = (((unsigned short)code[pc+1])<<8) + ((unsigned short)code[pc+2]);
-					helpl = methodFrame->pop();
 					if(constPool[helps]->isFieldRef()) {
 						helps = constPool[helps]->getWord2();
 						if(constPool[helps]->isNameAndType()) {
 							unsigned short typeInfo = constPool[helps]->getWord2();
 							helps = constPool[helps]->getWord();
 							if(constPool[helps]->isUtf8()) {
+								char typec = constPool[typeInfo]->getCString()[0];
+								unsigned long valHi = 0L;
+								unsigned long valLo = 0L;
+								if((typec == 'D') || (typec == 'J')) valLo = methodFrame->pop();
+								valHi = methodFrame->pop();
+								helpl = methodFrame->pop();
+
 								ObjectInfo *objInf = globalObjectStack->getObjectInfo(helpl);
 								if(objInf) {
 									ObjectField *field = objInf->getField(constPool[helps]->getCString());
 									if(field) {
 										char *fieldType = constPool[typeInfo]->getCString();
-										if((fieldType[0] == 'D') || (fieldType[0] == 'J')) {
+										if((typec == 'D') || (typec == 'J')) {
 											// 64 Bit Value
 											unsigned char *qwd = field->getQWord();
 											if(!qwd) qwd = new unsigned char[8];
+											qwd[4] = (valLo>>24) & 0xFFL;
+											qwd[5] = (valLo>>16) & 0xFFL;
+											qwd[6] = (valLo>>8)  & 0xFFL;
+											qwd[7] = (valLo & 0xFFL);
 											helpl = methodFrame->pop();
-											qwd[4] = (helpl>>24) & 0xFFL;
-											qwd[5] = (helpl>>16) & 0xFFL;
-											qwd[6] = (helpl>>8)  & 0xFFL;
-											qwd[7] = (helpl & 0xFFL);
-											helpl = methodFrame->pop();
-											qwd[0] = (helpl>>24) & 0xFFL;
-											qwd[1] = (helpl>>16) & 0xFFL;
-											qwd[2] = (helpl>>8)  & 0xFFL;
-											qwd[3] = (helpl & 0xFFL);
+											qwd[0] = (valHi>>24) & 0xFFL;
+											qwd[1] = (valHi>>16) & 0xFFL;
+											qwd[2] = (valHi>>8)  & 0xFFL;
+											qwd[3] = (valHi & 0xFFL);
 											field->setQWord(qwd);
 										}
 										else {
 											// 32 Bit Value
-											field->setLong(methodFrame->pop());
+											field->setLong(valHi);
 										}
 									}
 								}
@@ -3947,9 +4088,11 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					strcpy(fullMethodName, constPool[methName]->getCString());
 					strcat(fullMethodName, constPool[methType]->getCString());
 #ifdef JDEBUG2
-					Forbid();
-					printf("INVOKEVIRTUAL (B6) %s\n", fullMethodName);
-					Permit();
+					if(debug) {
+						Forbid();
+						printf("INVOKEVIRTUAL (B6) %s\n", fullMethodName);
+						Permit();
+					}
 #endif
 
 					// First, find how many Parameters to find hashRef!
@@ -4052,7 +4195,29 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 
 					ObjectInfo *objInf = globalObjectStack->getObjectInfo(methodFrame->peek(params));
 					if(objInf) {
-						Java *classHandler = objInf->getClassHandler();
+						if(parent->isSuper() && (fullMethodName[0] != '<') && parent->checkCast(constPool[clsName]->getCString())) {
+							// Special
+							Java *clObj = globalClassStack->getClass(parent->getSuperClass());
+							if(clObj) {
+								clObj->runMethod(fullMethodName, methodFrame);
+							}
+							else {
+								// COME BACK !!!! Throw Exception !!!!
+							}
+						}
+						else {
+							// Like "Static" call
+							Java *clObj = globalClassStack->getClass(constPool[clsName]->getCString());
+							if(clObj) {
+								clObj->runMethod(fullMethodName, methodFrame);
+							}
+							else {
+								// COME BACK !!!! Throw Exception !!!!
+							}
+						}
+
+
+/*						Java *classHandler = objInf->getClassHandler();
 						if(classHandler) {
 							CodeAttribute *meth = classHandler->getMethod(fullMethodName);
 							if(meth == this) {
@@ -4067,7 +4232,7 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 							else {
 								exception = classHandler->runMethod(fullMethodName, methodFrame);
 							}
-						}
+						} */
 					}
 
 					delete[] fullMethodName;
@@ -4090,9 +4255,11 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					strcpy(fullMethodName, constPool[methName]->getCString());
 					strcat(fullMethodName, constPool[methType]->getCString());
 #ifdef JDEBUG
-	Forbid();
-	printf("Method name for static call: %s\n", fullMethodName);
-	Permit();
+	if(debug) {
+		Forbid();
+		printf("Method name for static call: %s\n", fullMethodName);
+		Permit();
+	}
 #endif
 
 					// First, find how many Parameters to find hashRef!
@@ -4132,16 +4299,20 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 
 					char *supCl = constPool[clsName]->getCString();
 #ifdef JDEBUG
-	Forbid();
-	printf("Class for static call: %s\n", supCl);
-	Permit();
+	if(debug) {
+		Forbid();
+		printf("Class for static call: %s\n", supCl);
+		Permit();
+	}
 #endif
 					Java *classHandler = globalClassStack->getClass(supCl);
 					if(classHandler) {
 #ifdef JDEBUG
-	Forbid();
-	printf("SOME Method IS being run !!!\n");
-	Permit();
+	if(debug > 1) {
+		Forbid();
+		printf("SOME Method IS being run !!!\n");
+		Permit();
+	}
 #endif
 						exception = classHandler->runMethod(fullMethodName, methodFrame);
 					}
@@ -4240,10 +4411,12 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					if(aCls) {
 						unsigned long arrayRef = aCls->create(helps, helpl);
 #ifdef JDEBUG
-	Forbid();
-	printf("Array Reference: %i\n", (int)arrayRef);
-	if(arrayRef == 0xFF000000L) printf("NULL !!!!\n");
-	Permit();
+	if(debug) {
+		Forbid();
+		printf("Array Reference: %i\n", (int)arrayRef);
+		if(arrayRef == 0xFF000000L) printf("NULL !!!!\n");
+		Permit();
+	}
 #endif
 						methodFrame->push(arrayRef);
 					}
@@ -4275,9 +4448,17 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 						ObjectField *field = objInf->getField("<size>");
 						if(field)
 							helpl = field->getLong();
+						methodFrame->push(helpl);
+					}
+					else {
+						Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
+						if(exc) {
+							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
+						}
 					}
 				}
-				methodFrame->push(helpl);
 				pc++;
 				break;
 			case 0xBF:	// athrow
@@ -4287,6 +4468,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 						globalClassStack->loadClass("java/lang/NullPointerException");
 					Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
 					exception = exc->instantiate();
+					methodFrame->push(exception);
+					exc->runMethod("<init>()V", methodFrame);
 				}
 				pc++;
 				break;
@@ -4310,6 +4493,8 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 											globalClassStack->loadClass("java/lang/ClassCastException");
 										Java *exc = globalClassStack->getClass("java/lang/ClassCastException");
 										exception = exc->instantiate();
+										methodFrame->push(exception);
+										exc->runMethod("<init>()V", methodFrame);
 									}
 								}
 							}
@@ -4422,7 +4607,11 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					if(!globalClassStack->hasClass("java/lang/VirtualMachineError"))
 						globalClassStack->loadClass("java/lang/VirtualMachineError");
 					Java *exc = globalClassStack->getClass("java/lang/VirtualMachineError");
-					if(exc) exception = exc->instantiate();
+					if(exc) {
+						exception = exc->instantiate();
+						methodFrame->push(exception);
+						exc->runMethod("<init>()V", methodFrame);
+					}
 				}
 				break;
 		}
@@ -5253,7 +5442,7 @@ void CodeAttribute::disassembleCode() {
  * EEEEE X   X  CCCC EEEEE P       T   III  OOO  N   N SSSS  A   A   T     T   R   R III BBBB   UUU    T   EEEEE
  */
 
-ExceptionsAttribute::ExceptionsAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength) : AttributeHandler(streamLoader, iConstPool, 0L) {
+ExceptionsAttribute::ExceptionsAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent) : AttributeHandler(streamLoader, iConstPool, 0L, iParent) {
 	unsigned long len = iLength;
 	numberOfExceptions = 0;
 	exceptionIndexTable = NULL;
@@ -5302,7 +5491,7 @@ ExceptionsAttribute::~ExceptionsAttribute() {
  * handler.
  */
 
-InnerClassesAttribute::InnerClassesAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength) : AttributeHandler(streamLoader, iConstPool, 0L) {
+InnerClassesAttribute::InnerClassesAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent) : AttributeHandler(streamLoader, iConstPool, 0L, iParent) {
 	numberOfClasses = 0;
 	classes = NULL;
 
@@ -5336,7 +5525,7 @@ InnerClassesAttribute::~InnerClassesAttribute() {
  * SSSS    Y   N   N   T   H   H EEEEE   T   III  CCCC A   A   T     T   R   R III BBBB   UUU    T   EEEEE
  */
 
-SyntheticAttribute::SyntheticAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength) : AttributeHandler(streamLoader, iConstPool, 0L) {
+SyntheticAttribute::SyntheticAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent) : AttributeHandler(streamLoader, iConstPool, 0L, iParent) {
 	if(iLength) {
 		for(unsigned long i=0; i<iLength; i++) streamLoader->readByte();
 	}
@@ -5354,7 +5543,7 @@ SyntheticAttribute::~SyntheticAttribute() {
  * SSSS   OOO   UUU  R   R  CCCC EEEEE F     III LLLLL EEEEE A   A   T     T   R   R III BBBB   UUU    T   EEEEE
  */
 
-SourceFileAttribute::SourceFileAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength) : AttributeHandler(streamLoader, iConstPool, 0L) {
+SourceFileAttribute::SourceFileAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent) : AttributeHandler(streamLoader, iConstPool, 0L, iParent) {
 	sourceFileIndex = 0;
 
 	if(iLength >= 2L) {
@@ -5379,7 +5568,7 @@ SourceFileAttribute::~SourceFileAttribute() {
  * LLLLL III N   N EEEEE N   N  UUU  M   M BBBB  EEEEE R   R   T   A   A BBBB  LLLLL EEEEE A   A   T     T   R   R III BBBB   UUU    T   EEEEE
  */
 
-LineNumberTableAttribute::LineNumberTableAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength) : AttributeHandler(streamLoader, iConstPool, 0L) {
+LineNumberTableAttribute::LineNumberTableAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent) : AttributeHandler(streamLoader, iConstPool, 0L, iParent) {
 	lineNumberTableLength	= 0;
 	lineNumberTable			= NULL;
 
@@ -5415,7 +5604,7 @@ LineNumberTableAttribute::~LineNumberTableAttribute() {
  * LLLLL  OOO   CCCC A   A LLLLL   V   A   A R   R III A   A BBBB  LLLLL EEEEE   T   A   A BBBB  LLLLL EEEEE A   A   T     T   R   R III BBBB   UUU    T   EEEEE
  */
 
-LocalVariableTableAttribute::LocalVariableTableAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength) : AttributeHandler(streamLoader, constPool, 0L) {
+LocalVariableTableAttribute::LocalVariableTableAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent) : AttributeHandler(streamLoader, constPool, 0L, iParent) {
 	localVariableTableLength	= 0;
 	localVariableTable			= NULL;
 
@@ -5456,7 +5645,7 @@ LocalVariableTableAttribute::~LocalVariableTableAttribute() {
  * DDDD  EEEEE P     R   R EEEEE  CCCC A   A   T   EEEEE DDDD  A   A   T     T   R   R III BBBB   UUU    T   EEEEE
  */
 
-DeprecatedAttribute::DeprecatedAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength) : SyntheticAttribute(streamLoader, iConstPool, iLength) {
+DeprecatedAttribute::DeprecatedAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent) : SyntheticAttribute(streamLoader, iConstPool, iLength, iParent) {
 	// Do Nothing!!!
 }
 
@@ -5472,8 +5661,9 @@ DeprecatedAttribute::~DeprecatedAttribute() {
  * A   A   T     T   R   R III BBBB   UUU    T   EEEEE III N   N F      OOO
  */
 
-AttributeInfo::AttributeInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool) {
+AttributeInfo::AttributeInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool, Java *iParent) {
 	constPool = iConstPool;
+	parent    = iParent;
 	attributeNameIndex	= streamLoader->readWord();
 	attributeLength		= streamLoader->readLong();
 	char *help = "";
@@ -5482,43 +5672,43 @@ AttributeInfo::AttributeInfo(JavaStream *streamLoader, ConstPoolItem **iConstPoo
 	}
 
 	if(!strcmp(help, "ConstantValue")) {
-		handler = new ConstantValueAttribute(streamLoader, constPool, attributeLength);
+		handler = new ConstantValueAttribute(streamLoader, constPool, attributeLength, iParent);
 		type = JAVA_ATTR_CONSTANTVALUE;
 	}
 	else if(!strcmp(help, "Code")) {
-		handler = new CodeAttribute(streamLoader, constPool, attributeLength);
+		handler = new CodeAttribute(streamLoader, constPool, attributeLength, iParent);
 		type = JAVA_ATTR_CODE;
 	}
 	else if(!strcmp(help, "Exceptions")) {
-		handler = new ExceptionsAttribute(streamLoader, constPool, attributeLength);
+		handler = new ExceptionsAttribute(streamLoader, constPool, attributeLength, iParent);
 		type = JAVA_ATTR_EXCEPTIONS;
 	}
 	else if(!strcmp(help, "InnerClasses")) {
-		handler = new InnerClassesAttribute(streamLoader, constPool, attributeLength);
+		handler = new InnerClassesAttribute(streamLoader, constPool, attributeLength, iParent);
 		type = JAVA_ATTR_INNERCLASSES;
 	}
 	else if(!strcmp(help, "Synthetic")) {
-		handler = new SyntheticAttribute(streamLoader, constPool, attributeLength);
+		handler = new SyntheticAttribute(streamLoader, constPool, attributeLength, iParent);
 		type = JAVA_ATTR_SYNTHETIC;
 	}
 	else if(!strcmp(help, "SourceFile")) {
-		handler = new SourceFileAttribute(streamLoader, constPool, attributeLength);
+		handler = new SourceFileAttribute(streamLoader, constPool, attributeLength, iParent);
 		type = JAVA_ATTR_SOURCEFILE;
 	}
 	else if(!strcmp(help, "LineNumberTable")) {
-		handler = new LineNumberTableAttribute(streamLoader, constPool, attributeLength);
+		handler = new LineNumberTableAttribute(streamLoader, constPool, attributeLength, iParent);
 		type = JAVA_ATTR_LINENUMBERTABLE;
 	}
 	else if(!strcmp(help, "LocalVariableTable")) {
-		handler = new LocalVariableTableAttribute(streamLoader, constPool, attributeLength);
+		handler = new LocalVariableTableAttribute(streamLoader, constPool, attributeLength, iParent);
 		type = JAVA_ATTR_LOCALVARIABLETABLE;
 	}
 	else if(!strcmp(help, "Deprecated")) {
-		handler = new DeprecatedAttribute(streamLoader, constPool, attributeLength);
+		handler = new DeprecatedAttribute(streamLoader, constPool, attributeLength, iParent);
 		type = JAVA_ATTR_DEPRECATED;
 	}
 	else {
-		handler = new AttributeHandler(streamLoader, constPool, attributeLength);
+		handler = new AttributeHandler(streamLoader, constPool, attributeLength, iParent);
 		type = JAVA_ATTR_UNDEFINED;
 	}
 }
@@ -5689,8 +5879,9 @@ ConstantValueAttribute *AttributeInfo::getConstantValueAttribute() {
  * data from the stream
  */
 
-FieldInfo::FieldInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool) {
+FieldInfo::FieldInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool, Java *iParent) {
 	constPool = iConstPool;
+	parent    = iParent;
 	accessFlags			= streamLoader->readWord();
 	nameIndex			= streamLoader->readWord();
 	descriptorIndex	= streamLoader->readWord();
@@ -5698,7 +5889,7 @@ FieldInfo::FieldInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool) {
 	attributes = new AttributeInfo *[attributesCount];
 
 	for(int i=0; i<attributesCount; i++) {
-		attributes[i] = new AttributeInfo(streamLoader, constPool);
+		attributes[i] = new AttributeInfo(streamLoader, constPool, parent);
 	}
 }
 
@@ -5851,7 +6042,7 @@ void FieldInfo::addObjectField(ObjectInfo *objInstance) {
  * Stream
  */
 
-MethodInfo::MethodInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool) : FieldInfo(streamLoader, iConstPool) {
+MethodInfo::MethodInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool, Java *iParent) : FieldInfo(streamLoader, iConstPool, iParent) {
 	// Basically do nothing !!!
 }
 
@@ -5927,7 +6118,11 @@ unsigned long MethodInfo::runMethod(Frame *callerFrame) {
 		if(!globalClassStack->hasClass("java/lang/IllegalAccessException"))
 			globalClassStack->loadClass("java/lang/IllegalAccessException");
 		Java *exc = globalClassStack->getClass("java/lang/IllegalAccessException");
-		if(exc) return exc->instantiate();
+		if(exc) {
+			unsigned long exception = exc->instantiate();
+			callerFrame->push(exception);
+			exc->runMethod("<init>()V", callerFrame);
+		}
 	}
 	else {
 		CodeAttribute *myCode = getCode();
