@@ -14,6 +14,7 @@
 #include "Java.h"
 #include "Stack.h"
 #include "java_lang.h"
+#include "native/java/lang/others.h"
 
 class JThreadMain : public JThread {
 protected:
