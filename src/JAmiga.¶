@@ -23,6 +23,8 @@ C/C++ Preprozessor
 0
 1 "DEBUG" ""
 0
+1 "USE_JIT" ""
+0
 Defines (End)
 1 1 1
 0 0
@@ -76,7 +78,7 @@ Linker
 Run
 204 "" "" "" 0
 ""
--p2 java/util/Properties
+HelloWorld
 1 "CON://400/180/Storm Console/AUTO/WAIT/SCREEN StormScreen" "RAM:Output" "RAM:Input"
 1 0
 0 0 0 "" ""
@@ -138,8 +140,23 @@ File
 "Mnemonics.h"
 "monitor.h"
 "native/java/lang/reflect.h"
+"JIT.h"
 Storm Shell Project (Dependencies)
 "objects_debug/Java.o" "objects_debug/Java.debug"
+""
+1 1
+File
+1 "JIT.cpp"
+"JIT.cpp"
+"JIT.h"
+"Java.h"
+"Frame.h"
+"JavaStream.h"
+"Stack.h"
+"Mnemonics.h"
+"java_lang.h"
+Storm Shell Project (Dependencies)
+"objects_debug/JIT.o" "objects_debug/JIT.debug"
 ""
 1 1
 File
@@ -531,6 +548,14 @@ Storm Shell Project (Dependencies)
 0 0
 File
 2 "java_net.h"
+"java_net.h"
+Storm Shell Project (Dependencies)
+"" ""
+""
+0 0
+File
+2 "JIT.h"
+"JIT.h"
 Storm Shell Project (Dependencies)
 "" ""
 ""
@@ -541,6 +566,7 @@ Section
 7
 File
 10 "JAmiga"
+"JAmiga"
 Storm Shell Project (Dependencies)
 "" ""
 ""
