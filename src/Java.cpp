@@ -292,6 +292,10 @@ void Java::initializeStaticFields(ObjectInfo *objInf) {
 }
 
 void *Java::sendMessage(int messageType, unsigned long hashRef, char *message) {
+	return sendMessage(messageType, hashRef, message, 0L);
+}
+
+void *Java::sendMessage(int messageType, unsigned long hashRef, char *message, unsigned long size) {
 	struct MsgPort *mainport;
 	struct MsgPort *replyport;
 	struct Message *replyMsg;
@@ -304,6 +308,7 @@ void *Java::sendMessage(int messageType, unsigned long hashRef, char *message) {
 		mainMsg->amigaMessage.mn_Length = sizeof(struct java_message);
 		mainMsg->messageType   = messageType;
 		mainMsg->hashRef       = hashRef;
+		mainMsg->sizeRef		  = size;
 		mainMsg->message		  = message;
 
 		if(replyport = CreatePort(NULL,0)) {
