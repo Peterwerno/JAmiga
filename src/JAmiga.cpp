@@ -23,7 +23,7 @@
 #include "JavaStream.h"
 #include <intuition/intuitionbase.h>
 
-#include<math.h>
+#include <math.h>
 
 ThreadStack *globalThreadStack;
 ClassStack  *globalClassStack;

@@ -152,9 +152,10 @@ void setupMainClass(int argc, char* argv[]) {
 	unsigned long hash;
 	JThreadMain *thClass = (JThreadMain *)globalClassStack->getClass("java/lang/ThreadMain");
 
-	if((argc > 0) && thClass) {
+	if ((argc > 0) && thClass) {
 		hash = globalObjectStack->getNewInstance(thClass);
-		if(argc > 0) thClass->setMainClass(argv[0], argc, argv);
+		for(int i = 0; argv[0][i]; i++) if (argv[0][i] == '.') argv[0][i] = '/';
+		thClass->setMainClass(argv[0], argc, argv);
 		globalThreadStack->pushNew(hash);
 	}
 }
@@ -264,7 +265,7 @@ void monitor(int argc, char* argv[]) {
 			CreateNewProcTags(NP_Entry, startThread,NP_StackSize, 262144,NP_Name, "java_thread_1", TAG_END);
 		}
 		while(globalThreadStack->getTotalThreads()) {
-			signals = Wait (portsig | SIGBREAKF_CTRL_C);
+			signals = Wait(portsig | SIGBREAKF_CTRL_C);
 			if(signals & SIGBREAKF_CTRL_C) {
 				// Do kill all threads here ! (COME BACK !!!!)
 			}
