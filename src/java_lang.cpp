@@ -55,11 +55,9 @@ JavaLangLoader::~JavaLangLoader() {
 
 int JavaLangLoader::handleClass(char *className) {
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Requesting class: %s\n", className);
-		Permit();
-	}
+	Forbid();
+	printf("Requesting class: %s\n", className);
+	Permit();
 #endif
 	if(!strcmp(className, "java/lang/Object")) return 1;
 	if(!strcmp(className, "java/lang/String")) return 1;
@@ -69,7 +67,6 @@ int JavaLangLoader::handleClass(char *className) {
 	if(!strcmp(className, "java/lang/Math")) return 1;
 	if(!strcmp(className, "java/lang/StrictMath")) return 1;
 	if(!strcmp(className, "java/lang/StringBuffer")) return 1;
-	if(!strcmp(className, "java/lang/Throwable")) return 1;
 	if(!strcmp(className, "java/lang/Thread")) return 1;
 	if(!strcmp(className, "java/lang/ThreadMain")) return 1;
 	if(!strcmp(className, "java/lang/System")) return 1;
@@ -106,7 +103,6 @@ Java *JavaLangLoader::loadClass(char *className) {
 	if(!strcmp(className, "java/lang/Math")) return new JMath();
 	if(!strcmp(className, "java/lang/StrictMath")) return new JStrictMath();
 	if(!strcmp(className, "java/lang/StringBuffer")) return new JStringBuffer();
-	if(!strcmp(className, "java/lang/Throwable")) return new JThrowable();
 	if(!strcmp(className, "java/lang/Thread")) return new JThread();
 	if(!strcmp(className, "java/lang/ThreadMain")) return new JThreadMain();
 	if(!strcmp(className, "java/lang/System")) return new JSystem();
@@ -161,13 +157,10 @@ JObject::~JObject() {
  */
 
 unsigned long JObject::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JObject::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JObject::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>()V")) return j_init(callerFrame);
@@ -405,13 +398,10 @@ JString::~JString() {
 }
 
 unsigned long JString::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JString::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JString::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>()V")) return j_init(callerFrame);
@@ -1539,7 +1529,6 @@ unsigned long JString::j_getCharsIIACI(Frame *callerFrame) {
  */
 
 unsigned long JString::j_hashCode(Frame *callerFrame) {
-	if(1) return 0L; // COME BACK !!!!
 	unsigned long me = callerFrame->pop();
 
 	// Get My ObjectInfo
@@ -2822,13 +2811,10 @@ JClass::~JClass() {
 }
 
 unsigned long JClass::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JClass::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JClass::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "forName(Ljava/lang/String;)Ljava/lang/Class;")) return j_forNameL(callerFrame);
@@ -3440,13 +3426,10 @@ JCompiler::~JCompiler() {
 }
 
 unsigned long JCompiler::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JCompiler::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JCompiler::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "command(Ljava/lang/Object;)Ljava/lang/Object;")) return j_commandL(callerFrame);
@@ -3535,11 +3518,9 @@ unsigned long JCompiler::j_enable(Frame *callerFrame) {
 //<
 JMath::JMath() {
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("In the MATH-Constructor !!!!\n");
-		Permit();
-	}
+	Forbid();
+	printf("In the MATH-Constructor !!!!\n");
+	Permit();
 #endif
 	JavaStream *myStream = new JavaFileStream("java/lang/Math.class");
 	load(myStream);
@@ -3556,13 +3537,10 @@ JMath::~JMath() {
 }
 
 unsigned long JMath::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JMath::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JMath::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "abs(D)D")) return j_absD(callerFrame);
@@ -4318,13 +4296,10 @@ JStringBuffer::~JStringBuffer() {
 }
 
 unsigned long JStringBuffer::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JStringBuffer::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JStringBuffer::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>()V")) return j_init(callerFrame);
@@ -5815,187 +5790,6 @@ unsigned long JStringBuffer::j_toString(Frame *callerFrame) {
 
 //>
 /*
- * JJJJJ TTTTT H   H RRRR   OOO  W   W  AAA  BBBB  L     EEEEE
- *     J   T   H   H R   R O   O W   W A   A B   B L     E
- *     J   T   HHHHH RRRR  O   O W W W AAAAA BBBB  L     EEE
- * J   J   T   H   H R   R O   O WW WW A   A B   B L     E
- *  JJJ    T   H   H R   R  OOO  W   W A   A BBBB  LLLLL EEEEE
- */
-//<
-
-JThrowable::JThrowable() {
-	JavaStream *myStream = new JavaFileStream("java/lang/Throwable.class");
-	load(myStream);
-	delete myStream;
-}
-
-JThrowable::~JThrowable() {
-	// Do nothing
-}
-
-unsigned long JThrowable::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
-#ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JThrowable::%s\n", methodName);
-		Permit();
-	}
-#endif
-	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
-	if(!strcmp(methodName, "<init>()V")) return j_init(callerFrame);
-	if(!strcmp(methodName, "<init>(Ljava/lang/String;)V")) return j_initL(callerFrame);
-
-	if(!strcmp(methodName, "fillInStackTrace()Ljava/lang/Throwable;")) return j_fillInStackTrace(callerFrame);
-	if(!strcmp(methodName, "getLocalizedMessage()Ljava/lang/String;")) return j_getLocalizedMessage(callerFrame);
-	if(!strcmp(methodName, "getMessage()Ljava/lang/String;")) return j_getMessage(callerFrame);
-	if(!strcmp(methodName, "printStackTrace()V")) return j_printStackTrace(callerFrame);
-	if(!strcmp(methodName, "printStackTrace(Ljava/io/PrintStream;)V")) return j_printStackTraceL(callerFrame);
-	if(!strcmp(methodName, "printStackTrace(Ljava/io/PrintWriter;)V")) return j_printStackTraceL2(callerFrame);
-	if(!strcmp(methodName, "toString()Ljava/lang/String;")) return j_toString(callerFrame);
-	return Java::runMethod(methodName, callerFrame);
-}
-
-/* j_clinit
- *
- * Initialize the class
- */
-
-unsigned long JThrowable::j_clinit(Frame *callerFrame) {
-	return 0L;
-}
-
-/* j_init
- *
- * Initialize class
- */
-
-unsigned long JThrowable::j_init(Frame *callerFrame) {
-	unsigned long me = callerFrame->pop();
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
-	if(objInf) {
-		objInf->addField("<message>", "Ljava/lang/String;");
-		ObjectField *field = objInf->getField("<message>");
-		if(field) {
-			JString *strCl = (JString *)globalClassStack->getClass("java/lang/String");
-			unsigned long strRef = strCl->instantiate();
-			strCl->initStringFromCString(strRef, "Exception");
-			field->setLong(strRef);
-		}
-		return 0L;
-	}
-	else
-		return newException("java/lang/NullPointerException", callerFrame);
-}
-
-/* j_initL
- *
- * Initialize Class with message
- */
-
-unsigned long JThrowable::j_initL(Frame *callerFrame) {
-	unsigned long strRef = callerFrame->pop();
-	unsigned long me = callerFrame->pop();
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
-	if(objInf) {
-		objInf->addField("<message>", "Ljava/lang/String;");
-		ObjectField *field = objInf->getField("<message>");
-		if(field) field->setLong(strRef);
-		return 0L;
-	}
-	else
-		return newException("java/lang/NullPointerException", callerFrame);
-}
-
-/* j_fillInStackTrace
- *
- * Fills the stack trace .... hmmm
- */
-
-unsigned long JThrowable::j_fillInStackTrace(Frame *callerFrame) {
-	unsigned long me = callerFrame->pop();
-	// COME BACK !!!!
-	callerFrame->push(me);
-	return 0;
-}
-
-/* j_getLocalizedMessage
- *
- * Returns the message localized
- */
-
-unsigned long JThrowable::j_getLocalizedMessage(Frame *callerFrame) {
-	// COME BACK !!!!
-	return j_getMessage(callerFrame);
-}
-
-/* j_getMessage
- *
- * Returns the MEssage
- */
-
-unsigned long JThrowable::j_getMessage(Frame *callerFrame) {
-	unsigned long me = callerFrame->pop();
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
-	if(objInf) {
-		ObjectField *field = objInf->getField("<message>");
-		if(field)
-			callerFrame->push(field->getLong());
-		else
-			callerFrame->push(0xFF000000L);
-		return 0L;
-	}
-	else
-		return newException("java/lang/NullPointerException", callerFrame);
-}
-
-/* j_printStackTrace
- *
- * Prints Stack Trace !
- */
-
-unsigned long JThrowable::j_printStackTrace(Frame *callerFrame) {
-	unsigned long me = callerFrame->pop();
-	// COME BACK !!!!
-	return 0L;
-}
-
-/* j_printStackTraceL
- *
- * Prints Stack Trace to Stream !
- */
-
-unsigned long JThrowable::j_printStackTraceL(Frame *callerFrame) {
-	unsigned long streamRef = callerFrame->pop();
-	unsigned long me = callerFrame->pop();
-	// COME BACK !!!!
-	return 0L;
-}
-
-/* j_printStackTraceL2
- *
- * Prints Stack Trace to printwriter !
- */
-
-unsigned long JThrowable::j_printStackTraceL2(Frame *callerFrame) {
-	unsigned long wrtRef = callerFrame->pop();
-	unsigned long me = callerFrame->pop();
-	// COME BACK !!!!
-	return 0L;
-}
-
-/* j_toString
- *
- * Converts to String
- */
-
-unsigned long JThrowable::j_toString(Frame *callerFrame) {
-	return j_getMessage(callerFrame);
-}
-
-//>
-
-/*
  * JJJJJ TTTTT H   H RRRR  EEEEE  AAA  DDDD
  *     J   T   H   H R   R E     A   A D   D
  *     J   T   HHHHH RRRR  EEE   AAAAA D   D
@@ -6018,13 +5812,10 @@ JThread::~JThread() {
 }
 
 unsigned long JThread::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JThread::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JThread::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>()V")) return j_init(callerFrame);
@@ -6883,13 +6674,10 @@ void JThreadMain::setMainClass(char *className, int argc, char* argv[]) {
 }
 
 unsigned long JThreadMain::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JThreadMain::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JThreadMain::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "run()V")) return j_run(callerFrame);
@@ -6967,13 +6755,10 @@ JThreadGroup::~JThreadGroup() {
 }
 
 unsigned long JThreadGroup::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JThreadGroup::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JThreadGroup::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>(Ljava/lang/String;)V")) return j_initL(callerFrame);
@@ -7519,13 +7304,10 @@ JThreadLocal::~JThreadLocal() {
 }
 
 unsigned long JThreadLocal::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JThreadLocal::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JThreadLocal::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>()V")) return j_init(callerFrame);
@@ -7653,13 +7435,10 @@ JSystem::~JSystem() {
 }
 
 unsigned long JSystem::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JSystem::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JSystem::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "arraycopy(Ljava/lang/Object;ILjava/lang/Object;II)V")) return j_arraycopyLILII(callerFrame);
@@ -7687,33 +7466,123 @@ unsigned long JSystem::runMethod(char *methodName, Frame *callerFrame) {
 }
 
 void JSystem::initializeStaticFields(ObjectInfo *obj) {
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 1\n");
+	Permit();
+#endif
 	Java::initializeStaticFields(obj);
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 2\n");
+	Permit();
+#endif
 
 	if(!globalClassStack->hasClass("java/lang/JSystem_PrintStream"))
 		globalClassStack->loadClass("java/lang/JSystem_PrintStream");
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 3\n");
+	Permit();
+#endif
 	if(!globalClassStack->hasClass("java/lang/JSystem_InputStream"))
 		globalClassStack->loadClass("java/lang/JSystem_InputStream");
 
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 4\n");
+	Permit();
+#endif
 	Java *inStream = globalClassStack->getClass("java/lang/JSystem_InputStream");
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 5\n");
+	Permit();
+#endif
 	Java *outStream= globalClassStack->getClass("java/lang/JSystem_PrintStream");
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 6\n");
+	Permit();
+#endif
 
 	if(obj && inStream && outStream) {
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 7\n");
+	Permit();
+#endif
 		unsigned long hash;
 
 		obj->addField("err", "Ljava/io/PrintStream;");
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 8\n");
+	Permit();
+#endif
 		obj->addField("out", "Ljava/io/PrintStream;");
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 9\n");
+	Permit();
+#endif
 		obj->addField("in",  "Ljava/io/InputStream;");
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 10\n");
+	Permit();
+#endif
 
 		hash = outStream->instantiate();
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 11\n");
+	Permit();
+#endif
 		ObjectField *field = obj->getField("out");
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 12\n");
+	Permit();
+#endif
 		if(field) field->setLong(hash);
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 13\n");
+	Permit();
+#endif
 		field = obj->getField("err");
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 14\n");
+	Permit();
+#endif
 		if(field) field->setLong(hash);
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 15\n");
+	Permit();
+#endif
 
 		hash = inStream->instantiate();
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 16\n");
+	Permit();
+#endif
 
 		field = obj->getField("in");
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 17\n");
+	Permit();
+#endif
 		if(field) field->setLong(hash);
+#ifdef JDEBUG2
+	Forbid();
+	printf("JSystem::initializeStaticFields Line 18\n");
+	Permit();
+#endif
 	}
 }
 
@@ -7746,7 +7615,14 @@ unsigned long JSystem::addProperty(Frame *callerFrame, unsigned long propHash, c
 
 unsigned long JSystem::j_clinit(Frame *callerFrame) {
 	ObjectInfo *objInf = globalObjectStack->getObjectInfo(classHashRef);
+	return 0L;
 	if(objInf) {
+#ifdef JDEBUG
+	Forbid();
+	printf("Step 1: Add Properties\n");
+	Permit();
+#endif
+
 		// #1: add Properties
 
 		objInf->addField("props", "Ljava/util/Properties;");
@@ -7757,12 +7633,9 @@ unsigned long JSystem::j_clinit(Frame *callerFrame) {
 		if(propCl && field) {
 			unsigned long propRef = propCl->instantiate();
 			field->setLong(propRef);
-			callerFrame->push(propRef);
-			unsigned long exc = propCl->runMethod("<init>()V", callerFrame);
-			if(exc != 0L) return exc;
 
 			addProperty(callerFrame, propRef, "java.runtime.name", "Java(TM) 2 Runtime Environment");
-/*			addProperty(callerFrame, propRef, "java.vm.version", "1.3.1_01-prealpha");
+			addProperty(callerFrame, propRef, "java.vm.version", "1.3.1_01-prealpha");
 			addProperty(callerFrame, propRef, "java.vm.vendor", "Peter Werno");
 			addProperty(callerFrame, propRef, "path.separator", "/");
 			addProperty(callerFrame, propRef, "java.vm.name", "JAmiga Client VM");
@@ -7796,11 +7669,16 @@ unsigned long JSystem::j_clinit(Frame *callerFrame) {
 			addProperty(callerFrame, propRef, "java.vendor", "Sun Microsystems Inc.");
 			addProperty(callerFrame, propRef, "sun.cpu.endian", "big");
 			addProperty(callerFrame, propRef, "sun.io.unicode.encoding", "UnicodeLittle");
-			addProperty(callerFrame, propRef, "sun.cpu.isalist", "68000 68K 68020 68030 68040 68060 PPC"); */
+			addProperty(callerFrame, propRef, "sun.cpu.isalist", "68000 68K 68020 68030 68040 68060 PPC");
 		}
 	}
 	else
 		return newException("java/lang/ExceptionInInitlizerError", callerFrame);
+#ifdef JDEBUG
+	Forbid();
+	printf("finished !\n");
+	Permit();
+#endif
 	return 0L;
 }
 
@@ -8286,9 +8164,29 @@ unsigned long JSystem::j_setSecurityManagerL(Frame *callerFrame) {
  */
 //<
 JSystem_PrintStream::JSystem_PrintStream() : Java() {
+#ifdef JDEBUG2
+	Forbid();
+	printf("<JSystem_PrintStream> Line 1\n");
+	Permit();
+#endif
 	JavaStream *myStream = new JavaFileStream("java/io/PrintStream.class");
+#ifdef JDEBUG2
+	Forbid();
+	printf("<JSystem_PrintStream> Line 2\n");
+	Permit();
+#endif
 //	load(myStream);
+#ifdef JDEBUG2
+	Forbid();
+	printf("<JSystem_PrintStream> Line 3\n");
+	Permit();
+#endif
 	delete myStream;
+#ifdef JDEBUG2
+	Forbid();
+	printf("<JSystem_PrintStream> Line 4\n");
+	Permit();
+#endif
 }
 
 JSystem_PrintStream::~JSystem_PrintStream() {
@@ -8296,13 +8194,10 @@ JSystem_PrintStream::~JSystem_PrintStream() {
 }
 
 unsigned long JSystem_PrintStream::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JSystem_PrintStream::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JSystem_PrintStream::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<init>(Ljava/io/OutputStream;)V")) return j_initL(callerFrame);
 	if(!strcmp(methodName, "<init>(Ljava/io/OutputStream;Z)V")) return j_initLZ(callerFrame);
@@ -8636,14 +8531,12 @@ void JSystem_PrintStream::printString(char *str) {
 	Permit();
 
 #ifdef JDEBUG2
-	if(debug) {
-		Forbid();
-		printf("String to Print: %s\n", str);
-		Permit();
-	}
+	Forbid();
+	printf("String to Print: %s\n", str);
+	Permit();
 #endif
 
-#ifndef USESTDOUT
+#ifndef USEPRINTPORT
 	struct MsgPort *mainport;
 	struct MsgPort *replyport;
 	struct Message *replyMsg;
@@ -8674,10 +8567,6 @@ void JSystem_PrintStream::printString(char *str) {
 
 		delete mainMsg;
 	}
-#else
-	Forbid();
-	printf(str);
-	Permit();
 #endif
 }
 
@@ -8726,13 +8615,10 @@ JSystem_InputStream::~JSystem_InputStream() {
 }
 
 unsigned long JSystem_InputStream::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JSystem_InputStream::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JSystem_InputStream::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	return Java::runMethod(methodName, callerFrame);
@@ -8766,13 +8652,10 @@ JArray::~JArray() {
 }
 
 unsigned long JArray::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JArray::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JArray::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	return Java::runMethod(methodName, callerFrame);
@@ -8780,14 +8663,39 @@ unsigned long JArray::runMethod(char *methodName, Frame *callerFrame) {
 
 unsigned long JArray::create(int type, unsigned long size) {
 	unsigned long retVal = instantiate();
+#ifdef JDEBUG
+	Forbid();
+	printf("JArray::create Line 1\n");
+	Permit();
+#endif
 
 	if(retVal != 0xFF000000L) {
+#ifdef JDEBUG
+	Forbid();
+	printf("JArray::create Line 2\n");
+	Permit();
+#endif
 		ObjectInfo *objInf = globalObjectStack->getObjectInfo(retVal);
+#ifdef JDEBUG
+	Forbid();
+	printf("JArray::create Line 3\n");
+	Permit();
+#endif
 		if(objInf) {
+#ifdef JDEBUG
+	Forbid();
+	printf("JArray::create Line 4\n");
+	Permit();
+#endif
 			objInf->addField("<dim>", "G");
 			objInf->addField("<size>", "G");
 			objInf->addField("<type>", "G");
 			objInf->addField("<content>", "G");
+#ifdef JDEBUG
+	Forbid();
+	printf("JArray::create Line 5\n");
+	Permit();
+#endif
 
 			ObjectField *field = objInf->getField("<type>");
 			if(field) field->setLong(type);
@@ -8796,6 +8704,11 @@ unsigned long JArray::create(int type, unsigned long size) {
 			field = objInf->getField("<dim>");
 			if(field) field->setLong(1L);
 			field = objInf->getField("<content>");
+#ifdef JDEBUG
+	Forbid();
+	printf("JArray::create Line 6\n");
+	Permit();
+#endif
 
 			unsigned char *myPtr = NULL;
 
@@ -8834,7 +8747,6 @@ unsigned long JArray::create(int type, unsigned long size) {
 								myPtr[i] = 0;
 						}
 					}
-					break;
 
 				case JAVA_ARRAY_LONG:
 				case JAVA_ARRAY_DOUBLE:
@@ -8845,21 +8757,24 @@ unsigned long JArray::create(int type, unsigned long size) {
 					break;
 			}
 			if(field) field->setGeneric((char *)myPtr);
+#ifdef JDEBUG
+	Forbid();
+	printf("JArray::create Line 7\n");
+	Permit();
+#endif
 		}
 	}
 
+#ifdef JDEBUG
+	Forbid();
+	printf("JArray::create Line 8\n");
+	Permit();
+#endif
 	return retVal;
 }
 
 unsigned long JArray::aCreate(char *className, unsigned long size) {
 	unsigned long retVal = create(JAVA_ARRAY_REF, size);
-#ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Creating array of type %s, size %i\n", className, (int)size);
-		Permit();
-	}
-#endif
 
 	if(retVal != 0xFF000000L) {
 		ObjectInfo *objInf = globalObjectStack->getObjectInfo(retVal);
@@ -8872,13 +8787,6 @@ unsigned long JArray::aCreate(char *className, unsigned long size) {
 				field->setGeneric(clNameCopy);
 			}
 		}
-#ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("All SHOULD be fine !!!\n");
-		Permit();
-	}
-#endif
 	}
 
 	return retVal;
@@ -8990,13 +8898,10 @@ unsigned long JBoolean::instantiate() {
 }
 
 unsigned long JBoolean::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JBoolean::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JBoolean::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>(Z)V")) return j_initZ(callerFrame);
@@ -9290,13 +9195,10 @@ unsigned long JByte::instantiate() {
 }
 
 unsigned long JByte::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JByte::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JByte::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>(B)V")) return j_initB(callerFrame);
@@ -9882,13 +9784,10 @@ unsigned long JCharacter::instantiate() {
 }
 
 unsigned long JCharacter::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JCharacter::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JCharacter::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>(C)V")) return j_initC(callerFrame);
@@ -10697,13 +10596,10 @@ unsigned long JDouble::instantiate() {
 }
 
 unsigned long JDouble::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JDouble::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JDouble::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>(D)V")) return j_initD(callerFrame);
@@ -11371,13 +11267,10 @@ unsigned long JFloat::instantiate() {
 }
 
 unsigned long JFloat::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JFloat::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JFloat::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>(D)V")) return j_initD(callerFrame);
@@ -12031,13 +11924,10 @@ unsigned long JInteger::instantiate() {
 }
 
 unsigned long JInteger::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JInteger::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JInteger::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>(I)V")) return j_initI(callerFrame);
@@ -12808,13 +12698,10 @@ unsigned long JLong::instantiate() {
 }
 
 unsigned long JLong::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JLong::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JLong::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>(J)V")) return j_initJ(callerFrame);
@@ -13583,13 +13470,10 @@ unsigned long JShort::instantiate() {
 }
 
 unsigned long JShort::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JShort::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JShort::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "<init>(S)V")) return j_initS(callerFrame);
@@ -14176,13 +14060,10 @@ unsigned long JVoid::instantiate() {
 }
 
 unsigned long JVoid::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JVoid::%s\n", methodName);
-		Permit();
-	}
+	Forbid();
+	printf("Running JVoid::%s\n", methodName);
+	Permit();
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	return Java::runMethod(methodName, callerFrame);
