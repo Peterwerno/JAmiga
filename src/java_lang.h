@@ -7,16 +7,6 @@
 #ifndef JAVA_LANG_H
 #define JAVA_LANG_H
 
-#define JAVA_ARRAY_REF		3
-#define JAVA_ARRAY_BOOLEAN	4
-#define JAVA_ARRAY_CHAR		5
-#define JAVA_ARRAY_FLOAT	6
-#define JAVA_ARRAY_DOUBLE	7
-#define JAVA_ARRAY_BYTE		8
-#define JAVA_ARRAY_SHORT	9
-#define JAVA_ARRAY_INT		10
-#define JAVA_ARRAY_LONG		11
-
 #include "Java.h"
 #include "Stack.h"
 
@@ -116,7 +106,11 @@ public:
 	
 	virtual void initStringFromConst(unsigned long hashRef, ConstPoolItem *cpi);
 	virtual void initStringFromCString(unsigned long hashRef, char *content);
+	
+	virtual void print(unsigned long hashRef);
 };
+
+#ifdef USE_OLD_JCLASS
 
 class JClass : public Java {
 	virtual unsigned long j_clinit(Frame *callerFrame);
@@ -164,9 +158,7 @@ public:
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
 };
 
-class JClassLoader : public Java {
-	
-};
+#endif
 
 class JCompiler : public Java {
 protected:
@@ -332,6 +324,8 @@ public:
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
 };
 
+#ifdef USE_OLD_JTHREAD
+
 class JThread : public Java {
 protected:
 	virtual unsigned long j_clinit(Frame *callerFrame);
@@ -386,6 +380,8 @@ public:
 	
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
 };
+
+#endif
 
 class JThreadGroup : public Java {
 protected:
@@ -528,6 +524,8 @@ public:
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
 };
 
+#ifdef USE_OLD_JARRAY
+
 class JArray : public Java {
 protected:
 	virtual unsigned long j_clinit(Frame *callerFrame);
@@ -549,5 +547,7 @@ public:
 	
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
 };
+
+#endif
 
 #endif
