@@ -304,7 +304,7 @@ void monitor(int argc, char* argv[]) {
 				// A Message has arrived!
 				while(msg = GetMsg(port)) {
 					struct java_message *currentMessage = (struct java_message*)msg;
-D( kprintf("Request arrived, type %ld, threads: %ld\n", (int)currentMessage->messageType, (int)globalThreadStack->getTotalThreads()) );
+					D( if(debug) kprintf("Request arrived, type %ld, threads: %ld\n", (int)currentMessage->messageType, (int)globalThreadStack->getTotalThreads()) );
 					switch(currentMessage->messageType) {
 						case MESSAGE_TYPE_WHICHTHREAD:
 							if(globalThreadStack->newStackSize() > 0)
@@ -426,11 +426,8 @@ D( kprintf("Request arrived, type %ld, threads: %ld\n", (int)currentMessage->mes
 							ReplyMsg(msg);
 							break;
 						case MESSAGE_TYPE_WRITESTDOUT:
-//							Forbid();
-							D( kprintf("Writing to StdOut: %s\n", currentMessage->message) );
+							D( if(debug) kprintf("Writing to StdOut: %s\n", currentMessage->message) );
 							PutStr(currentMessage->message);
-//							Printf("%s", currentMessage->message);
-//							Permit();
 							ReplyMsg(msg);
 							break;
 						case MESSAGE_TYPE_NEWTHREAD:
