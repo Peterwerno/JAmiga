@@ -204,9 +204,9 @@ void monitor(int argc, char* argv[]) {
 						case MESSAGE_TYPE_MONITOREXIT:
 							break;
 						case MESSAGE_TYPE_WRITESTDOUT:
-							Forbid();
-							printf("%s", currentMessage->message);
-							Permit();
+//							Forbid();
+							Printf("%s", currentMessage->message);
+//							Permit();
 							ReplyMsg(msg);
 							break;
 						case MESSAGE_TYPE_NEWTHREAD:
@@ -237,6 +237,7 @@ void monitor(int argc, char* argv[]) {
 
 	Forbid();
 	printf("Total Number of prints: %i\n", (int)count);
+	Permit();
 
 	Delay(20);
 }
