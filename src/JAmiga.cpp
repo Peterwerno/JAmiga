@@ -33,34 +33,14 @@ FileStack   *globalFileStack;
 
 struct IntuitionBase *IntuitionBase;
 struct Library *GfxBase;
-struct Library *SocketBase;
-struct SignalSemaphore *SocketBaseLock = NULL;
-
-int openAllSemaphores() {
-	if(SocketBaseLock = new SignalSemaphore) {
-		InitSemaphore(SocketBaseLock);
-		return 1;
-	}
-	return 0;
-}
 
 int openAllLibraries() {
 	IntuitionBase =  NULL;
 	GfxBase = NULL;
-	SocketBase = NULL;
 
 	if(IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library", 33L)) {
 		if(GfxBase = OpenLibrary("graphics.library", 33L)) {
-			if(SocketBase = OpenLibrary("bsdsocket.library", 0L)) {
-				return openAllSemaphores();
-			}
-			else {
-				CloseLibrary(GfxBase);
-				CloseLibrary((Library *)IntuitionBase);
-				IntuitionBase = NULL;
-				GfxBase = NULL;
-				return 0;
-			}
+			return 1;
 		}
 		else {
 			CloseLibrary((Library *)IntuitionBase);
@@ -74,11 +54,6 @@ int openAllLibraries() {
 void closeAllLibraries() {
 	if(GfxBase) CloseLibrary(GfxBase);
 	if(IntuitionBase) CloseLibrary((Library *)IntuitionBase);
-	if(SocketBase) CloseLibrary(SocketBase);
-}
-
-void closeAllSemaphores() {
-	if(SocketBaseLock) delete SocketBaseLock;
 }
 
 int main(int argc, char *argv[]) {
@@ -118,7 +93,6 @@ int main(int argc, char *argv[]) {
 		else
 			printf("Cannot allocate sufficient memory for Virtual Machine!\n");
 
-		closeAllSemaphores();
 		closeAllLibraries();
 	}
 	else {
