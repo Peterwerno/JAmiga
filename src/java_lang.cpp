@@ -8675,6 +8675,7 @@ unsigned long JSystem_PrintStream::runMethod(char *methodName, Frame *callerFram
 	if(!strcmp(methodName, "println(Ljava/lang/String;)V")) return j_printlnL2(callerFrame);
 	if(!strcmp(methodName, "setError()V")) return j_setError(callerFrame);
 	if(!strcmp(methodName, "write([BII)V")) return j_writeABII(callerFrame);
+	if(!strcmp(methodName, "write([B)V")) return j_writeAB(callerFrame);
 	if(!strcmp(methodName, "write(I)V")) return j_writeI(callerFrame);
 	return Java::runMethod(methodName, callerFrame);
 }
@@ -9031,12 +9032,58 @@ unsigned long JSystem_PrintStream::j_setError(Frame *callerFrame) {
 	return 0;
 }
 
+unsigned long JSystem_PrintStream::j_writeAB(Frame *callerFrame) {
+	unsigned long arrRef = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	ObjectInfo *arrInf = globalObjectStack->getObjectInfo(arrRef);
+	if(!arrInf) return newException("java/lang/NullPointerException", callerFrame);
+
+	unsigned long arrSize = 0L;
+	char *arrContent = NULL;
+
+	ObjectField *field = arrInf->getField("<size>");
+	if(field) arrSize = field->getLong();
+	field = arrInf->getField("<content>");
+	if(field) arrContent = (char *)field->getGeneric();
+
+	if(!arrContent) return newException("java/lang/NullPointerException", callerFrame);
+
+	char *myBuf = new char[arrSize+1];
+	if(!myBuf) return newException("java/lang/OutOfMemoryError", callerFrame);
+	for(int i=0; i<arrSize; i++) myBuf[i] = arrContent[i];
+	myBuf[arrSize] = 0;
+	printString(myBuf);
+	delete[] myBuf;
+	return 0;
+}
+
 unsigned long JSystem_PrintStream::j_writeABII(Frame *callerFrame) {
-	// COME BACK !!!!
-	callerFrame->pop();
-	callerFrame->pop();
-	callerFrame->pop();
-	callerFrame->pop();
+	unsigned long len = callerFrame->pop();
+	unsigned long ofs = callerFrame->pop();
+	unsigned long arrRef = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	ObjectInfo *arrInf = globalObjectStack->getObjectInfo(arrRef);
+	if(!arrInf) return newException("java/lang/NullPointerException", callerFrame);
+
+	unsigned long arrSize = 0L;
+	char *arrContent = NULL;
+
+	ObjectField *field = arrInf->getField("<size>");
+	if(field) arrSize = field->getLong();
+	field = arrInf->getField("<content>");
+	if(field) arrContent = (char *)field->getGeneric();
+
+	if(!arrContent) return newException("java/lang/NullPointerException", callerFrame);
+	if((ofs >= arrSize) || (ofs+len > arrSize)) return newException("java/lang/ArrayIndexOutOfBoundsException", callerFrame);
+
+	char *myBuf = new char[len+1];
+	if(!myBuf) return newException("java/lang/OutOfMemoryError", callerFrame);
+	for(int i=0; i<len; i++) myBuf[i] = arrContent[ofs+i];
+	myBuf[len] = 0;
+	printString(myBuf);
+	delete[] myBuf;
 	return 0;
 }
 
@@ -9044,10 +9091,12 @@ unsigned long JSystem_PrintStream::j_writeI(Frame *callerFrame) {
 	unsigned long val = callerFrame->pop();
 	callerFrame->pop();
 
-	Forbid();
-//	printf("%c", (char)val);
-	Permit();
-
+	char *myBuf = new char[2];
+	if(!myBuf) return newException("java/lang/OutOfMemoryError", callerFrame);
+	myBuf[0] = (char)val;
+	myBuf[1] = 0;
+	printString(myBuf);
+	delete[] myBuf;
 	return 0;
 }
 //>
