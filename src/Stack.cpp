@@ -251,6 +251,9 @@ ClassStack::ClassStack() {
 	loaderCount  = 0;
 	classesCount = 0;
 	classPath    = "";
+	cpBackup     = NULL;
+	cpCount      = NULL;
+	classPathList= NULL;
 
 #ifdef JDEBUG
 	debugFile = fopen("debugout.txt", "w");
@@ -287,6 +290,10 @@ ClassStack::~ClassStack() {
 	if(classes) 	delete[] classes;
 	if(classNames)	delete[] classNames;
 
+	// Remove the stripped classpath-stuff
+	if(cpBackup) delete[] cpBackup;
+	if(classPathList) delete[] classPathList;
+
 #ifdef JDEBUG
 	if(debugFile) fclose(debugFile);
 #endif
@@ -294,7 +301,8 @@ ClassStack::~ClassStack() {
 
 #ifdef JDEBUG
 void ClassStack::debugLog(char *str) {
-	fprintf(debugFile, "%s\n", str);
+	if(debugFile)
+		fprintf(debugFile, "%s\n", str);
 }
 #endif
 
@@ -363,7 +371,7 @@ Java *ClassStack::loadClassNoObject(char *className) {
 
 	if(registerClass(retVal, className)) {
 #ifdef JDEBUG
-	fprintf(debugFile, "Class Loaded: %s\n", className);
+	if(debugFile) fprintf(debugFile, "Class Loaded: %s\n", className);
 #endif
 		return retVal;
 	}
@@ -445,6 +453,10 @@ int ClassStack::hasClass(char *className) {
 	return 0;
 }
 
+/* getClass
+ *
+ */
+
 Java *ClassStack::getClass(char *className) {
 	// REPLACE WITH QUICKSEARCH LATER, AS LIST IS ALREADY SORTED !!!!
 	if(!hasClass(className)) loadClass(className);
@@ -455,12 +467,89 @@ Java *ClassStack::getClass(char *className) {
 	return NULL;
 }
 
+/* setClassPath
+ *
+ * Sets the classpath-value. Attention, this is
+ * the single-string, comma-separated list
+ * of folders/jar-files of the classpath
+ */
+
 void ClassStack::setClassPath(char *newClassPath) {
 	classPath = newClassPath;
+	scanClasspath();
 }
+
+/* getClassPath
+ *
+ * returns the comma-separated list of
+ * the classpath.
+ */
 
 char *ClassStack::getClassPath() {
 	return classPath;
+}
+
+/* getClassPath(i)
+ *
+ * Returns the i-th entry in the classpath-list
+ */
+
+char *ClassStack::getClassPath(int i) {
+	if((i>=0) && (i<cpCount))
+		return classPathList[i];
+	else
+		return NULL;
+}
+
+/* getClassPathCount()
+ *
+ * Returns the number of entries in the classpath
+ */
+
+int ClassStack::getClassPathCount() {
+	return cpCount;
+}
+
+/* scanClasspath
+ *
+ * This method will browse the comma-separated
+ * List of entries in the classpath-variable
+ * and splits it up into an array of chars.
+ */
+
+void ClassStack::scanClasspath() {
+	if(classPathList) delete[] classPathList;
+	if(cpBackup) delete[] cpBackup;
+	cpCount = 1;
+	classPathList = NULL;
+
+	cpBackup = new char[strlen(classPath)+1];
+	strcpy(cpBackup, classPath);
+
+	// Count Semicolons:
+	char *cpIt = cpBackup;
+	while(*cpIt) {
+		if(*cpIt == ',') cpCount++;
+		cpIt++;
+	}
+
+	classPathList = new char* [cpCount];
+
+	// Now replace ; with 0 and arrange pointers
+
+	int cpPos = 1;
+	classPathList[0] = cpBackup;
+	cpIt = cpBackup;
+	while(*cpIt) {
+		if(*cpIt == ',') {
+			*cpIt = 0;
+			cpIt++;
+			classPathList[cpPos++] = cpIt;
+		}
+		cpIt++;
+	}
+
+	cpCount = cpPos;
 }
 
 //>
@@ -701,7 +790,7 @@ void ObjectInfo::addField(char *fieldName, char *fieldType) {
 	fieldsCount++;
 }
 
-/* getField
+/* getField(char *)
  *
  * searches a field in the list
  */
@@ -713,6 +802,27 @@ ObjectField *ObjectInfo::getField(char *fieldName) {
 	return NULL;
 }
 
+/* getField(int)
+ *
+ * returns the ith field from the list
+ */
+
+ObjectField *ObjectInfo::getField(int num) {
+	if((num >= 0) && (num <fieldsCount))
+		return fields[num];
+	else
+		return NULL;
+}
+
+/* getFieldCount
+ *
+ * returns the number of fields in the list
+ */
+
+int ObjectInfo::getFieldCount() {
+	return fieldsCount;
+}
+
 /* getClassHandler
  *
  * returns the Java - Object that handles this
@@ -722,6 +832,7 @@ ObjectField *ObjectInfo::getField(char *fieldName) {
 Java *ObjectInfo::getClassHandler() {
 	return classHandler;
 }
+
 //>
 /*
  *  OOO  BBBB  JJJJJ EEEEE  CCCC TTTTT FFFFF III EEEEE L     DDDD
