@@ -14,16 +14,23 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <debug.h>
 
 #include <clib/exec_protos.h>
 #include <clib/alib_protos.h>
 #include <clib/dos_protos.h>
 #include <dos/dostags.h>
 
+#include "native/java/lang/reflect.h"
 #include "java_lang.h"
-#include "java_util.h"
 #include "JavaStream.h"
 #include "monitor.h"
+
+#ifdef DEBUG
+#define D(x) x
+#else
+#define D(x)
+#endif
 
 #ifdef USE_OLD_JAVA_LANG_LOADER
 
@@ -552,6 +559,33 @@ void JString::initStringFromCString(unsigned long hashRef, char *content) {
 			field = objInf->getField("<content>");
 			if(field) field->setGeneric((char *)buf);
 		}
+	}
+}
+
+/* print
+ *
+ * print the content of a string to stdout
+ */
+
+void JString::print(unsigned long hashRef) {
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(hashRef);
+	if(!objInf) return;
+
+	ObjectField *field = objInf->getField("<length>");
+	if(!field) return;
+	unsigned long len = field->getLong();
+	field = objInf->getField("<content>");
+	if(!field) return;
+	unsigned short *content = (unsigned short *)field->getGeneric();
+
+	if(!content) return;
+
+	char strBuf[2];
+
+	strBuf[1] = 0;
+	for(int i=0; i<len; i++) {
+		strBuf[0] = (unsigned char)content[i];
+		printf(strBuf);
 	}
 }
 
@@ -2220,7 +2254,7 @@ unsigned long JString::j_toCharArray(Frame *callerFrame) {
 unsigned long JString::j_toLowerCase(Frame* callerFrame) {
 	unsigned long me = callerFrame->pop();
 	unsigned long locale = 0L;
-	int localeID = JAVA_LOCALE_US;	// The Default!
+	int localeID = 0; //JAVA_LOCALE_US;	// The Default!
 
 	// Get Default Locale ... COME BACK !!!!
 
@@ -2262,13 +2296,13 @@ unsigned long JString::j_toLowerCase(Frame* callerFrame) {
 		for(int i=0; i<size; i++) {
 			unsigned short code = myContent[i];
 			switch(localeID) {
-				case JAVA_LOCALE_GERMAN:
+/*				case JAVA_LOCALE_GERMAN:  // COME BACK !!!!
 				case JAVA_LOCALE_GERMANY:
 					if((code >= 65) && (code <= 90)) code += 32;
 					if(code == 142) code = 132;	// Ä
 					if(code == 153) code = 148;	// Ö
 					if(code == 154) code = 129;	// Ü
-					break;
+					break; */
 
 				default:  // Use US as default
 					if((code >= 65) && (code <= 90)) code += 32;
@@ -2302,7 +2336,7 @@ unsigned long JString::j_toLowerCase(Frame* callerFrame) {
 unsigned long JString::j_toLowerCaseL(Frame *callerFrame) {
 	unsigned long locale = callerFrame->pop();
 	unsigned long me = callerFrame->pop();
-	int localeID = JAVA_LOCALE_US;	// The Default!
+	int localeID = 0; //JAVA_LOCALE_US;	// The Default!
 
 	// Get Locale information ...
 
@@ -2333,13 +2367,13 @@ unsigned long JString::j_toLowerCaseL(Frame *callerFrame) {
 		for(int i=0; i<size; i++) {
 			unsigned short code = myContent[i];
 			switch(localeID) {
-				case JAVA_LOCALE_GERMAN:
+/*				case JAVA_LOCALE_GERMAN:	// COME BACK !!!!
 				case JAVA_LOCALE_GERMANY:
 					if((code >= 65) && (code <= 90)) code += 32;
 					if(code == 142) code = 132;	// Ä
 					if(code == 153) code = 148;	// Ö
 					if(code == 154) code = 129;	// Ü
-					break;
+					break; */
 
 				default:  // Use US as default
 					if((code >= 65) && (code <= 90)) code += 32;
@@ -2381,7 +2415,7 @@ unsigned long JString::j_toString(Frame *callerFrame) {
 unsigned long JString::j_toUpperCase(Frame *callerFrame) {
 	unsigned long me = callerFrame->pop();
 	unsigned long locale = 0L;
-	int localeID = JAVA_LOCALE_US;	// The Default!
+	int localeID = 0; // JAVA_LOCALE_US;	// The Default!
 
 	// Get Default Locale ... COME BACK !!!!
 
@@ -2423,13 +2457,13 @@ unsigned long JString::j_toUpperCase(Frame *callerFrame) {
 		for(int i=0; i<size; i++) {
 			unsigned short code = myContent[i];
 			switch(localeID) {
-				case JAVA_LOCALE_GERMAN:
+/*				case JAVA_LOCALE_GERMAN:	// COME BACK !!!!
 				case JAVA_LOCALE_GERMANY:
 					if((code >= 97) && (code <= 123)) code -= 32;
 					if(code == 132) code = 142;	// ä
 					if(code == 148) code = 153;	// ö
 					if(code == 129) code = 154;	// ü
-					break;
+					break; */
 
 				default:  // Use US as default
 					if((code >= 97) && (code <= 123)) code -= 32;
@@ -2463,7 +2497,7 @@ unsigned long JString::j_toUpperCase(Frame *callerFrame) {
 unsigned long JString::j_toUpperCaseL(Frame *callerFrame) {
 	unsigned long locale = callerFrame->pop();
 	unsigned long me = callerFrame->pop();
-	int localeID = JAVA_LOCALE_US;	// The Default!
+	int localeID = 0L; //JAVA_LOCALE_US;	// The Default!
 
 	// Get Locale-Information ...
 
@@ -2494,13 +2528,13 @@ unsigned long JString::j_toUpperCaseL(Frame *callerFrame) {
 		for(int i=0; i<size; i++) {
 			unsigned short code = myContent[i];
 			switch(localeID) {
-				case JAVA_LOCALE_GERMAN:
+/*				case JAVA_LOCALE_GERMAN:
 				case JAVA_LOCALE_GERMANY:
 					if((code >= 97) && (code <= 123)) code -= 32;
 					if(code == 132) code = 142;	// ä
 					if(code == 148) code = 153;	// ö
 					if(code == 129) code = 154;	// ü
-					break;
+					break; */
 
 				default:  // Use US as default
 					if((code >= 97) && (code <= 123)) code -= 32;
@@ -2808,6 +2842,9 @@ unsigned long JString::j_valueOfL(Frame *callerFrame) {
 
 
 //>
+
+#ifdef USE_OLD_JCLASS
+
 /*
  * JJJJJ  CCCC L      AAA   SSSS  SSSS
  *     J C     L     A   A S     S
@@ -2829,11 +2866,9 @@ JClass::~JClass() {
 unsigned long JClass::runMethod(char *methodName, Frame *callerFrame) {
 	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running JClass::%s\n", methodName);
-		Permit();
-	}
+//	if(debug) {
+		D( kprintf("Running JClass::%s\n", methodName) );
+//	}
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "forName(Ljava/lang/String;)Ljava/lang/Class;")) return j_forNameL(callerFrame);
@@ -3425,6 +3460,9 @@ unsigned long JClass::j_toString(Frame *callerFrame) {
 	return 0L;
 }
 //>
+
+#endif
+
 /*
  * JJJJJ  CCCC  OOO  M   M PPPP  III L     EEEEE RRRR
  *     J C     O   O MM MM P   P  I  L     E     R   R
@@ -6271,6 +6309,8 @@ unsigned long JThrowable::j_toString(Frame *callerFrame) {
 
 //>
 
+#ifdef USE_OLD_JTHREAD
+
 /*
  * JJJJJ TTTTT H   H RRRR  EEEEE  AAA  DDDD
  *     J   T   H   H R   R E     A   A D   D
@@ -7129,6 +7169,7 @@ unsigned long JThread::j_yield(Frame *callerFrame) {
 	return 0L;
 }
 
+#endif
 #ifdef USE_OLD_JTHREADMAIN
 //>
 /*
@@ -9146,6 +9187,9 @@ unsigned long JSystem_InputStream::j_clinit(Frame *callerFrame) {
 	return 0L;
 }
 //>
+
+#ifdef USE_OLD_JARRAY
+
 /*
  * JJJJJ  AAA  RRRR  RRRR   AAA  Y   Y
  *     J A   A R   R R   R A   A Y   Y
@@ -9358,4 +9402,4 @@ unsigned long JArray::j_clinit(Frame *callerFrame) {
 }
 
 //>
-
+#endif
