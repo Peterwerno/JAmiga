@@ -4288,6 +4288,10 @@ JThread::JThread() : Java() {
 	delete myStream;
 }
 
+JThread::JThread(int noload) : Java() {
+	// Do nothing !!!!
+}
+
 JThread::~JThread() {
 	// Do Nothing (yet)
 }
@@ -4307,8 +4311,40 @@ unsigned long JThread::runMethod(char *methodName, Frame *callerFrame) {
 	if(!strcmp(methodName, "<init>(Ljava/lang/ThreadGroup;Ljava/lang/Runnable;Ljava/lang/String;)V")) return j_initLLL(callerFrame);
 	if(!strcmp(methodName, "<init>(Ljava/lang/ThreadGroup;Ljava/lang/String;)V")) return j_initLL3(callerFrame);
 
-	if(!strcmp(methodName, "start()V")) return j_start(callerFrame);
+	if(!strcmp(methodName, "activeCount()I")) return j_activeCount(callerFrame);
+	if(!strcmp(methodName, "checkAccess()V")) return j_checkAccess(callerFrame);
+	if(!strcmp(methodName, "countStackFrames()I")) return j_countStackFrames(callerFrame);
+	if(!strcmp(methodName, "currentThread()Ljava/lang/Thread;")) return j_currentThread(callerFrame);
+	if(!strcmp(methodName, "destroy()V")) return j_destroy(callerFrame);
+	if(!strcmp(methodName, "dumpStack()V")) return j_dumpStack(callerFrame);
+	if(!strcmp(methodName, "enumerate([Ljava/lang/Thread;)I")) return j_enumerateAL(callerFrame);
+	if(!strcmp(methodName, "getContextClassLoader()Ljava/lang/ClassLoader;")) return j_getContextClassLoader(callerFrame);
+	if(!strcmp(methodName, "getName()Ljava/lang/String;")) return j_getName(callerFrame);
+	if(!strcmp(methodName, "getPriority()I")) return j_getPriority(callerFrame);
+	if(!strcmp(methodName, "getThreadGroup()Ljava/lang/ThreadGroup;")) return j_getThreadGroup(callerFrame);
+	if(!strcmp(methodName, "interrupt()V")) return j_interrupt(callerFrame);
+	if(!strcmp(methodName, "interrupted()Z")) return j_interrupted(callerFrame);
+	if(!strcmp(methodName, "isAlive()Z")) return j_isAlive(callerFrame);
+	if(!strcmp(methodName, "isDaemon()Z")) return j_isDaemon(callerFrame);
+	if(!strcmp(methodName, "isInterrupted()Z")) return j_isInterrupted(callerFrame);
+	if(!strcmp(methodName, "join()V")) return j_join(callerFrame);
+	if(!strcmp(methodName, "join(J)V")) return j_joinJ(callerFrame);
+	if(!strcmp(methodName, "join(JI)V")) return j_joinJI(callerFrame);
+	if(!strcmp(methodName, "resume()V")) return j_resume(callerFrame);
 	if(!strcmp(methodName, "run()V")) return j_run(callerFrame);
+	if(!strcmp(methodName, "setContextClassLoader(Ljava/lang/ClassLoader;)V")) return j_setContextClassLoaderL(callerFrame);
+	if(!strcmp(methodName, "setDaemon(Z)V")) return j_setDaemonZ(callerFrame);
+	if(!strcmp(methodName, "setName(Ljava/lang/String;)V")) return j_setNameL(callerFrame);
+	if(!strcmp(methodName, "setPriority(I)V")) return j_setPriorityI(callerFrame);
+	if(!strcmp(methodName, "sleep(J)V")) return j_sleepJ(callerFrame);
+	if(!strcmp(methodName, "sleep(JI)V")) return j_sleepJI(callerFrame);
+	if(!strcmp(methodName, "start()V")) return j_start(callerFrame);
+	if(!strcmp(methodName, "stop()V")) return j_stop(callerFrame);
+	if(!strcmp(methodName, "stop(Ljava/lang/Throwable;)V")) return j_stopL(callerFrame);
+	if(!strcmp(methodName, "suspend()V")) return j_suspend(callerFrame);
+	if(!strcmp(methodName, "toString()Ljava/lang/String;")) return j_toString(callerFrame);
+	if(!strcmp(methodName, "yield()V")) return j_yield(callerFrame);
+
 	return Java::runMethod(methodName, callerFrame);
 }
 
@@ -4318,6 +4354,7 @@ void JThread::addObjectFields(ObjectInfo *objInstance) {
 		objInstance->addField("<name>", "G");
 		objInstance->addField("<target>", "G");
 		objInstance->addField("<group>", "G");
+		objInstance->addField("<running>", "Z");
 	}
 }
 
@@ -4327,8 +4364,24 @@ void JThread::addObjectFields(ObjectInfo *objInstance) {
  */
 
 unsigned long JThread::j_clinit(Frame *callerFrame) {
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(classHashRef);
+	if(objInf) {
+		ObjectField *field = objInf->getField("MAX_PRIORITY");
+		if(field) field->setLong(10L);
+		field = objInf->getField("MIN_PRIORITY");
+		if(field) field->setLong(0L);
+		field = objInf->getField("NORM_PRIORITY");
+		if(field) field->setLong(5L);
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
 	return 0L;
 }
+
+/* j_init
+ *
+ * Initialize the object
+ */
 
 unsigned long JThread::j_init(Frame *callerFrame) {
 	unsigned long me = callerFrame->pop();	// ->this
@@ -4447,9 +4500,522 @@ unsigned long JThread::j_initLL3(Frame *callerFrame) {
 	return 0L;
 }
 
+/* j_activeCount
+ *
+ * Returns the current number of active Threads
+ * in this thread|s thread group
+ */
+
+unsigned long JThread::j_activeCount(Frame *callerFrame) {
+	unsigned long threadHash = callerFrame->getThreadHash();
+	ObjectInfo *thrInf = globalObjectStack->getObjectInfo(threadHash);
+
+	if(thrInf) {
+		Java *thrCl = thrInf->getClassHandler();
+		if(thrCl) {
+			callerFrame->push(threadHash);
+			unsigned long exc = thrCl->runMethod("getThreadGroup()Ljava/lang/ThreadGroup;", callerFrame);
+			if(exc != 0L) return exc;
+			exc = callerFrame->pop();
+			if(exc == 0xFF000000L) {
+				callerFrame->push(0L);
+				return 0L;
+			}
+			else {
+				ObjectInfo *thgInf = globalObjectStack->getObjectInfo(exc);
+				if(thgInf) {
+					Java *thgCl = thgInf->getClassHandler();
+					if(thgCl) {
+						callerFrame->push(exc);
+						return thgCl->runMethod("activeCount()I", callerFrame);
+					}
+					else
+						return newException("java/lang/NullPointerException", callerFrame);
+				}
+				else
+					return newException("java/lang/NullPointerException", callerFrame);
+			}
+		}
+		else
+			return newException("java/lang/NullPointerException", callerFrame);
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_checkAccess
+ *
+ * Determines if the currently running Thread has
+ * permission to modify this thread
+ */
+
+unsigned long JThread::j_checkAccess(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	// COME BACK !!!! implement security mechanisms
+	return 0L;
+}
+
+/* j_countStackFrames
+ *
+ * DEPRECATED
+ */
+
+unsigned long JThread::j_countStackFrames(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	callerFrame->push(1L);	// This is incorrect !!!!
+	return 0L;
+}
+
+/* j_currentThread
+ *
+ * Returns a reference to the currently executing
+ * Thread object
+ */
+
+unsigned long JThread::j_currentThread(Frame *callerFrame) {
+	callerFrame->push(callerFrame->getThreadHash());
+	return 0L;
+}
+
+/* j_destroy
+ *
+ * Destroys this thread, without any cleanup
+ */
+
+unsigned long JThread::j_destroy(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	// COME BACK !!!!
+	return 0L;
+}
+
+/* j_dumpStack
+ *
+ * Prints a Stack Trace of the current Thread
+ * not implemented !!!
+ */
+
+unsigned long JThread::j_dumpStack(Frame *callerFrame) {
+	return 0L;
+}
+
+/* j_enumerateAL
+ *
+ * Copies into the array every active thread in
+ * this thread's group and its subgroups
+ */
+
+unsigned long JThread::j_enumerateAL(Frame *callerFrame) {
+	unsigned long arrayRef = callerFrame->pop();
+	unsigned long threadHash = callerFrame->getThreadHash();
+	ObjectInfo *thrInf = globalObjectStack->getObjectInfo(threadHash);
+
+	if(thrInf) {
+		Java *thrCl = thrInf->getClassHandler();
+		if(thrCl) {
+			callerFrame->push(threadHash);
+			unsigned long exc = thrCl->runMethod("getThreadGroup()Ljava/lang/ThreadGroup;", callerFrame);
+			if(exc != 0L) return exc;
+			exc = callerFrame->pop();
+			ObjectInfo *thgInf = globalObjectStack->getObjectInfo(exc);
+			if(thgInf) {
+				Java *thgCl = thgInf->getClassHandler();
+				if(thgCl) {
+					callerFrame->push(exc);
+					callerFrame->push(arrayRef);
+					return thgCl->runMethod("enumerate([Ljava/lang/Thread;)I", callerFrame);
+				}
+				else
+					return newException("java/lang/NullPointerException", callerFrame);
+			}
+			else
+				return newException("java/lang/NullPointerException", callerFrame);
+		}
+		else
+			return newException("java/lang/NullPointerException", callerFrame);
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_getContextClassLoader
+ *
+ * Returns the Context Class Loader fot this
+ * Thread
+ */
+
+unsigned long JThread::j_getContextClassLoader(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("contextClassLoader");
+		if(field)
+			callerFrame->push(field->getLong());
+		else
+			callerFrame->push(0xFF000000L);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_getName
+ *
+ * Returns this Thread's name
+ */
+
+unsigned long JThread::j_getName(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("name");
+		if(field) {
+			Java *strCl = globalClassStack->getClass("java/lang/String");
+			unsigned long strRef = strCl->instantiate();
+			callerFrame->push(strRef);
+			callerFrame->push(field->getLong());
+			unsigned long exc = strCl->runMethod("<init>([C)V", callerFrame);
+			if(exc != 0L) return exc;
+			callerFrame->push(strRef);
+			return 0L;
+		}
+		else
+			return newException("java/lang/NullPointerException", callerFrame);
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_getPriority
+ *
+ * Returns this thread's priority
+ */
+
+unsigned long JThread::j_getPriority(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("priority");
+		if(field) {
+			callerFrame->push(field->getLong());
+			return 0L;
+		}
+		else
+			return newException("java/lang/NullPointerException", callerFrame);
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_getThreadGroup
+ *
+ * Returns the thread group to which this thread
+ * belongs
+ */
+
+unsigned long JThread::j_getThreadGroup(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("group");
+		if(field)
+			callerFrame->push(field->getLong());
+		else
+			return newException("java/lang/NullPointerException", callerFrame);
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+	return 0L;
+}
+
+/* j_interrupt
+ *
+ * Interrupt this thread
+ */
+
+unsigned long JThread::j_interrupt(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	// COME BACK !!!!
+	return 0L;
+}
+
+/* j_interrupted
+ *
+ * Tests wether the current thread has been
+ * interruptes
+ */
+
+unsigned long JThread::j_interrupted(Frame *callerFrame) {
+	// COME BACK !!!!
+	callerFrame->push(0L);
+	return 0L;
+}
+
+/* j_isAlive
+ *
+ * Tests if this thread is alive
+ */
+
+unsigned long JThread::j_isAlive(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	// COME BACK !!!!
+	callerFrame->push(1L);
+	return 0L;
+}
+
+/* j_isDaemon
+ *
+ * Tests if this thread is a daemon thread
+ */
+
+unsigned long JThread::j_isDaemon(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("daemon");
+		if(field)
+			callerFrame->push(field->getLong());
+		else
+			callerFrame->push(0L);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_isInterrupted
+ *
+ * Tests wether this Thread has been interrupted
+ */
+
+unsigned long JThread::j_isInterrupted(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	// COME BACK !!!!
+	callerFrame->push(0L);
+	return 0L;
+}
+
+/* j_join
+ *
+ * Waits for this thread to die
+ */
+
+unsigned long JThread::j_join(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("<running>");
+		if(field) {
+			while(field->getLong()) {
+				Delay(5);	// Wait 1/10 of a second to save processor time!
+			}
+		}
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_joinJ
+ *
+ * Waits for at most a number of milliseconds
+ * for this thread to die
+ */
+
+unsigned long JThread::j_joinJ(Frame *callerFrame) {
+	unsigned long loVal = callerFrame->pop();
+	unsigned long hiVal = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	int forever = 0;
+	if((loVal == 0L) && (hiVal == 0L)) {
+		forever = 1;
+		loVal = 1L;
+	}
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("<running>");
+		if(field) {
+			while(field->getLong() && loVal && hiVal) {
+				Delay(5);	// Wait 1/10 of a second to save processor time!
+				if(!forever) {
+					for(int i=0; i<100; i++) {
+						loVal--;
+						if(loVal == 0xFFFFFFFFL) hiVal--;
+					}
+				}
+			}
+		}
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_joinJI
+ *
+ * Waits at most a number of millis and nanos
+ * for this thread to die
+ */
+
+unsigned long JThread::j_joinJI(Frame *callerFrame) {
+	unsigned long nanos = callerFrame->pop();
+	unsigned long loVal = callerFrame->pop();
+	unsigned long hiVal = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	int forever = 0;
+	if((loVal == 0L) && (hiVal == 0L)) {
+		forever = 1;
+		loVal = 1L;
+	}
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("<running>");
+		if(field) {
+			while(field->getLong() && loVal && hiVal) {
+				Delay(5);	// Wait 1/10 of a second to save processor time!
+				if(!forever) {
+					for(int i=0; i<100; i++) {
+						loVal--;
+						if(loVal == 0xFFFFFFFFL) hiVal--;
+					}
+				}
+			}
+		}
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_resume
+ *
+ * DEPRECATED
+ */
+
+unsigned long JThread::j_resume(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	// COME BACK !!!! ????
+	return 0L;
+}
+
+/* j_run
+ *
+ * The "main" procedure of the thread!
+ */
+
 unsigned long JThread::j_run(Frame *callerFrame) {
 	return 0L;
 }
+
+/* j_setContextClassLoaderL
+ *
+ * Sets the context class loader
+ */
+
+unsigned long JThread::j_setContextClassLoaderL(Frame *callerFrame) {
+	unsigned long clRef = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("contextClassLoader");
+		if(field) field->setLong(clRef);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* setDaemonZ
+ *
+ * Turns this thread into a deamon
+ */
+
+unsigned long JThread::j_setDaemonZ(Frame *callerFrame) {
+	unsigned long isDaemon = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("daemon");
+		if(field) field->setLong(isDaemon);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_setNameL
+ *
+ * Sets this thread's name
+ */
+
+unsigned long JThread::j_setNameL(Frame *callerFrame) {
+	Java *strCl = globalClassStack->getClass("java/lang/String");
+	strCl->runMethod("toCharArray()[C", callerFrame);
+	unsigned long arrayRef = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("name");
+		if(field) field->setLong(arrayRef);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* setPriorityI
+ *
+ * Sets this Thread's Priority
+ */
+
+unsigned long JThread::j_setPriorityI(Frame *callerFrame) {
+	unsigned long prio = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("priority");
+		if(field) field->setLong(prio);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_sleepJ
+ *
+ * Wait for a number of milliseconds
+ */
+
+unsigned long JThread::j_sleepJ(Frame *callerFrame) {
+	// COME BACK !!!! to implement interruption
+	unsigned long loVal = callerFrame->pop();
+	unsigned long hiVal = callerFrame->pop();
+
+	if(hiVal == 0L) {
+		Delay((int)(loVal / 20L));
+	}
+
+	return 0L;
+}
+
+/* j_sleepJI
+ *
+ * Wait for a number of milliseconds
+ */
+
+unsigned long JThread::j_sleepJI(Frame *callerFrame) {
+	// COME BACK !!!! to implement interruption
+	unsigned long nanos = callerFrame->pop();
+	unsigned long loVal = callerFrame->pop();
+	unsigned long hiVal = callerFrame->pop();
+
+	if(hiVal == 0L) {
+		Delay((int)(loVal / 20L));
+	}
+
+	return 0L;
+}
+
+/* j_start
+ *
+ * Start the thread in a new Process
+ */
 
 unsigned long JThread::j_start(Frame *callerFrame) {
 	unsigned long me = callerFrame->pop();
@@ -4504,6 +5070,65 @@ unsigned long JThread::j_start(Frame *callerFrame) {
 	}
 	return 0L;
 }
+
+/* j_stop
+ *
+ * DEPRECATED
+ */
+
+unsigned long JThread::j_stop(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	// COME BACK !!!! ????
+	return 0L;
+}
+
+/* j_stopL
+ *
+ * DEPRECATED
+ */
+
+unsigned long JThread::j_stopL(Frame *callerFrame) {
+	unsigned long excRef = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	// COME BACK !!!! ????
+	return 0L;
+}
+
+/* j_suspend
+ *
+ * DEPRECATED
+ */
+
+unsigned long JThread::j_suspend(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	// COME BACK !!!! ????
+	return 0L;
+}
+
+/* j_toString
+ *
+ * Returns a String representation of this thread,
+ * including the thread's name, priority and
+ * group ...
+ */
+
+unsigned long JThread::j_toString(Frame *callerFrame) {
+	// COME BACK !!!!
+	return j_getName(callerFrame);
+}
+
+/* j_yield
+ *
+ * causes the currently executing thread object
+ * to temporarily pause and allow other threads
+ * to execute
+ */
+
+unsigned long JThread::j_yield(Frame *callerFrame) {
+	// COME BACK !!!! (or let the OS handle this ????)
+	return 0L;
+}
+
 //>
 /*
  * JJJJJ TTTTT H   H RRRR  EEEEE  AAA  DDDD  M   M  AAA  III N   N
@@ -4513,11 +5138,13 @@ unsigned long JThread::j_start(Frame *callerFrame) {
  *  JJJ    T   H   H R   R EEEEE A   A DDDD  M   M A   A III N   N
  */
 //<
-JThreadMain::JThreadMain() : Java() {
+JThreadMain::JThreadMain() : JThread(1) {
 	JavaStream *myStream = new JavaFileStream("java/lang/Thread.class");
 	load(myStream);
 	delete myStream;
 	mainClassName = NULL;
+	mainClassArgC = 0;
+	mainClassArgV = NULL;
 }
 
 JThreadMain::~JThreadMain() {
@@ -4526,6 +5153,8 @@ JThreadMain::~JThreadMain() {
 
 void JThreadMain::setMainClass(char *className, int argc, char* argv[]) {
 	mainClassName = new char[strlen(className)+1];
+	mainClassArgC = argc;
+	mainClassArgV = argv;
 	strcpy(mainClassName, className);
 }
 
@@ -4537,7 +5166,7 @@ unsigned long JThreadMain::runMethod(char *methodName, Frame *callerFrame) {
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
 	if(!strcmp(methodName, "run()V")) return j_run(callerFrame);
-	return Java::runMethod(methodName, callerFrame);
+	return JThread::runMethod(methodName, callerFrame);
 }
 
 /* j_clinit
@@ -4554,11 +5183,29 @@ unsigned long JThreadMain::j_run(Frame *callerFrame) {
 	if(!globalClassStack->hasClass(mainClassName))
 		globalClassStack->loadClass(mainClassName);
 	Java *mainClass = globalClassStack->getClass(mainClassName);
+	JArray *arrayClass = (JArray *)globalClassStack->getClass("java/lang/reflect/Array");
+	JString *stringClass = (JString *)globalClassStack->getClass("java/lang/String");
 
-	if(mainClass) {
+	if(mainClass && arrayClass && stringClass) {
 		Frame *initialFrame = globalFrameStack->getNewFrame(10,10,NULL, me);
 
-		initialFrame->push(0xFF000000L);
+		unsigned long paramArray = arrayClass->aCreate("Ljava/lang/String;", mainClassArgC-1);
+
+		// Uploading Strings to Array:
+		ObjectInfo *arrInf = globalObjectStack->getObjectInfo(paramArray);
+		if(arrInf) {
+			ObjectField *field = arrInf->getField("<content>");
+			if(field) {
+				unsigned long *strRefs = (unsigned long *)field->getGeneric();
+
+				for(int i=1; i<mainClassArgC; i++) {
+					strRefs[i-1] = stringClass->instantiate();
+					stringClass->initStringFromCString(strRefs[i-1], mainClassArgV[i]);
+				}
+			}
+		}
+
+		initialFrame->push(paramArray);
 
 		int result = mainClass->runMethod("main([Ljava/lang/String;)V", initialFrame);
 
@@ -4782,8 +5429,8 @@ unsigned long JSystem::j_clinit(Frame *callerFrame) {
 
 		// #1: add Properties
 
-		objInf->addField("<properties>", "L");
-		ObjectField *field = objInf->getField("<properties>");
+		objInf->addField("props", "Ljava/util/Properties;");
+		ObjectField *field = objInf->getField("props");
 		if(!globalClassStack->hasClass("java/util/Properties"));
 			globalClassStack->loadClass("java/util/Properties");
 		Java *propCl = globalClassStack->getClass("java/util/Properties");
@@ -5034,7 +5681,7 @@ unsigned long JSystem::j_getenvL(Frame *callerFrame) {
 unsigned long JSystem::j_getProperties(Frame *callerFrame) {
 	ObjectInfo *objInf = globalObjectStack->getObjectInfo(classHashRef);
 	if(objInf) {
-		ObjectField *field = objInf->getField("<properties>");
+		ObjectField *field = objInf->getField("props");
 		if(field)
 			callerFrame->push(field->getLong());
 		else
@@ -5056,7 +5703,7 @@ unsigned long JSystem::j_getPropertyL(Frame *callerFrame) {
 	ObjectInfo *objInf = globalObjectStack->getObjectInfo(classHashRef);
 	if(objInf) {
 		unsigned long propRef = 0xFF000000L;
-		ObjectField *field = objInf->getField("<properties>");
+		ObjectField *field = objInf->getField("props");
 		if(field) propRef = field->getLong();
 
 		ObjectInfo *propInf = globalObjectStack->getObjectInfo(propRef);
@@ -5087,7 +5734,7 @@ unsigned long JSystem::j_getPropertyLL(Frame *callerFrame) {
 	ObjectInfo *objInf = globalObjectStack->getObjectInfo(classHashRef);
 	if(objInf) {
 		unsigned long propRef = 0xFF000000L;
-		ObjectField *field = objInf->getField("<properties>");
+		ObjectField *field = objInf->getField("props");
 		if(field) propRef = field->getLong();
 
 		ObjectInfo *propInf = globalObjectStack->getObjectInfo(propRef);
@@ -5116,7 +5763,7 @@ unsigned long JSystem::j_getSecurityManager(Frame *callerFrame) {
 	ObjectInfo *objInf = globalObjectStack->getObjectInfo(classHashRef);
 	if(objInf) {
 		unsigned long secMgr = 0xFF000000L;
-		ObjectField *field = objInf->getField("<securityManager>");
+		ObjectField *field = objInf->getField("security");
 		if(field) secMgr = field->getLong();
 		callerFrame->push(secMgr);
 	}
@@ -5245,7 +5892,7 @@ unsigned long JSystem::j_setPropertiesL(Frame *callerFrame) {
 	unsigned long propRef = callerFrame->pop();
 	ObjectInfo *objInf = globalObjectStack->getObjectInfo(classHashRef);
 	if(objInf) {
-		ObjectField *field = objInf->getField("<properties>");
+		ObjectField *field = objInf->getField("props");
 		if(field) field->setLong(propRef);
 	}
 	else
@@ -5264,7 +5911,7 @@ unsigned long JSystem::j_setPropertyLL(Frame *callerFrame) {
 	ObjectInfo *objInf = globalObjectStack->getObjectInfo(classHashRef);
 	if(objInf) {
 		unsigned long propRef = 0xFF000000L;
-		ObjectField *field = objInf->getField("<properties>");
+		ObjectField *field = objInf->getField("props");
 		if(field) propRef = field->getLong();
 
 		ObjectInfo *propInf = globalObjectStack->getObjectInfo(propRef);
@@ -5305,7 +5952,7 @@ unsigned long JSystem::j_setSecurityManagerL(Frame *callerFrame) {
 	unsigned long smRef = callerFrame->pop();
 	ObjectInfo *objInf = globalObjectStack->getObjectInfo(classHashRef);
 	if(objInf) {
-		ObjectField *field = objInf->getField("<securityManager>");
+		ObjectField *field = objInf->getField("security");
 		if(field) field->setLong(smRef);
 	}
 	else
