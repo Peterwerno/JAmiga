@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <time.h>
 
 #include <clib/exec_protos.h>
 #include <clib/alib_protos.h>
@@ -99,7 +100,7 @@ unsigned long JVMSystem::j_isWordsBigEndian(Frame *callerFrame) {
  * setIn
  *
  * Set the standard input
- */
+  */
 
 unsigned long JVMSystem::j_setInL(Frame *callerFrame) {
 	unsigned long inRef = callerFrame->pop();
@@ -135,8 +136,27 @@ unsigned long JVMSystem::j_setErrL(Frame *callerFrame) {
  */
 
 unsigned long JVMSystem::j_currentTimeMillis(Frame *callerFrame) {
-	callerFrame->push(0L);
-	callerFrame->push(0L);
+	unsigned long currTime = time(NULL);
+
+	// turn into a java-LONG
+	double dbVal = (double)currTime;
+	dbVal *= 1000.0;
+
+	double dbHelp = dbVal / 65536.0;
+	dbHelp /= 65536.0;
+
+	signed long hiVal = (signed long)dbHelp;
+	dbHelp = (double)hiVal;
+	dbHelp *= 65536.0;
+	dbHelp *= 65536.0;
+
+	dbVal -= dbHelp;
+
+	unsigned long loVal = (unsigned long)dbVal;
+
+	callerFrame->push(hiVal);
+	callerFrame->push(loVal);
+
 	return 0L;
 }
 
