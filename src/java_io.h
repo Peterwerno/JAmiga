@@ -1,3 +1,9 @@
+/*
+ * File: java_io.h
+ *
+ * Defines for java_io.cpp
+ */
+
 #ifndef JAVA_IO_H
 #define JAVA_IO_H
 

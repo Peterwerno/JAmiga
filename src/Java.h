@@ -1,3 +1,10 @@
+/*
+ * File: Java.h
+ *
+ * Defines for Java.cpp and all other files that code
+ * implementations of the Java-Class
+ */
+
 #ifndef JAVA_H
 #define JAVA_H
 

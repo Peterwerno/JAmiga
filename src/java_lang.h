@@ -1,3 +1,9 @@
+/*
+ * File: java_lang.h
+ *
+ * Defines for the file java_lang.cpp
+ */
+
 #ifndef JAVA_LANG_H
 #define JAVA_LANG_H
 

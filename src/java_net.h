@@ -1,3 +1,9 @@
+/*
+ * File: java_net.h
+ *
+ * Header-file for the defines for java_net.cpp
+ */
+
 #ifndef JAVA_NET_H
 #define JAVA_NET_H
 
