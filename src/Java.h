@@ -342,6 +342,7 @@ public:
 	virtual void initialize();
 	virtual void initializeStaticFields(ObjectInfo *objInf);
 	
+	virtual void *sendMessage(int messageType, unsigned long hashRef, char *message, unsigned long size);
 	virtual void *sendMessage(int messageType, unsigned long hashRef, char *message);
 	
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
