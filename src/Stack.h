@@ -55,6 +55,9 @@ protected:
 	char **classNames;
 	int classesCount;
 	char *classPath;
+#ifdef JDEBUG
+	FILE *debugFile;
+#endif
 	
 public:
 	ClassStack();
@@ -68,6 +71,10 @@ public:
 	virtual Java *getClass(char *className);
 	virtual void setClassPath(char *newClassPath);
 	virtual char *getClassPath();
+	
+#ifdef JDEBUG
+	virtual void debugLog(char *str);
+#endif
 };
 
 class FileStack {

@@ -251,6 +251,10 @@ ClassStack::ClassStack() {
 	loaderCount  = 0;
 	classesCount = 0;
 	classPath    = "";
+
+#ifdef JDEBUG
+	debugFile = fopen("debugout.txt", "w");
+#endif
 }
 
 /* Destructor:
@@ -282,7 +286,17 @@ ClassStack::~ClassStack() {
 	}
 	if(classes) 	delete[] classes;
 	if(classNames)	delete[] classNames;
+
+#ifdef JDEBUG
+	if(debugFile) fclose(debugFile);
+#endif
 }
+
+#ifdef JDEBUG
+void ClassStack::debugLog(char *str) {
+	fprintf(debugFile, "%s\n", str);
+}
+#endif
 
 /* addHandler
  *
@@ -348,6 +362,9 @@ Java *ClassStack::loadClassNoObject(char *className) {
 	}
 
 	if(registerClass(retVal, className)) {
+#ifdef JDEBUG
+	fprintf(debugFile, "Class Loaded: %s\n", className);
+#endif
 		return retVal;
 	}
 	else {
