@@ -23,7 +23,31 @@ public:
 
 class JNETInetAddress : public Java {
 protected:
+	virtual unsigned long j_clinit(Frame *callerFrame);
 	virtual unsigned long j_init(Frame *callerFrame);
+	virtual unsigned long j_initLAB(Frame *callerFrame);
+	virtual unsigned long j_isMulticastAddress(Frame *callerFrame);
+	virtual unsigned long j_getHostName(Frame *callerFrame);
+	virtual unsigned long j_getHostNameZ(Frame *callerFrame);
+	virtual unsigned long j_getAddress(Frame *callerFrame);
+	virtual unsigned long j_getHostAddress(Frame *callerFrame);
+	virtual unsigned long j_hashCode(Frame *callerFrame);
+	virtual unsigned long j_equalsL(Frame *callerFrame);
+	virtual unsigned long j_toString(Frame *callerFrame);
+	virtual unsigned long j_cacheAddressLL(Frame *callerFrame);
+	virtual unsigned long j_cacheAddressLLJ(Frame *callerFrame);
+	virtual unsigned long j_getCachedAddressL(Frame *callerFrame);
+	virtual unsigned long j_getByNameL(Frame *callerFrame);
+	virtual unsigned long j_getAllByNameL(Frame *callerFrame);
+	virtual unsigned long j_getAllByName0L(Frame *callerFrame);
+	virtual unsigned long j_getAllByName0LZ(Frame *callerFrame);
+	virtual unsigned long j_getAddressFromNameServiceL(Frame *callerFrame);
+	virtual unsigned long j_checkLookupTableL(Frame *callerFrame);
+	virtual unsigned long j_updateLookupTableL(Frame *callerFrame);
+	virtual unsigned long j_getLocalHost(Frame *callerFrame);
+	
+	virtual int isIPAddress(char *hostName);
+	virtual void getIPAddress(char *hostName, char *ipAddr);
 	
 public:
 	JNETInetAddress();
@@ -94,6 +118,10 @@ public:
 };
 
 class JNETSocketInputStream : public Java {
+protected:
+	virtual unsigned long j_init(Frame *callerFrame);
+	virtual unsigned long j_socketReadABII(Frame *callerFrame);
+	
 public:
 	JNETSocketInputStream();
 	virtual ~JNETSocketInputStream();
@@ -102,6 +130,10 @@ public:
 };
 
 class JNETSocketOutputStream : public Java {
+protected:
+	virtual unsigned long j_init(Frame *callerFrame);
+	virtual unsigned long j_socketWriteLABII(Frame *callerFrame);
+	
 public:
 	JNETSocketOutputStream();
 	virtual ~JNETSocketOutputStream();
