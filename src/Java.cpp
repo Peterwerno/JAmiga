@@ -615,10 +615,6 @@ int Java::isAbstract() {
 }
 
 void Java::printClassInfo() {
-	printClassInfo(1);
-}
-
-void Java::printClassInfo(int disassemble) {
 	Forbid();
 	char *buffer = NULL;
 
@@ -647,7 +643,7 @@ void Java::printClassInfo(int disassemble) {
 	printf("--------------------------------\n");
 	printFields();
 	printf("--------------------------------\n");
-	printMethods(disassemble);
+	printMethods(1);
 
 	Permit();
 }
@@ -4201,13 +4197,6 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					if(objInf) {
 						if(parent->isSuper() && (fullMethodName[0] != '<') && parent->checkCast(constPool[clsName]->getCString())) {
 							// Special
-#ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("USING SUPERCLASS !!!\n");
-		Permit();
-	}
-#endif
 							Java *clObj = globalClassStack->getClass(parent->getSuperClass());
 							if(clObj) {
 								clObj->runMethod(fullMethodName, methodFrame);
