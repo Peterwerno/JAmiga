@@ -110,6 +110,7 @@ File
 "Stack.h"
 "java_lang.h"
 "Mnemonics.h"
+"monitor.h"
 Storm Shell Project (Dependencies)
 "objects_debug/Java.o" "objects_debug/Java.debug"
 ""
