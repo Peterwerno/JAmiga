@@ -23,6 +23,7 @@
 #include "monitor.h"
 
 #include "java_lang.h"
+#include "java_io.h"
 
 /*
  * A little helper method to wrap the FindPort
@@ -124,6 +125,7 @@ void startThread(void) {
 
 void loadInitialClasses() {
 	globalClassStack->addHandler(new JavaLangLoader());
+	globalClassStack->addHandler(new JavaIOLoader());
 
 	globalClassStack->loadClassNoObject("java/lang/Object");
 	globalClassStack->loadClassNoObject("java/lang/Class");
@@ -188,17 +190,26 @@ void monitor(int argc, char* argv[]) {
 			Printf("    -version      print version information\n");
 			Printf("    -? -help      print this help message\n");
 			Printf("    -p CLASSNAME  print information about class (like 'javap')\n");
+			Printf("    -p2 CLASSNAME print information, but include disassembly\n");
 			Printf("    -o            print Debug-Output\n");
 			Printf("    -o2           print Debug-Output (Level 2)\n");
 			return;
 		}
 		// PRINT only
 		else if(!strcmp(argv[argpos], "-p")) {
-			Printf("Printing ...\n");
 			if(argpos+1 < argc) {
 				globalClassStack->loadClass(argv[argpos+1]);
 				Java *printClass = globalClassStack->getClass(argv[argpos+1]);
-				printClass->printClassInfo();
+				printClass->printFields();
+				printClass->printMethods(0);
+			}
+			return;
+		}
+		else if(!strcmp(argv[argpos], "-p2")) {
+			if(argpos+1 < argc) {
+				globalClassStack->loadClass(argv[argpos+1]);
+				Java *printClass = globalClassStack->getClass(argv[argpos+1]);
+				printClass->printClassInfo(1);
 			}
 			return;
 		}
@@ -217,7 +228,7 @@ void monitor(int argc, char* argv[]) {
 	}
 
 /*	Frame *myFrame = globalFrameStack->getNewFrame(10,10,NULL, 0xFF000000L);
-	char *clName = "HashtableTest";
+	char *clName = "FileTest";
 	myFrame->push(0xFF000000L);
 	globalClassStack->loadClass(clName);
 	globalClassStack->getClass(clName)->runMethod("main([Ljava/lang/String;)V", myFrame);
@@ -268,6 +279,31 @@ void monitor(int argc, char* argv[]) {
 						case MESSAGE_TYPE_MONITORENTER:
 							break;
 						case MESSAGE_TYPE_MONITOREXIT:
+							break;
+						case MESSAGE_TYPE_OPENFILEREAD:
+							{
+								int myHandle = globalFileStack->openFileRead(currentMessage->message);
+								currentMessage->hashRef = myHandle;
+							}
+							ReplyMsg(msg);
+							break;
+						case MESSAGE_TYPE_OPENFILEWRITE:
+							{
+								int myHandle = globalFileStack->openFileWrite(currentMessage->message);
+								currentMessage->hashRef = myHandle;
+							}
+							ReplyMsg(msg);
+							break;
+						case MESSAGE_TYPE_OPENFILERW:
+							{
+								int myHandle = globalFileStack->openFileRW(currentMessage->message);
+								currentMessage->hashRef = myHandle;
+							}
+							ReplyMsg(msg);
+							break;
+						case MESSAGE_TYPE_CLOSEFILE:
+							globalFileStack->closeFile(currentMessage->hashRef);
+							ReplyMsg(msg);
 							break;
 						case MESSAGE_TYPE_WRITESTDOUT:
 //							Forbid();
