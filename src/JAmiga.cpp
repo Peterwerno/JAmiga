@@ -1,0 +1,127 @@
+/*
+ * JAmiga.cpp
+ *
+ * This is the main file for the JAmiga Project. It contains
+ * all global variable-definitions and the main-class.
+ *
+ * Version: 1.0
+ * Author:  Peter Werno
+ * (C) P.Werno 04-Nov-2002
+ */
+
+#include <stdio.h>
+#include <clib/dos_protos.h>
+
+#include <clib/exec_protos.h>
+#include <clib/alib_protos.h>
+#include <dos/dostags.h>
+
+
+#include "JAmiga.h"
+#include "monitor.h"
+#include "Stack.h"
+#include "Java.h"
+#include "JavaStream.h"
+#include <intuition/intuitionbase.h>
+
+#include<math.h>
+
+ThreadStack *globalThreadStack;
+ClassStack  *globalClassStack;
+ObjectStack *globalObjectStack;
+FrameStack  *globalFrameStack;
+
+struct IntuitionBase *IntuitionBase;
+struct Library *GfxBase;
+
+int openAllLibraries() {
+	IntuitionBase =  NULL;
+	GfxBase = NULL;
+
+	if(IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library", 33L)) {
+		if(GfxBase = OpenLibrary("graphics.library", 33L)) {
+			return 1;
+		}
+		else {
+			CloseLibrary((Library *)IntuitionBase);
+			IntuitionBase = NULL;
+			return 0;
+		}
+	}
+	return 0;
+}
+
+void closeAllLibraries() {
+	if(GfxBase) CloseLibrary(GfxBase);
+	if(IntuitionBase) CloseLibrary((Library *)IntuitionBase);
+}
+
+int main(int argc, char *argv[]) {
+	if(openAllLibraries()) {
+		globalThreadStack = new ThreadStack();
+		if(globalThreadStack) {
+			globalClassStack = new ClassStack();
+			if(globalClassStack) {
+				globalObjectStack = new ObjectStack();
+				if(globalObjectStack) {
+					globalFrameStack = new FrameStack();
+					if(globalFrameStack) {
+						loadInitialClasses();
+
+						monitor(argc, argv);
+
+						delete globalFrameStack;
+					}
+					else
+						printf("Cannot allocate sufficient memory for Virtual Machine!\n");
+#ifdef JDEBUG
+	Forbid();
+	printf("Main line 1\n");
+	Permit();
+	Delay(50);
+#endif
+					delete globalObjectStack;
+				}
+				else
+					printf("Cannot allocate sufficient memory for Virtual Machine!\n");
+#ifdef JDEBUG
+	Forbid();
+	printf("Main line 2\n");
+	Permit();
+	Delay(50);
+#endif
+				delete globalClassStack;
+			}
+			else
+				printf("Cannot allocate sufficient memory for Virtual Machine!\n");
+#ifdef JDEBUG
+	Forbid();
+	printf("Main line 3\n");
+	Permit();
+	Delay(50);
+#endif
+			delete globalThreadStack;
+		}
+		else
+			printf("Cannot allocate sufficient memory for Virtual Machine!\n");
+
+#ifdef JDEBUG
+	Forbid();
+	printf("Main line 4\n");
+	Permit();
+	Delay(50);
+#endif
+		closeAllLibraries();
+	}
+	else {
+		printf("Cannot open Libraries\n");
+	}
+
+#ifdef JDEBUG
+	Forbid();
+	printf("Main line 5\n");
+	Permit();
+	Delay(50);
+#endif
+	return 0;
+}
