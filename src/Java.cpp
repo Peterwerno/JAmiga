@@ -18,6 +18,7 @@
 #include "Java.h"
 #include "JavaStream.h"
 #include "java_lang.h"
+#include "Mnemonics.h"
 
 /*
  * JJJJJ  AAA  V   V  AAA
@@ -272,6 +273,12 @@ void Java::initializeStaticFields(ObjectInfo *objInf) {
 unsigned long Java::runMethod(char *methodName, Frame *callerFrame) {
 	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 
+#ifdef JDEBUG
+	Forbid();
+	printf("Running JAVA (%s) %s\n", getClassName(), methodName);
+	Permit();
+#endif
+
 	for(int i=0; i<methodsCount; i++) {
 		char *fullName;
 		int size = strlen(methods[i]->getName()) + strlen(methods[i]->getDescriptor()) + 1;
@@ -362,32 +369,32 @@ void Java::addObjectFields(ObjectInfo *objInstance) {
  */
 
 ObjectField *Java::getStaticField(char *fieldName, char *fieldDescriptor) {
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("getStaticField Line 0\n");
 	Permit();
 #endif
 	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("getStaticField Line 1\n");
 	Permit();
 #endif
 	ObjectInfo *objInf = globalObjectStack->getObjectInfo(classHashRef);
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("getStaticField Line 2\n");
 	Permit();
 #endif
 	if(objInf) {
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("getStaticField Line 3\n");
 	Permit();
 #endif
 		return objInf->getField(fieldName);
 	}
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("getStaticField Line 4\n");
 	Permit();
@@ -1153,7 +1160,7 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 	while(!stop) {
 #ifdef JDEBUG
 		Forbid();
-		printf("Code: %i\n", (int)code[pc]);
+		printf("Code: %3i (%s)\n", (int)code[pc], mnemonics[((int)code[pc]) & 0xff]);
 		Permit();
 		Delay(25);
 #endif
@@ -1295,7 +1302,7 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					else if(constPool[helps]->isString()) {
 						helps = constPool[helps]->getWord();
 						if(constPool[helps]->isUtf8()) {
-#ifdef JDEBUG
+#ifdef JDEBUG2
 							Forbid();
 							printf("Pushing String %s\n", constPool[helps]->getCString());
 							Permit();
@@ -3662,55 +3669,55 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 				stop = 1;
 				break;
 			case 0xB2:	// getstatic
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 1\n");
 	Permit();
 #endif
 				helps = (((unsigned short)code[pc+1])<<8) + ((unsigned short)code[pc+2]);
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 2\n");
 	Permit();
 #endif
 				if(constPool[helps]->isFieldRef()) {
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 3\n");
 	Permit();
 #endif
 					unsigned short classRef = constPool[helps]->getWord();
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 4\n");
 	Permit();
 #endif
 					unsigned short nameType = constPool[helps]->getWord2();
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 5\n");
 	Permit();
 #endif
 					unsigned short className= constPool[classRef]->getWord();
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 6\n");
 	Permit();
 #endif
 					unsigned short fieldName= constPool[nameType]->getWord();
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 7\n");
 	Permit();
 #endif
 					unsigned short fieldType= constPool[nameType]->getWord2();
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 8\n");
 	Permit();
 #endif
 					char *fieldTypeS = constPool[fieldType]->getCString();
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 9\n");
 	Permit();
@@ -3718,7 +3725,7 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 
 					if(!globalClassStack->hasClass(constPool[className]->getCString()))
 						globalClassStack->loadClass(constPool[className]->getCString());
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 10\n");
 	printf("Classname is: %s\n", constPool[className]->getCString());
@@ -3726,54 +3733,54 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 #endif
 
 					Java *theClass = globalClassStack->getClass(constPool[className]->getCString());
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 11\n");
 	printf("Class Pointer: %i\n", (int)theClass);
-	theClass->printClassInfo();
+//	theClass->printClassInfo();
 	Permit();
 #endif
 
 					if(theClass) {
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 12\n");
 	Permit();
 #endif
 						ObjectField *objField = theClass->getStaticField(constPool[fieldName]->getCString(), NULL);
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 13\n");
 	Permit();
 #endif
 						if(objField) {
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 14\n");
 	Permit();
 #endif
 							if((fieldTypeS[0] == 'D') || (fieldTypeS[0] == 'J')) {
 								// Field is 64 Bit
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 15\n");
 	Permit();
 #endif
 								unsigned char *qwd = objField->getQWord();
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 16\n");
 	Permit();
 #endif
 
 								methodFrame->push((((unsigned long)qwd[0])<<24) + (((unsigned long)qwd[1])<<16) + (((unsigned long)qwd[2])<<8) + ((unsigned long)qwd[3]));
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 17\n");
 	Permit();
 #endif
 								methodFrame->push((((unsigned long)qwd[4])<<24) + (((unsigned long)qwd[5])<<16) + (((unsigned long)qwd[6])<<8) + ((unsigned long)qwd[7]));
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 18\n");
 	Permit();
@@ -3781,13 +3788,13 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 							}
 							else {
 								// Field is 32 Bit
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 19\n");
 	Permit();
 #endif
 								methodFrame->push(objField->getLong());
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 20\n");
 	Permit();
@@ -3796,13 +3803,13 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 						}
 					}
 				}
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 21\n");
 	Permit();
 #endif
 				pc+=3L;
-#ifdef JDEBUG
+#ifdef JDEBUG2
 	Forbid();
 	printf("Line 22\n");
 	Permit();
@@ -3939,7 +3946,7 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					fullMethodName = new char[strlen(constPool[methName]->getCString()) + strlen(constPool[methType]->getCString()) + 1];
 					strcpy(fullMethodName, constPool[methName]->getCString());
 					strcat(fullMethodName, constPool[methType]->getCString());
-#ifdef JDEBUG
+#ifdef JDEBUG2
 					Forbid();
 					printf("INVOKEVIRTUAL (B6) %s\n", fullMethodName);
 					Permit();
@@ -4082,6 +4089,11 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					fullMethodName = new char[strlen(constPool[methName]->getCString()) + strlen(constPool[methType]->getCString()) + 1];
 					strcpy(fullMethodName, constPool[methName]->getCString());
 					strcat(fullMethodName, constPool[methType]->getCString());
+#ifdef JDEBUG
+	Forbid();
+	printf("Method name for static call: %s\n", fullMethodName);
+	Permit();
+#endif
 
 					// First, find how many Parameters to find hashRef!
 
@@ -4119,8 +4131,18 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					}
 
 					char *supCl = constPool[clsName]->getCString();
+#ifdef JDEBUG
+	Forbid();
+	printf("Class for static call: %s\n", supCl);
+	Permit();
+#endif
 					Java *classHandler = globalClassStack->getClass(supCl);
 					if(classHandler) {
+#ifdef JDEBUG
+	Forbid();
+	printf("SOME Method IS being run !!!\n");
+	Permit();
+#endif
 						exception = classHandler->runMethod(fullMethodName, methodFrame);
 					}
 
@@ -4216,7 +4238,14 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 				{
 					JArray *aCls = (JArray *)globalClassStack->getClass("java/lang/reflect/Array");
 					if(aCls) {
-						methodFrame->push(aCls->create(helps, helpl));
+						unsigned long arrayRef = aCls->create(helps, helpl);
+#ifdef JDEBUG
+	Forbid();
+	printf("Array Reference: %i\n", (int)arrayRef);
+	if(arrayRef == 0xFF000000L) printf("NULL !!!!\n");
+	Permit();
+#endif
+						methodFrame->push(arrayRef);
 					}
 				}
 				pc+=2L;
