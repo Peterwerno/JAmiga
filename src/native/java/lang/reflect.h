@@ -1,11 +1,10 @@
 /*
- * File: reflect.h
+ *  reflect.h
+ *  JAmiga
  *
- * Declaration of classes/methods that need native
- * implementation within the java.lang.reflect - package
+ *  Created by Peter Werno on Sat Nov 01 2003.
+ *  Copyright (c) 2003 __MyCompanyName__. All rights reserved.
  *
- * Version: 1.0
- * Author: Peter Werno
  */
 
 #ifndef JAVA_LANG_REFLECT_H
@@ -26,6 +25,14 @@
 
 class JArray : public Java {
 protected:
+        int refDim;
+        int refSize;
+        int refType;
+        int refContent;
+
+        int ref_clinit;
+        int ref_createObjectArrayLI;
+
 	virtual unsigned long j_clinit(Frame *callerFrame);
 	virtual unsigned long j_createObjectArrayLI(Frame *callerFrame);
 	
@@ -44,11 +51,17 @@ public:
 	
 	virtual unsigned long multiCreate(char *className, unsigned long dimensions, Frame *dimensionFrame);
 	
-	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
+	virtual unsigned long runMethod(int methodNum, Frame *callerFrame);
+	
+	virtual int checkCast(char *className);
 };
 
 class JProxy : public Java {
 protected:
+        int ref_getProxyClass0LAL;
+        int ref_getProxyData0LAL;
+        int ref_generateProxyClass0LL;
+
 	virtual unsigned long j_getProxyClass0LAL(Frame *callerFrame);
 	virtual unsigned long j_getProxyData0LAL(Frame *callerFrame);
 	virtual unsigned long j_generateProxyClass0LL(Frame *callerFrame);
@@ -57,23 +70,32 @@ public:
 	JProxy();
 	virtual ~JProxy();
 	
-	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
-};
-
-class JConstructor : public Java {
-protected:
-	virtual unsigned long j_getModifiers(Frame *callerFrame);
-	virtual unsigned long j_constructNativeALLI(Frame *callerFrame);
-
-public:
-	JConstructor();
-	virtual ~JConstructor();
-	
-	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
+	virtual unsigned long runMethod(int methodNum, Frame *callerFrame);
 };
 
 class JField : public Java {
 protected:
+        int ref_getModifiers;
+        int ref_getType;
+        int ref_getL;
+        int ref_getBooleanL;
+        int ref_getByteL;
+        int ref_getCharL;
+        int ref_getShortL;
+        int ref_getIntL;
+        int ref_getLongL;
+        int ref_getFloatL;
+        int ref_getDoubleL;
+        int ref_setLL;
+        int ref_setBooleanLZ;
+        int ref_setByteLB;
+        int ref_setCharLC;
+        int ref_setShortLS;
+        int ref_setIntLI;
+        int ref_setLongLJ;
+        int ref_setFloatLF;
+        int ref_setDoubleLD;
+
 	virtual unsigned long j_getModifiers(Frame *callerFrame);
 	virtual unsigned long j_getType(Frame *callerFrame);
 	virtual unsigned long j_getL(Frame *callerFrame);
@@ -99,11 +121,17 @@ public:
 	JField();
 	virtual ~JField();
 	
-	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
+	virtual unsigned long runMethod(int methodNum, Frame *callerFrame);
 };
 
 class JMethod : public Java {
 protected:
+        int ref_getModifiers;
+        int ref_getReturnType;
+        int ref_getParameterTypes;
+        int ref_getExceptionTypes;
+        int ref_invokeNativeLALLI;
+
 	virtual unsigned long j_getModifiers(Frame *callerFrame);
 	virtual unsigned long j_getReturnType(Frame *callerFrame);
 	virtual unsigned long j_getParameterTypes(Frame *callerFrame);
@@ -114,7 +142,8 @@ public:
 	JMethod();
 	virtual ~JMethod();
 	
-	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
+	virtual unsigned long runMethod(int methodNum, Frame *callerFrame);
 };
 
 #endif
+

@@ -1,0 +1,17 @@
+CREDITS
+
+special thanks for helpful hints fly to
+
+Thomas Rapp (aka "thomas" on amiga-news.de),
+Christian Rosentreter (aka "tokai" on amiga-news.de)
+
+for solving the 68040/60 problem with separate code & data cache
+
+special thanks for getting the network stuff to compile and work with gcc to Zerohero at #amigaworld
+
+special thanks for test-compiling JAmiga on AROS to Fabio Alemagna
+special thanks for test-compiling JAmiga on AOS 4 to Nico Mendoza
+
+And special thanks to all people that have helped bringing on the JAmiga project but have slipped through my mind!!!
+
+

@@ -1,372 +1,448 @@
 /*
- * File: PlainSocketImpl.cpp
+ * File:    native/java/net/PlainSocketImpl.cpp
+ * Project: JAmiga
  *
- * Implements the native methods of the class
- * java.net.PlainSocketImpl
+ * Copyright (C) 2003-2004 Peter Werno
  *
- * Version: 1.0
- * Author: Peter Werno
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
  */
 
-#include "native/java/net/PlainSocketImpl.h"
-#include "JavaStream.h"
-#include "monitor.h"
+/*
+ * Implementation of native methods of PlainSocketImpl class
+ */
 
-#include <clib/socket_protos.h>
+#ifdef USE_NET
+#include "native/java/net/PlainSocketImpl.h"
+#include "StringRepository.h"
+#include "Stack.h"
+#include "JAmiga.h"
 
 #include <string.h>
-#include <debug.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 
-#ifdef DEBUG
-#define D(x) x
+#ifdef NET_DIRECT
+#undef __AMIGA__
+#endif
+
+#ifndef __AMIGA__
+#include <sys/types.h>
+#include <sys/ioctl.h>
+#endif
+
+// Create a new instance of JPlainSocketImpl:
+
+JPlainSocketImpl::JPlainSocketImpl() : Java() {
+    load("java/net/PlainSocketImpl.class");
+
+    ref_setOptionIL = globalStringRepository->addString("setOption(ILjava/lang/Object;)V");
+    ref_getOptionI = globalStringRepository->addString("getOption(I)Ljava/lang/Object;");
+    ref_createZ = globalStringRepository->addString("create(Z)V");
+    ref_connectLI = globalStringRepository->addString("connect(Ljava/net/InetAddress;I)V");
+    ref_bindLI = globalStringRepository->addString("bind(Ljava/net/InetAddress;I)V");
+    ref_listenI = globalStringRepository->addString("listen(I)V");
+    ref_acceptL = globalStringRepository->addString("accept(Ljava/net/SocketImpl;)V");
+    ref_available = globalStringRepository->addString("available()I");
+    ref_close = globalStringRepository->addString("close()V");
+    ref_readABII = globalStringRepository->addString("read([BII)I");
+    ref_writeABII = globalStringRepository->addString("write([BII)V");
+    refNativeFD = globalStringRepository->addString("native_fd");
+    refSockAddrIn = globalStringRepository->addString("<sockaddr_in>");
+    refSize = globalStringRepository->addString("<size>");
+    refContent = globalStringRepository->addString("<content>");
+    ref_getAddress = globalStringRepository->addString("getAddress()[B");
+}
+
+// Remove JPlainSocketImpl from Memory
+
+JPlainSocketImpl::~JPlainSocketImpl() {
+    // Do nothing
+}
+
+// runMethod: filter any native method calls
+
+unsigned long JPlainSocketImpl::runMethod(int methodNum, Frame *callerFrame) {
+    if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
+
+    if(methodNum == ref_setOptionIL) return j_setOptionIL(callerFrame);
+    if(methodNum == ref_getOptionI) return j_getOptionI(callerFrame);
+    if(methodNum == ref_createZ) return j_createZ(callerFrame);
+    if(methodNum == ref_connectLI) return j_connectLI(callerFrame);
+    if(methodNum == ref_bindLI) return j_bindLI(callerFrame);
+    if(methodNum == ref_listenI) return j_listenI(callerFrame);
+    if(methodNum == ref_acceptL) return j_acceptL(callerFrame);
+    if(methodNum == ref_available) return j_available(callerFrame);
+    if(methodNum == ref_close) return j_close(callerFrame);
+    if(methodNum == ref_readABII) return j_readABII(callerFrame);
+    if(methodNum == ref_writeABII) return j_writeABII(callerFrame);
+    return Java::runMethod(methodNum, callerFrame);
+}
+
+// j_setOptionIL: Network Operation
+
+unsigned long JPlainSocketImpl::j_setOptionIL(Frame *callerFrame) {
+    /*unsigned long objRef = */callerFrame->pop();
+    /*unsigned long option = */callerFrame->pop();
+    /*unsigned long me = */callerFrame->pop();
+
+    // COME BACK !!!!
+//    return newException("java/net/SocketException", callerFrame);
+    return 0L;
+}
+
+// j_getOptionI: Network Operation
+
+unsigned long JPlainSocketImpl::j_getOptionI(Frame *callerFrame) {
+    /*unsigned long option = */callerFrame->pop();
+    /*unsigned long me = */callerFrame->pop();
+
+    // COME BACK !!!!
+    callerFrame->push(JAVA_NULL);
+    return 0L;
+//    return newException("java/net/SocketException", callerFrame);
+}
+
+// j_createZ: Network Operation
+
+unsigned long JPlainSocketImpl::j_createZ(Frame *callerFrame) {
+    unsigned long stream = callerFrame->pop();
+    unsigned long me = callerFrame->pop();
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+    if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
+    ObjectField *field = objInf->getField(refNativeFD);
+    if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
+
+#ifdef __AMIGA__
+    int sockType = MESSAGE_SOCKET_TYPE_UDP;
+    if(stream) sockType = MESSAGE_SOCKET_TYPE_TCP;
+    unsigned long *fd = (unsigned long *)sendMessage(MESSAGE_TYPE_BSDOPENSOCKET, sockType, NULL);
+    if(!fd) return newException("java/io/IOException", callerFrame);
+
+    field->setLong(*fd);
+    delete fd;
 #else
-#define D(x)
+    int sockType = SOCK_DGRAM;
+    if(stream) sockType = SOCK_STREAM;
+    unsigned long fd = socket(PF_INET, sockType, 0);
+    if(fd < 0) return newException("java/io/IOException", callerFrame);
+    field->setLong(fd);
+#endif
+    return 0L;
+}
+
+// j_connectLI: Network Operation
+
+unsigned long JPlainSocketImpl::j_connectLI(Frame *callerFrame) {
+    unsigned long port = callerFrame->pop();
+    unsigned long addrRef = callerFrame->pop();
+    unsigned long me = callerFrame->pop();
+
+    // Get Socket Information
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+    ObjectInfo *inaInf = globalObjectStack->getObjectInfo(addrRef);
+    if(!objInf || !inaInf) return newException("java/lang/NullPointerException", callerFrame);
+    ObjectField *field = objInf->getField(refNativeFD);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned long socketid = field->getLong();
+
+    // Get Address Information
+    Java *inaCl = inaInf->getClassHandler();
+    if(!inaCl) return newException("java/lang/NullPointerException", callerFrame);
+    callerFrame->push(addrRef);
+    unsigned long exc = inaCl->runMethod(ref_getAddress, callerFrame);
+    if(exc != 0L) return exc;
+    unsigned long arrRef = callerFrame->pop();
+    ObjectInfo *arrInf = globalObjectStack->getObjectInfo(arrRef);
+    if(!arrInf) return newException("java/lang/NullPointerException", callerFrame);
+    field = arrInf->getField(refContent);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned char *addrArrContent = (unsigned char *)field->getGeneric();
+    unsigned long inetaddr = 0L;
+
+    inetaddr = (((unsigned long)addrArrContent[0]) << 24) + (((unsigned long)addrArrContent[1]) << 16) + (((unsigned long)addrArrContent[2]) << 8) + ((unsigned long)addrArrContent[3]);
+
+    // Now generate sockaddr and connect to it
+    struct sockaddr_in *addr = new struct sockaddr_in;
+    if(!addr) return newException("java/lang/OutOfMemoryError", callerFrame);
+    field = objInf->addField(refSockAddrIn, "G");
+    if(field) field->setGeneric((char *)addr);
+    
+    bzero(addr, sizeof(struct sockaddr_in));
+    addr->sin_family = AF_INET;
+    addr->sin_port   = htons(port);
+    addr->sin_addr.s_addr = inetaddr;
+
+#ifdef __AMIGA__
+    void *checker = sendMessage(MESSAGE_TYPE_BSDSOCKETCONNECT, socketid, (char *)addr);
+    if(!checker) return newException("java/io/IOException", callerFrame);
+#else
+    int result = connect(socketid, (sockaddr *)addr, sizeof(struct sockaddr_in));
+    if(result != 0) return newException("java/io/IOException", callerFrame);
+#endif
+    return 0L;
+}
+
+// j_bindLI: Network Operation
+
+unsigned long JPlainSocketImpl::j_bindLI(Frame *callerFrame) {
+    unsigned long port = callerFrame->pop();
+    unsigned long addrRef = callerFrame->pop();
+    unsigned long me = callerFrame->pop();
+
+    // Get Socket ID
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+    ObjectInfo *inaInf = globalObjectStack->getObjectInfo(addrRef);
+    if(!objInf || !inaInf) return newException("java/lang/NullPointerException", callerFrame);
+    ObjectField *field = objInf->getField(refNativeFD);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned long socketid = field->getLong();
+
+    // get IP Address:
+    Java *inaCl = inaInf->getClassHandler();
+    if(!inaCl) return newException("java/lang/NullPointerException", callerFrame);
+    callerFrame->push(addrRef);
+    unsigned long exc = inaCl->runMethod(ref_getAddress, callerFrame);
+    if(exc != 0L) return exc;
+    unsigned long arrRef = callerFrame->pop();
+    ObjectInfo *arrInf = globalObjectStack->getObjectInfo(arrRef);
+    if(!arrInf) return newException("java/lang/NullPointerException", callerFrame);
+    field = arrInf->getField(refContent);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned char *addrArrContent = (unsigned char *)field->getGeneric();
+    unsigned long inetaddr = 0L;
+
+    inetaddr = (((unsigned long)addrArrContent[0]) << 24) + (((unsigned long)addrArrContent[1]) << 16) + (((unsigned long)addrArrContent[2]) << 8) + ((unsigned long)addrArrContent[3]);
+
+    struct sockaddr_in *addr = new struct sockaddr_in;
+    if(!addr) return newException("java/lang/OutOfMemoryError", callerFrame);
+    field = objInf->addField(refSockAddrIn, "G");
+    if(field) field->setGeneric((char *)addr);
+
+    bzero(addr, sizeof(struct sockaddr_in));
+    addr->sin_family = AF_INET;
+    addr->sin_port   = htons(port);
+    addr->sin_addr.s_addr = inetaddr;
+
+#ifdef __AMIGA__
+    void *result = sendMessage(MESSAGE_TYPE_BSDSOCKETBIND, socketid, (char *)addr);
+    if(!result) return newException("java/io/IOException", callerFrame);
+#else
+    int result = bind(socketid, (sockaddr *)addr, sizeof(struct sockaddr_in));
+    if(result != 0) return newException("java/io/IOException", callerFrame);
 #endif
 
-JNETPlainSocketImpl::JNETPlainSocketImpl() {
-	JavaStream *myStream = new JavaFileStream("java/net/PlainSocketImpl.class");
-	load(myStream);
-	delete myStream;
+    return 0L;
 }
 
-JNETPlainSocketImpl::~JNETPlainSocketImpl() {
-	// Do nothing !!!
-}
+// j_listenI: Network Operation
 
-unsigned long JNETPlainSocketImpl::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
-#ifdef JDEBUG
-//	if(debug) {
-		D( kprintf("Running JNETPlainSocketImpl::%s\n", methodName) );
-//	}
+unsigned long JPlainSocketImpl::j_listenI(Frame *callerFrame) {
+    unsigned long queueLen = callerFrame->pop();
+    unsigned long me = callerFrame->pop();
+
+    // Get Socket ID
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+    if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
+    ObjectField *field = objInf->getField(refNativeFD);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned long socketid = field->getLong();
+
+#ifdef __AMIGA__
+    void *result = sendMessage(MESSAGE_TYPE_BSDSOCKETLISTEN, socketid, NULL, queueLen);
+    if(!result) return newException("java/io/IOException", callerFrame);
+#else
+    int result = listen(socketid, queueLen);
+    if(result != 0) return newException("java/io/IOException", callerFrame);
 #endif
 
-	if(!strcmp(methodName, "accept(Ljava/net/SocketImpl;)V")) return j_acceptL(callerFrame);
-	if(!strcmp(methodName, "available()I")) return j_available(callerFrame);
-	if(!strcmp(methodName, "bind(Ljava/net/InetAddress;I)V")) return j_bindLI(callerFrame);
-	if(!strcmp(methodName, "close()V")) return j_close(callerFrame);
-	if(!strcmp(methodName, "connect(Ljava/net/InetAddress;I)V")) return j_connectLI(callerFrame);
-	if(!strcmp(methodName, "create(Z)V")) return j_createZ(callerFrame);
-	if(!strcmp(methodName, "listen(I)V")) return j_listenI(callerFrame);
-	if(!strcmp(methodName, "read([BII)I")) return j_readABII(callerFrame);
-	if(!strcmp(methodName, "write([BII)V")) return j_writeABII(callerFrame);
-	if(!strcmp(methodName, "setOption(ILjava/lang/Object;)V")) return j_setOptionIL(callerFrame);
-	if(!strcmp(methodName, "getOption(I)Ljava/lang/Object;")) return j_getOptionI(callerFrame);
-	return Java::runMethod(methodName, callerFrame);
+    return 0L;
 }
 
-unsigned long JNETPlainSocketImpl::j_acceptL(Frame *callerFrame) {
-	unsigned long impRef = callerFrame->pop();
-	unsigned long me = callerFrame->pop();
+// j_acceptL: Network Operation
 
-	D( kprintf("running the accept-method\n") );
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
-	ObjectInfo *impInf = globalObjectStack->getObjectInfo(impRef);
-	if(!objInf || !impInf) return newException("java/lang/NullPointerException", callerFrame);
-	ObjectField *field = objInf->getField("native_fd");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	unsigned long serversocketid = field->getLong();
-	field = impInf->getField("native_fd");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	unsigned long clientsocketid = field->getLong();
+unsigned long JPlainSocketImpl::j_acceptL(Frame *callerFrame) {
+    unsigned long implRef = callerFrame->pop();
+    unsigned long me = callerFrame->pop();
 
-	if(clientsocketid > 0) {
-		void *result = sendMessage(MESSAGE_TYPE_BSDCLOSESOCKET, clientsocketid, NULL);
-		field->setLong(-1L);
-	}
+    // Get Socket ID
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+    if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
+    ObjectField *field = objInf->getField(refNativeFD);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned long socketid = field->getLong();
 
-	struct sockaddr_in *addr= new sockaddr_in;
+    // Get Implied field
+    ObjectInfo *impInf = globalObjectStack->getObjectInfo(implRef);
+    if(!impInf) return newException("java/lang/NullPointerException", callerFrame);
+    field = impInf->getField(refNativeFD);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
 
-	unsigned long *result = (unsigned long *)sendMessage(MESSAGE_TYPE_BSDSOCKETACCEPT, serversocketid, (char *)addr, sizeof(struct sockaddr_in));
-	if(result) {
-		D( kprintf("Successfully accepted a connection\n") );
-		field->setLong(*result);
-		impInf->addField("<sockaddr>", "G");
-		field = impInf->getField("<sockaddr>");
-		field->setGeneric((char *)addr);
-	}
-	else {
-		D( kprintf("ERROR, NOTHING  ACCEPTED\n") );
-		delete addr;
-		return newException("java/io/IOException", callerFrame);
-	}
+#ifdef __AMIGA__
+    unsigned long *result = (unsigned long *)sendMessage(MESSAGE_TYPE_BSDSOCKETACCEPT, socketid, NULL);
 
-	return 0L;
+    if(!result) return newException("java/io/IOException", callerFrame);
+    field->setLong(*result);
+    delete result;
+#else
+    struct sockaddr_in *resultSock = new struct sockaddr_in;
+    int addrLen = sizeof(struct sockaddr_in);
+    int result = accept(socketid, (sockaddr *)resultSock, &addrLen);
+    delete resultSock;
+    if(result < 0) return newException("java/io/IOException", callerFrame);
+    field->setLong(result);
+#endif
+
+    return 0L;
 }
 
-unsigned long JNETPlainSocketImpl::j_available(Frame *callerFrame) {
-	unsigned long me = callerFrame->pop();
-	// get Socket-ID and array-pointer
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
-	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
-	ObjectField *field = objInf->getField("native_fd");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	unsigned long socketid = field->getLong();
+// j_available: Network Operation
 
-	unsigned long *avail = (unsigned long *)sendMessage(MESSAGE_TYPE_BSDSOCKETAVAIL, socketid, NULL);
-	if(avail) {
-		callerFrame->push(*avail);
-		delete avail;
-	}
-	else return newException("java/io/IOException", callerFrame);
-	return 0L;
+unsigned long JPlainSocketImpl::j_available(Frame *callerFrame) {
+    unsigned long me = callerFrame->pop();
+
+    // Get Socket ID
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+    if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
+    ObjectField *field = objInf->getField(refNativeFD);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned long socketid = field->getLong();
+
+#ifdef __AMIGA__
+    unsigned long *retVal = (unsigned long *)sendMessage(MESSAGE_TYPE_BSDSOCKETAVAIL, socketid, NULL);
+    if(!retVal) return newException("java/io/IOException", callerFrame);
+
+    callerFrame->push(*retVal);
+    delete retVal;
+#else
+    int val = 0;
+#ifndef NET_DIRECT
+    int result = ioctl(socketid, FIONREAD, &val);
+    if(result != 0) return newException("java/io/IOException", callerFrame);
+#endif
+    callerFrame->push(val);
+#endif
+
+    return 0L;
 }
 
-unsigned long JNETPlainSocketImpl::j_bindLI(Frame *callerFrame) {
-	unsigned long port = callerFrame->pop();
-	unsigned long addrRef = callerFrame->pop();
-	unsigned long me = callerFrame->pop();
+// j_close: Network Operation
 
-	D( kprintf("in the BIND method\n") );
-	if(addrRef == 0xFF000000L) D( kprintf("ADDR is NULL!!!\n") );
-	// get Socket-ID and array-pointer
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
-	ObjectInfo *addrInf= globalObjectStack->getObjectInfo(addrRef);
-	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
-	D( kprintf("Line 1\n") );
-	ObjectField *field = objInf->getField("native_fd");
-	D( kprintf("Line 2\n") );
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	D( kprintf("Line 3\n") );
-	unsigned long socketid = field->getLong();
-	D( kprintf("own socket is %ld\n", (int)socketid) );
+unsigned long JPlainSocketImpl::j_close(Frame *callerFrame) {
+    unsigned long me = callerFrame->pop();
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+    if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
+    ObjectField *field = objInf->getField(refNativeFD);
+    if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
 
-	// Obtain IP Address first!
-	unsigned long ipSize = 0;
-	unsigned long *ipAddr = NULL;
-	unsigned long ipAny = INADDR_ANY;
-	if(addrInf) {
-		Java *addrCl = addrInf->getClassHandler();
-		if(!addrCl) return newException("java/lang/VirtualMachineError", callerFrame);
-		callerFrame->push(addrRef);
-		unsigned long exc = addrCl->runMethod("getAddress()[B", callerFrame);
-		if(exc != 0L) return exc;
-		exc = callerFrame->pop();
-		addrInf = globalObjectStack->getObjectInfo(exc);
-		if(!addrInf) return newException("java/lang/NullPointerException", callerFrame);
-		field = addrInf->getField("<size>");
-		if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-		ipSize = field->getLong();
-		field = addrInf->getField("<content>");
-		if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-		ipAddr = (unsigned long *)field->getGeneric();
-	}
-	else {
-		ipSize = 4;
-		ipAddr = &ipAny;
-	}
+#ifdef __AMIGA__
+    void *retVal = sendMessage(MESSAGE_TYPE_BSDCLOSESOCKET, field->getLong(), NULL);
+#else
+#ifndef NET_DIRECT
+    close(field->getLong());
+#endif
+#endif
 
-	if(ipSize < 4) return newException("java/io/IOException", callerFrame);
-	D(
-		unsigned char *addrHelp = (char *)ipAddr;
-		kprintf("Binding to IP: %ld.%ld.%ld.%ld\n", (int)addrHelp[0], (int)addrHelp[1], (int)addrHelp[2], (int)addrHelp[3]);
-	)
-
-	objInf->addField("<sockaddrbind>", "G");
-	field = objInf->getField("<sockaddrbind>");
-	struct sockaddr_in *addr = new sockaddr_in;
-	if(!addr) return newException("java/lang/OutOfMemoryError", callerFrame);
-	if(field) field->setGeneric((char *)addr);
-	field = objInf->getField("native_fd");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-
-	bzero(addr, sizeof(struct sockaddr_in));
-	addr->sin_family = AF_INET;
-	addr->sin_port   = htons((int)port);
-	addr->sin_addr.s_addr = *ipAddr;
-
-	D( kprintf("Now sending request (port: %ld)\n", (int)port) );
-	void *checker = sendMessage(MESSAGE_TYPE_BSDSOCKETBIND, socketid, (char *)addr);
-	if(checker) {
-		unsigned char *help = (unsigned char *)ipAddr;
-		D( kprintf("Socket successfully bound to %ld.%ld.%ld.%ld port %ld\n", (int)help[0], (int)help[1], (int)help[2], (int)help[3], (int)port) );
-		return 0L;
-	}
-	else
-		D( kprintf("Error !!!\n") );
-	return newException("java/net/SocketException", callerFrame);
-
+    field->setLong(0xFFFFFFFFL);
+    return 0L;
 }
 
-unsigned long JNETPlainSocketImpl::j_close(Frame *callerFrame) {
-	unsigned long me = callerFrame->pop();
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
-	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
-	ObjectField *field = objInf->getField("native_fd");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	void *result = sendMessage(MESSAGE_TYPE_BSDCLOSESOCKET, field->getLong(), NULL);
-	D( kprintf("Successfully closed socket %ld\n", (int)field->getLong()) );
-	return 0L;
+// j_readABII: Network Operation
+
+unsigned long JPlainSocketImpl::j_readABII(Frame *callerFrame) {
+    unsigned long len = callerFrame->pop();
+    unsigned long offset = callerFrame->pop();
+    unsigned long arrRef = callerFrame->pop();
+    unsigned long me = callerFrame->pop();
+
+    // Get Socket ID
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+    ObjectInfo *arrInf = globalObjectStack->getObjectInfo(arrRef);
+    if(!objInf || !arrInf) return newException("java/lang/NullPointerException", callerFrame);
+    ObjectField *field = objInf->getField(refNativeFD);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned long socketid = field->getLong();
+
+    // Get Array Info
+    field = arrInf->getField(refSize);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned long arrSize = field->getLong();
+    field = arrInf->getField(refContent);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned char *arrContent = (unsigned char *)field->getGeneric();
+
+    if(offset + len > arrSize) return newException("java/lang/ArrayIndexOutOfBoundsException", callerFrame);
+
+#ifdef __AMIGA__
+	 unsigned long *result = (unsigned long *)sendMessage(MESSAGE_TYPE_BSDSOCKETREAD, socketid, (char *)&arrContent[offset], len);
+    if(!result) return newException("java/io/IOException", callerFrame);
+
+    if(*result == 0L) *result = -1L;
+    callerFrame->push(*result);
+    delete result;
+#else
+    int result = recv(socketid, &arrContent[offset], len, 0);
+    if(result < 0) return newException("java/io/IOException", callerFrame);
+    if(result == 0L) result = -1L;
+    callerFrame->push(result);
+#endif
+
+    return 0L;
 }
 
-unsigned long JNETPlainSocketImpl::j_connectLI(Frame *callerFrame) {
-	unsigned long port = callerFrame->pop();
-	unsigned long addrRef = callerFrame->pop();
-	unsigned long me = callerFrame->pop();
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
-	ObjectInfo *addrInf= globalObjectStack->getObjectInfo(addrRef);
-	if(!addrInf || !objInf) return newException("java/lang/NullPointerException", callerFrame);
+// j_writeABII: Network Operation
 
-	// Obtain IP Address first!
-	Java *addrCl = addrInf->getClassHandler();
-	if(!addrCl) return newException("java/lang/VirtualMachineError", callerFrame);
-	callerFrame->push(addrRef);
-	unsigned long exc = addrCl->runMethod("getAddress()[B", callerFrame);
-	if(exc != 0L) return exc;
-	exc = callerFrame->pop();
-	addrInf = globalObjectStack->getObjectInfo(exc);
-	if(!addrInf) return newException("java/lang/NullPointerException", callerFrame);
-	ObjectField *field = addrInf->getField("<size>");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	unsigned long ipSize = field->getLong();
-	field = addrInf->getField("<content>");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	unsigned long *ipAddr = (unsigned long *)field->getGeneric();
+unsigned long JPlainSocketImpl::j_writeABII(Frame *callerFrame) {
+    unsigned long len = callerFrame->pop();
+    unsigned long offset = callerFrame->pop();
+    unsigned long arrRef = callerFrame->pop();
+    unsigned long me = callerFrame->pop();
 
-	if(ipSize < 4) return newException("java/io/IOException", callerFrame);
-	objInf->addField("<sockaddr>", "G");
-	field = objInf->getField("<sockaddr>");
-	struct sockaddr_in *addr = new sockaddr_in;
-	if(!addr) return newException("java/lang/OutOfMemoryError", callerFrame);
-	if(field) field->setGeneric((char *)addr);
-	field = objInf->getField("native_fd");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
+    // Get Socket ID
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+    ObjectInfo *arrInf = globalObjectStack->getObjectInfo(arrRef);
+    if(!objInf || !arrInf) return newException("java/lang/NullPointerException", callerFrame);
+    ObjectField *field = objInf->getField(refNativeFD);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned long socketid = field->getLong();
 
-	bzero(addr, sizeof(struct sockaddr_in));
-	addr->sin_family = AF_INET;
-	addr->sin_port   = htons((int)port);
-	addr->sin_addr.s_addr = *ipAddr;
+    // Get Array Info
+    field = arrInf->getField(refSize);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned long arrSize = field->getLong();
+    field = arrInf->getField(refContent);
+    if(!field) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned char *arrContent = (unsigned char *)field->getGeneric();
 
-	void *checker = sendMessage(MESSAGE_TYPE_BSDSOCKETCONNECT, field->getLong(), (char *)addr);
-	if(checker) {
-		unsigned char *help = (unsigned char *)ipAddr;
-		D( kprintf("Socket successfully connected to %ld.%ld.%ld.%ld port %ld\n", (int)help[0], (int)help[1], (int)help[2], (int)help[3], (int)port) );
-		return 0L;
-	}
-	return newException("java/net/SocketException", callerFrame);
+    if(offset + len > arrSize) return newException("java/lang/ArrayIndexOutOfBoundsException", callerFrame);
+
+#ifdef __AMIGA__
+	 void *result = sendMessage(MESSAGE_TYPE_BSDSOCKETWRITE, socketid, (char *)&arrContent[offset], len);
+
+    if(!result) return newException("java/io/IOException", callerFrame);
+#else
+    int result = send(socketid, &arrContent[offset], len, 0);
+    if(result < 0) return newException("java/io/IOException", callerFrame);
+#endif
+    return 0L;
 }
 
-unsigned long JNETPlainSocketImpl::j_createZ(Frame *callerFrame) {
-	unsigned long flag = callerFrame->pop();
-	unsigned long me = callerFrame->pop();
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
-	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
-	ObjectField *field = objInf->getField("native_fd");
-	if(!field) return newException("java/io/IOException", callerFrame);
-
-	unsigned long *result = (unsigned long *)sendMessage(MESSAGE_TYPE_BSDOPENSOCKET, flag?MESSAGE_SOCKET_TYPE_TCP:MESSAGE_SOCKET_TYPE_UDP, NULL);
-
-	if(result) {
-		field->setLong(*result);
-		D( kprintf("Socket opened: %ld\n", (int)*result) );
-		delete result;
-	}
-	else return newException("java/io/IOException", callerFrame);
-
-	return 0L;
-}
-
-unsigned long JNETPlainSocketImpl::j_listenI(Frame *callerFrame) {
-	unsigned long queueLen = callerFrame->pop();
-	unsigned long me = callerFrame->pop();
-
-	// get Socket-ID and array-pointer
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
-	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
-	ObjectField *field = objInf->getField("native_fd");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	unsigned long socketid = field->getLong();
-
-	void *result = sendMessage(MESSAGE_TYPE_BSDSOCKETLISTEN, socketid, NULL, queueLen);
-	if(result)
-		return 0L;
-	else
-		return newException("java/io/IOException", callerFrame);
-}
-
-unsigned long JNETPlainSocketImpl::j_readABII(Frame *callerFrame) {
-	unsigned long length = callerFrame->pop();
-	unsigned long offset = callerFrame->pop();
-	unsigned long arrRef = callerFrame->pop();
-	unsigned long me = callerFrame->pop();
-
-	// get Socket-ID and array-pointer
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
-	ObjectInfo *arrInf = globalObjectStack->getObjectInfo(arrRef);
-	if(!objInf || !arrInf) return newException("java/lang/NullPointerException", callerFrame);
-	ObjectField *field = objInf->getField("native_fd");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	unsigned long socketid = field->getLong();
-	field = arrInf->getField("<size>");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	unsigned long arrSize = field->getLong();
-	field = arrInf->getField("<content>");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	unsigned char *content = (unsigned char *)field->getGeneric();
-
-	// now check boundaries!
-	if((offset >= arrSize) || ((offset+length) > arrSize)) return newException("java/lang/ArrayIndexOutOfBoundsException", callerFrame);
-
-	// Everything seems fine, so read bytes:
-
-	unsigned long *result = (unsigned long *)sendMessage(MESSAGE_TYPE_BSDSOCKETREAD, socketid, &content[offset], length);
-	if(result) {
-		D( kprintf("Successfully received %ld bytes through socket %ld\n", (int)*result, (int)socketid) );
-		if(*result == 0)
-			callerFrame->push(-1L);
-		else
-			callerFrame->push(*result);
-		delete result
-	}
-	else return newException("java/io/IOException", callerFrame);
-	return 0L;
-}
-
-unsigned long JNETPlainSocketImpl::j_writeABII(Frame *callerFrame) {
-	unsigned long length = callerFrame->pop();
-	unsigned long offset = callerFrame->pop();
-	unsigned long arrRef = callerFrame->pop();
-	unsigned long me = callerFrame->pop();
-
-	// get Socket-ID and array-pointer
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
-	ObjectInfo *arrInf = globalObjectStack->getObjectInfo(arrRef);
-	if(!objInf || !arrInf) return newException("java/lang/NullPointerException", callerFrame);
-	ObjectField *field = objInf->getField("native_fd");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	unsigned long socketid = field->getLong();
-	field = arrInf->getField("<size>");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	unsigned long arrSize = field->getLong();
-	field = arrInf->getField("<content>");
-	if(!field) return newException("java/lang/VirtualMachineError", callerFrame);
-	unsigned char *content = (unsigned char *)field->getGeneric();
-
-	// now check boundaries!
-	if((offset >= arrSize) || ((offset+length) > arrSize)) return newException("java/lang/ArrayIndexOutOfBoundsException", callerFrame);
-
-	// Everything seems fine, so read bytes:
-
-	unsigned long *result = (unsigned long *)sendMessage(MESSAGE_TYPE_BSDSOCKETWRITE, socketid, &content[offset], length);
-	if(result) {
-		D( kprintf("Successfully sent %ld bytes through socket %ld\n", (int)length, (int)socketid) );
-	}
-	else return newException("java/io/IOException", callerFrame);
-	return 0L;
-}
-
-unsigned long JNETPlainSocketImpl::j_setOptionIL(Frame *callerFrame) {
-	unsigned long objRef = callerFrame->pop();
-	unsigned long optID  = callerFrame->pop();
-	unsigned long me = callerFrame->pop();
-	// COME BACK !!!!
-	return 0L;
-}
-
-unsigned long JNETPlainSocketImpl::j_getOptionI(Frame *callerFrame) {
-	unsigned long optID = callerFrame->pop();
-	unsigned long me = callerFrame->pop();
-	// COME BACK !!!!
-	callerFrame->push(0xFF000000L);
-	return 0L;
-}
+#endif

@@ -1,101 +1,94 @@
 /*
- * File: VMClassLoader.cpp
+ * File:    native/java/lang/VMClassLoader.cpp
+ * Project: JAmiga
  *
- * Implements the native methods of
- * java.lang.VMClassLoader
+ * Copyright (C) 2003-2004 Peter Werno
  *
- * Author: Peter Werno
- * Version: 1.0
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <math.h>
 
-#include <clib/exec_protos.h>
-#include <clib/alib_protos.h>
-#include <clib/dos_protos.h>
-#include <dos/dostags.h>
+/*
+ * native implementation of the VMClassLoader - class
+ */
 
-#include "JavaStream.h"
-#include "monitor.h"
+#include "VMClassLoader.h"
+#include "StringRepository.h"
 
-#include "native/java/lang/VMClassLoader.h"
+// Create a new instance of JVMClassLoader
 
-JVMClassLoader::JVMClassLoader() {
-	JavaStream *myStream = new JavaFileStream("java/lang/VMClassLoader.class");
-	load(myStream);
-	delete myStream;
+JVMClassLoader::JVMClassLoader() : Java() {
+    load("java/lang/VMClassLoader.class");
+
+    ref_defineClassLLABII =  globalStringRepository->addString("defineClass(Ljava/lang/ClassLoader;Ljava/lang/String;[BII)Ljava/lang/Class;");
+    ref_resolveClassL = globalStringRepository->addString("resolveClass(Ljava/lang/Class;)V");
+    ref_getPrimitiveClassL = globalStringRepository->addString("getPrimitiveClass(Ljava/lang/String;)Ljava/lang/Class;");
 }
+
+// Remove VMClassLoader from memory
 
 JVMClassLoader::~JVMClassLoader() {
-	// Do nothing !!
+    // Do nothing (yet)
 }
 
-unsigned long JVMClassLoader::runMethod(char *methodName, Frame *callerFrame) {
-	if((status & JAVA_STATUS_INITIALIZED)==0) initialize();
-#ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running VMClassLoader::%s\n", methodName);
-		Permit();
-	}
-#endif
-	if(!strcmp(methodName, "defineClass(Ljava/lang/ClassLoader;Ljava/lang/String;[BII)Ljava/lang/Class;")) return j_defineClassLLABII(callerFrame);
-	if(!strcmp(methodName, "defineClass(Ljava/lang/ClassLoader;Ljava/lang/String;[BIILjava/security/ProtectionDomain;)Ljava/lang/Class;")) return j_defineClassLLABIIL(callerFrame);
-	if(!strcmp(methodName, "resolveClass(Ljava/lang/Class;)V")) return j_resolveClassL(callerFrame);
-	if(!strcmp(methodName, "getPrimitiveClass(Ljava/lang/String;)Ljava/lang/Class;")) return j_getPrimitiveClassL(callerFrame);
-	return Java::runMethod(methodName, callerFrame);
+// runMethod: handle native method requests
+
+unsigned long JVMClassLoader::runMethod(int methodNum, Frame *callerFrame) {
+    if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
+
+    if(methodNum == ref_defineClassLLABII) return j_defineClassLLABII(callerFrame);
+    if(methodNum == ref_resolveClassL) return j_resolveClassL(callerFrame);
+    if(methodNum == ref_getPrimitiveClassL) return j_getPrimitiveClassL(callerFrame);
+    return Java::runMethod(methodNum, callerFrame);
 }
 
-/**
- * defineClassLLABII
- */
+// j_defineClassLLABII: If only I knew ...
 
 unsigned long JVMClassLoader::j_defineClassLLABII(Frame *callerFrame) {
-	unsigned long len    = callerFrame->pop();
-	unsigned long offset = callerFrame->pop();
-	unsigned long dataArr= callerFrame->pop();
-	unsigned long nameRef= callerFrame->pop();
-	unsigned long cldRef = callerFrame->pop();
+    // static method
+    callerFrame->pop(); // COME BACK !!!!
+    callerFrame->pop();
+    callerFrame->pop();
+    callerFrame->pop();
+    callerFrame->pop();
 
-	callerFrame->push(0xFF000000L);	// COME BACK !!!!
-	return 0L;
+    callerFrame->push(JAVA_NULL);
+    return 0L;
 }
 
-/**
- * defineClassLLABIIL
- */
-
-unsigned long JVMClassLoader::j_defineClassLLABIIL(Frame *callerFrame) {
-	unsigned long pdRef  = callerFrame->pop();
-	unsigned long len    = callerFrame->pop();
-	unsigned long offset = callerFrame->pop();
-	unsigned long dataArr= callerFrame->pop();
-	unsigned long nameRef= callerFrame->pop();
-	unsigned long cldRef = callerFrame->pop();
-
-	callerFrame->push(0xFF000000L);	// COME BACK !!!!
-	return 0L;
-}
-
-/**
- * resolveClassL
- */
+// j_resolveClassL:
 
 unsigned long JVMClassLoader::j_resolveClassL(Frame *callerFrame) {
-	unsigned long clRef = callerFrame->pop();
-	return 0L;	// COME BACK !!!!
+    // static method
+    callerFrame->pop(); // COME BACK !!!!
+    return 0L;
 }
 
-/**
- * getPrimitiveClassL
- */
+// j_getPrimitiveClassL: returns a primitive Class
 
 unsigned long JVMClassLoader::j_getPrimitiveClassL(Frame *callerFrame) {
-	unsigned long strRef = callerFrame->pop();
+    // static method
+    /*unsigned long strRef =*/ callerFrame->pop();
 
-	callerFrame->push(0xFF000000L);
-	return 0L;	// COME BACK !!!!
+    callerFrame->push(JAVA_NULL); // COME BACK !!!!
+    return 0L;
 }

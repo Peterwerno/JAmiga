@@ -1,28 +1,53 @@
 /*
- * File: TimeZone.h
+ * File:    native/java/util/TimeZone.h
+ * Project: JAmiga
  *
- * Declaration of the methods of the java.util.TimeZone-
- * class that need to be implemented natively
+ * Copyright (C) 2003-2004 Peter Werno
  *
- * Version: 1.0
- * Author: Peter Werno
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
+ */
+
+
+/*
+ * Definition of the TimeZone class
  */
 
 #ifndef JAVA_UTIL_TIMEZONE_H
 #define JAVA_UTIL_TIMEZONE_H
 
 #include "Java.h"
-#include "Stack.h"
 
-class JUTILTimeZone : public Java {
+class JTimeZone : public Java {
 protected:
-	virtual unsigned long j_getDefaultTimeZoneId(Frame *callerFrame);
-	
+    int ref_getDefaultTimeZoneId;
+    
+    virtual unsigned long j_getDefaultTimeZoneId(Frame *callerFrame);
+    
 public:
-	JUTILTimeZone();
-	virtual ~JUTILTimeZone();
-	
-	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
+    JTimeZone();
+    virtual ~JTimeZone();
+    
+    virtual unsigned long runMethod(int methodNum, Frame *callerFrame);
 };
 
 #endif
+

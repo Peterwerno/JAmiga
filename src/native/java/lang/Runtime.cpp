@@ -1,201 +1,296 @@
 /*
- * File: Runtime.cpp
+ * File:    native/java/lang/Runtime.cpp
+ * Project: JAmiga
  *
- * Implements the native methods of the Runtime-
- * Class.
+ * Copyright (C) 2003-2004 Peter Werno
  *
- * Version: 1.0
- * Author: Peter Werno
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
  */
 
-#include "native/java/lang/Runtime.h"
 
-#include "java_lang.h"
+/*
+ * Implementation of native methods in the java.lang.Runtime - class
+ */
 
-#include <string.h>
-#include <clib/exec_protos.h>
-#include <clib/dos_protos.h>
+#include "Runtime.h"
+#include "StringRepository.h"
+#include "Stack.h"
+#include "VMString.h"
+#include "JAmiga.h"
 
-JRuntime::JRuntime() {
-	JavaStream *myStream = new JavaFileStream("java/lang/Runtime.class");
-	load(myStream);
-	delete myStream;
+// Create a new instance of JRuntime
+
+JRuntime::JRuntime() : Java() {
+    load("java/lang/Runtime.class");
+
+    ref_availableProcessors = globalStringRepository->addString("availableProcessors()I");
+    ref_freeMemory = globalStringRepository->addString("freeMemory()J");
+    ref_totalMemory = globalStringRepository->addString("totalMemory()J");
+    ref_maxMemory = globalStringRepository->addString("maxMemory()J");
+    ref_gc = globalStringRepository->addString("gc()V");
+    ref_runFinalization = globalStringRepository->addString("runFinalization()V");
+    ref_traceInstructionsZ = globalStringRepository->addString("traceInstructions(Z)V");
+    ref_traceMethodCallsZ = globalStringRepository->addString("traceMethodCalls(Z)V");
+    ref_runFinalizersOnExitInternalZ = globalStringRepository->addString("runFinalizersOnExitInternal(Z)V");
+    ref_exitInternalI = globalStringRepository->addString("exitInternal(I)V");
+    ref_nativeLoadL = globalStringRepository->addString("nativeLoad(Ljava/lang/String;)I");
+    ref_nativeGetLibnameLL = globalStringRepository->addString("nativeGetLibname(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+    ref_execInternalALALL = globalStringRepository->addString("execInternal([Ljava/lang/String;[Ljava/lang/String;Ljava/io/File;)Ljava/lang/Process;");
+    ref_insertSystemPropertiesL = globalStringRepository->addString("insertSystemProperties(Ljava/util/Properties;)V");
+    ref_loadLibraryL = globalStringRepository->addString("loadLibrary(Ljava/lang/String;)V");
 }
+
+// Remove JRuntime from memory
 
 JRuntime::~JRuntime() {
-	// Do nothing !!
+    // Do nothing (yet)
 }
 
-unsigned long JRuntime::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
-#ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running Runtime::%s\n", methodName);
-		Permit();
-	}
-#endif
-	if(!strcmp(methodName, "availableProcessors()I")) return j_availableProcessors(callerFrame);
-	if(!strcmp(methodName, "freeMemory()J")) return j_freeMemory(callerFrame);
-	if(!strcmp(methodName, "totalMemory()J")) return j_totalMemory(callerFrame);
-	if(!strcmp(methodName, "maxMemory()J")) return j_maxMemory(callerFrame);
-	if(!strcmp(methodName, "gc()V")) return j_gc(callerFrame);
-	if(!strcmp(methodName, "runFinalization()V")) return j_runFinalization(callerFrame);
-	if(!strcmp(methodName, "traceInstructions(Z)V")) return j_traceInstructionsZ(callerFrame);
-	if(!strcmp(methodName, "traceMethodCalls(Z)V")) return j_traceMethodCallsZ(callerFrame);
-	if(!strcmp(methodName, "runFinalizersOnExitInternal(Z)V")) return j_runFinalizersOnExitInternalZ(callerFrame);
-	if(!strcmp(methodName, "exitInternal(I)V")) return j_exitInternalI(callerFrame);
-	if(!strcmp(methodName, "nativeLoad(Ljava/lang/String;)I")) return j_nativeLoadL(callerFrame);
-	if(!strcmp(methodName, "nativeGetLibname(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;")) return j_nativeGetLibnameLL(callerFrame);
-	if(!strcmp(methodName, "execInternal([Ljava/lang/String;[Ljava/lang/String;Ljava/io/File)Ljava/lang/Process;")) return j_execInternalALALL(callerFrame);
-	if(!strcmp(methodName, "insertSystemProperties(Ljava/util/Properties;)V")) return j_insertSystemPropertiesL(callerFrame);
-	return Java::runMethod(methodName, callerFrame);
+// runMethod: runs a method
+
+unsigned long JRuntime::runMethod(int methodNum, Frame *callerFrame) {
+    if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
+
+    if(methodNum == ref_availableProcessors) return j_availableProcessors(callerFrame);
+    if(methodNum == ref_freeMemory) return j_freeMemory(callerFrame);
+    if(methodNum == ref_totalMemory) return j_totalMemory(callerFrame);
+    if(methodNum == ref_maxMemory) return j_maxMemory(callerFrame);
+    if(methodNum == ref_gc) return j_gc(callerFrame);
+    if(methodNum == ref_runFinalization) return j_runFinalization(callerFrame);
+    if(methodNum == ref_traceInstructionsZ) return j_traceInstructionsZ(callerFrame);
+    if(methodNum == ref_traceMethodCallsZ) return j_traceMethodCallsZ(callerFrame);
+    if(methodNum == ref_runFinalizersOnExitInternalZ) return j_runFinalizersOnExitInternalZ(callerFrame);
+    if(methodNum == ref_exitInternalI) return j_exitInternalI(callerFrame);
+    if(methodNum == ref_nativeLoadL) return j_nativeLoadL(callerFrame);
+    if(methodNum == ref_nativeGetLibnameLL) return j_nativeGetLibnameLL(callerFrame);
+    if(methodNum == ref_execInternalALALL) return j_execInternalALALL(callerFrame);
+    if(methodNum == ref_insertSystemPropertiesL) return j_insertSystemPropertiesL(callerFrame);
+    if(methodNum == ref_loadLibraryL) return j_loadLibraryL(callerFrame);
+    return Java::runMethod(methodNum, callerFrame);
 }
 
-unsigned long JRuntime::j_availableProcessors(Frame *callerFrame) {
-	unsigned long objRef = callerFrame->pop();
-	callerFrame->push(1L);	// Only 1 Processor available
-	return 0L;
-}
-
-unsigned long JRuntime::j_freeMemory(Frame *callerFrame) {
-	unsigned long objRef = callerFrame->pop();
-	callerFrame->push(0x0L);	// COME BACK !!!!
-	callerFrame->push(0x00100000L);
-	return 0L;
-}
-
-unsigned long JRuntime::j_totalMemory(Frame *callerFrame) {
-	return j_freeMemory(callerFrame);	// COME BACK !!!!
-}
-
-unsigned long JRuntime::j_maxMemory(Frame *callerFrame) {
-	return j_freeMemory(callerFrame);	// COME BACK !!!!
-}
-
-unsigned long JRuntime::j_gc(Frame *callerFrame) {
-	unsigned long objRef = callerFrame->pop();
-	return 0L;	// COME BACK !!!!
-}
-
-unsigned long JRuntime::j_runFinalization(Frame *callerFrame) {
-	unsigned long objRef = callerFrame->pop();
-	return 0L;	// COME BACK !!!!
-}
-
-unsigned long JRuntime::j_traceInstructionsZ(Frame *callerFrame) {
-	unsigned long boolFl = callerFrame->pop();
-	unsigned long objRef = callerFrame->pop();
-	return 0L;	// COME BACK !!!!
-}
-
-unsigned long JRuntime::j_traceMethodCallsZ(Frame *callerFrame) {
-	unsigned long boolFl = callerFrame->pop();
-	unsigned long objRef = callerFrame->pop();
-	return 0L;	// COME BACK !!!!
-}
-
-unsigned long JRuntime::j_runFinalizersOnExitInternalZ(Frame *callerFrame) {
-	unsigned long boolFl = callerFrame->pop();
-	return 0L;	// COME BACK !!!!
-}
-
-unsigned long JRuntime::j_exitInternalI(Frame *callerFrame) {
-	unsigned long intVal = callerFrame->pop();
-	unsigned long objRef = callerFrame->pop();
-	return 0L;	// COME BACK !!!!
-}
-
-unsigned long JRuntime::j_nativeLoadL(Frame *callerFrame) {
-	unsigned long strRef = callerFrame->pop();
-	unsigned long objRef = callerFrame->pop();
-	callerFrame->push(-1L);
-	return 0L;	// COME BACK !!!!
-}
-
-unsigned long JRuntime::j_nativeGetLibnameLL(Frame *callerFrame) {
-	unsigned long strRef2= callerFrame->pop();
-	unsigned long strRef1= callerFrame->pop();
-	callerFrame->push(strRef2);
-	return 0L;	// COME BACK !!!!
-}
-
-unsigned long JRuntime::j_execInternalALALL(Frame *callerFrame) {
-	unsigned long fileRf = callerFrame->pop();
-	unsigned long arrRef2= callerFrame->pop();
-	unsigned long arrRef1= callerFrame->pop();
-	unsigned long objRef = callerFrame->pop();
-	callerFrame->push(0xFF000000L);
-	return 0L;	// COME BACK !!!!
-}
+// addProperty: Add a property to a properties - class
 
 unsigned long JRuntime::addProperty(Frame *callerFrame, unsigned long propHash, char *key, char *val) {
-	JString *strCl = (JString *)globalClassStack->getClass("java/lang/String");
-	Java *propCl = globalClassStack->getClass("java/util/Properties");
+    JString *strCl = (JString *)globalClassStack->loadClass("java/lang/String");
+    Java *propCl = globalClassStack->loadClass("java/util/Properties");
 
-	unsigned long keyRef;
-	unsigned long valRef;
+    unsigned long keyRef;
+    unsigned long valRef;
 
-	keyRef = strCl->instantiate();
-	valRef = strCl->instantiate();
+    keyRef = strCl->instantiate();
+    valRef = strCl->instantiate();
 
-	strCl->initStringFromCString(keyRef, key);
-	strCl->initStringFromCString(valRef, val);
+    strCl->initStringFromCString(keyRef, key);
+    strCl->initStringFromCString(valRef, val);
 
-	callerFrame->push(propHash);
-	callerFrame->push(keyRef);
-	callerFrame->push(valRef);
-	unsigned long retVal = propCl->runMethod("setProperty(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;", callerFrame);
-	callerFrame->pop();	// Pop return value
+    callerFrame->push(propHash);
+    callerFrame->push(keyRef);
+    callerFrame->push(valRef);
+    unsigned long retVal = propCl->runMethod("setProperty(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;", callerFrame);
+    callerFrame->pop();	// Pop return value
 
-	return retVal;
+    return retVal;
 }
 
-extern char *VERSION;
+
+
+// j_availableProcessors: returns the number of processors
+
+unsigned long JRuntime::j_availableProcessors(Frame *callerFrame) {
+    // COME BACK !!!! (If I ever wanted to implement this ...)
+    callerFrame->pop();
+    callerFrame->push(1L);
+    return 0L;
+}
+
+// j_freeMemory: returns the free memory
+
+unsigned long JRuntime::j_freeMemory(Frame *callerFrame) {
+    // COME BACK !!!!
+    callerFrame->pop();
+    callerFrame->push(0L);	// HI
+    callerFrame->push(1000000L);	// LO
+    return 0L;
+}
+
+// j_totalMemory: returns the total memory for objects
+
+unsigned long JRuntime::j_totalMemory(Frame *callerFrame) {
+    // COME BACK !!!!
+    callerFrame->pop();
+    callerFrame->push(0L);	// HI
+    callerFrame->push(1000000L);	// LO
+    return 0L;
+}
+
+// j_maxMemory: returns the max memory that the vm will allocate
+
+unsigned long JRuntime::j_maxMemory(Frame *callerFrame) {
+    // COME BACK !!!!
+    callerFrame->pop();
+    callerFrame->push(0L);	// HI
+    callerFrame->push(1000000L);	// LO
+    return 0L;
+}
+
+// j_gc: run garbage collector
+
+unsigned long JRuntime::j_gc(Frame *callerFrame) {
+    // COME BACK !!!!
+    callerFrame->pop();
+    return 0L;
+}
+
+// j_runFinalization: run finalizers
+
+unsigned long JRuntime::j_runFinalization(Frame *callerFrame) {
+    // NOT done here. Finalization is done AFTER everything is finished!
+    callerFrame->pop();
+    return 0L;
+}
+
+// j_traceInstructionsZ: debugging stuff
+
+unsigned long JRuntime::j_traceInstructionsZ(Frame *callerFrame) {
+    // COME BACK !!!!
+    callerFrame->pop();	// bool
+    callerFrame->pop();	// me
+    return 0L;
+}
+
+// j_traceMethodCallsZ: debugging stuff
+
+unsigned long JRuntime::j_traceMethodCallsZ(Frame *callerFrame) {
+    // COME BACK !!!!
+    callerFrame->pop();	// bool
+    callerFrame->pop();	// me
+    return 0L;
+}
+
+// j_runFinalizersOnExitInternalZ: read the name
+
+unsigned long JRuntime::j_runFinalizersOnExitInternalZ(Frame *callerFrame) {
+    // static method
+    // COME BACK !!!!
+    callerFrame->pop();	// bool
+    return 0L;
+}
+
+// j_exitInternalI: the "exit" method
+
+unsigned long JRuntime::j_exitInternalI(Frame *callerFrame) {
+    unsigned long status = callerFrame->pop();
+    /*unsigned long me = */callerFrame->pop();
+
+    sendMessage(MESSAGE_TYPE_EXIT, status, NULL);
+
+    return 0L;
+}
+
+// j_nativeLoadL: Load a Library
+
+unsigned long JRuntime::j_nativeLoadL(Frame *callerFrame) {
+    // COME BACK !!!!
+    callerFrame->pop();	// String
+    callerFrame->pop();	// me
+    return 0L;
+}
+
+// j_nativeGetLibnameLL: return the library name
+
+unsigned long JRuntime::j_nativeGetLibnameLL(Frame *callerFrame) {
+    // COME BACK !!!!
+    unsigned long retVal = callerFrame->pop();
+    callerFrame->pop();	// path String
+    callerFrame->pop();	// me
+    callerFrame->push(retVal);
+    return 0L;
+}
+
+// j_execInternalALALL: Execute a (shell)process
+
+unsigned long JRuntime::j_execInternalALALL(Frame *callerFrame) {
+    // COME BACK !!!!
+    callerFrame->pop();	// File
+    callerFrame->pop();	// Array String (env)
+    callerFrame->pop();	// Array String (command)
+    callerFrame->pop();	// me
+    callerFrame->push(JAVA_NULL);
+    return 0L;
+}
+
+// j_insertSystemPropertiesL: insert the system properties
 
 unsigned long JRuntime::j_insertSystemPropertiesL(Frame *callerFrame) {
-	unsigned long objRef = callerFrame->pop();
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(objRef);
-	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
-	Printf("Okay, object is OK !!!\n");
+    // static method
+    unsigned long propRef = callerFrame->pop();
 
-#ifdef JDEBUG
-			int oldDebug = debug;
-			debug = 0;
-#endif
+    addProperty(callerFrame, propRef, "java.io.tmpdir", "T:");
+    addProperty(callerFrame, propRef, "java.runtime.name", "Java(TM) 2 Runtime Environment");
+    addProperty(callerFrame, propRef, "java.vm.version", "1.3.1_01-prealpha");
+    addProperty(callerFrame, propRef, "java.vm.vendor", "Peter Werno");
+    addProperty(callerFrame, propRef, "path.separator", "/");
+    addProperty(callerFrame, propRef, "java.vm.name", "JAmiga Client VM");
+    addProperty(callerFrame, propRef, "user.country", "DE");	// COME BACK !!!!
+    addProperty(callerFrame, propRef, "java.vm.specification.name", "Java Virtual Machine Specification");
+    addProperty(callerFrame, propRef, "user.dir", "Work:"); // COME BACK !!!!
+    addProperty(callerFrame, propRef, "java.runtime.version", "1.3.1_01-prealpha");
+    addProperty(callerFrame, propRef, "java.awt.graphicsenv", "org.jamiga.awt.JAmigaGraphicsEnvironment");	// COME BACK !!!!
+// COME BACK !!!! Put in a define here for PPC
+    addProperty(callerFrame, propRef, "os.arch", "Motorola 68040");
+    addProperty(callerFrame, propRef, "line.separator", "\n");
+    addProperty(callerFrame, propRef, "java.vm.specification.vendor", "Sun Microsystems Inc.");
+    addProperty(callerFrame, propRef, "os.name", "Amiga OS 3.9");	// COME BACK !!!!
+    addProperty(callerFrame, propRef, "java.specification.name", "Java Platform API Specification");
+    addProperty(callerFrame, propRef, "java.class.version", "47.0");
+    addProperty(callerFrame, propRef, "os.version", "3.9"); // COME BACK !!!!
+    addProperty(callerFrame, propRef, "user.home", "Work:"); // COME BACK !!!!
+    addProperty(callerFrame, propRef, "user.timezone", ""); // COME BACK !!!!
+    addProperty(callerFrame, propRef, "file.encoding", "Cp1252");
+    addProperty(callerFrame, propRef, "java.specification.version", "1.3.1");
+    addProperty(callerFrame, propRef, "user.name", "");	// COME BACK !!!!
+    addProperty(callerFrame, propRef, "java.class.path", ".");	// COME BACK !!!!
+    addProperty(callerFrame, propRef, "java.vm.specification.version", "1.0");
+    addProperty(callerFrame, propRef, "sun.arch.data.model", "32");
+    addProperty(callerFrame, propRef, "java.home", ""); // COME BACK !!!!
+    addProperty(callerFrame, propRef, "java.specification.vendor", "Sub Microsystems Inc.");
+    addProperty(callerFrame, propRef, "user.language", "de");	// COME BACK !!!!
+    addProperty(callerFrame, propRef, "awt.toolkit", "org.jamiga.awt.JAmigaToolkit");
+    addProperty(callerFrame, propRef, "java.vm.info", "mixed mode");
+    addProperty(callerFrame, propRef, "java.version", "1.4.1");
+    addProperty(callerFrame, propRef, "java.vendor", "Sun Microsystems Inc.");
+    addProperty(callerFrame, propRef, "sun.cpu.endian", "big");
+    addProperty(callerFrame, propRef, "sun.io.unicode.encoding", "UnicodeLittle");
+    addProperty(callerFrame, propRef, "sun.cpu.isalist", "68000 68K 68020 68030 68040 68060 PPC");
+    addProperty(callerFrame, propRef, "java.system.class.loader", "org.jamiga.startup.JAmigaClassLoader");
+    addProperty(callerFrame, propRef, "file.separator", "/");
+    return 0L;
+}
 
-	addProperty(callerFrame, objRef, "java.version", "1.4.1");
-	addProperty(callerFrame, objRef, "java.vendor", "www.jamiga.org Java for Amiga");
-	addProperty(callerFrame, objRef, "java.vendor.url", "http://www.jamiga.org");
-	addProperty(callerFrame, objRef, "java.home", "/");
-	addProperty(callerFrame, objRef, "java.vm.specification.version", "1.4.1");
-	addProperty(callerFrame, objRef, "java.vm.specification.vendor", "www.jamiga.org Java for Amiga");
-	addProperty(callerFrame, objRef, "java.vm.specification.name", "some Java");
-	addProperty(callerFrame, objRef, "java.vm.version", VERSION);
-	addProperty(callerFrame, objRef, "java.vm.vendor", "JAmiga.org - Java for the Amiga");
-	addProperty(callerFrame, objRef, "java.vm.name", "JAmiga");
-	addProperty(callerFrame, objRef, "java.specification.version", "1.4.1");
-	addProperty(callerFrame, objRef, "java.specification.vendor", "Sun Microsystems");
-	addProperty(callerFrame, objRef, "java.specification.name", "Some Java");
-	addProperty(callerFrame, objRef, "java.class.version", "47.0");
-	addProperty(callerFrame, objRef, "java.class.path", globalClassStack->getClassPath());
-	addProperty(callerFrame, objRef, "java.library.path", "lib:");
-	addProperty(callerFrame, objRef, "java.io.tmpdir", "T:");
-	addProperty(callerFrame, objRef, "java.compiler", "NONE");
-	addProperty(callerFrame, objRef, "java.ext.dirs", "");
-	addProperty(callerFrame, objRef, "os.name", "Amiga OS");
-	addProperty(callerFrame, objRef, "os.arch", "Amiga 68K, PPC");
-	addProperty(callerFrame, objRef, "os.version", "3.9");	// How can I determine this??
-	addProperty(callerFrame, objRef, "file.separator", "/");
-	addProperty(callerFrame, objRef, "path.separator", ",");
-	addProperty(callerFrame, objRef, "line.separator", "\n");
-	addProperty(callerFrame, objRef, "user.name", "anonymous");
-	addProperty(callerFrame, objRef, "user.home", "S:");
-	addProperty(callerFrame, objRef, "user.dir", "");
+// j_loadLibraryL: Load a library (for now, do nothing !!)
 
-#ifdef JDEBUG
-			debug = oldDebug;
-#endif
-
-	return 0L;	// COME BACK !!!!
+unsigned long JRuntime::j_loadLibraryL(Frame *callerFrame) {
+    callerFrame->pop();	// String parameter
+    callerFrame->pop();	// "me"
+    return 0L;
 }

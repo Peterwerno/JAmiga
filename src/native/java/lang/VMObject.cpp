@@ -1,86 +1,141 @@
 /*
- * File: VMObject.cpp
+ * File:    native/java/lang/VMObject.cpp
+ * Project: JAmiga
  *
- * Implementation of the native methods of
- * VMObject-class.
+ * Copyright (C) 2003-2004 Peter Werno
  *
- * Version: 1.0
- * Author: Peter Werno
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
  */
 
-#include "native/java/lang/VMObject.h"
+
+/*
+ * native implementation of the VMObject class
+ */
 
 #include <string.h>
-#include <clib/exec_protos.h>
 
-JVMObject::JVMObject() {
-	JavaStream *myStream = new JavaFileStream("java/lang/VMObject.class");
-	load(myStream);
-	delete myStream;
+#include "VMObject.h"
+#include "StringRepository.h"
+#include "Stack.h"
+#include "Monitor.h"
+
+// Create a new Instance of JVMObject
+
+JVMObject::JVMObject() : Java() {
+    load("java/lang/VMObject.class");
+
+    ref_cloneL = globalStringRepository->addString("clone(Ljava/lang/Cloneable;)Ljava/lang/Object;");
+    ref_notifyL = globalStringRepository->addString("notify(Ljava/lang/Object;)V");
+    ref_notifyAllL = globalStringRepository->addString("notifyAll(Ljava/lang/Object;)V");
+    ref_waitLJI = globalStringRepository->addString("wait(Ljava/lang/Object;JI)V");
 }
+
+
+// remove JVMObject from memory
 
 JVMObject::~JVMObject() {
-	// Do nothing !!
+    // Do nothing
 }
 
-unsigned long JVMObject::runMethod(char *methodName, Frame *callerFrame) {
-	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
-#ifdef JDEBUG
-	if(debug) {
-		Forbid();
-		printf("Running VMObject::%s\n", methodName);
-		Permit();
-	}
-#endif
-	if(!strcmp(methodName, "clone(Ljava/lang/Cloneable;)Ljava/lang/Object;")) return j_cloneL(callerFrame);
-	if(!strcmp(methodName, "notify(Ljava/lang/Object;)V")) return j_notifyL(callerFrame);
-	if(!strcmp(methodName, "notifyAll(Ljava/lang/Object;)V")) return j_notifyAllL(callerFrame);
-	if(!strcmp(methodName, "wait(Ljava/lang/Object;JI)V")) return j_waitLJI(callerFrame);
-	return Java::runMethod(methodName, callerFrame);
+// runMethod: run any of the native methods
+
+unsigned long JVMObject::runMethod(int methodNum, Frame *callerFrame) {
+    if(methodNum == ref_cloneL) return j_cloneL(callerFrame);
+    if(methodNum == ref_notifyL) return j_notifyL(callerFrame);
+    if(methodNum == ref_notifyAllL) return j_notifyAllL(callerFrame);
+    if(methodNum == ref_waitLJI) return j_waitLJI(callerFrame);
+    return Java::runMethod(methodNum, callerFrame);
 }
+
+// j_cloneL: Clone this object....
 
 unsigned long JVMObject::j_cloneL(Frame *callerFrame) {
-	unsigned long objRef = callerFrame->pop();
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(objRef);
-	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
-	Java *clRef = objInf->getClassHandler();
-	if(!clRef) return newException("java/lang/NullPointerException", callerFrame);
-	unsigned long newRef = clRef->instantiate();
-	ObjectInfo *newInf = globalObjectStack->getObjectInfo(newRef);
-	if(!newInf) return newException("java/lang/InstantiationException", callerFrame);
+    unsigned long objRef = callerFrame->pop();
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(objRef);
+    if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
 
-	// Copy field-content:
-	int fieldCount = objInf->getFieldCount();
-	for(int i=0; i<fieldCount; i++) {
-		ObjectField *field = objInf->getField(i);
-		if(field) {
-			newInf->addField(field->getName(), field->getType());
-			ObjectField *newField = newInf->getField(field->getName());
-			if(newField) {
-				newField->setQWord(field->getQWord());
-				newField->setLong(field->getLong());
-			}
-		}
-	}
+    Java *clRef = objInf->getClassHandler();
+    if(!clRef) return newException("java/lang/NullPointerException", callerFrame);
+    unsigned long newRef = clRef->instantiate();
+    ObjectInfo *newInf = globalObjectStack->getObjectInfo(newRef);
+    if(!newInf) return newException("java/lang/OutOfMemoryError", callerFrame);
 
-	callerFrame->push(newRef);
-	return 0L;	// COME BACK !!!!
+    int fcnt = objInf->getFieldCount();
+    for(int i=0; i<fcnt; i++) {
+        ObjectField *field = objInf->getFieldByPos(i);
+        if(field) {
+            ObjectField *newField = newInf->addField(field->getFieldNum(), field->getType());
+            if(newField) {
+                newField->setGeneric(field->getGeneric());
+                newField->setLong(field->getLong());
+                newField->setQWord(field->getQWordHi(), field->getQWordLo());
+            }
+        }
+    }
+
+    callerFrame->push(newRef);
+
+    return 0L;
 }
+
+// j_notifyL: messaging procedure
 
 unsigned long JVMObject::j_notifyL(Frame *callerFrame) {
-	unsigned long objRef = callerFrame->pop();
-	return 0L;	// COME BACK !!!!
+    unsigned long objRef = callerFrame->pop();
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(objRef);
+    unsigned long success = objInf->monitor->notify(callerFrame->getThreadHash());
+    if(success) return newException("java/lang/IllegalMonitorStateException", callerFrame);
+
+    return 0L;
 }
+
+// j_notifyAllL: messaging procedure
 
 unsigned long JVMObject::j_notifyAllL(Frame *callerFrame) {
-	unsigned long objRef = callerFrame->pop();
-	return 0L;	// COME BACK !!!!
+    unsigned long objRef = callerFrame->pop();
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(objRef);
+    unsigned long success = objInf->monitor->notifyAll(callerFrame->getThreadHash());
+    if(success) return newException("java/lang/IllegalMonitorStateException", callerFrame);
+
+    return 0L;
 }
 
+// j_waitLJI: messaging procedure
+
 unsigned long JVMObject::j_waitLJI(Frame *callerFrame) {
-	unsigned long intVal = callerFrame->pop();
-	unsigned long lnHi   = callerFrame->pop();
-	unsigned long lnLo   = callerFrame->pop();
-	unsigned long objRef = callerFrame->pop();
-	return 0L;	// COME BACK !!!!
+    /*unsigned long nanosecs = */callerFrame->pop();	// Integer param (ns)
+    unsigned long loVal = callerFrame->pop();	// Long param (ms) lo
+    /*unsigned long hiVal = */callerFrame->pop();	// Long param (ms) hi
+    unsigned long objRef = callerFrame->pop();	// object -> COME BACK !!!!
+    ObjectInfo *objInf = globalObjectStack->getObjectInfo(objRef);
+    int success;
+
+    if(loVal == 0L)
+        success = objInf->monitor->wait(callerFrame->getThreadHash());
+    else
+        success = objInf->monitor->wait(callerFrame->getThreadHash(), loVal / 20L);
+
+    if(success == MONITOR_ERR_INTERRUPT)
+        return newException("java/lang/InterruptedException", callerFrame);
+    if(success) return newException("java/lang/IllegalMonitorStateException", callerFrame);
+    return 0L;
 }
