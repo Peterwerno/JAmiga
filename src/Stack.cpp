@@ -8,12 +8,20 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <debug.h>
+
 #include <clib/exec_protos.h>
 #include <clib/dos_protos.h>
 
 #include "Stack.h"
 #include "Frame.h"
 #include "Exceptions.h"
+
+#ifdef DEBUG
+#define D(x) x
+#else
+#define D(x)
+#endif
 
 /*
  * FFFFF RRRR   AAA  M   M EEEEE  SSSS TTTTT  AAA   CCCC K   K
@@ -1089,4 +1097,134 @@ void ObjectField::setQWord(unsigned char *bytes) {
 unsigned char *ObjectField::getQWord() {
 	return (unsigned char *)&(value[0]);
 }
+//>
+/*
+ *  SSSS PPPP  EEEEE  CCCC  SSSS TTTTT  AAA   CCCC K   K
+ * S     P   P E     C     S       T   A   A C     K  K
+ *  SSS  PPPP  EEE   C      SSS    T   AAAAA C     KKK
+ *     S P     E     C         S   T   A   A C     K  K
+ * SSSS  P     EEEEE  CCCC SSSS    T   A   A  CCCC K   K
+ */
+//<
+
+SpecStack::SpecStack() {
+	specThreshold = DEFAULT_SPEC_THRESHOLD;
+	specCount = 0;
+
+	specifierArray = new struct specifier *[specThreshold];
+	nameSortedArray = new struct specifier *[specThreshold];
+	for(int i=0; i<specThreshold; i++) {
+		specifierArray[i] = NULL;
+		nameSortedArray[i] = NULL;
+	}
+}
+
+SpecStack::~SpecStack() {
+	for(int i=0; i<specCount; i++) {
+		if(specifierArray[i]) {
+			if(specifierArray[i]->specifierName)
+				delete[] specifierArray[i]->specifierName;
+			delete specifierArray[i];
+		}
+	}
+	delete[] specifierArray;
+	delete[] nameSortedArray;
+}
+
+void SpecStack::increaseSpecs() {
+	Forbid();
+
+	struct specifier **newSA = new struct specifier *[specThreshold + DEFAULT_SPEC_THRESHOLD];
+	struct specifier **newNSA= new struct specifier *[specThreshold + DEFAULT_SPEC_THRESHOLD];
+	int i;
+
+	if(newSA && newNSA) {
+		for(i=0; i<specCount; i++) {
+			newSA[i] = specifierArray[i];
+			newNSA[i]= nameSortedArray[i];
+		}
+		for(i=specCount; i<(specThreshold + DEFAULT_SPEC_THRESHOLD); i++) {
+			newSA[i] = newNSA[i] = NULL;
+		}
+
+		struct specifier **helper1 = specifierArray;
+		struct specifier **helper2 = nameSortedArray;
+
+		specifierArray = newSA;
+		nameSortedArray= newNSA;
+
+		delete[] helper1;
+		delete[] helper2;
+
+		specThreshold += DEFAULT_SPEC_THRESHOLD;
+	}
+
+	Permit();
+}
+
+void SpecStack::insertSpec(struct specifier *sp) {
+	Forbid();
+	for(int i=specCount; i>=0; i--) {
+		if(i>0) {
+			if(strcmp(nameSortedArray[i-1]->specifierName, sp->specifierName) > 0) {
+				nameSortedArray[i] = nameSortedArray[i-1];
+			}
+			else {
+				nameSortedArray[i] = sp;
+				break;
+			}
+		}
+		else
+			nameSortedArray[0] = sp;
+	}
+	Permit();
+}
+
+int SpecStack::addSpecifier(char *specifierName) {
+	Forbid();
+	specifier *check = findSpecifier(specifierName);
+	if(!check) {
+		// Okay, not yet in list, so add:
+		if(specCount >= specThreshold) increaseSpecs();
+
+		check = new specifier;
+		specifierArray[specCount] = check;
+		check->identifier = specCount;
+		check->specifierName = new char[strlen(specifierName)+1];
+		if(check->specifierName) strcpy(check->specifierName, specifierName);
+		insertSpec(check);
+		specCount++;
+	}
+	Permit();
+	return check->identifier;
+}
+
+struct specifier *SpecStack::findSpecifier(int specifierIdentifier) {
+	if((specifierIdentifier >=0) && (specifierIdentifier < specCount))
+		return specifierArray[specifierIdentifier];
+	return NULL;
+}
+
+struct specifier *SpecStack::findSpecifier(char *specifierName) {
+	// Search the sorted array here
+	double pos = (double)specCount / 2.0;
+	double off = pos / 2.0;
+
+	while(off > 0.10) {
+		int i = strcmp(nameSortedArray[(int)pos]->specifierName, specifierName);
+
+		if(i < 0) pos+=off;
+		else if(i > 0) pos-=off;
+		else {
+			return nameSortedArray[(int)pos];
+		}
+		off /= 2.0;
+	}
+	return NULL;
+}
+
+int SpecStack::findSpecifierID(char *specifierName) {
+	return findSpecifier(specifierName)->identifier;
+}
+
 //>
