@@ -4721,7 +4721,7 @@ unsigned long JStringBuffer::j_initL(Frame *callerFrame) {
 			field = objInf->getField("<size>");
 			if(field) field->setLong(length);
 			field = objInf->getField("<content>");
-			if(field) field->setGeneric((unsigned char *)myContent);
+			if(field) field->setGeneric((char *)myContent);
 			return 0L;
 		}
 		else
@@ -4758,11 +4758,11 @@ unsigned long JStringBuffer::j_appendZ(Frame *callerFrame) {
 		// Copy old Content
 		if(oldContent) {
 			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
-			if(field)field->setGeneric((unsigned char *)newContent);
+			if(field)field->setGeneric((char *)newContent);
 			delete[] oldContent;
 		}
 		else
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 
 		// Add the new content
 		if(param) {
@@ -4817,11 +4817,11 @@ unsigned long JStringBuffer::j_appendC(Frame *callerFrame) {
 		// Copy old Content
 		if(oldContent) {
 			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
-			if(field)field->setGeneric((unsigned char *)newContent);
+			if(field)field->setGeneric((char *)newContent);
 			delete[] oldContent;
 		}
 		else
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 
 		// Add the new content
 		newContent[oldSize] = (unsigned short)param;
@@ -4869,11 +4869,11 @@ unsigned long JStringBuffer::j_appendAC(Frame *callerFrame) {
 		// Copy old content
 		if(oldContent) {
 			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 			delete[] oldContent;
 		}
 		else
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 
 		// add new content
 		for(i=0; i<arrSize; i++) newContent[oldSize+i] = arrContent[i];
@@ -4925,11 +4925,11 @@ unsigned long JStringBuffer::j_appendACII(Frame *callerFrame) {
 		// Copy old content
 		if(oldContent) {
 			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 			delete[] oldContent;
 		}
 		else
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 
 		// add new content
 		for(i=0; i<length; i++) newContent[oldSize+i] = arrContent[offset+i];
@@ -4980,11 +4980,11 @@ unsigned long JStringBuffer::j_appendD(Frame *callerFrame) {
 		// Copy old content
 		if(oldContent) {
 			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 			delete[] oldContent;
 		}
 		else
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 
 		// Copy new content
 		for(i=0; i<strlen(help); i++) newContent[oldSize+i] = help[i];
@@ -5036,11 +5036,11 @@ unsigned long JStringBuffer::j_appendF(Frame *callerFrame) {
 		// Copy old content
 		if(oldContent) {
 			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 			delete[] oldContent;
 		}
 		else
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 
 		// Copy new content
 		for(i=0; i<strlen(help); i++) newContent[oldSize+i] = help[i];
@@ -5090,11 +5090,11 @@ unsigned long JStringBuffer::j_appendI(Frame *callerFrame) {
 		// Copy old content
 		if(oldContent) {
 			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 			delete[] oldContent;
 		}
 		else
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 
 		// Copy new content
 		for(i=0; i<strlen(help); i++) newContent[oldSize+i] = help[i];
@@ -5161,11 +5161,11 @@ unsigned long JStringBuffer::j_appendJ(Frame *callerFrame) {
 		// Copy old content
 		if(oldContent) {
 			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 			delete[] oldContent;
 		}
 		else
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 
 		// Copy new content
 		for(i=0; i<strlen(help); i++) newContent[oldSize+i] = help[i];
@@ -5245,11 +5245,11 @@ unsigned long JStringBuffer::j_appendL2(Frame *callerFrame) {
 		// Copy old content
 		if(oldContent) {
 			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 			delete[] oldContent;
 		}
 		else
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 
 		// Copy new content
 		for(i=0; i<strSize; i++) newContent[oldSize+i] = strContent[i];
@@ -5979,7 +5979,7 @@ unsigned long JStringBuffer::j_setLengthI(Frame *callerFrame) {
 			else
 				for(i=0; i<len; newContent[i++] = 0);
 
-			if(field) field->setGeneric((unsigned char *)newContent);
+			if(field) field->setGeneric((char *)newContent);
 			if(oldContent)	delete[] oldContent;
 
 			field = objInf->getField("<size>");
@@ -6024,7 +6024,7 @@ unsigned long JStringBuffer::j_substringI(Frame *callerFrame) {
 		for(int i=0; i<mySize-pStart; i++) strContent[i] = myContent[pStart + i];
 
 		field = strInf->getField("<content>");
-		if(field) field->setGeneric((unsigned char *)strContent);
+		if(field) field->setGeneric((char *)strContent);
 
 		callerFrame->push(strRef);
 		return 0L;
@@ -6066,7 +6066,7 @@ unsigned long JStringBuffer::j_substringII(Frame *callerFrame) {
 		for(int i=0; i<pEnd-pStart; i++) strContent[i] = myContent[pStart + i];
 
 		field = strInf->getField("<content>");
-		if(field) field->setGeneric((unsigned char *)strContent);
+		if(field) field->setGeneric((char *)strContent);
 
 		callerFrame->push(strRef);
 		return 0L;

@@ -1472,7 +1472,7 @@ unsigned long JIOFileSystem::j_listRoots(Frame *callerFrame) {
 				UnLockDosList(LDF_VOLUMES|LDF_READ);
 
 				field = arrInf->getField("<content>");
-				if(field) field->setGeneric((unsigned char *)content);
+				if(field) field->setGeneric((char *)content);
 			}
 		}
 		callerFrame->push(arrRef);
