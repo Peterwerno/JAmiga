@@ -364,6 +364,7 @@ public:
 	virtual int isAbstract();
 	
 	virtual void printClassInfo();
+	virtual void printClassInfo(int disassemble);
 	virtual void printConstPool();
 	virtual void printFields();
 	virtual void printMethods(int disassemble);
