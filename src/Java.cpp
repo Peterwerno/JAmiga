@@ -14,10 +14,12 @@
 #include <math.h>
 #include <clib/exec_protos.h>
 #include <clib/dos_protos.h>
+#include <clib/alib_protos.h>
 
 #include "Java.h"
 #include "JavaStream.h"
 #include "java_lang.h"
+#include "monitor.h"
 #include "Mnemonics.h"
 
 int debug = 0;
@@ -287,6 +289,46 @@ void Java::initializeStaticFields(ObjectInfo *objInf) {
 			}
 		}
 	}
+}
+
+void *Java::sendMessage(int messageType, unsigned long hashRef, char *message) {
+	struct MsgPort *mainport;
+	struct MsgPort *replyport;
+	struct Message *replyMsg;
+	struct java_message *mainMsg = new java_message;
+	ULONG mysignal;
+
+	void *retVal = NULL;
+
+	if(mainMsg) {
+		mainMsg->amigaMessage.mn_Length = sizeof(struct java_message);
+		mainMsg->messageType   = messageType;
+		mainMsg->hashRef       = hashRef;
+		mainMsg->message		  = message;
+
+		if(replyport = CreatePort(NULL,0)) {
+			mysignal = 1L << replyport->mp_SigBit;
+			if(mainport = getGlobalPort()) {
+				mainMsg->amigaMessage.mn_Node.ln_Name = NULL;
+				mainMsg->amigaMessage.mn_ReplyPort = replyport;
+
+				// Send message to syncer
+				PutMsg(mainport, (Message *)mainMsg);
+
+				// Now wait for reply
+				WaitPort(replyport);
+
+				while(replyMsg = GetMsg(replyport));
+			}
+			DeletePort(replyport);
+		}
+
+		retVal = (void *)mainMsg->message;
+
+		delete mainMsg;
+	}
+
+	return retVal;
 }
 
 unsigned long Java::runMethod(char *methodName, Frame *callerFrame) {
