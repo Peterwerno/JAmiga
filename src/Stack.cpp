@@ -448,6 +448,98 @@ char *ClassStack::getClassPath() {
 
 //>
 /*
+ * FFFFF III L     EEEEE  SSSS TTTTT  AAA   CCCC K   K
+ * F      I  L     E     S       T   A   A C     K  K
+ * FFF    I  L     EEE    SSS    T   AAAAA C     KKK
+ * F      I  L     E         S   T   A   A C     K  K
+ * F     III LLLLL EEEEE SSSS    T   A   A  CCCC K   K
+ */
+//<
+
+FileStack::FileStack() {
+	count = 0;
+	fileList = new FILE *[0];
+}
+
+FileStack::~FileStack() {
+	if(fileList) {
+		for(int i=0; i<count; i++) {
+			fclose(fileList[i]);
+		}
+		delete[] fileList;
+	}
+}
+
+int FileStack::findNextAvailable() {
+	int i;
+
+	Forbid();
+	for(i=0; i<count; i++) {
+		if(!fileList[i]) { Permit(); return i; }
+	}
+
+	FILE **newList = new FILE *[count+1];
+	for(i=0; i<count; i++) newList[i] = fileList[i];
+	fileList[count] = NULL;
+	count++;
+	delete[] fileList;
+	fileList = newList;
+	Permit();
+	return count-1;
+}
+
+int FileStack::openFileRead(char *fileName) {
+	int handleNum;
+	Forbid();
+
+	handleNum = findNextAvailable();
+	fileList[handleNum] = fopen(fileName, "r");
+
+	Permit();
+
+	return handleNum;
+}
+
+int FileStack::openFileWrite(char *fileName) {
+	int handleNum;
+	Forbid();
+
+	handleNum = findNextAvailable();
+	fileList[handleNum] = fopen(fileName, "w");
+
+	Permit();
+
+	return handleNum;
+}
+
+int FileStack::openFileRW(char *fileName) {
+	int handleNum;
+	Forbid();
+
+	handleNum = findNextAvailable();
+	fileList[handleNum] = fopen(fileName, "r+");
+
+	Permit();
+
+	return handleNum;
+}
+
+void FileStack::closeFile(int handle) {
+	Forbid();
+
+	if(fileList[handle]) fclose(fileList[handle]);
+	fileList[handle] = NULL;
+
+	Permit();
+}
+
+FILE *FileStack::getFileHandle(int handle) {
+	if(handle < count) return fileList[handle];
+	return NULL;
+}
+
+//>
+/*
  *  OOO  BBBB  JJJJJ EEEEE  CCCC TTTTT  SSSS TTTTT  AAA   CCCC K   K
  * O   O B   B     J E     C       T   S       T   A   A C     K  K
  * O   O BBBB      J EEE   C       T    SSS    T   AAAAA C     KKK
