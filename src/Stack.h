@@ -4,6 +4,8 @@
 #include "Java.h"
 #include "Frame.h"
 
+#define DEFAULT_SPEC_THRESHOLD	128
+
 class FrameStack {
 protected:
 	Frame **stack;
@@ -171,10 +173,36 @@ public:
 	virtual void garbageCollect();
 };
 
+struct specifier {
+	int identifier;
+	char *specifierName;
+};
+
+class SpecStack {
+	struct specifier **specifierArray;
+	struct specifier **nameSortedArray;
+	int specCount;
+	int specThreshold;
+	
+	virtual void increaseSpecs();
+	virtual void insertSpec(struct specifier *sp);
+	
+public:
+	SpecStack();
+	virtual ~SpecStack();
+	
+	virtual int addSpecifier(char *specifierName);
+	virtual specifier *findSpecifier(int specifierIdentifier);
+	virtual specifier *findSpecifier(char *specifierName);
+	virtual int findSpecifierID(char *specifierName);
+};
+
 extern ThreadStack *globalThreadStack;
 extern ClassStack  *globalClassStack;
 extern ObjectStack *globalObjectStack;
 extern FrameStack  *globalFrameStack;
 extern FileStack   *globalFileStack;
+extern SpecStack   *globalMethodSpecStack;
+extern SpecStack   *globalFieldSpecStack;
 
 #endif
