@@ -4635,9 +4635,7 @@ unsigned long JStringBuffer::runMethod(char *methodName, Frame *callerFrame) {
 	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
 	if(debug) {
-		Forbid();
-		printf("Running JStringBuffer::%s\n", methodName);
-		Permit();
+		D( kprintf("Running JStringBuffer::%s\n", methodName) );
 	}
 #endif
 	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
@@ -8690,9 +8688,7 @@ unsigned long JSystem_PrintStream::runMethod(char *methodName, Frame *callerFram
 	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 #ifdef JDEBUG
 	if(debug) {
-		Forbid();
-		printf("Running JSystem_PrintStream::%s\n", methodName);
-		Permit();
+		D( kprintf("Running JSystem_PrintStream::%s\n", methodName) );
 	}
 #endif
 	if(!strcmp(methodName, "<init>(Ljava/io/OutputStream;)V")) return j_initL(callerFrame);
@@ -8901,10 +8897,23 @@ unsigned long JSystem_PrintStream::j_printJ(Frame *callerFrame) {
 }
 
 unsigned long JSystem_PrintStream::j_printL(Frame *callerFrame) {
-	// COME BACK !!!!
-	callerFrame->pop();
-	callerFrame->pop();
-	return 0L;
+	unsigned long objRef = callerFrame->pop();
+	unsigned long me     = callerFrame->pop();
+	ObjectInfo *objInf   = globalObjectStack->getObjectInfo(objRef);
+	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
+	Java *clRef = objInf->getClassHandler();
+	if(!clRef) return newException("java/lang/VirtualMachineError", callerFrame);
+
+	// now run the "toString - method"
+	callerFrame->push(objRef);
+	unsigned long exc = clRef->runMethod("toString()Ljava/lang/String;", callerFrame);
+	if(exc != 0L) return exc;
+
+	// Okay, everything went fine, so print string:
+	exc = callerFrame->pop();
+	callerFrame->push(me);
+	callerFrame->push(exc);
+	return j_printL2(callerFrame);
 }
 
 unsigned long JSystem_PrintStream::j_printL2(Frame *callerFrame) {
