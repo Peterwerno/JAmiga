@@ -36,11 +36,11 @@ JVMClassLoader::~JVMClassLoader() {
 unsigned long JVMClassLoader::runMethod(char *methodName, Frame *callerFrame) {
 	if((status & JAVA_STATUS_INITIALIZED)==0) initialize();
 #ifdef JDEBUG
-//	if(debug) {
+	if(debug) {
 		Forbid();
 		printf("Running VMClassLoader::%s\n", methodName);
 		Permit();
-//	}
+	}
 #endif
 	if(!strcmp(methodName, "defineClass(Ljava/lang/ClassLoader;Ljava/lang/String;[BII)Ljava/lang/Class;")) return j_defineClassLLABII(callerFrame);
 	if(!strcmp(methodName, "defineClass(Ljava/lang/ClassLoader;Ljava/lang/String;[BIILjava/security/ProtectionDomain;)Ljava/lang/Class;")) return j_defineClassLLABIIL(callerFrame);
