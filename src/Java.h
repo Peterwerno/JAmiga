@@ -374,6 +374,8 @@ public:
 	virtual int isInterface();
 	virtual int isAbstract();
 	
+	virtual char *turnToCString(unsigned long hashRef);
+	
 	virtual void printClassInfo();
 	virtual void printClassInfo(int disassemble);
 	virtual void printConstPool();
