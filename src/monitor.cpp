@@ -79,6 +79,8 @@ void startThread(void) {
 					ObjectInfo *objInf = globalObjectStack->getObjectInfo(mainMsg->hashRef);
 					if(objInf) {
 						Java *threadClass = objInf->getClassHandler();
+						ObjectField *field = objInf->getField("<running>");
+						if(field) field->setLong(1L);
 
 						if(threadClass) {
 							Frame *myFrame = globalFrameStack->getNewFrame(10,10,NULL, mainMsg->hashRef);
@@ -88,6 +90,8 @@ void startThread(void) {
 								globalFrameStack->removeFrame(myFrame);
 							}
 						}
+
+						if(field) field->setLong(0L);
 					}
 
 					replyport=NULL;
@@ -133,9 +137,9 @@ void setupMainClass(int argc, char* argv[]) {
 	unsigned long hash;
 	JThreadMain *thClass = (JThreadMain *)globalClassStack->getClass("java/lang/ThreadMain");
 
-	if((argc > 1) && thClass) {
+	if((argc > 0) && thClass) {
 		hash = globalObjectStack->getNewInstance(thClass);
-		if(argc > 1) thClass->setMainClass(argv[1], argc, argv);
+		if(argc > 0) thClass->setMainClass(argv[0], argc, argv);
 		globalThreadStack->pushNew(hash);
 	}
 }
@@ -151,11 +155,62 @@ void monitor(int argc, char* argv[]) {
 
 	count = 0;
 
-/*	Frame *myFrame = globalFrameStack->getNewFrame(10,10,NULL);
-	char *clName = "HelloWorld";
+	// Check, if parameters indicate "javap" -behaviour
+
+	int argpos = 1;
+	while((argpos < argc) && (argv[argpos][0] == '-')) {
+		// CLASSPATH
+		if(!strcmp(argv[argpos], "-cp")) {
+			if(argpos+1 < argc) globalClassStack->setClassPath(argv[++argpos]);
+		}
+		// DEBUG
+		else if(!strcmp(argv[argpos], "-Xdebug")) {
+			// COME BACK !!!!
+		}
+		// VERSION
+		else if(!strcmp(argv[argpos], "-version")) {
+			Printf("JAmiga Java Virtual Machine Version 0.0.1 pre-alpha\n");
+			Printf("For Sun's Java 1.3.1\n");
+			return;
+		}
+		// HELP
+		else if(!strcmp(argv[argpos], "-?") || !strcmp(argv[argpos], "-help")) {
+			Printf("Usage: JAmiga [-options] class [args...]\n");
+			Printf("             (to execute a class)\n");
+			Printf("   or  JAmiga [-options] jarfile [args...]\n");
+			Printf("             (to execute a jar file)\n\n");
+			Printf("where options include:\n");
+			Printf("    -cp CLASSPATH <directories and zip/jar files separated by ;>\n");
+			Printf("    -D<name>=<value>\n");
+			Printf("                  set a system property\n");
+			Printf("    -version      print version information\n");
+			Printf("    -? -help      print this help message\n");
+			Printf("    -p CLASSNAME  print information about class (like 'javap')\n");
+			return;
+		}
+		// PRINT only
+		else if(!strcmp(argv[argpos], "-p")) {
+			Printf("Printing ...\n");
+			if(argpos+1 < argc) {
+				globalClassStack->loadClass(argv[argpos+1]);
+				Java *printClass = globalClassStack->getClass(argv[argpos+1]);
+				printClass->printClassInfo();
+			}
+			return;
+		}
+		// PROPERT(Y/IES)
+		else if((argv[argpos][0] == '-') && (argv[argpos][1] == 'D')) {
+			// COME BACK
+		}
+		argpos++;
+	}
+
+/*	Frame *myFrame = globalFrameStack->getNewFrame(10,10,NULL, 0xFF000000L);
+	char *clName = "java/lang/Thread";
 	myFrame->push(0xFF000000L);
 	globalClassStack->loadClass(clName);
-	globalClassStack->getClass(clName)->runMethod("main([Ljava/lang/String;)V", myFrame, 0xFF000000);
+//	globalClassStack->getClass(clName)->runMethod("main([Ljava/lang/String;)V", myFrame, 0xFF000000);
+	globalClassStack->getClass(clName)->printClassInfo();
 	globalFrameStack->removeFrame(myFrame);
 
 	printf("Total number of prints: %i\n", (int)count);
@@ -166,7 +221,7 @@ void monitor(int argc, char* argv[]) {
 		portsig = 1L << port->mp_SigBit;
 
 //		Create Initial Class (Main Class)
-		setupMainClass(argc, argv);
+		setupMainClass(argc-argpos, &argv[argpos]);
 
 		if(globalThreadStack->getTotalThreads()) {
 			printf("New Process...\n");
