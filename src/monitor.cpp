@@ -23,6 +23,8 @@
 #include "monitor.h"
 #include "Socket.h"
 
+#include "native/java/lang/java_lang_loader.h"
+#include "native/java/lang/ThreadMain.h"
 #include "java_lang.h"
 #include "java_io.h"
 #include "java_net.h"
@@ -39,12 +41,10 @@
  * call within Forbid and Permit!
  */
 
+MsgPort *globalPort = NULL;
+
 struct MsgPort *getGlobalPort() {
-	struct MsgPort *retVal = NULL;
-	Forbid();
-	retVal = FindPort("java_sync_port");
-	Permit();
-	return retVal;
+	return globalPort;
 }
 
 /*
@@ -134,18 +134,20 @@ void startThread(void) {
 
 void loadInitialClasses() {
 	globalClassStack->addHandler(new JavaLangLoader());
-	globalClassStack->addHandler(new JavaIOLoader());
+
+/*	globalClassStack->addHandler(new JavaIOLoader());
 	globalClassStack->addHandler(new JavaNetLoader());
-	globalClassStack->addHandler(new JavaOthersLoader());
+	globalClassStack->addHandler(new JavaOthersLoader());*/
 
 	globalClassStack->loadClassNoObject("java/lang/Object");
-	globalClassStack->loadClassNoObject("java/lang/Class");
-	globalClassStack->loadClassNoObject("java/lang/ClassLoader");
+	globalClassStack->loadClassNoObject("java/lang/VMSystem");
+//	globalClassStack->loadClassNoObject("java/lang/Class");
+//	globalClassStack->loadClassNoObject("java/lang/ClassLoader");
 	globalClassStack->loadClassNoObject("java/lang/Thread");
 	globalClassStack->loadClassNoObject("java/lang/ThreadMain");
 	globalClassStack->loadClass("java/lang/String");
-	globalClassStack->loadClass("java/lang/System");
-	globalClassStack->loadClass("java/lang/reflect/Array");
+//	globalClassStack->loadClass("java/lang/System");
+//	globalClassStack->loadClass("java/lang/reflect/Array");
 }
 
 void setupMainClass(int argc, char* argv[]) {
@@ -171,8 +173,12 @@ void monitor(int argc, char* argv[]) {
 
 	count = 0;
 
-	// Check, if parameters indicate "javap" -behaviour
+	// Set default CLASSPATH
+	globalClassStack->setClassPath("classpath/,");
+	char *cp = getenv("CLASSPATH");
+	if(cp) globalClassStack->setClassPath(cp);
 
+	// Read the commandline-arguments:
 	int argpos = 1;
 	while((argpos < argc) && (argv[argpos][0] == '-')) {
 		// CLASSPATH
@@ -185,8 +191,8 @@ void monitor(int argc, char* argv[]) {
 		}
 		// VERSION
 		else if(!strcmp(argv[argpos], "-version")) {
-			Printf("JAmiga Java Virtual Machine Version 0.0.1 pre-alpha\n");
-			Printf("For Sun's Java 1.3.1\n");
+			Printf("JAmiga Java Virtual Machine Version 0.0.0.0.0.5 pre-alpha\n");
+			Printf("For Sun's Java 1.4.1\n");
 			return;
 		}
 		// HELP
@@ -212,6 +218,7 @@ void monitor(int argc, char* argv[]) {
 			if(argpos+1 < argc) {
 				globalClassStack->loadClass(argv[argpos+1]);
 				Java *printClass = globalClassStack->getClass(argv[argpos+1]);
+				Printf("Have come here !!!\n");
 				printClass->printFields();
 				printClass->printMethods(0);
 			}
@@ -239,8 +246,11 @@ void monitor(int argc, char* argv[]) {
 		argpos++;
 	}
 
+	loadInitialClasses();
+//	return;
+
 /*	Frame *myFrame = globalFrameStack->getNewFrame(10,10,NULL, 0xFF000000L);
-	char *clName = "FileTest";
+	char *clName = "HelloWorld";
 	myFrame->push(0xFF000000L);
 	globalClassStack->loadClass(clName);
 	globalClassStack->getClass(clName)->runMethod("main([Ljava/lang/String;)V", myFrame);
@@ -254,14 +264,14 @@ void monitor(int argc, char* argv[]) {
 	// start sockets
 	initSockets();
 
-	if(port = CreatePort("java_sync_port", 0)) {
+	if(port = CreatePort(NULL, 0)) {
+		globalPort = port;
 		portsig = 1L << port->mp_SigBit;
 
 //		Create Initial Class (Main Class)
 		setupMainClass(argc-argpos, &argv[argpos]);
 
 		if(globalThreadStack->getTotalThreads()) {
-			printf("New Process...\n");
 			CreateNewProcTags(NP_Entry, startThread,NP_StackSize, 262144,NP_Name, "java_thread_1", TAG_END);
 		}
 		while(globalThreadStack->getTotalThreads()) {
@@ -273,9 +283,9 @@ void monitor(int argc, char* argv[]) {
 				// A Message has arrived!
 				while(msg = GetMsg(port)) {
 					struct java_message *currentMessage = (struct java_message*)msg;
-/*					Forbid();
-					printf("Request arrived, type %i, threads: %i\n", (int)currentMessage->messageType, (int)globalThreadStack->getTotalThreads());
-					Permit();*/
+//					Forbid();
+//					printf("Request arrived, type %i, threads: %i\n", (int)currentMessage->messageType, (int)globalThreadStack->getTotalThreads());
+//					Permit();
 					switch(currentMessage->messageType) {
 						case MESSAGE_TYPE_WHICHTHREAD:
 							if(globalThreadStack->newStackSize() > 0)
