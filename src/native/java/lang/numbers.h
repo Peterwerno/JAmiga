@@ -32,7 +32,9 @@ protected:
 	virtual unsigned long j_getBooleanL(Frame *callerFrame);
 	virtual unsigned long j_hashCode(Frame *callerFrame);
 	virtual unsigned long j_toString(Frame *callerFrame);
+	virtual unsigned long j_toStringZ(Frame *callerFrame);
 	virtual unsigned long j_valueOfL(Frame *callerFrame);
+	virtual unsigned long j_valueOfZ(Frame *callerFrame);
 
 public:
 	JBoolean();
@@ -83,6 +85,7 @@ protected:
 	virtual unsigned long j_digitCI(Frame *callerFrame);
 	virtual unsigned long j_equalsL(Frame *callerFrame);
 	virtual unsigned long j_forDigitII(Frame *callerFrame);
+	virtual unsigned long j_getDirectionalityC(Frame *callerFrame);
 	virtual unsigned long j_getNumericValueC(Frame *callerFrame);
 	virtual unsigned long j_getTypeC(Frame *callerFrame);
 	virtual unsigned long j_hashCode(Frame *callerFrame);
@@ -97,6 +100,7 @@ protected:
 	virtual unsigned long j_isLetterC(Frame *callerFrame);
 	virtual unsigned long j_isLetterOrDigitC(Frame *callerFrame);
 	virtual unsigned long j_isLowerCaseC(Frame *callerFrame);
+	virtual unsigned long j_isMirroredC(Frame *callerFrame);
 	virtual unsigned long j_isSpaceC(Frame *callerFrame);
 	virtual unsigned long j_isSpaceCharC(Frame *callerFrame);
 	virtual unsigned long j_isTitleCaseC(Frame *callerFrame);
@@ -106,6 +110,7 @@ protected:
 	virtual unsigned long j_isWhitespaceC(Frame *callerFrame);
 	virtual unsigned long j_toLowerCaseC(Frame *callerFrame);
 	virtual unsigned long j_toString(Frame *callerFrame);
+	virtual unsigned long j_toStringC(Frame *callerFrame);
 	virtual unsigned long j_toTitleCaseC(Frame *callerFrame);
 	virtual unsigned long j_toUpperCaseC(Frame *callerFrame);
 
@@ -123,6 +128,7 @@ protected:
 	virtual unsigned long j_initD(Frame *callerFrame);
 	virtual unsigned long j_initL(Frame *callerFrame);
 	virtual unsigned long j_byteValue(Frame *callerFrame);
+	virtual unsigned long j_compareDD(Frame *callerFrame);
 	virtual unsigned long j_compareToL(Frame *callerFrame);
 	virtual unsigned long j_compareToL2(Frame *callerFrame);
 	virtual unsigned long j_doubleToLongBitsD(Frame *callerFrame);
@@ -159,6 +165,7 @@ protected:
 	virtual unsigned long j_initF(Frame *callerFrame);
 	virtual unsigned long j_initL(Frame *callerFrame);
 	virtual unsigned long j_byteValue(Frame *callerFrame);
+	virtual unsigned long j_compareFF(Frame *callerFrame);
 	virtual unsigned long j_compareToL(Frame *callerFrame);
 	virtual unsigned long j_compareToL2(Frame *callerFrame);
 	virtual unsigned long j_doubleValue(Frame *callerFrame);
