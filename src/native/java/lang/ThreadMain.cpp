@@ -19,6 +19,7 @@
 #include <dos/dostags.h>
 
 #include "native/java/lang/ThreadMain.h"
+#include "native/java/lang/reflect.h"
 #include "JavaStream.h"
 #include "monitor.h"
 
