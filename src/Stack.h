@@ -120,6 +120,8 @@ public:
 	
 	virtual unsigned long getNewInstance(Java *classHandler);
 	virtual ObjectInfo *getObjectInfo(unsigned long hashRef);
+	
+	virtual void garbageCollect();
 };
 
 extern ThreadStack *globalThreadStack;
