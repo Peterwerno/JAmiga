@@ -10,8 +10,6 @@
 #include "Java.h"
 #include "Stack.h"
 
-extern Library *SocketBase;
-
 class JNETDatagramPacket : public Java {
 protected:
 	virtual unsigned long j_init(Frame *callerFrame);
