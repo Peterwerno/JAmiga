@@ -48,7 +48,7 @@ protected:
 	
 	unsigned char *methodPointer;
 	
-	unsigned long (*compiledMethod)(unsigned long *locals);
+	unsigned long (*compiledMethod)(unsigned long *locals, Frame *methodFrame);
 	
 	virtual void resizeMethod();
 	
