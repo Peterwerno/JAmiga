@@ -157,5 +157,6 @@ extern ClassStack  *globalClassStack;
 extern ObjectStack *globalObjectStack;
 extern FrameStack  *globalFrameStack;
 extern FileStack   *globalFileStack;
+extern SignalSemaphore *SocketBaseLock;
 
 #endif
