@@ -12,15 +12,23 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <debug.h>
 #include <clib/exec_protos.h>
 #include <clib/dos_protos.h>
 #include <clib/alib_protos.h>
 
 #include "Java.h"
 #include "JavaStream.h"
+#include "native/java/lang/reflect.h"
 #include "java_lang.h"
 #include "monitor.h"
 #include "Mnemonics.h"
+
+#ifdef DEBUG
+#define D(x) x
+#else
+#define D(x)
+#endif
 
 int debug = 0;
 
@@ -336,14 +344,15 @@ void *Java::sendMessage(int messageType, unsigned long hashRef, char *message, u
 	return retVal;
 }
 
+int inInit = 0;
+
 unsigned long Java::runMethod(char *methodName, Frame *callerFrame) {
 	if(!(status & JAVA_STATUS_INITIALIZED)) initialize();
 
 #ifdef JDEBUG
 	if(debug) {
-		Forbid();
-		printf("Running JAVA (%s) %s\n", getClassName(), methodName);
-		Permit();
+		if(!strcmp(methodName, "<clinit>()")) inInit++;
+		if(!inInit) D( kprintf("Running JAVA (%s) %s\n", getClassName(), methodName) );
 	}
 #endif
 
@@ -358,7 +367,11 @@ unsigned long Java::runMethod(char *methodName, Frame *callerFrame) {
 
 		if(!strcmp(fullName, methodName)) {
 			delete[] fullName;
-			return runMethod(i, callerFrame);
+			int retVal = runMethod(i, callerFrame);
+#ifdef JDEBUG
+			if(debug) if(!strcmp(methodName, "<clinit>()")) inInit--;
+#endif
+			return retVal;
 		}
 
 		delete[] fullName;
@@ -367,14 +380,22 @@ unsigned long Java::runMethod(char *methodName, Frame *callerFrame) {
 	if(superClass && (methodName[0] != '<')) {
 		Java *supCl = globalClassStack->getClass(getSuperClass());
 		if(supCl) {
-			return supCl->runMethod(methodName, callerFrame);
+			int retVal = supCl->runMethod(methodName, callerFrame);
+#ifdef JDEBUG
+			if(debug) if(!strcmp(methodName, "<clinit>()")) inInit--;
+#endif
+			return retVal;
 		}
 	}
 
 	if(strcmp("<clinit>()V", methodName))
 		return newException("java/lang/NoSuchMethodError", callerFrame);
-	else
+	else {
+#ifdef JDEBUG
+		if(debug) inInit--;
+#endif
 		return 0L;
+	}
 }
 
 unsigned long Java::runMethod(int methodNum, Frame *callerFrame) {
@@ -1264,6 +1285,11 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 	unsigned short helps = 0;
 	unsigned long  helpl = 0L;
 	unsigned long exception = 0L;
+
+	if(codeLength <= 0L) {
+		D( kprintf("Native method called (%s) !!!\n", parent->getClassName()) );
+		return 0xFF000000L; //newException("java/lang/NoSuchMethorError", callerFrame);
+	}
 
 	while(!stop) {
 		if(exception) {
@@ -3927,7 +3953,7 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 			case 0xAA:	// tableswitch
 				{
 					signed long index = methodFrame->pop();
-					unsigned long pos = ((pc-1) & 0xFFFFFFFCL) + 4L;
+					unsigned long pos = ((pc) & 0xFFFFFFFCL) + 4L;
 					signed long def = (((unsigned long)code[pos  ])<<24) + (((unsigned long)code[pos+1])<<16) + (((unsigned long)code[pos+ 2])<<8) + ((unsigned long)code[pos+ 3]);
 					signed long low = (((unsigned long)code[pos+4])<<24) + (((unsigned long)code[pos+5])<<16) + (((unsigned long)code[pos+ 6])<<8) + ((unsigned long)code[pos+ 7]);
 					signed long high= (((unsigned long)code[pos+8])<<24) + (((unsigned long)code[pos+9])<<16) + (((unsigned long)code[pos+10])<<8) + ((unsigned long)code[pos+11]);
@@ -3945,7 +3971,7 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 			case 0xAB:	// lookupswitch
 				{
 					signed long key = methodFrame->pop();
-					unsigned long pos = ((pc-1) & 0xFFFFFFFCL) + 4L;
+					unsigned long pos = ((pc) & 0xFFFFFFFCL) + 4L;
 					signed long def   = (((unsigned long)code[pos  ])<<24) + (((unsigned long)code[pos+1])<<16) + (((unsigned long)code[pos+2])<<8) + ((unsigned long)code[pos+3]);
 					unsigned long pairs=(((unsigned long)code[pos+4])<<24) + (((unsigned long)code[pos+5])<<16) + (((unsigned long)code[pos+6])<<8) + ((unsigned long)code[pos+7]);
 					signed long match = 0L;
@@ -5422,18 +5448,22 @@ void CodeAttribute::disassembleCode() {
 				pc++;
 				break;
 			case 0xAA:	// tableswitch
-				printf("\t%6i\ttableswitch\n", (int)pc);
+				printf("\t%6i\ttableswitch ", (int)pc);
+				pc++;
 				while(pc%4)pc++;
-				pc+=4;
 				{
+					unsigned long def = (((unsigned long)code[pc])<<24) + (((unsigned long)code[pc+1])<<16) + (((unsigned long)code[pc+2])<<8) + ((unsigned long)code[pc+3]);
+					pc+=4L;
 					unsigned long hlp1 = (((unsigned long)code[pc])<<24) + (((unsigned long)code[pc+1])<<16) + (((unsigned long)code[pc+2])<<8) + ((unsigned long)code[pc+3]);
 					unsigned long hlp2 = (((unsigned long)code[pc+4])<<24)+(((unsigned long)code[pc+5])<<16) + (((unsigned long)code[pc+6])<<8) + ((unsigned long)code[pc+7]);
 					pc+=((hlp2 - hlp1 + 1L) * 4L);
+					printf("default: %i, from %i to %i\n", (int)def, (int)hlp1, (int)hlp2);
 				}
 				pc--;
 				break;
 			case 0xAB:	// lookupswitch
 				printf("\t%6i\tlookupswitch\n", (int)pc);
+				pc++;
 				while(pc%4)pc++;
 				pc+=4;
 				{
@@ -6264,6 +6294,7 @@ CodeAttribute *MethodInfo::getCode() {
 
 unsigned long MethodInfo::runMethod(Frame *callerFrame) {
 	if(isNative()) {
+		D( kprintf("MethodInfo::runMethod -> NATIVE METHOD CALLED !!!\n") );
 		if(!globalClassStack->hasClass("java/lang/IllegalAccessException"))
 			globalClassStack->loadClass("java/lang/IllegalAccessException");
 		Java *exc = globalClassStack->getClass("java/lang/IllegalAccessException");
