@@ -16,7 +16,6 @@
 #include <clib/alib_protos.h>
 #include <dos/dostags.h>
 
-
 #include "JAmiga.h"
 #include "monitor.h"
 #include "Stack.h"
@@ -35,6 +34,15 @@ FileStack   *globalFileStack;
 struct IntuitionBase *IntuitionBase;
 struct Library *GfxBase;
 struct Library *SocketBase;
+struct SignalSemaphore *SocketBaseLock = NULL;
+
+int openAllSemaphores() {
+	if(SocketBaseLock = new SignalSemaphore) {
+		InitSemaphore(SocketBaseLock);
+		return 1;
+	}
+	return 0;
+}
 
 int openAllLibraries() {
 	IntuitionBase =  NULL;
@@ -44,7 +52,7 @@ int openAllLibraries() {
 	if(IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library", 33L)) {
 		if(GfxBase = OpenLibrary("graphics.library", 33L)) {
 			if(SocketBase = OpenLibrary("bsdsocket.library", 0L)) {
-				return 1;
+				return openAllSemaphores();
 			}
 			else {
 				CloseLibrary(GfxBase);
@@ -67,6 +75,10 @@ void closeAllLibraries() {
 	if(GfxBase) CloseLibrary(GfxBase);
 	if(IntuitionBase) CloseLibrary((Library *)IntuitionBase);
 	if(SocketBase) CloseLibrary(SocketBase);
+}
+
+void closeAllSemaphores() {
+	if(SocketBaseLock) delete SocketBaseLock;
 }
 
 int main(int argc, char *argv[]) {
@@ -93,64 +105,25 @@ int main(int argc, char *argv[]) {
 					}
 					else
 						printf("Cannot allocate sufficient memory for Virtual Machine!\n");
-#ifdef JDEBUG
-	if(debug > 1) {
-		Forbid();
-		printf("Main line 1\n");
-		Permit();
-		Delay(50);
-	}
-#endif
 					delete globalObjectStack;
 				}
 				else
 					printf("Cannot allocate sufficient memory for Virtual Machine!\n");
-#ifdef JDEBUG
-	if(debug > 1) {
-		Forbid();
-		printf("Main line 2\n");
-		Permit();
-		Delay(50);
-	}
-#endif
 				delete globalClassStack;
 			}
 			else
 				printf("Cannot allocate sufficient memory for Virtual Machine!\n");
-#ifdef JDEBUG
-	if(debug > 1) {
-		Forbid();
-		printf("Main line 3\n");
-		Permit();
-		Delay(50);
-	}
-#endif
 			delete globalThreadStack;
 		}
 		else
 			printf("Cannot allocate sufficient memory for Virtual Machine!\n");
 
-#ifdef JDEBUG
-	if(debug > 1) {
-		Forbid();
-		printf("Main line 4\n");
-		Permit();
-		Delay(50);
-	}
-#endif
+		closeAllSemaphores();
 		closeAllLibraries();
 	}
 	else {
 		printf("Cannot open Libraries\n");
 	}
 
-#ifdef JDEBUG
-	if(debug > 1) {
-		Forbid();
-		printf("Main line 5\n");
-		Permit();
-		Delay(50);
-	}
-#endif
 	return 0;
 }
