@@ -47,9 +47,26 @@ Frame::~Frame() {
 	locals = stack = NULL;
 }
 
+void Frame::resizeLocals(int newSize) {
+	if(newSize <= maxLocals) return;
+	Forbid();
+	unsigned long *newLocals = new unsigned long[newSize];
+	if(newLocals) {
+		int i;
+		for(i=0; i<maxLocals; i++) newLocals[i] = locals[i];
+		for(i=maxLocals; i<newSize; newLocals[i++]=0L);
+		unsigned long *helper = locals;
+		locals = newLocals;
+		delete[] helper;
+		maxLocals = newSize;
+	}
+	Permit();
+}
+
 // Return a value from the local variable array
 
 unsigned long Frame::get(int position) {
+	if(position >= maxLocals) resizeLocals(position+1);
 	if((position >= 0) && (position < maxLocals)) {
 		return locals[position];
 	}
@@ -59,6 +76,7 @@ unsigned long Frame::get(int position) {
 // Put a value into the local variable array
 
 void Frame::set(int position, unsigned long value) {
+	if(position >= maxLocals) resizeLocals(position+1);
 	if((position >= 0) && (position < maxLocals)) {
 		locals[position] = value;
 	}
@@ -100,6 +118,18 @@ unsigned long Frame::peek(int offset) {
 		return stack[stackPtr - offset - 1];
 	}
 	else throw new StackOverflowException();
+}
+
+// Return the locals as an array of unsigned longs
+
+unsigned long *Frame::getLocals() {
+	return locals;
+}
+
+// Return the size of the local-variable-array
+
+int Frame::getLocalSize() {
+	return maxLocals;
 }
 
 // Return the threadHash value for this Frame
