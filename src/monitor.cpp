@@ -21,6 +21,7 @@
 #include "Java.h"
 #include "Stack.h"
 #include "monitor.h"
+#include "Socket.h"
 
 #include "java_lang.h"
 #include "java_io.h"
@@ -44,37 +45,6 @@ struct MsgPort *getGlobalPort() {
 	retVal = FindPort("java_sync_port");
 	Permit();
 	return retVal;
-}
-
-/*
- * This function will open the bsdsocket.library
- * for the new task. It requires the Task-Hash-
- * Ref as parameter and stores the SocketBase
- * Pointer in a variable <socketbase> of this
- * Object.
- */
-
-void openThreadSocketBase(int threadHashRef) {
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(threadHashRef);
-	if(!objInf) return;
-	Library *sockbase = OpenLibrary("bsdsocket.library", 0);
-	if(!sockbase) return;
-	objInf->addField("<socketbase>", "G");
-	ObjectField *field = objInf->getField("<socketbase>");
-	if(field) field->setGeneric((char *)sockbase);
-}
-
-/*
- * This function frees the socketbase of a Thread
- */
-
-void closeThreadSocketBase(int threadHashRef) {
-	ObjectInfo *objInf = globalObjectStack->getObjectInfo(threadHashRef);
-	if(!objInf) return;
-	Library *sockbase = NULL;
-	ObjectField *field = objInf->getField("<socketbase>");
-	if(field) sockbase = (Library *)field->getGeneric();
-	if(sockbase) CloseLibrary(sockbase);
 }
 
 /*
@@ -125,11 +95,9 @@ void startThread(void) {
 						if(threadClass) {
 							Frame *myFrame = globalFrameStack->getNewFrame(10,10,NULL, mainMsg->hashRef);
 							if(myFrame) {
-								openThreadSocketBase(mainMsg->hashRef);
 								myFrame->push(mainMsg->hashRef);
 								threadClass->runMethod("run()V", myFrame);
 								globalFrameStack->removeFrame(myFrame);
-								closeThreadSocketBase(mainMsg->hashRef);
 							}
 						}
 
@@ -282,6 +250,9 @@ void monitor(int argc, char* argv[]) {
 
 	return;*/
 
+	// start sockets
+	initSockets();
+
 	if(port = CreatePort("java_sync_port", 0)) {
 		portsig = 1L << port->mp_SigBit;
 
@@ -369,58 +340,16 @@ void monitor(int argc, char* argv[]) {
 							}
 							break;
 						case MESSAGE_TYPE_BSDHOSTBYNAME:
-							{
-								struct hostent *host = gethostbyname(currentMessage->message);
-								currentMessage->message = (char *)host;
-								ReplyMsg(msg);
-							}
-							break;
 						case MESSAGE_TYPE_BSDOPENSOCKET:
-							{
-								int sd = -1;
-								switch(currentMessage->hashRef) {
-									case MESSAGE_SOCKET_TYPE_TCP:
-										sd = socket(PF_INET, SOCK_STREAM, 0);
-										break;
-									case MESSAGE_SOCKET_TYPE_UDP:
-										sd = socket(PF_INET, SOCK_DGRAM, 0);
-										break;
-								}
-								unsigned long *result = NULL;
-								if(sd != -1) {
-									long tmp = 1;
-									result = new unsigned long;
-									*result = sd;
-								}
-
-								currentMessage->message = (char *)result;
-								ReplyMsg(msg);
-							}
-							break;
 						case MESSAGE_TYPE_BSDCLOSESOCKET:
-//							CloseSocket(currentMessage->hashRef);
-							ReplyMsg(msg);
-							break;
 						case MESSAGE_TYPE_BSDSOCKETCONNECT:
-							{
-								int result = connect(currentMessage->hashRef, (struct sockaddr *)currentMessage->message, sizeof(struct sockaddr_in));
-								if(result != 0) currentMessage->message = NULL;
-								ReplyMsg(msg);
-							}
-							break;
 						case MESSAGE_TYPE_BSDSOCKETWRITE:
-							{
-								int result = send(currentMessage->hashRef, currentMessage->message, 1, 0);
-								if(result < 0) currentMessage->message = NULL;
-								ReplyMsg(msg);
-							}
-							break;
 						case MESSAGE_TYPE_BSDSOCKETREAD:
-							{
-								unsigned long result = recv(currentMessage->hashRef, currentMessage->message, 1, 0);
-								currentMessage->message = (char *)result;
-								ReplyMsg(msg);
-							}
+						case MESSAGE_TYPE_BSDSOCKETAVAIL:
+						case MESSAGE_TYPE_BSDSOCKETLISTEN:
+						case MESSAGE_TYPE_BSDSOCKETACCEPT:
+						case MESSAGE_TYPE_BSDSOCKETBIND:
+							signalSockets((struct Message *)currentMessage);
 							break;
 					}
 				}
@@ -441,6 +370,9 @@ void monitor(int argc, char* argv[]) {
 		Permit();
 	}
 #endif
+
+	// Stop Sockets
+	stopSockets();
 
 	Delay(20);
 }
