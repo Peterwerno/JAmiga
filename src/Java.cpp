@@ -517,15 +517,24 @@ int Java::isSuperClass(char *className) {
  */
 
 int Java::checkCast(char *className) {
+#ifdef JDEBUG
+	if(debug) {
+		Forbid();
+		printf("Checking cast into %s\n", className);
+		printf("This class: %s, superclass: %s\n", getClassName(), getSuperClass());
+		Permit();
+	}
+#endif
 	// Check direct class or superclass
 	if(!strcmp(getClassName(), className)) return 1;
-	if(!strcmp(getSuperClass(), className)) return 1;
+	if(superClass) if(!strcmp(getSuperClass(), className)) return 1;
 
 	// Recursively Check Superclass(es)
-
-	Java *clObj = globalClassStack->getClass(getSuperClass());
-	if(clObj) {
-		if(clObj->checkCast(className)) return 1;
+	if(superClass) {
+		Java *clObj = globalClassStack->getClass(getSuperClass());
+		if(clObj) {
+			if(clObj->checkCast(className)) return 1;
+		}
 	}
 
 	// Finally Check Interface(s)
@@ -537,7 +546,7 @@ int Java::checkCast(char *className) {
 
 				// Recursively Check Interface(s)
 
-				clObj = globalClassStack->getClass(constPool[nameIndex]->getCString());
+				Java *clObj = globalClassStack->getClass(constPool[nameIndex]->getCString());
 				if(clObj) {
 					if(clObj->checkCast(className)) return 1;
 				}
@@ -3708,11 +3717,11 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					*flPtr1 = methodFrame->pop();
 
 					if(flVal1 > flVal2)
-						methodFrame->push(-1L);
+						methodFrame->push(1L);
 					else if(flVal1 == flVal2)
 						methodFrame->push(0L);
 					else
-						methodFrame->push(1L);
+						methodFrame->push(-1L);
 				}
 				pc++;
 				break;
