@@ -2,7 +2,7 @@
  * JAmiga.cpp
  *
  * This is the main file for the JAmiga Project. It contains
- * all global variable-definitions and the main-class.
+ * all global variable-definitions and the main-class. **
  *
  * Version: 1.0
  * Author:  Peter Werno

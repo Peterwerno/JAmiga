@@ -5,7 +5,7 @@
  * take care of Thread-communication and thread-
  * synchronisation. The Java-class will implement
  * methods lock(objectHash) and unlock(objectHash)
- * which will "remotely" call the monitor-method
+ * which will "remotely" call the monitor-method **
  */
 
 #include <clib/exec_protos.h>

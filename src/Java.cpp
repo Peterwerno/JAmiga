@@ -5,7 +5,7 @@
  * PackageLoader-Class. Both are the generic base-
  * Classes for different subclasses that implement
  * Java-Native-Classes (class Java) and their
- * respective Loaders (class PackageLoader)
+ * respective Loaders (class PackageLoader) **
  */
 
 #include <stdio.h>
