@@ -70,6 +70,24 @@ public:
 	virtual char *getClassPath();
 };
 
+class FileStack {
+protected:
+	FILE **fileList;
+	int count;
+	
+	virtual int findNextAvailable();
+
+public:
+	FileStack();
+	virtual ~FileStack();
+	
+	virtual int openFileRead(char *fileName);
+	virtual int openFileWrite(char *fileName);
+	virtual int openFileRW(char *fileName);
+	virtual void closeFile(int handle);
+	virtual FILE *getFileHandle(int handle);
+};
+
 class ObjectField {
 protected:
 	char *name;
@@ -131,5 +149,6 @@ extern ThreadStack *globalThreadStack;
 extern ClassStack  *globalClassStack;
 extern ObjectStack *globalObjectStack;
 extern FrameStack  *globalFrameStack;
+extern FileStack   *globalFileStack;
 
 #endif
