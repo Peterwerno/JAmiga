@@ -98,9 +98,18 @@ public:
 	
 	virtual int openFileRead(char *fileName);
 	virtual int openFileWrite(char *fileName);
+	virtual int openFileAppend(char *fileName);
 	virtual int openFileRW(char *fileName);
 	virtual void closeFile(int handle);
 	virtual FILE *getFileHandle(int handle);
+	virtual int isValidHandle(int handle);
+	virtual unsigned long fileSize(int handle);
+	virtual unsigned long setLength(int handle, unsigned long length);
+	virtual unsigned long skip(int handle, unsigned long bytes);
+	virtual unsigned long setPos(int handle, unsigned long pos);
+	virtual unsigned long getPos(int handle);
+	virtual unsigned long read(int handle, char *buffer, unsigned long size);
+	virtual unsigned long write(int handle, char *buffer, unsigned long size);
 };
 
 class ObjectField {
