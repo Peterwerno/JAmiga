@@ -66,7 +66,7 @@ Linker
 Run
 204 "" "" "" 0
 ""
-FileTest
+SocketTest
 1 "CON://400/180/Storm Console/AUTO/WAIT/SCREEN StormScreen" "RAM:Output" "RAM:Input"
 1 0
 0 0 0 "" ""
@@ -202,8 +202,23 @@ File
 "JavaStream.h"
 "Stack.h"
 "monitor.h"
+"java_lang.h"
 Storm Shell Project (Dependencies)
 "objects_debug/java_io.o" "objects_debug/java_io.debug"
+""
+1 1
+File
+1 "java_net.cpp"
+"java_net.cpp"
+"java_lang.h"
+"Java.h"
+"Frame.h"
+"JavaStream.h"
+"Stack.h"
+"java_net.h"
+"monitor.h"
+Storm Shell Project (Dependencies)
+"objects_debug/java_net.o" "objects_debug/java_net.debug"
 ""
 1 1
 Section
@@ -283,6 +298,13 @@ Storm Shell Project (Dependencies)
 File
 2 "java_io.h"
 "java_io.h"
+Storm Shell Project (Dependencies)
+"" ""
+""
+0 0
+File
+2 "java_net.h"
+"java_net.h"
 Storm Shell Project (Dependencies)
 "" ""
 ""
