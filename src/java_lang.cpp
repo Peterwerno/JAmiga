@@ -8097,6 +8097,11 @@ unsigned long JSystem::j_clinit(Frame *callerFrame) {
 			unsigned long exc = propCl->runMethod("<init>()V", callerFrame);
 			if(exc != 0L) return exc;
 
+#ifdef JDEBUG
+			int oldDebug = debug;
+			debug = 0;
+#endif
+
 			addProperty(callerFrame, propRef, "java.runtime.name", "Java(TM) 2 Runtime Environment");
 			addProperty(callerFrame, propRef, "java.vm.version", "1.3.1_01-prealpha");
 			addProperty(callerFrame, propRef, "java.vm.vendor", "Peter Werno");
@@ -8133,6 +8138,9 @@ unsigned long JSystem::j_clinit(Frame *callerFrame) {
 			addProperty(callerFrame, propRef, "sun.cpu.endian", "big");
 			addProperty(callerFrame, propRef, "sun.io.unicode.encoding", "UnicodeLittle");
 			addProperty(callerFrame, propRef, "sun.cpu.isalist", "68000 68K 68020 68030 68040 68060 PPC");
+#ifdef JDEBUG
+			debug = oldDebug;
+#endif
 		}
 	}
 	else
