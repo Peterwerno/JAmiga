@@ -19,16 +19,58 @@
 #include <clib/dos_protos.h>
 #include <dos/dostags.h>
 
+#include <clib/socket_protos.h>
+
 #include <netdb.h>
-#include <netinet/in.h>
-#include <unistd.h>
-#include <sys/socket.h>
-#include <arpa/inet.h>
+//#include <netinet/in.h>
+#include <sys/filio.h>
+
+//#include <unistd.h>
+//#include <sys/socket.h>
+//#include <arpa/inet.h>
 
 #include "java_lang.h"
 #include "java_net.h"
 #include "JavaStream.h"
 #include "monitor.h"
+
+int lockThreadSocketBase(unsigned long threadHashRef) {
+	Library *sockbase = NULL;
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(threadHashRef);
+	if(!objInf) return 0;
+	ObjectField *field = objInf->getField("<socketbase>");
+	if(field) {
+		// Obtain Lock
+		ObtainSemaphore(SocketBaseLock);
+
+		// Swap socketbase - variable
+		sockbase = (Library *)field->getGeneric();
+		field->setGeneric((char *)SocketBase);
+		SocketBase = sockbase;
+		return 1;
+	}
+	return 0;
+}
+
+int unlockThreadSocketBase(unsigned long threadHashRef) {
+	Library *sockbase = NULL;
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(threadHashRef);
+	if(!objInf) return 0;
+	ObjectField *field = objInf->getField("<socketbase>");
+	if(field) {
+		// Swap back socketbase - variable
+		sockbase = (Library *)field->getGeneric();
+		field->setGeneric((char *)SocketBase);
+		SocketBase = sockbase;
+
+		// Release Lock
+		ReleaseSemaphore(SocketBaseLock);
+		return 1;
+	}
+	return 0;
+}
+
+
 
 /*
  * JJJJJ  AAA  V   V  AAA  N   N EEEEE TTTTT L      OOO   AAA  DDDD  EEEEE RRRR
@@ -205,7 +247,7 @@ void JNETInetAddress::getIPAddress(char *hostName, char *ipAddr) {
 			ipAddr[ipPos] *= 10;
 			ipAddr[ipPos] += (*hostName - '0');
 		}
-		hostName++
+		hostName++;
 	}
 }
 
@@ -574,16 +616,19 @@ unsigned long JNETInetAddress::j_getByNameL(Frame *callerFrame) {
 	if(!cString) return newException("java/lang/OutOfMemoryError", callerFrame);
 	for(i=0; i<length; i++) cString[i] = (char)content[i];
 	cString[length] = 0x00;
-	unsigned char *ipAddr = new char[4];
+	unsigned char *ipAddr = new unsigned char[4];
 	if(!ipAddr) { delete[] cString; return newException("java/lang/OutOfMemoryError", callerFrame); }
 
 	if(isIPAddress(cString)) {
-		getIPAddress(cString, ipAddr);
+		getIPAddress(cString, (char *)ipAddr);
 	}
 	else {
-		struct hostent *host = (struct hostent *)sendMessage(MESSAGE_TYPE_BSDHOSTBYNAME, 0xFF000000L, cString);
-		if(host) {
-			for(i=0; i<4; i++) ipAddr[i] = host->h_addr[i];
+		if(lockThreadSocketBase(callerFrame->getThreadHash())) {
+			struct hostent *host = gethostbyname(cString);
+			if(host) {
+				for(i=0; i<4; i++) ipAddr[i] = host->h_addr[i];
+			}
+			unlockThreadSocketBase(callerFrame->getThreadHash());
 		}
 	}
 	delete[] cString;
@@ -757,6 +802,22 @@ unsigned long JNETInetAddressImpl::j_getLocalHostName(Frame *callerFrame) {
 unsigned long JNETInetAddressImpl::j_makeAnyLocalAddressL(Frame *callerFrame) {
 	unsigned long inetRef = callerFrame->pop();
 	unsigned long me = callerFrame->pop();
+	Forbid();
+	printf("Got here !!!!\n");
+	Permit();
+
+	ObjectInfo *inetInf = globalObjectStack->getObjectInfo(inetRef);
+	if(!inetInf) return newException("java/lang/NullPointerException", callerFrame);
+	Java *clInet = inetInf->getClassHandler();
+	if(!clInet) return newException("java/lang/NullPointerException", callerFrame);
+	unsigned long classHash = clInet->getClassObject();
+
+	ObjectInfo *clInf = globalObjectStack->getObjectInfo(classHash);
+	if(!clInf) return newException("java/lang/NullPointerException", callerFrame);
+
+	Forbid();
+	printf("Got here 2 !!!!\n");
+	Permit();
 
 	// COME BACK !!!!
 
@@ -1119,11 +1180,10 @@ unsigned long JNETPlainSocketImpl::j_socketCreateZ(Frame *callerFrame) {
 	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
 	objInf->addField("<socketid>", "I");
 	ObjectField *field = objInf->getField("<socketid>");
-	unsigned long *socketNum = (unsigned long *)sendMessage(MESSAGE_TYPE_BSDOPENSOCKET, MESSAGE_SOCKET_TYPE_TCP, NULL);
-	if(socketNum) {
-		if(field) field->setLong(*socketNum);
-		delete socketNum;
-
+	if(lockThreadSocketBase(callerFrame->getThreadHash())) {
+		unsigned long socketnum = socket(PF_INET, SOCK_STREAM, 0);
+		if(field) field->setLong(socketnum);
+		unlockThreadSocketBase(callerFrame->getThreadHash());
 		return 0L;
 	}
 	return newException("java/net/SocketException", callerFrame);
@@ -1157,14 +1217,14 @@ unsigned long JNETPlainSocketImpl::j_socketConnectLI(Frame *callerFrame) {
 	addr->sin_family = AF_INET;
 	addr->sin_port   = htons(intVal);
 	addr->sin_addr.s_addr = inetaddr;
-//	addr->sin_addr[0]= (inetaddr & 0xFF000000L) >> 24;
-//	addr->sin_addr[1]= (inetaddr & 0x00FF0000L) >> 16;
-//	addr->sin_addr[2]= (inetaddr & 0x0000FF00L) >> 8;
-//	addr->sin_addr[3]= (inetaddr & 0x000000FFL);
-	void *retVal = sendMessage(MESSAGE_TYPE_BSDSOCKETCONNECT, socketid, (char *)addr);
 
-	if(!retVal) return newException("java/net/SocketException", callerFrame);
-	return 0L;
+	if(lockThreadSocketBase(callerFrame->getThreadHash())) {
+		int result = connect((int)socketid, (struct sockaddr *)addr, (int)sizeof(struct sockaddr_in));
+		unlockThreadSocketBase(callerFrame->getThreadHash());
+		if(result != 0) return newException("java/net/SocketException", callerFrame);
+		return 0L;
+	}
+	return newException("java/net/SocketException", callerFrame);
 }
 
 /* j_socketBindLI
@@ -1177,8 +1237,33 @@ unsigned long JNETPlainSocketImpl::j_socketBindLI(Frame *callerFrame) {
 	unsigned long inaRef = callerFrame->pop();
 	unsigned long me = callerFrame->pop();
 
-	return 0L;
-//	return newException("java/net/SocketException", callerFrame);
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	ObjectInfo *inaInf = globalObjectStack->getObjectInfo(inaRef);
+	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
+	ObjectField *field = objInf->getField("<socketid>");
+
+	if(!field) return newException("java/net/SocketException", callerFrame);
+	unsigned long socketid = field->getLong();
+
+	struct sockaddr_in *addr = new struct sockaddr_in;
+	if(!addr) return newException("java/lang/OutOfMemoryError", callerFrame);
+
+	bzero(addr, sizeof(struct sockaddr_in));
+	addr->sin_family = AF_INET;
+	addr->sin_port   = htons(intVal);
+	addr->sin_addr.s_addr = INADDR_ANY;
+
+	objInf->addField("<sockaddr_in>", "G");
+	field = objInf->getField("<sockaddr_in>");
+	if(field) field->setGeneric((char *)addr);
+
+	if(lockThreadSocketBase(callerFrame->getThreadHash())) {
+		int result = bind((int)socketid, (struct sockaddr *)addr, (size_t)sizeof(struct sockaddr_in));
+		unlockThreadSocketBase(callerFrame->getThreadHash());
+		if(result) return newException("java/net/SocketException", callerFrame);
+		return 0L;
+	}
+	return newException("java/net/SocketException", callerFrame);
 }
 
 /* j_socketListenI
@@ -1187,11 +1272,21 @@ unsigned long JNETPlainSocketImpl::j_socketBindLI(Frame *callerFrame) {
  */
 
 unsigned long JNETPlainSocketImpl::j_socketListenI(Frame *callerFrame) {
-	unsigned long port = callerFrame->pop();
+	unsigned long intVal = callerFrame->pop();
 	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
+	ObjectField *field = objInf->getField("<socketid>");
+	if(!field) return newException("java/net/SocketException", callerFrame);
+	unsigned long socketid = field->getLong();
 
-	return 0L;
-//	return newException("java/net/SocketException", callerFrame);
+	if(lockThreadSocketBase(callerFrame->getThreadHash())) {
+		int result = listen((int)socketid, (int)intVal);
+		unlockThreadSocketBase(callerFrame->getThreadHash());
+		if(result) return newException("java/net/SocketException", callerFrame);
+		return 0L;
+	}
+	return newException("java/net/SocketException", callerFrame);
 }
 
 /* j_socketAcceptL
@@ -1202,22 +1297,62 @@ unsigned long JNETPlainSocketImpl::j_socketListenI(Frame *callerFrame) {
 unsigned long JNETPlainSocketImpl::j_socketAcceptL(Frame *callerFrame) {
 	unsigned long impRef = callerFrame->pop();
 	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	ObjectInfo *impInf = globalObjectStack->getObjectInfo(impRef);
+	if(!objInf || !impInf) return newException("java/lang/NullPointerException", callerFrame);
+	ObjectField *field = objInf->getField("<socketid>");
+	if(!field) return newException("java/net/SocketException", callerFrame);
 
-	return 0L;
-//	return newException("java/net/SocketException", callerFrame);
+	unsigned long socketid = field->getLong();
+	struct sockaddr_in *cliAddr = new struct sockaddr_in;
+	if(!cliAddr) return newException("java/lang/OutOfMemoryError", callerFrame);
+	unsigned long cliSize = sizeof(struct sockaddr_in);
+
+	impInf->addField("<sockaddr_in>", "G");
+	impInf->addField("<socketid>", "I");
+
+	field = impInf->getField("<sockaddr_in>");
+	if(field) field->setGeneric((char *)cliAddr);
+	field = impInf->getField("<socketid>");
+	if(field) field->setLong(0L);
+
+	if(lockThreadSocketBase(callerFrame->getThreadHash())) {
+		signed long clientid = accept((int)socketid, (struct sockaddr *)cliAddr, (int *)&cliSize);
+//		signed long clientid = LOC_accept(SocketBase, (int)socketid, (struct sockaddr *)cliAddr, (int *)&cliSize);
+		unlockThreadSocketBase(callerFrame->getThreadHash());
+
+		if(clientid < 0) return newException("java/net/SocketException", callerFrame);
+
+		if(field)field->setLong(clientid);
+		return 0L;
+	}
+
+	return newException("java/net/SocketException", callerFrame);
 }
 
 /* j_socketAvailable
  *
- * NO IDEA !!! ????
+ * Returns the number of bytes that have arrived at this
+ * Socket so far.
  */
 
 unsigned long JNETPlainSocketImpl::j_socketAvailable(Frame *callerFrame) {
 	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
+	ObjectField *field = objInf->getField("<socketid>");
+	if(!field) return newException("java/net/SocketException", callerFrame);
 
-	callerFrame->push(0L);
+	unsigned long socketid = field->getLong();
+	unsigned long retVal = 0L;
+
+	if(lockThreadSocketBase(callerFrame->getThreadHash())) {
+		int success = IoctlSocket(socketid, FIONREAD, (char *)&retVal);
+		unlockThreadSocketBase(callerFrame->getThreadHash());
+	}
+
+	callerFrame->push(retVal);
 	return 0L;
-//	return newException("java/net/SocketException", callerFrame);
 }
 
 /* j_socketCloseZ
@@ -1228,9 +1363,15 @@ unsigned long JNETPlainSocketImpl::j_socketAvailable(Frame *callerFrame) {
 unsigned long JNETPlainSocketImpl::j_socketCloseZ(Frame *callerFrame) {
 	unsigned long boolVal = callerFrame->pop();
 	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(!objInf) return newException("java/lang/NullPointerException", callerFrame);
+	ObjectField *field = objInf->getField("<socketid>");
+	if(!field) return newException("java/net/SocketException", callerFrame);
+	unsigned long socketid = field->getLong();
+
+	CloseSocket((int)socketid);
 
 	return 0L;
-//	return newException("java/net/SocketException", callerFrame);
 }
 
 /* j_socketShutdownI
@@ -1305,8 +1446,6 @@ JNETSocketInputStream::~JNETSocketInputStream() {
 	// Do nothing ?!
 }
 
-int test = 100;
-
 unsigned long JNETSocketInputStream::runMethod(char *methodName, Frame *callerFrame) {
 	if((status & JAVA_STATUS_INITIALIZED) == 0) initialize();
 #ifdef JDEBUG
@@ -1316,14 +1455,9 @@ unsigned long JNETSocketInputStream::runMethod(char *methodName, Frame *callerFr
 		Permit();
 	}
 #endif
-	if(!strcmp(methodName, "<init>(Ljava/lang/PlainSocketImpl;)V")) return j_initL(callerFrame);
+	if(!strcmp(methodName, "<init>(Ljava/net/PlainSocketImpl;)V")) return j_initL(callerFrame);
 	if(!strcmp(methodName, "init()V")) return j_init(callerFrame);
 	if(!strcmp(methodName, "socketRead([BII)I")) return j_socketReadABII(callerFrame);
-	if(!strcmp(methodName, "available()I")) {
-		callerFrame->pop();
-		callerFrame->push(test--);
-		return 0L;
-	}
 	return Java::runMethod(methodName, callerFrame);
 }
 
@@ -1392,10 +1526,14 @@ unsigned long JNETSocketInputStream::j_socketReadABII(Frame *callerFrame) {
 	if(field) arrContent = (unsigned char *)field->getGeneric();
 
 	if((intVal1 + intVal2) > arrSize) return newException("java/lang/ArrayOutOfBoundsException", callerFrame);
-	for(int i=0; i<intVal2; i++) {
-		void *result = sendMessage(MESSAGE_TYPE_BSDSOCKETREAD, socketid, &arrContent[intVal1+i]);
-		if(!result) return newException("java/net/SocketException", callerFrame);
+
+	unsigned long bytesRead = 0L;
+	if(lockThreadSocketBase(callerFrame->getThreadHash())) {
+		bytesRead = recv((int)socketid, (void *)&arrContent[intVal1], (size_t)intVal2, (int)0);
+		unlockThreadSocketBase(callerFrame->getThreadHash());
 	}
+
+	callerFrame->push(bytesRead);
 	return 0L;
 }
 
@@ -1499,9 +1637,11 @@ unsigned long JNETSocketOutputStream::j_socketWriteLABII(Frame *callerFrame) {
 	if(field) arrContent = (unsigned char *)field->getGeneric();
 
 	if((intVal1 + intVal2) > arrSize) return newException("java/lang/ArrayOutOfBoundsException", callerFrame);
-	for(int i=0; i<intVal2; i++) {
-		void *result = sendMessage(MESSAGE_TYPE_BSDSOCKETWRITE, socketid, &arrContent[intVal1+i]);
-		if(!result) return newException("java/net/SocketException", callerFrame);
+
+	if(lockThreadSocketBase(callerFrame->getThreadHash())) {
+		int result = send(socketid, &arrContent[intVal1], intVal2, 0);
+		unlockThreadSocketBase(callerFrame->getThreadHash());
+		if(result < 0) return newException("java/net/SocketException", callerFrame);
 	}
 	return 0L;
 }
