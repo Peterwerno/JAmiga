@@ -301,6 +301,58 @@ public:
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
 };
 
+class JThreadGroup : public Java {
+protected:
+	virtual unsigned long j_clinit(Frame *callerFrame);
+	virtual unsigned long j_initL(Frame *callerFrame);
+	virtual unsigned long j_initLL(Frame *callerFrame);
+	virtual unsigned long j_activeCount(Frame *callerFrame);
+	virtual unsigned long j_activeGroupCount(Frame *callerFrame);
+	virtual unsigned long j_allowThreadSuspensionZ(Frame *callerFrame);
+	virtual unsigned long j_checkAccess(Frame *callerFrame);
+	virtual unsigned long j_destroy(Frame *callerFrame);
+	virtual unsigned long j_enumerateAL(Frame *callerFrame);
+	virtual unsigned long j_enumerateALZ(Frame *callerFrame);
+	virtual unsigned long j_enumerateAL2(Frame *callerFrame);
+	virtual unsigned long j_enumerateALZ2(Frame *callerFrame);
+	virtual unsigned long j_getMaxPriority(Frame *callerFrame);
+	virtual unsigned long j_getName(Frame *callerFrame);
+	virtual unsigned long j_getParent(Frame *callerFrame);
+	virtual unsigned long j_interrupt(Frame *callerFrame);
+	virtual unsigned long j_isDaemon(Frame *callerFrame);
+	virtual unsigned long j_isDestroyed(Frame *callerFrame);
+	virtual unsigned long j_list(Frame *callerFrame);
+	virtual unsigned long j_parentOfL(Frame *callerFrame);
+	virtual unsigned long j_resume(Frame *callerFrame);
+	virtual unsigned long j_setDaemonZ(Frame *callerFrame);
+	virtual unsigned long j_setMaxPriorityI(Frame *callerFrame);
+	virtual unsigned long j_stop(Frame *callerFrame);
+	virtual unsigned long j_suspend(Frame *callerFrame);
+	virtual unsigned long j_toString(Frame *callerFrame);
+	virtual unsigned long j_uncaughtExceptionLL(Frame *callerFrame);
+	
+public:
+	JThreadGroup();
+	virtual ~JThreadGroup();
+	
+	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
+};
+
+class JThreadLocal : public Java {
+protected:
+	virtual unsigned long j_clinit(Frame *callerFrame);
+	virtual unsigned long j_init(Frame *callerFrame);
+	virtual unsigned long j_get(Frame *callerFrame);
+	virtual unsigned long j_initialValue(Frame *callerFrame);
+	virtual unsigned long j_setL(Frame *callerFrame);
+	
+public:
+	JThreadLocal();
+	virtual ~JThreadLocal();
+	
+	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
+};
+
 class JSystem : public Java {
 protected:
 	virtual unsigned long addProperty(Frame *callerFrame, unsigned long propHash, char *key, char *val);
