@@ -451,6 +451,18 @@ unsigned long Java::getClassObject() {
 	return classHashRef;
 }
 
+/* isSuperClass
+ *
+ * returns true, if the given name is a superclass
+ * of the current class.
+ * This Method is required by invokespecial ...
+ */
+
+int Java::isSuperClass(char *className) {
+	if(!strcmp(getClassName(), className)) return 0;
+	return checkCast(className);
+}
+
 /* checkCast
  *
  * checks, if the current class can be cast
@@ -4199,7 +4211,7 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 
 					ObjectInfo *objInf = globalObjectStack->getObjectInfo(methodFrame->peek(params));
 					if(objInf) {
-						if(parent->isSuper() && (fullMethodName[0] != '<') && parent->checkCast(constPool[clsName]->getCString())) {
+						if(parent->isSuper() && (fullMethodName[0] != '<') && parent->isSuperClass(constPool[clsName]->getCString())) {
 							// Special
 #ifdef JDEBUG
 	if(debug) {
@@ -4336,7 +4348,7 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 				// This is currently IDENTICAL to
 				// invokevirtual !!!!
 				helps = (((unsigned short)code[pc+1])<<8) + ((unsigned short)code[pc+2]);
-				if(constPool[helps]->isMethodRef()) {
+				if(constPool[helps]->isInterfaceMethodRef()) {
 					unsigned short nameType = constPool[helps]->getWord2();
 					unsigned short methName = constPool[nameType]->getWord();
 					unsigned short methType = constPool[nameType]->getWord2();
@@ -4345,6 +4357,14 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 					fullMethodName = new char[strlen(constPool[methName]->getCString()) + strlen(constPool[methType]->getCString()) + 1];
 					strcpy(fullMethodName, constPool[methName]->getCString());
 					strcat(fullMethodName, constPool[methType]->getCString());
+
+#ifdef JDEBUG
+					if(debug) {
+						Forbid();
+						printf("INVOKEINTERFACE (B9) %s\n", fullMethodName);
+						Permit();
+					}
+#endif
 
 					// First, find how many Parameters to find hashRef!
 
@@ -4380,16 +4400,54 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 						}
 						if(*methTypeS) methTypeS++;
 					}
+#ifdef JDEBUG
+if(debug) {
+	Forbid();
+	printf("There are %i parameters\n", (int)params);
+	Permit();
+}
+#endif
 
 					ObjectInfo *objInf = globalObjectStack->getObjectInfo(methodFrame->peek(params));
 					if(objInf) {
 						Java *classHandler = objInf->getClassHandler();
 						if(classHandler) {
+#ifdef JDEBUG
+	if(debug) {
+		Forbid();
+		printf("Running INTERFACE method %s in class %s\n", fullMethodName, classHandler->getClassName());
+		Permit();
+	}
+#endif
 							exception = classHandler->runMethod(fullMethodName, methodFrame);
+						}
+						else {
+							Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
+							if(exc) {
+								exception = exc->instantiate();
+								methodFrame->push(exception);
+								exc->runMethod("<init>()V", methodFrame);
+							}
+						}
+					}
+					else {
+						Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
+						if(exc) {
+							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
 						}
 					}
 
 					delete[] fullMethodName;
+				}
+				else {
+					Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
+					if(exc) {
+						exception = exc->instantiate();
+						methodFrame->push(exception);
+						exc->runMethod("<init>()V", methodFrame);
+					}
 				}
 
 				pc+=5L;
