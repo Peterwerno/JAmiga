@@ -164,7 +164,7 @@ unsigned long JRuntime::j_insertSystemPropertiesL(Frame *callerFrame) {
 			debug = 0;
 #endif
 
-/*	addProperty(callerFrame, objRef, "java.version", "1.4.1");
+	addProperty(callerFrame, objRef, "java.version", "1.4.1");
 	addProperty(callerFrame, objRef, "java.vendor", "www.jamiga.org Java for Amiga");
 	addProperty(callerFrame, objRef, "java.vendor.url", "http://www.jamiga.org");
 	addProperty(callerFrame, objRef, "java.home", "/");
@@ -172,16 +172,16 @@ unsigned long JRuntime::j_insertSystemPropertiesL(Frame *callerFrame) {
 	addProperty(callerFrame, objRef, "java.vm.specification.vendor", "www.jamiga.org Java for Amiga");
 	addProperty(callerFrame, objRef, "java.vm.specification.name", "some Java");
 	addProperty(callerFrame, objRef, "java.vm.version", VERSION);
-	addProperty(callerFrame, objRef, "java.vm.vendor", "JAmiga.org - Java for the Amiga"); */
+	addProperty(callerFrame, objRef, "java.vm.vendor", "JAmiga.org - Java for the Amiga");
 	addProperty(callerFrame, objRef, "java.vm.name", "JAmiga");
-/*	addProperty(callerFrame, objRef, "java.specification.version", "1.4.1");
+	addProperty(callerFrame, objRef, "java.specification.version", "1.4.1");
 	addProperty(callerFrame, objRef, "java.specification.vendor", "Sun Microsystems");
 	addProperty(callerFrame, objRef, "java.specification.name", "Some Java");
 	addProperty(callerFrame, objRef, "java.class.version", "47.0");
 	addProperty(callerFrame, objRef, "java.class.path", globalClassStack->getClassPath());
-	addProperty(callerFrame, objRef, "java.library.path", "lib:"); */
+	addProperty(callerFrame, objRef, "java.library.path", "lib:");
 	addProperty(callerFrame, objRef, "java.io.tmpdir", "T:");
-/*	addProperty(callerFrame, objRef, "java.compiler", "NONE");
+	addProperty(callerFrame, objRef, "java.compiler", "NONE");
 	addProperty(callerFrame, objRef, "java.ext.dirs", "");
 	addProperty(callerFrame, objRef, "os.name", "Amiga OS");
 	addProperty(callerFrame, objRef, "os.arch", "Amiga 68K, PPC");
@@ -191,7 +191,7 @@ unsigned long JRuntime::j_insertSystemPropertiesL(Frame *callerFrame) {
 	addProperty(callerFrame, objRef, "line.separator", "\n");
 	addProperty(callerFrame, objRef, "user.name", "anonymous");
 	addProperty(callerFrame, objRef, "user.home", "S:");
-	addProperty(callerFrame, objRef, "user.dir", "");*/
+	addProperty(callerFrame, objRef, "user.dir", "");
 
 #ifdef JDEBUG
 			debug = oldDebug;
