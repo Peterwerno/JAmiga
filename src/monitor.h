@@ -22,6 +22,10 @@
 #define MESSAGE_TYPE_BSDSOCKETCONNECT	103
 #define MESSAGE_TYPE_BSDSOCKETREAD		104
 #define MESSAGE_TYPE_BSDSOCKETWRITE		105
+#define MESSAGE_TYPE_BSDSOCKETAVAIL		106
+#define MESSAGE_TYPE_BSDSOCKETLISTEN	107
+#define MESSAGE_TYPE_BSDSOCKETACCEPT	108
+#define MESSAGE_TYPE_BSDSOCKETBIND		109
 
 #define MESSAGE_SOCKET_TYPE_TCP			1
 #define MESSAGE_SOCKET_TYPE_UDP			2
@@ -34,6 +38,7 @@ struct java_message {
 	struct Message amigaMessage;
 	int messageType;		// See MESSAGE_TYPE_XXX above
 	ULONG hashRef;			// The hashRef into the objectStack
+	ULONG sizeRef;			// An additional SIZE operator (rarely used)
 	char *message;			// A pointer to a string (or null)
 };
 
