@@ -34,14 +34,25 @@ FileStack   *globalFileStack;
 
 struct IntuitionBase *IntuitionBase;
 struct Library *GfxBase;
+struct Library *SocketBase;
 
 int openAllLibraries() {
 	IntuitionBase =  NULL;
 	GfxBase = NULL;
+	SocketBase = NULL;
 
 	if(IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library", 33L)) {
 		if(GfxBase = OpenLibrary("graphics.library", 33L)) {
-			return 1;
+			if(SocketBase = OpenLibrary("bsdsocket.library", 0L)) {
+				return 1;
+			}
+			else {
+				CloseLibrary(GfxBase);
+				CloseLibrary((Library *)IntuitionBase);
+				IntuitionBase = NULL;
+				GfxBase = NULL;
+				return 0;
+			}
 		}
 		else {
 			CloseLibrary((Library *)IntuitionBase);
@@ -55,6 +66,7 @@ int openAllLibraries() {
 void closeAllLibraries() {
 	if(GfxBase) CloseLibrary(GfxBase);
 	if(IntuitionBase) CloseLibrary((Library *)IntuitionBase);
+	if(SocketBase) CloseLibrary(SocketBase);
 }
 
 int main(int argc, char *argv[]) {
