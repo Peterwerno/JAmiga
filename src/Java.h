@@ -25,10 +25,12 @@
 #define JAVA_FLAG_PROTECTED		0x0004
 #define JAVA_FLAG_STATIC			0x0008
 #define JAVA_FLAG_FINAL				0x0010
+#define JAVA_FLAG_SUPER				0x0020
 #define JAVA_FLAG_SYNCHRONIZED	0x0020
 #define JAVA_FLAG_VOLATILE			0x0040
 #define JAVA_FLAG_TRANSIENT		0x0080
 #define JAVA_FLAG_NATIVE			0x0100
+#define JAVA_FLAG_INTERFACE		0x0200
 #define JAVA_FLAG_ABSTRACT			0x0400
 #define JAVA_FLAG_STRICT			0x0800
 
@@ -82,14 +84,17 @@ public:
 	virtual unsigned char *getQWord();
 };
 
+class Java;
+
 class AttributeHandler {
 protected:
 	ConstPoolItem **constPool;
 	unsigned long length;
 	unsigned char *dummyData;
+	Java *parent;
 	
 public:
-	AttributeHandler(JavaStream *streamLoader, ConstPoolItem **iConstpool, unsigned long iLength);
+	AttributeHandler(JavaStream *streamLoader, ConstPoolItem **iConstpool, unsigned long iLength, Java *iParent);
 	virtual ~AttributeHandler();
 };
 
@@ -97,7 +102,7 @@ class ConstantValueAttribute : public AttributeHandler {
 protected:
 	unsigned short constantValueIndex;
 public:
-	ConstantValueAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength);
+	ConstantValueAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent);
 	virtual ~ConstantValueAttribute();
 	
 	virtual unsigned short getConstPoolIndex();
@@ -124,7 +129,7 @@ protected:
 	AttributeInfo **attributes;
 	
 public:
-	CodeAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength);
+	CodeAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent);
 	virtual ~CodeAttribute();
 	
 	virtual unsigned short getMaxStack();
@@ -140,7 +145,7 @@ protected:
 	unsigned short *exceptionIndexTable;
 	
 public:
-	ExceptionsAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength);
+	ExceptionsAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent);
 	virtual ~ExceptionsAttribute();
 };
 
@@ -157,13 +162,13 @@ protected:
 	inner_class_info *classes;
 	
 public:
-	InnerClassesAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength);
+	InnerClassesAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent);
 	virtual ~InnerClassesAttribute();
 };
 
 class SyntheticAttribute : public AttributeHandler {
 public:
-	SyntheticAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength);
+	SyntheticAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent);
 	virtual ~SyntheticAttribute();
 };
 
@@ -172,7 +177,7 @@ protected:
 	unsigned short sourceFileIndex;
 	
 public:
-	SourceFileAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength);
+	SourceFileAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent);
 	virtual ~SourceFileAttribute();
 };
 
@@ -187,7 +192,7 @@ protected:
 	line_number_info *lineNumberTable;
 	
 public:
-	LineNumberTableAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength);
+	LineNumberTableAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent);
 	virtual ~LineNumberTableAttribute();
 };
 
@@ -205,13 +210,13 @@ protected:
 	local_variable_info *localVariableTable;
 	
 public:
-	LocalVariableTableAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength);
+	LocalVariableTableAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent);
 	virtual ~LocalVariableTableAttribute();
 };
 
 class DeprecatedAttribute : public SyntheticAttribute {
 public:
-	DeprecatedAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength);
+	DeprecatedAttribute(JavaStream *streamLoader, ConstPoolItem **iConstPool, unsigned long iLength, Java *iParent);
 	virtual ~DeprecatedAttribute();
 };
 
@@ -222,9 +227,10 @@ protected:
 	unsigned short attributeNameIndex;
 	unsigned long attributeLength;
 	AttributeHandler *handler;
+	Java *parent;
 	
 public:
-	AttributeInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool);
+	AttributeInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool, Java *iParent);
 	virtual ~AttributeInfo();
 	
 	virtual int isConstantValue();
@@ -256,9 +262,10 @@ protected:
 	unsigned short descriptorIndex;
 	unsigned short attributesCount;
 	AttributeInfo **attributes;
+	Java *parent;
 	
 public:
-	FieldInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool);
+	FieldInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool, Java *iParent);
 	virtual ~FieldInfo();
 	
 	virtual int isPublic();
@@ -279,7 +286,7 @@ public:
 
 class MethodInfo : public FieldInfo {
 public:
-	MethodInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool);
+	MethodInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool, Java *iParent);
 	virtual ~MethodInfo();
 	
 	virtual int isSynchronized();
@@ -350,6 +357,12 @@ public:
 	
 	virtual unsigned long newException(char *className, Frame *exceptionFrame);
 	
+	virtual int isPublic();
+	virtual int isFinal();
+	virtual int isSuper();
+	virtual int isInterface();
+	virtual int isAbstract();
+	
 	virtual void printClassInfo();
 	virtual void printConstPool();
 	virtual void printFields();
@@ -364,5 +377,7 @@ public:
 	virtual int handleClass(char *className);
 	virtual Java *loadClass(char *className);
 };
+
+extern int debug;
 
 #endif
