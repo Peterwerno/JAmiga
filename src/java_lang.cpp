@@ -4810,7 +4810,7 @@ unsigned long JStringBuffer::j_appendC(Frame *callerFrame) {
 		field = objInf->getField("<content>");
 		if(field) oldContent = (unsigned short *)field->getGeneric();
 
-		newSize = oldSize++;
+		newSize = oldSize+1;
 		newContent = new unsigned short[newSize];
 		if(!newContent) return newException("java/lang/OutOfMemoryError", callerFrame);
 
