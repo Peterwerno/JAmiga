@@ -25,6 +25,8 @@
 
 #include <math.h>
 
+char *VERSION = "$VER: JAmiga 0.0.0.0.0.5 (C)2003 jamiga.org\n";
+
 ThreadStack *globalThreadStack;
 ClassStack  *globalClassStack;
 ObjectStack *globalObjectStack;
@@ -68,8 +70,6 @@ int main(int argc, char *argv[]) {
 					if(globalFrameStack) {
 						globalFileStack = new FileStack();
 						if(globalFileStack) {
-							loadInitialClasses();
-
 							monitor(argc, argv);
 
 							delete globalFileStack;
