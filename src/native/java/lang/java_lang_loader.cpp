@@ -31,6 +31,17 @@
 #include "native/java/lang/Runtime.h"
 #include "native/java/lang/ThreadMain.h"
 #include "native/java/lang/numbers.h"
+#include "native/java/lang/others.h"
+#include "native/java/lang/reflect.h"
+
+#include "native/java/io/all.h"
+
+#include "native/java/util/TimeZone.h"
+
+#include "native/java/net/InetAddress.h"
+#include "native/java/net/PlainDatagramSocketImpl.h"
+#include "native/java/net/PlainSocketImpl.h"
+
 #include "java_lang.h"
 
 #ifndef USE_OLD_JAVA_LANG_LOADER
@@ -94,7 +105,12 @@ int JavaLangLoader::handleClass(char *className) {
 	if(!strcmp(className, "java/lang/Throwable")) return 1;
 	if(!strcmp(className, "java/lang/Thread")) return 1;
 //	if(!strcmp(className, "java/lang/System")) return 1;
+
 	if(!strcmp(className, "java/lang/reflect/Array")) return 1;
+	if(!strcmp(className, "java/lang/reflect/Proxy")) return 1;
+	if(!strcmp(className, "java/lang/reflect/Constructor")) return 1;
+	if(!strcmp(className, "java/lang/reflect/Field")) return 1;
+	if(!strcmp(className, "java/lang/reflect/Method")) return 1;
 
 	if(!strcmp(className, "java/lang/Boolean")) return 1;
 	if(!strcmp(className, "java/lang/Byte")) return 1;
@@ -105,6 +121,22 @@ int JavaLangLoader::handleClass(char *className) {
 	if(!strcmp(className, "java/lang/Long")) return 1;
 	if(!strcmp(className, "java/lang/Short")) return 1;
 	if(!strcmp(className, "java/lang/Void")) return 1;
+
+	if(!strcmp(className, "java/io/File")) return 1;
+	if(!strcmp(className, "java/io/FileDescriptor")) return 1;
+	if(!strcmp(className, "java/io/FileInputStream")) return 1;
+	if(!strcmp(className, "java/io/FileOutputStream")) return 1;
+	if(!strcmp(className, "java/io/ObjectInputStream")) return 1;
+	if(!strcmp(className, "java/io/RandomAccessFile")) return 1;
+	if(!strcmp(className, "java/io/VMObjectStream")) return 1;
+	if(!strcmp(className, "java/nio/MappedByteBuffer")) return 1;
+
+	if(!strcmp(className, "java/util/TimeZone")) return 1;
+
+	if(!strcmp(className, "java/net/InetAddress")) return 1;
+	if(!strcmp(className, "java/net/PlainDatagramSocketImplt")) return 1;
+	if(!strcmp(className, "java/net/PlainSocketImpl")) return 1;
+
 	return PackageLoader::handleClass(className);
 }
 
@@ -125,7 +157,6 @@ Java *JavaLangLoader::loadClass(char *className) {
 	if(!strcmp(className, "java/lang/Runtime")) return new JRuntime();
 	if(!strcmp(className, "java/lang/Class")) return new JClass();
 	if(!strcmp(className, "java/lang/String")) return new JString();
-	if(!strcmp(className, "java/lang/reflect/Array")) return new JArray();
 	if(!strcmp(className, "java/lang/ThreadMain")) return new JThreadMain();
 	if(!strcmp(className, "java/lang/JSystem_PrintStream")) return new JSystem_PrintStream();
 	if(!strcmp(className, "java/lang/JSystem_InputStream")) return new JSystem_InputStream();
@@ -143,6 +174,12 @@ Java *JavaLangLoader::loadClass(char *className) {
 	if(!strcmp(className, "java/lang/Thread")) return new JThread();
 //	if(!strcmp(className, "java/lang/System")) return new JSystem();
 
+	if(!strcmp(className, "java/lang/reflect/Array")) return new JArray();
+	if(!strcmp(className, "java/lang/reflect/Proxy")) return new JProxy();
+	if(!strcmp(className, "java/lang/reflect/Constructor")) return new JConstructor();
+	if(!strcmp(className, "java/lang/reflect/Field")) return new JField();
+	if(!strcmp(className, "java/lang/reflect/Method")) return new JMethod();
+
 	if(!strcmp(className, "java/lang/Boolean")) return new JBoolean();
 	if(!strcmp(className, "java/lang/Byte")) return new JByte();
 	if(!strcmp(className, "java/lang/Character")) return new JCharacter();
@@ -152,6 +189,22 @@ Java *JavaLangLoader::loadClass(char *className) {
 	if(!strcmp(className, "java/lang/Long")) return new JLong();
 	if(!strcmp(className, "java/lang/Short")) return new JShort();
 	if(!strcmp(className, "java/lang/Void")) return new JVoid();
+
+	if(!strcmp(className, "java/io/File")) return new JIOFile();
+	if(!strcmp(className, "java/io/FileDescriptor")) return new JIOFileDescriptor();
+	if(!strcmp(className, "java/io/FileInputStream")) return new JIOFileInputStream();
+	if(!strcmp(className, "java/io/FileOutputStream")) return new JIOFileOutputStream();
+	if(!strcmp(className, "java/io/ObjectInputStream")) return new JIOObjectInputStream();
+	if(!strcmp(className, "java/io/RandomAccessFile")) return new JIORandomAccessFile();
+	if(!strcmp(className, "java/io/VMObjectStream")) return new JIOVMObjectStream();
+	if(!strcmp(className, "java/nio/MappedByteBuffer")) return new JNIOMappedByteBuffer();
+
+	if(!strcmp(className, "java/util/TimeZone")) return new JUTILTimeZone();
+
+	if(!strcmp(className, "java/net/InetAddress")) return new JNETInetAddress();
+	if(!strcmp(className, "java/net/PlainDatagramSocketImplt")) return new JNETPlainDatagramSocketImpl();
+	if(!strcmp(className, "java/net/PlainSocketImpl")) return new JNETPlainSocketImpl();
+
 	return NULL;
 }
 //>
