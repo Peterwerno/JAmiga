@@ -270,6 +270,7 @@ protected:
 	unsigned short attributesCount;
 	AttributeInfo **attributes;
 	Java *parent;
+	int specifierID;
 	
 public:
 	FieldInfo(JavaStream *streamLoader, ConstPoolItem **iConstPool, Java *iParent);
@@ -288,6 +289,8 @@ public:
 	virtual unsigned short getNameIndex();
 	virtual unsigned short getDescriptorIndex();
 	
+	virtual void registerName();
+	
 	virtual void addObjectField(ObjectInfo *objInstance);
 };
 
@@ -300,6 +303,8 @@ public:
 	virtual int isNative();
 	virtual int isAbstract();
 	virtual int isStrict();
+	
+	virtual void registerName();
 	
 	virtual CodeAttribute *getCode();
 	virtual unsigned long runMethod(Frame *callerFrame);
