@@ -23,6 +23,7 @@
 #include "java_lang.h"
 #include "monitor.h"
 #include "Mnemonics.h"
+#include "JIT.h"
 
 #ifdef DEBUG
 #define D(x) x
@@ -160,6 +161,7 @@ void Java::load(JavaStream *streamLoader) {
 			fields = new FieldInfo *[fieldsCount];
 			for(i=0; i<fieldsCount; i++) {
 				fields[i] = new FieldInfo(streamLoader, constPool, this);
+				fields[i]->registerName();
 			}
 		}
 
@@ -168,6 +170,7 @@ void Java::load(JavaStream *streamLoader) {
 			methods = new MethodInfo *[methodsCount];
 			for(i=0; i<methodsCount; i++) {
 				methods[i] = new MethodInfo(streamLoader, constPool, this);
+				methods[i]->registerName();
 			}
 		}
 
@@ -5855,7 +5858,11 @@ AttributeInfo::AttributeInfo(JavaStream *streamLoader, ConstPoolItem **iConstPoo
 		type = JAVA_ATTR_CONSTANTVALUE;
 	}
 	else if(!strcmp(help, "Code")) {
+#ifdef USE_JIT
+		handler = new JIT(streamLoader, constPool, attributeLength, iParent);
+#else
 		handler = new CodeAttribute(streamLoader, constPool, attributeLength, iParent);
+#endif
 		type = JAVA_ATTR_CODE;
 	}
 	else if(!strcmp(help, "Exceptions")) {
@@ -6156,6 +6163,17 @@ int FieldInfo::isTransient() {
 	return 0;
 }
 
+/* registerName
+ *
+ * loads the specifierID from the FieldSpecifier-Table
+ */
+
+void FieldInfo::registerName() {
+	char *name = constPool[nameIndex]->getCString();
+	specifierID = -1;
+	if(name) specifierID = globalFieldSpecStack->addSpecifier(name);
+}
+
 /* getName
  *
  * returns the name of the field
@@ -6272,6 +6290,27 @@ int MethodInfo::isAbstract() {
 int MethodInfo::isStrict() {
 	if(accessFlags & JAVA_FLAG_STRICT) return 1;
 	return 0;
+}
+
+/* registerName
+ *
+ * registers the descriptor with the descriptor-table
+ * and saves the registering-id
+ */
+
+void MethodInfo::registerName() {
+	char *name = constPool[nameIndex]->getCString();
+	char *desc = constPool[descriptorIndex]->getCString();
+
+	specifierID = -1;
+
+	char *help = new char[strlen(name) + strlen(desc) + 1];
+	if(help) {
+		strcpy(help, name);
+		strcat(help, desc);
+		specifierID = globalMethodSpecStack->addSpecifier(help);
+		delete[] help;
+	}
 }
 
 /* getCode
