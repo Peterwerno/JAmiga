@@ -16,6 +16,8 @@ public:
 	JavaStream();
 	virtual ~JavaStream();
 	
+	virtual int exists();
+	
 	virtual long available();
 	virtual unsigned char readByte();
 	virtual unsigned short readWord();
@@ -33,6 +35,8 @@ protected:
 public:
 	JavaFileStream(char *fileName);
 	virtual ~JavaFileStream();
+	
+	virtual int exists();
 	
 	virtual long available();
 	virtual unsigned char readByte();
