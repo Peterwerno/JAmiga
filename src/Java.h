@@ -359,6 +359,7 @@ public:
 	
 	virtual unsigned long getClassObject();
 	
+	virtual int isSuperClass(char *className);
 	virtual int checkCast(char *className);
 	virtual int instanceOf(char *className);
 	
