@@ -4,7 +4,7 @@
  * This implements the native methods of the
  * Java-Package java.lang.*
  * Some of the more frequently used classes will
- * actually be COMPLETELY natively coded
+ * actually be COMPLETELY natively coded **
  *
  * Author: Peter Werno
  * Version: 1.0
@@ -67,6 +67,7 @@ int JavaLangLoader::handleClass(char *className) {
 	if(!strcmp(className, "java/lang/ClassLoader")) return 1;
 	if(!strcmp(className, "java/lang/Compiler")) return 1;
 	if(!strcmp(className, "java/lang/Math")) return 1;
+	if(!strcmp(className, "java/lang/SecurityManager")) return 1;
 	if(!strcmp(className, "java/lang/StrictMath")) return 1;
 	if(!strcmp(className, "java/lang/StringBuffer")) return 1;
 	if(!strcmp(className, "java/lang/Throwable")) return 1;
@@ -104,6 +105,7 @@ Java *JavaLangLoader::loadClass(char *className) {
 	if(!strcmp(className, "java/lang/ClassLoader")) return new JClassLoader();
 	if(!strcmp(className, "java/lang/Compiler")) return new JCompiler();
 	if(!strcmp(className, "java/lang/Math")) return new JMath();
+	if(!strcmp(className, "java/lang/SecurityManager")) return new JSecurityManager();
 	if(!strcmp(className, "java/lang/StrictMath")) return new JStrictMath();
 	if(!strcmp(className, "java/lang/StringBuffer")) return new JStringBuffer();
 	if(!strcmp(className, "java/lang/Throwable")) return new JThrowable();
@@ -1539,7 +1541,6 @@ unsigned long JString::j_getCharsIIACI(Frame *callerFrame) {
  */
 
 unsigned long JString::j_hashCode(Frame *callerFrame) {
-	if(1) return 0L; // COME BACK !!!!
 	unsigned long me = callerFrame->pop();
 
 	// Get My ObjectInfo
@@ -4276,6 +4277,277 @@ unsigned long JMath::j_toRadiansD(Frame *callerFrame) {
 
 //>
 /*
+ * JJJJJ  SSSS EEEEE  CCCC U   U RRRR  III TTTTT Y   Y M   M  AAA  N   N  AAA   GGGG EEEEE RRRR
+ *     J S     E     C     U   U R   R  I    T   Y   Y MM MM A   A NN  N A   A G     E     R   R
+ *     J  SSS  EEE   C     U   U RRRR   I    T    YYY  M M M AAAAA N N N AAAAA G GGG EEE   RRRR
+ * J   J     S E     C     U   U R   R  I    T     Y   M   M A   A N  NN A   A G   G E     R   R
+ *  JJJ  SSSS  EEEEE  CCCC  UUU  R   R III   T     Y   M   M A   A N   N A   A  GGGG EEEEE R   R
+ */
+//<
+
+JSecurityManager::JSecurityManager() {
+#ifdef JDEBUG
+	if(debug) {
+		Forbid();
+		printf("In the JSecurityManager-Constructor !!!!\n");
+		Permit();
+	}
+#endif
+	JavaStream *myStream = new JavaFileStream("java/lang/SecurityManager.class");
+	load(myStream);
+	delete myStream;
+}
+
+JSecurityManager::~JSecurityManager() {
+	// DO nothing
+}
+
+unsigned long JSecurityManager::runMethod(char *methodName, Frame *callerFrame) {
+	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
+	if(!strcmp(methodName, "<init>()V")) return j_init(callerFrame);
+
+	if(!strcmp(methodName, "checkAccept(Ljava/lang/String;I)V")) return j_check2P(callerFrame);
+	if(!strcmp(methodName, "checkAccess(Ljava/lang/Thread;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkAccess(Ljava/lang/ThreadGroup;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkAwtEventQueueAccess()V")) return j_check0P(callerFrame);
+	if(!strcmp(methodName, "checkConnect(Ljava/lang/String;I)")) return j_check2P(callerFrame);
+	if(!strcmp(methodName, "checkConnect(Ljava/lang/String;ILjava/lang/Object;)V")) return j_check3P(callerFrame);
+	if(!strcmp(methodName, "checkCreateClassLoader()V")) return j_check0P(callerFrame);
+	if(!strcmp(methodName, "checkDelete(Ljava/lang/String;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkExec(Ljava/lang/String;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkExit(I)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkLink(Ljava/lang/String;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkListen(I)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkMemberAccess(Ljava/lang/Class;I)V")) return j_check2P(callerFrame);
+	if(!strcmp(methodName, "checkMulticast(Ljava/net/InetAddress;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkMulticast(Ljava/net/InetAddress;B)V")) return j_check2P(callerFrame);
+	if(!strcmp(methodName, "checkPackageAccess(Ljava/lang/String;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkPackageDefinition(Ljava/lang/String;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkPermission(Ljava/security/Permission;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkPermission(Ljava/security/Permission;Ljava/lang/Object;)V")) return j_check2P(callerFrame);
+	if(!strcmp(methodName, "checkPrintJobAccess()V")) return j_check0P(callerFrame);
+	if(!strcmp(methodName, "checkPropertiesAccess()V")) return j_check0P(callerFrame);
+	if(!strcmp(methodName, "checkPropertyAccess(Ljava/lang/String;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkRead(Ljava/io/FileDescriptor;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkRead(Ljava/lang/String;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkRead(Ljava/lang/String;Ljava/lang/Object;)V")) return j_check2P(callerFrame);
+	if(!strcmp(methodName, "checkSecurityAccess(Ljava/lang/String;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkSetFactory()V")) return j_check0P(callerFrame);
+	if(!strcmp(methodName, "checkSystemClipboardAccess()V")) return j_check0P(callerFrame);
+	if(!strcmp(methodName, "checkTopLevelWindow(Ljava/lang/Object;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkWrite(java/io/FileDescriptor;)V")) return j_check1P(callerFrame);
+	if(!strcmp(methodName, "checkWrite(java/lang/String;)V")) return j_check1P(callerFrame);
+
+	if(!strcmp(methodName, "classDepth(Ljava/lang/String;)I")) return j_classDepthL(callerFrame);
+	if(!strcmp(methodName, "classLoaderDepth()I")) return j_classLoaderDepth(callerFrame);
+	if(!strcmp(methodName, "currentClassLoader()Ljava/lang/ClassLoader;")) return j_currentClassLoader(callerFrame);
+	if(!strcmp(methodName, "currentLoadedClass()Ljava/lang/Class;")) return j_currentLoadedClass(callerFrame);
+	if(!strcmp(methodName, "getClassContext()[Ljava/lang/Class;")) return j_getClassContext(callerFrame);
+	if(!strcmp(methodName, "getInCheck()Z")) return j_getInCheck(callerFrame);
+	if(!strcmp(methodName, "getSecurityContext()Ljava/lang/Object;")) return j_getSecurityContext(callerFrame);
+	if(!strcmp(methodName, "getThreadGroup()Ljava/lang/ThreadGroup;")) return j_getThreadGroup(callerFrame);
+	if(!strcmp(methodName, "inClass(Ljava/lang/String;)Z")) return j_inClassL(callerFrame);
+	if(!strcmp(methodName, "inClassLoader()Z")) return j_inClassLoader(callerFrame);
+	return Java::runMethod(methodName, callerFrame);
+}
+
+/* j_clinit
+ *
+ * Initialize class
+ */
+
+unsigned long JSecurityManager::j_clinit(Frame *callerFrame) {
+	return 0L;
+}
+
+/* j_init
+ *
+ * initialize class
+ */
+
+unsigned long JSecurityManager::j_init(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("inCheck");
+		if(field) field->setLong(0L);
+	}
+	return 0L;
+}
+
+/* j_check0P
+ *
+ * This is a generic Checker that does nothing and replacec
+ * checkers with NO parameter!
+ */
+
+unsigned long JSecurityManager::j_check0P(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	return 0L;
+}
+
+/* j_check1P
+ *
+ * This is a generic Checker that does nothing and replacec
+ * checkers with 1 parameter!
+ */
+
+unsigned long JSecurityManager::j_check1P(Frame *callerFrame) {
+	unsigned long p1 = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	return 0L;
+}
+
+/* j_check2P
+ *
+ * This is a generic Checker that does nothing and replacec
+ * checkers with 2 parameters!
+ */
+
+unsigned long JSecurityManager::j_check2P(Frame *callerFrame) {
+	unsigned long p2 = callerFrame->pop();
+	unsigned long p1 = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	return 0L;
+}
+
+/* j_check3P
+ *
+ * This is a generic Checker that does nothing and replacec
+ * checkers with 3 parameters!
+ */
+
+unsigned long JSecurityManager::j_check3P(Frame *callerFrame) {
+	unsigned long p3 = callerFrame->pop();
+	unsigned long p2 = callerFrame->pop();
+	unsigned long p1 = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	return 0L;
+}
+
+/* j_classDepthL
+ *
+ * No idea ... return -1
+ */
+
+unsigned long JSecurityManager::j_classDepthL(Frame *callerFrame) {
+	unsigned long strRef = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	callerFrame->push(-1L);
+	return 0L;
+}
+
+/* j_classLoaderDepth
+ *
+ * No idea ... return -1
+ */
+
+unsigned long JSecurityManager::j_classLoaderDepth(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	callerFrame->push(-1L);
+	return 0L;
+}
+
+/* j_currentClassLoader
+ *
+ * No idea ... return system classloader
+ */
+
+unsigned long JSecurityManager::j_currentClassLoader(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	callerFrame->push(0xFF000000L);
+	return 0L;
+}
+
+/* j_currentLoadedClass
+ *
+ * No idea ... return null
+ */
+
+unsigned long JSecurityManager::j_currentLoadedClass(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	callerFrame->push(0xFF000000L);
+	return 0L;
+}
+
+/* j_getClassContext
+ *
+ * No idea ... return null (and COME BACK !!!!)
+ */
+
+unsigned long JSecurityManager::j_getClassContext(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	callerFrame->push(0xFF000000L);
+	return 0L;
+}
+
+/* j_getInCheck
+ *
+ * Returns the content of the InCheck-Flag
+ */
+
+unsigned long JSecurityManager::j_getInCheck(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("inCheck");
+		if(field)
+			callerFrame->push(field->getLong());
+		else
+			callerFrame->push(0L);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_getSecurityContext
+ *
+ * No idea, return null
+ */
+
+unsigned long JSecurityManager::j_getSecurityContext(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	callerFrame->push(0xFF000000L);
+	return 0L;
+}
+
+/* j_getThreadGroup
+ *
+ * No idea, return null (and COME BACK !!!!)
+ */
+
+unsigned long JSecurityManager::j_getThreadGroup(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	callerFrame->push(0xFF000000L);
+	return 0L;
+}
+
+/* j_inClassL
+ *
+ * No idea ... deprecated ... return FALSE
+ */
+
+unsigned long JSecurityManager::j_inClassL(Frame *callerFrame) {
+	unsigned long strRef = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	callerFrame->push(0L);
+	return 0L;
+}
+
+/* j_inClassLoader
+ *
+ * No idea ... deprecated ... return FALSE
+ */
+
+unsigned long JSecurityManager::j_inClassLoader(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	callerFrame->push(0L);
+	return 0L;
+}
+
+//>
+/*
  * JJJJJ  SSSS TTTTT RRRR  III  CCCC TTTTT M   M  AAA  TTTTT H   H
  *     J S       T   R   R  I  C       T   MM MM A   A   T   H   H
  *     J  SSS    T   RRRR   I  C       T   M M M AAAAA   T   HHHHH
@@ -6938,8 +7210,60 @@ unsigned long JThreadMain::j_run(Frame *callerFrame) {
 
 		if(result != 0L) {
 			Forbid();
-			printf("An Exception occured and got thrown by the main methof!\n");
+			printf("An Exception occured and got thrown by the main method!\n");
 			Permit();
+
+			if(result == 0xFF000000L) {
+				Forbid();
+				printf(" Threw a NULL !!!!! \n");
+				Permit();
+			}
+
+			ObjectInfo *objInf = globalObjectStack->getObjectInfo(result);
+			if(objInf) {
+Forbid();
+printf("In here !!!\n");
+Permit();
+				Java *clInf = objInf->getClassHandler();
+				Java *sysCl = globalClassStack->getClass("java/lang/System");
+				if(clInf && sysCl) {
+Forbid();
+printf("In here !!!\n");
+Permit();
+					callerFrame->push(result);
+					unsigned long exc = clInf->runMethod("toString()Ljava/lang/String;", callerFrame);
+					if(exc != 0L) return result;
+					unsigned long strRef = callerFrame->pop();
+					ObjectField *field = sysCl->getStaticField("out", "Ljava/io/PrintWriter;");
+					if(field) {
+Forbid();
+printf("In here !!!\n");
+Permit();
+						unsigned long pwRef = field->getLong();
+						ObjectInfo *outInf = globalObjectStack->getObjectInfo(pwRef);
+						if(outInf) {
+Forbid();
+printf("In here !!!\n");
+Permit();
+							Java *outCl = outInf->getClassHandler();
+							if(outCl) {
+Forbid();
+printf("In here !!!\n");
+Permit();
+								callerFrame->push(pwRef);
+								callerFrame->push(strRef);
+								exc = outCl->runMethod("println(Ljava/lang/String;)V", callerFrame);
+								if(exc != 0L) return result;
+							}
+						}
+					}
+				}
+			}
+			else {
+				Forbid();
+				printf("No Object Reference %i !\n", (int)result);
+				Permit();
+			}
 		}
 
 		globalFrameStack->removeFrame(initialFrame);
@@ -7703,6 +8027,9 @@ void JSystem::initializeStaticFields(ObjectInfo *obj) {
 		obj->addField("err", "Ljava/io/PrintStream;");
 		obj->addField("out", "Ljava/io/PrintStream;");
 		obj->addField("in",  "Ljava/io/InputStream;");
+		obj->addField("security", "Ljava/lang/SecurityManager;");
+
+		// Set in-and out-streams
 
 		hash = outStream->instantiate();
 		ObjectField *field = obj->getField("out");
@@ -7714,6 +8041,15 @@ void JSystem::initializeStaticFields(ObjectInfo *obj) {
 
 		field = obj->getField("in");
 		if(field) field->setLong(hash);
+
+		// Set security-manager!
+
+		Java *secMan = globalClassStack->getClass("java/lang/SecurityManager");
+		if(secMan) {
+			hash = secMan->instantiate();
+			field = obj->getField("security");
+			if(field) field->setLong(hash);
+		}
 	}
 }
 
@@ -7762,7 +8098,7 @@ unsigned long JSystem::j_clinit(Frame *callerFrame) {
 			if(exc != 0L) return exc;
 
 			addProperty(callerFrame, propRef, "java.runtime.name", "Java(TM) 2 Runtime Environment");
-/*			addProperty(callerFrame, propRef, "java.vm.version", "1.3.1_01-prealpha");
+			addProperty(callerFrame, propRef, "java.vm.version", "1.3.1_01-prealpha");
 			addProperty(callerFrame, propRef, "java.vm.vendor", "Peter Werno");
 			addProperty(callerFrame, propRef, "path.separator", "/");
 			addProperty(callerFrame, propRef, "java.vm.name", "JAmiga Client VM");
@@ -7796,7 +8132,7 @@ unsigned long JSystem::j_clinit(Frame *callerFrame) {
 			addProperty(callerFrame, propRef, "java.vendor", "Sun Microsystems Inc.");
 			addProperty(callerFrame, propRef, "sun.cpu.endian", "big");
 			addProperty(callerFrame, propRef, "sun.io.unicode.encoding", "UnicodeLittle");
-			addProperty(callerFrame, propRef, "sun.cpu.isalist", "68000 68K 68020 68030 68040 68060 PPC"); */
+			addProperty(callerFrame, propRef, "sun.cpu.isalist", "68000 68K 68020 68030 68040 68060 PPC");
 		}
 	}
 	else
