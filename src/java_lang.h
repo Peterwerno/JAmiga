@@ -277,6 +277,27 @@ public:
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
 };
 
+class JThrowable : public Java {
+protected:
+	virtual unsigned long j_clinit(Frame *callerFrame);
+	virtual unsigned long j_init(Frame *callerFrame);
+	virtual unsigned long j_initL(Frame *callerFrame);
+
+	virtual unsigned long j_fillInStackTrace(Frame *callerFrame);
+	virtual unsigned long j_getLocalizedMessage(Frame *callerFrame);
+	virtual unsigned long j_getMessage(Frame *callerFrame);
+	virtual unsigned long j_printStackTrace(Frame *callerFrame);
+	virtual unsigned long j_printStackTraceL(Frame *callerFrame);
+	virtual unsigned long j_printStackTraceL2(Frame *callerFrame);
+	virtual unsigned long j_toString(Frame *callerFrame);
+
+public:
+	JThrowable();
+	virtual ~JThrowable();
+	
+	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
+};
+
 class JThread : public Java {
 protected:
 	virtual unsigned long j_clinit(Frame *callerFrame);
