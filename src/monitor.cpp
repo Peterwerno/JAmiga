@@ -342,6 +342,47 @@ void monitor(int argc, char* argv[]) {
 								ReplyMsg(msg);
 							}
 							break;
+						case MESSAGE_TYPE_BSDOPENSOCKET:
+							{
+								int sd = -1;
+								switch(currentMessage->hashRef) {
+									case MESSAGE_SOCKET_TYPE_TCP:
+										sd = socket(PF_INET, SOCK_STREAM, 0);
+										break;
+									case MESSAGE_SOCKET_TYPE_UDP:
+										sd = socket(PF_INET, SOCK_DGRAM, 0);
+										break;
+								}
+								unsigned long *result = NULL;
+								if(sd != -1) {
+									result = new unsigned long;
+									*result = sd;
+								}
+
+								currentMessage->message = (char *)result;
+								ReplyMsg(msg);
+							}
+							break;
+						case MESSAGE_TYPE_BSDSOCKETCONNECT:
+							{
+								int result = connect(currentMessage->hashRef, (struct sockaddr *)currentMessage->message, sizeof(struct sockaddr_in));
+								if(result != 0) currentMessage->message = NULL;
+								ReplyMsg(msg);
+							}
+							break;
+						case MESSAGE_TYPE_BSDSOCKETWRITE:
+							{
+								int result = send(currentMessage->hashRef, currentMessage->message, 1, 0);
+								if(result < 0) currentMessage->message = NULL;
+								ReplyMsg(msg);
+							}
+							break;
+						case MESSAGE_TYPE_BSDSOCKETREAD:
+							{
+								int result = recv(currentMessage->hashRef, currentMessage->message, 1, 0);
+								ReplyMsg(msg);
+							}
+							break;
 					}
 				}
 			}
