@@ -250,6 +250,7 @@ ClassStack::ClassStack() {
 	classNames   = NULL;
 	loaderCount  = 0;
 	classesCount = 0;
+	classPath    = "";
 }
 
 /* Destructor:
@@ -436,6 +437,15 @@ Java *ClassStack::getClass(char *className) {
 	}
 	return NULL;
 }
+
+void ClassStack::setClassPath(char *newClassPath) {
+	classPath = newClassPath;
+}
+
+char *ClassStack::getClassPath() {
+	return classPath;
+}
+
 //>
 /*
  *  OOO  BBBB  JJJJJ EEEEE  CCCC TTTTT  SSSS TTTTT  AAA   CCCC K   K

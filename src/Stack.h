@@ -54,6 +54,7 @@ protected:
 	Java **classes;
 	char **classNames;
 	int classesCount;
+	char *classPath;
 	
 public:
 	ClassStack();
@@ -65,6 +66,8 @@ public:
 	virtual int registerClass(Java *newClass, char *className);
 	virtual int hasClass(char *className);
 	virtual Java *getClass(char *className);
+	virtual void setClassPath(char *newClassPath);
+	virtual char *getClassPath();
 };
 
 class ObjectField {
