@@ -66,6 +66,7 @@ int JavaLangLoader::handleClass(char *className) {
 	if(!strcmp(className, "java/lang/Compiler")) return 1;
 	if(!strcmp(className, "java/lang/Math")) return 1;
 	if(!strcmp(className, "java/lang/StrictMath")) return 1;
+	if(!strcmp(className, "java/lang/StringBuffer")) return 1;
 	if(!strcmp(className, "java/lang/Thread")) return 1;
 	if(!strcmp(className, "java/lang/ThreadMain")) return 1;
 	if(!strcmp(className, "java/lang/System")) return 1;
@@ -101,6 +102,7 @@ Java *JavaLangLoader::loadClass(char *className) {
 	if(!strcmp(className, "java/lang/Compiler")) return new JCompiler();
 	if(!strcmp(className, "java/lang/Math")) return new JMath();
 	if(!strcmp(className, "java/lang/StrictMath")) return new JStrictMath();
+	if(!strcmp(className, "java/lang/StringBuffer")) return new JStringBuffer();
 	if(!strcmp(className, "java/lang/Thread")) return new JThread();
 	if(!strcmp(className, "java/lang/ThreadMain")) return new JThreadMain();
 	if(!strcmp(className, "java/lang/System")) return new JSystem();
@@ -4273,6 +4275,1519 @@ JStrictMath::JStrictMath() : JMath(1) {
 JStrictMath::~JStrictMath() {
 	// Do Nothing
 }
+//>
+/*
+ * JJJJJ  SSSS TTTTT RRRR  III N   N  GGGG BBBB  U   U FFFFF FFFFF EEEEE RRRR
+ *     J S       T   R   R  I  NN  N G     B   B U   U F     F     E     R   R
+ *     J  SSS    T   RRRR   I  N N N G GGG BBBB  U   U FFF   FFF   EEE   RRRR
+ * J   J     S   T   R   R  I  N  NN G   G B   B U   U F     F     E     R   R
+ *  JJJ  SSSS    T   R   R III N   N  GGGG BBBB   UUU  F     F     EEEEE R   R
+ */
+//<
+
+JStringBuffer::JStringBuffer() {
+	JavaStream *myStream = new JavaFileStream("java/lang/StringBuffer.class");
+	load(myStream);
+	delete myStream;
+}
+
+JStringBuffer::~JStringBuffer() {
+	// Do nothing
+}
+
+unsigned long JStringBuffer::runMethod(char *methodName, Frame *callerFrame) {
+#ifdef JDEBUG
+	Forbid();
+	printf("Running JStringBuffer::%s\n", methodName);
+	Permit();
+#endif
+	if(!strcmp(methodName, "<clinit>()V")) return j_clinit(callerFrame);
+	if(!strcmp(methodName, "<init>()V")) return j_init(callerFrame);
+	if(!strcmp(methodName, "<init>(I)V")) return j_initI(callerFrame);
+	if(!strcmp(methodName, "<init>(Ljava/lang/String;)V")) return j_initL(callerFrame);
+
+	if(!strcmp(methodName, "append(Z)Ljava/lang/StringBuffer;")) return j_appendZ(callerFrame);
+	if(!strcmp(methodName, "append(C)Ljava/lang/StringBuffer;")) return j_appendC(callerFrame);
+	if(!strcmp(methodName, "append([C)Ljava/lang/StringBuffer;")) return j_appendAC(callerFrame);
+	if(!strcmp(methodName, "append([CII)Ljava/lang/StringBuffer;")) return j_appendACII(callerFrame);
+	if(!strcmp(methodName, "append(D)Ljava/lang/StringBuffer;")) return j_appendD(callerFrame);
+	if(!strcmp(methodName, "append(F)Ljava/lang/StringBuffer;")) return j_appendF(callerFrame);
+	if(!strcmp(methodName, "append(I)Ljava/lang/StringBuffer;")) return j_appendI(callerFrame);
+	if(!strcmp(methodName, "append(J)Ljava/lang/StringBuffer;")) return j_appendJ(callerFrame);
+	if(!strcmp(methodName, "append(Ljava/lang/Object;)Ljava/lang/StringBuffer;")) return j_appendL(callerFrame);
+	if(!strcmp(methodName, "append(Ljava/lang/String;)Ljava/lang/StringBuffer;")) return j_appendL2(callerFrame);
+	if(!strcmp(methodName, "capacity()I")) return j_capacity(callerFrame);
+	if(!strcmp(methodName, "charAt(I)C")) return j_charAtI(callerFrame);
+	if(!strcmp(methodName, "delete(II)Ljava/lang/StringBuffer;")) return j_deleteII(callerFrame);
+	if(!strcmp(methodName, "deleteCharAt(I)Ljava/lang/StringBuffer;")) return j_deleteCharAtI(callerFrame);
+	if(!strcmp(methodName, "ensureCapacity(I)V")) return j_ensureCapacityI(callerFrame);
+	if(!strcmp(methodName, "getChars(II[CI)V")) return j_getCharsIIACI(callerFrame);
+	if(!strcmp(methodName, "insert(IZ)Ljava/lang/StringBuffer;")) return j_insertIZ(callerFrame);
+	if(!strcmp(methodName, "insert(IC)Ljava/lang/StringBuffer;")) return j_insertIC(callerFrame);
+	if(!strcmp(methodName, "insert(I[C)Ljava/lang/StringBuffer;")) return j_insertIAC(callerFrame);
+	if(!strcmp(methodName, "insert(I[CII)Ljava/lang/StringBuffer;")) return j_insertIACII(callerFrame);
+	if(!strcmp(methodName, "insert(ID)Ljava/lang/StringBuffer;")) return j_insertID(callerFrame);
+	if(!strcmp(methodName, "insert(IF)Ljava/lang/StringBuffer;")) return j_insertIF(callerFrame);
+	if(!strcmp(methodName, "insert(II)Ljava/lang/StringBuffer;")) return j_insertII(callerFrame);
+	if(!strcmp(methodName, "insert(IJ)Ljava/lang/StringBuffer;")) return j_insertIJ(callerFrame);
+	if(!strcmp(methodName, "insert(ILjava/lang/Object;)Ljava/lang/StringBuffer;")) return j_insertIL(callerFrame);
+	if(!strcmp(methodName, "insert(ILjava/lang/String;)Ljava/lang/StringBuffer;")) return j_insertIL2(callerFrame);
+	if(!strcmp(methodName, "length()I")) return j_length(callerFrame);
+	if(!strcmp(methodName, "replace(IILjava/lang/String;)Ljava/lang/StringBuffer;")) return j_replaceIIL(callerFrame);
+	if(!strcmp(methodName, "reverse()Ljava/lang/StringBuffer;")) return j_reverse(callerFrame);
+	if(!strcmp(methodName, "setCharAt(IC)V")) return j_setCharAtIC(callerFrame);
+	if(!strcmp(methodName, "setLength(I)V")) return j_setLengthI(callerFrame);
+	if(!strcmp(methodName, "substring(I)Ljava/lang/String;")) return j_substringI(callerFrame);
+	if(!strcmp(methodName, "substring(II)Ljava/lang/String;")) return j_substringII(callerFrame);
+	if(!strcmp(methodName, "toString()Ljava/lang/String;")) return j_toString(callerFrame);
+	if(methodName[0] != '<') return Java::runMethod(methodName, callerFrame);
+	return newException("java/lang/NoSuchMethodError", callerFrame);
+}
+
+/* j_clinit
+ *
+ * Initialize the class
+ */
+
+unsigned long JStringBuffer::j_clinit(Frame *callerFrame) {
+	// Nothing to do !!!
+	return 0L;
+}
+
+/* j_init
+ *
+ * Initialize an object with nothing
+ */
+
+unsigned long JStringBuffer::j_init(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		objInf->addField("<size>", "I");
+		objInf->addField("<content>", "G");
+
+		ObjectField *field = objInf->getField("<size>");
+		if(field) field->setLong(0L);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_initI
+ *
+ * Initialize object with init-parameter
+ */
+
+unsigned long JStringBuffer::j_initI(Frame *callerFrame) {
+	unsigned long initParam = callerFrame->pop(); // Ignore this !!!!
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		objInf->addField("<size>", "I");
+		objInf->addField("<content>", "G");
+
+		ObjectField *field = objInf->getField("<size>");
+		if(field) field->setLong(0L);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_initL
+ *
+ * Initialize Object with init-String
+ */
+
+unsigned long JStringBuffer::j_initL(Frame *callerFrame) {
+	unsigned long strRef = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *strInf = globalObjectStack->getObjectInfo(strRef);
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(strInf && objInf) {
+		objInf->addField("<size>", "I");
+		objInf->addField("<content>", "G");
+
+		unsigned long length = 0L;
+		unsigned short *strContent = NULL;
+		unsigned short *myContent = NULL;
+		ObjectField *field = strInf->getField("<length>");
+		if(field) length = field->getLong();
+		field = strInf->getField("<content>");
+		if(field) strContent = (unsigned short *)field->getGeneric();
+
+		myContent = new unsigned short[length];
+
+		if(myContent) {
+			for(int i=0; i<length; i++) myContent[i] = strContent[i];
+			field = objInf->getField("<size>");
+			if(field) field->setLong(length);
+			field = objInf->getField("<content>");
+			if(field) field->setGeneric((unsigned char *)myContent);
+			return 0L;
+		}
+		else
+			return newException("java/lang/OutOfMemoryError", callerFrame);
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_appendZ
+ *
+ * Add a Boolean to the StringBuffer Object
+ */
+
+unsigned long JStringBuffer::j_appendZ(Frame *callerFrame) {
+	unsigned long param = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		unsigned long oldSize = 0L;
+		unsigned long newSize = 0L;
+		unsigned short *oldContent = NULL;
+		unsigned short *newContent = NULL;
+		int i=0;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) oldSize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) oldContent = (unsigned short *)field->getGeneric();
+
+		newSize = oldSize + (param?4:5);
+		newContent = new unsigned short[newSize];
+		if(!newContent) return newException("java/lang/OutOfMemoryError", callerFrame);
+
+		// Copy old Content
+		if(oldContent) {
+			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
+			if(field)field->setGeneric((unsigned char *)newContent);
+			delete[] oldContent;
+		}
+		else
+			if(field) field->setGeneric((unsigned char *)newContent);
+
+		// Add the new content
+		if(param) {
+			newContent[oldSize] = 't';
+			newContent[oldSize+1] = 'r';
+			newContent[oldSize+2] = 'u';
+			newContent[oldSize+3] = 'e';
+		}
+		else {
+			newContent[oldSize] = 'f';
+			newContent[oldSize+1] = 'a';
+			newContent[oldSize+2] = 'l';
+			newContent[oldSize+3] = 's';
+			newContent[oldSize+4] = 'e';
+		}
+
+		// Set new size
+		field = objInf->getField("<size>");
+		if(field) field->setLong(newSize);
+
+		callerFrame->push(me);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_appendC
+ *
+ * Add a Char to the StringBuffer Object
+ */
+
+unsigned long JStringBuffer::j_appendC(Frame *callerFrame) {
+	unsigned long param = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		unsigned long oldSize = 0L;
+		unsigned long newSize = 0L;
+		unsigned short *oldContent = NULL;
+		unsigned short *newContent = NULL;
+		int i=0;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) oldSize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) oldContent = (unsigned short *)field->getGeneric();
+
+		newSize = oldSize++;
+		newContent = new unsigned short[newSize];
+		if(!newContent) return newException("java/lang/OutOfMemoryError", callerFrame);
+
+		// Copy old Content
+		if(oldContent) {
+			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
+			if(field)field->setGeneric((unsigned char *)newContent);
+			delete[] oldContent;
+		}
+		else
+			if(field) field->setGeneric((unsigned char *)newContent);
+
+		// Add the new content
+		newContent[oldSize] = (unsigned short)param;
+
+		// Set new size
+		field = objInf->getField("<size>");
+		if(field) field->setLong(newSize);
+
+		callerFrame->push(me);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_appendAC
+ *
+ * Add an Array of Chars to the StringBuffer Object
+ */
+
+unsigned long JStringBuffer::j_appendAC(Frame *callerFrame) {
+	unsigned long arrRef = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	ObjectInfo *arrInf = globalObjectStack->getObjectInfo(arrRef);
+	if(objInf && arrInf) {
+		unsigned long oldSize = 0L;
+		unsigned long arrSize = 0L;
+		unsigned short *oldContent = NULL;
+		unsigned short *newContent = NULL;
+		unsigned short *arrContent = NULL;
+		int i=0;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) oldSize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) oldContent = (unsigned short *)field->getGeneric();
+		field = arrInf->getField("<size>");
+		if(field) arrSize = field->getLong();
+		field = arrInf->getField("<content>");
+		if(field) arrContent = (unsigned short *)field->getGeneric();
+
+		newContent = new unsigned short[oldSize + arrSize];
+		if(!newContent) return newException("java/lang/OutOfMemoryError", callerFrame);
+
+		// Copy old content
+		if(oldContent) {
+			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
+			if(field) field->setGeneric((unsigned char *)newContent);
+			delete[] oldContent;
+		}
+		else
+			if(field) field->setGeneric((unsigned char *)newContent);
+
+		// add new content
+		for(i=0; i<arrSize; i++) newContent[oldSize+i] = arrContent[i];
+
+		// Set new size
+		field = objInf->getField("<size>");
+		if(field) field->setLong(oldSize + arrSize);
+
+		callerFrame->push(me);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_appendACII
+ *
+ * Add an Array of Chars to the StringBuffer Object
+ */
+
+unsigned long JStringBuffer::j_appendACII(Frame *callerFrame) {
+	unsigned long length = callerFrame->pop();
+	unsigned long offset = callerFrame->pop();
+	unsigned long arrRef = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	ObjectInfo *arrInf = globalObjectStack->getObjectInfo(arrRef);
+	if(objInf && arrInf) {
+		unsigned long oldSize = 0L;
+		unsigned long arrSize = 0L;
+		unsigned short *oldContent = NULL;
+		unsigned short *newContent = NULL;
+		unsigned short *arrContent = NULL;
+		int i=0;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) oldSize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) oldContent = (unsigned short *)field->getGeneric();
+		field = arrInf->getField("<size>");
+		if(field) arrSize = field->getLong();
+		field = arrInf->getField("<content>");
+		if(field) arrContent = (unsigned short *)field->getGeneric();
+
+		if((offset >= arrSize) || ((offset + length) > arrSize)) return newException("java/lang/IndexOutOfBoundsException", callerFrame);
+
+		newContent = new unsigned short[oldSize + length];
+		if(!newContent) return newException("java/lang/OutOfMemoryError", callerFrame);
+
+		// Copy old content
+		if(oldContent) {
+			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
+			if(field) field->setGeneric((unsigned char *)newContent);
+			delete[] oldContent;
+		}
+		else
+			if(field) field->setGeneric((unsigned char *)newContent);
+
+		// add new content
+		for(i=0; i<length; i++) newContent[oldSize+i] = arrContent[offset+i];
+
+		// Set new size
+		field = objInf->getField("<size>");
+		if(field) field->setLong(oldSize + length);
+
+		callerFrame->push(me);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_appendD
+ *
+ * Add a Double to the StringBuffer Object
+ */
+
+unsigned long JStringBuffer::j_appendD(Frame *callerFrame) {
+	double dbVal = 0.0;
+	unsigned long *dbPtr = (unsigned long *)&dbVal;
+	dbPtr[1] = callerFrame->pop();
+	dbPtr[0] = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		char *help = new char[256];
+		if(!help) return newException("java/lang/OutOfMemoryError", callerFrame);
+		unsigned long oldSize = 0L;
+		unsigned short *oldContent = NULL;
+		unsigned short *newContent = NULL;
+		int i=0;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) oldSize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) oldContent = (unsigned short *)field->getGeneric();
+
+		// Generate string from Parameter
+		Forbid();
+		sprintf(help, "%f", (float)dbVal);
+		Permit();
+
+		newContent = new unsigned short[oldSize + strlen(help)];
+		if(!newContent) { delete[] help; return newException("java/lang/OutOfMemoryError", callerFrame); }
+
+		// Copy old content
+		if(oldContent) {
+			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
+			if(field) field->setGeneric((unsigned char *)newContent);
+			delete[] oldContent;
+		}
+		else
+			if(field) field->setGeneric((unsigned char *)newContent);
+
+		// Copy new content
+		for(i=0; i<strlen(help); i++) newContent[oldSize+i] = help[i];
+
+		// Set new length
+		field = objInf->getField("<size>");
+		if(field) field->setLong(oldSize + strlen(help));
+
+		delete[] help;
+
+		callerFrame->push(me);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_appendF
+ *
+ * Add a Float to the StringBuffer Object
+ */
+
+unsigned long JStringBuffer::j_appendF(Frame *callerFrame) {
+	float flVal = 0.0;
+	unsigned long *flPtr = (unsigned long *)&flVal;
+	*flPtr = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		char *help = new char[256];
+		if(!help) return newException("java/lang/OutOfMemoryError", callerFrame);
+		unsigned long oldSize = 0L;
+		unsigned short *oldContent = NULL;
+		unsigned short *newContent = NULL;
+		int i=0;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) oldSize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) oldContent = (unsigned short *)field->getGeneric();
+
+		// Generate string from Parameter
+		Forbid();
+		sprintf(help, "%f", flVal);
+		Permit();
+
+		newContent = new unsigned short[oldSize + strlen(help)];
+		if(!newContent) { delete[] help; return newException("java/lang/OutOfMemoryError", callerFrame); }
+
+		// Copy old content
+		if(oldContent) {
+			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
+			if(field) field->setGeneric((unsigned char *)newContent);
+			delete[] oldContent;
+		}
+		else
+			if(field) field->setGeneric((unsigned char *)newContent);
+
+		// Copy new content
+		for(i=0; i<strlen(help); i++) newContent[oldSize+i] = help[i];
+
+		// Set new length
+		field = objInf->getField("<size>");
+		if(field) field->setLong(oldSize + strlen(help));
+
+		delete[] help;
+
+		callerFrame->push(me);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_appendI
+ *
+ * Add an Integer to the StringBuffer Object
+ */
+
+unsigned long JStringBuffer::j_appendI(Frame *callerFrame) {
+	unsigned long param = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		char *help = new char[256];
+		if(!help) return newException("java/lang/OutOfMemoryError", callerFrame);
+		unsigned long oldSize = 0L;
+		unsigned short *oldContent = NULL;
+		unsigned short *newContent = NULL;
+		int i=0;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) oldSize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) oldContent = (unsigned short *)field->getGeneric();
+
+		// Generate string from Parameter
+		Forbid();
+		sprintf(help, "%i", (int)param);
+		Permit();
+
+		newContent = new unsigned short[oldSize + strlen(help)];
+		if(!newContent) { delete[] help; return newException("java/lang/OutOfMemoryError", callerFrame); }
+
+		// Copy old content
+		if(oldContent) {
+			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
+			if(field) field->setGeneric((unsigned char *)newContent);
+			delete[] oldContent;
+		}
+		else
+			if(field) field->setGeneric((unsigned char *)newContent);
+
+		// Copy new content
+		for(i=0; i<strlen(help); i++) newContent[oldSize+i] = help[i];
+
+		// Set new length
+		field = objInf->getField("<size>");
+		if(field) field->setLong(oldSize + strlen(help));
+
+		delete[] help;
+
+		callerFrame->push(me);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_appendJ
+ *
+ * Add a Long to the StringBuffer Object
+ */
+
+unsigned long JStringBuffer::j_appendJ(Frame *callerFrame) {
+	unsigned long loVal = callerFrame->pop();
+	unsigned long hiVal = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	int negative = 0;
+
+	if((hiVal & 0x80000000L) == 0x80000000L) {
+		negative = 1;
+		loVal ^= 0xFFFFFFFFL;
+		hiVal ^= 0xFFFFFFFFL;
+		loVal++;
+		if(loVal == 0L) hiVal++;
+	}
+
+	double dbVal = (double)hiVal;
+	dbVal *= 65536.0;
+	dbVal *= 65536.0;
+	dbVal += (double)loVal;
+	if(negative) dbVal = -dbVal;
+
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		char *help = new char[256];
+		if(!help) return newException("java/lang/OutOfMemoryError", callerFrame);
+		unsigned long oldSize = 0L;
+		unsigned short *oldContent = NULL;
+		unsigned short *newContent = NULL;
+		int i=0;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) oldSize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) oldContent = (unsigned short *)field->getGeneric();
+
+		// Generate string from Parameter
+		Forbid();
+		sprintf(help, "%f", (float)dbVal);
+		Permit();
+
+		newContent = new unsigned short[oldSize + strlen(help)];
+		if(!newContent) { delete[] help; return newException("java/lang/OutOfMemoryError", callerFrame); }
+
+		// Copy old content
+		if(oldContent) {
+			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
+			if(field) field->setGeneric((unsigned char *)newContent);
+			delete[] oldContent;
+		}
+		else
+			if(field) field->setGeneric((unsigned char *)newContent);
+
+		// Copy new content
+		for(i=0; i<strlen(help); i++) newContent[oldSize+i] = help[i];
+
+		// Set new length
+		field = objInf->getField("<size>");
+		if(field) field->setLong(oldSize + strlen(help));
+
+		delete[] help;
+
+		callerFrame->push(me);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_appendL
+ *
+ * Add an Object to the StringBuffer Object
+ */
+
+unsigned long JStringBuffer::j_appendL(Frame *callerFrame) {
+	unsigned long objRef = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	ObjectInfo *othInf = globalObjectStack->getObjectInfo(objRef);
+	if(objInf && othInf) {
+		Java *othCl = othInf->getClassHandler();
+		if(othCl) {
+			callerFrame->push(objRef);
+			unsigned long exc = othCl->runMethod("toString()Ljava/lang/String;", callerFrame);
+			if(exc != 0L) return exc;
+
+			objRef = callerFrame->pop();
+
+			callerFrame->push(me);
+			callerFrame->push(objRef);
+			return j_appendL2(callerFrame);
+		}
+		else
+			return newException("java/lang/NullPointerException", callerFrame);
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_appendL2
+ *
+ * Add a String to the StringBuffer Object
+ */
+
+unsigned long JStringBuffer::j_appendL2(Frame *callerFrame) {
+	unsigned long strRef = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	ObjectInfo *strInf = globalObjectStack->getObjectInfo(strRef);
+	if(objInf) {
+		unsigned long oldSize = 0L;
+		unsigned long strSize = 0L;
+		unsigned short *oldContent = NULL;
+		unsigned short *newContent = NULL;
+		unsigned short *strContent = NULL;
+		int i=0;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) oldSize = field->getLong();
+		field = strInf->getField("<length>");
+		if(field) strSize = field->getLong();
+		field = strInf->getField("<content>");
+		if(field) strContent = (unsigned short *)field->getGeneric();
+		field = objInf->getField("<content>");
+		if(field) oldContent = (unsigned short *)field->getGeneric();
+
+		newContent = new unsigned short[oldSize + strSize];
+		if(!newContent) return newException("java/lang/OutOfMemoryError", callerFrame);
+
+		// Copy old content
+		if(oldContent) {
+			for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
+			if(field) field->setGeneric((unsigned char *)newContent);
+			delete[] oldContent;
+		}
+		else
+			if(field) field->setGeneric((unsigned char *)newContent);
+
+		// Copy new content
+		for(i=0; i<strSize; i++) newContent[oldSize+i] = strContent[i];
+
+		// Set new length
+		field = objInf->getField("<size>");
+		if(field) field->setLong(oldSize + strSize);
+
+		callerFrame->push(me);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_capacity
+ *
+ * Returns the Capacity of the StringBuffer...
+ * Will return some arbitrary number, because
+ * This VM implements StringBuffer differently
+ */
+
+unsigned long JStringBuffer::j_capacity(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("<size>");
+		if(field)
+			callerFrame->push(field->getLong()+256L);
+		else
+			callerFrame->push(0L);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_charAtI
+ *
+ * Returns the character-content at a given
+ * Position
+ */
+
+unsigned long JStringBuffer::j_charAtI(Frame *callerFrame) {
+	unsigned long pos = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		unsigned long length = 0L;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) length = field->getLong();
+		if(pos >= length) return newException("java/lang/IndexOutOfBoundsException", callerFrame);
+		unsigned short *content = NULL;
+		field = objInf->getField("<content>");
+		if(field) content = (unsigned short *)field->getGeneric();
+		if(content)
+			callerFrame->push(content[pos]);
+		else
+			return newException("java/lang/NullPointerException", callerFrame);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_deleteII
+ *
+ * Removes some content between two positions
+ */
+
+unsigned long JStringBuffer::j_deleteII(Frame *callerFrame) {
+	unsigned long pEnd = callerFrame->pop();
+	unsigned long pStart = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		unsigned long oldSize = 0L;
+		unsigned short *oldContent = NULL;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) oldSize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) oldContent = (unsigned short *)field->getGeneric();
+
+		if((pStart >= oldSize) || (pEnd >= oldSize) || (pStart > pEnd)) return newException("java/lang/IndexOutOfBoundsException", callerFrame);
+
+		if(oldContent)
+			for(int i=0; i<oldSize - pEnd; i++) oldContent[pStart + i] = oldContent[pEnd + i];
+
+		// Set new size
+		field = objInf->getField("<size>");
+		if(field) field->setLong(oldSize - (pEnd - pStart));
+
+		callerFrame->push(me);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_deleteCharAtI
+ *
+ * Removes 1 character at a given position
+ */
+
+unsigned long JStringBuffer::j_deleteCharAtI(Frame *callerFrame) {
+	unsigned long pos = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		unsigned long oldSize = 0L;
+		unsigned short *oldContent = NULL;
+		ObjectField *field = objInf->getField("<content>");
+		if(field) oldContent = (unsigned short *)field->getGeneric();
+		field = objInf->getField("<size>");
+		if(field) oldSize = field->getLong();
+
+		if(pos >= oldSize) return newException("java/lang/IndexOutOfBoundsException", callerFrame);
+
+		for(int i=pos; i<oldSize-1; i++) oldContent[i] = oldContent[i+1];
+
+		if(field) field->setLong(oldSize-1);
+
+		callerFrame->push(me);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_ensureCapacityI
+ *
+ * Make sure that a minimum capacity is there
+ * Does nothing, as this VM is using a slightly
+ * different approach for StringBuffer
+ */
+
+unsigned long JStringBuffer::j_ensureCapacityI(Frame *callerFrame) {
+	unsigned long param = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	return 0L;
+}
+
+/* j_getCharsIIACI
+ *
+ * Get Characters into a char-array
+ */
+
+unsigned long JStringBuffer::j_getCharsIIACI(Frame *callerFrame) {
+	unsigned long dstStart = callerFrame->pop();
+	unsigned long dstRef   = callerFrame->pop();
+	unsigned long srcEnd   = callerFrame->pop();
+	unsigned long srcStart = callerFrame->pop();
+	unsigned long me       = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	ObjectInfo *arrInf = globalObjectStack->getObjectInfo(dstRef);
+	if(objInf && arrInf) {
+		unsigned long mySize = 0L;
+		unsigned long arrSize = 0L;
+		unsigned short *myContent = NULL;
+		unsigned short *arrContent = NULL;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) mySize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) myContent = (unsigned short *)field->getGeneric();
+		field = arrInf->getField("<size>");
+		if(field) arrSize = field->getLong();
+		field = arrInf->getField("<content>");
+		if(field) arrContent = (unsigned short *)field->getGeneric();
+
+		if((srcStart > srcEnd) || (srcEnd > mySize) || (dstStart >= arrSize) || ((dstStart + srcEnd - srcStart) > arrSize)) return newException("java/lang/IndexOutOfBoundsException", callerFrame);
+
+		if(arrContent && myContent) {
+			for(int i=srcStart; i<srcEnd; i++)
+				arrContent[dstStart + i - srcStart] = myContent[i];
+
+			return 0L;
+		}
+		else
+			return newException("java/lang/NullPointerException", callerFrame);
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_insertIZ
+ *
+ * Insert a Boolean at a given Position
+ */
+
+unsigned long JStringBuffer::j_insertIZ(Frame *callerFrame) {
+	unsigned long param = callerFrame->pop();
+	unsigned long pos = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	// Get a SubString starting at the position
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	unsigned long exc = j_substringI(callerFrame);
+	if(exc != 0L) return exc;
+	unsigned long strRef = callerFrame->pop();
+
+	// Truncate the remainder that we now have as a String
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	exc = j_setLengthI(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Now append the parameter
+	callerFrame->push(me);
+	callerFrame->push(param);
+	exc = j_appendZ(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Finally, append remainder String
+	callerFrame->push(me);
+	callerFrame->push(strRef);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	callerFrame->push(me);
+	return 0L;
+}
+
+/* j_insertIC
+ *
+ * Insert a Char at a given Position
+ */
+
+unsigned long JStringBuffer::j_insertIC(Frame *callerFrame) {
+	unsigned long param = callerFrame->pop();
+	unsigned long pos = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	// Get a SubString starting at the position
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	unsigned long exc = j_substringI(callerFrame);
+	if(exc != 0L) return exc;
+	unsigned long strRef = callerFrame->pop();
+
+	// Truncate the remainder that we now have as a String
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	exc = j_setLengthI(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Now append the parameter
+	callerFrame->push(me);
+	callerFrame->push(param);
+	exc = j_appendC(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Finally, append remainder String
+	callerFrame->push(me);
+	callerFrame->push(strRef);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	callerFrame->push(me);
+	return 0L;
+}
+
+/* j_insertIAC
+ *
+ * Insert an Array of Chars at a given Position
+ */
+
+unsigned long JStringBuffer::j_insertIAC(Frame *callerFrame) {
+	unsigned long arrRef = callerFrame->pop();
+	unsigned long pos = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	// Get a SubString starting at the position
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	unsigned long exc = j_substringI(callerFrame);
+	if(exc != 0L) return exc;
+	unsigned long strRef = callerFrame->pop();
+
+	// Truncate the remainder that we now have as a String
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	exc = j_setLengthI(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Now append the parameter
+	callerFrame->push(me);
+	callerFrame->push(arrRef);
+	exc = j_appendAC(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Finally, append remainder String
+	callerFrame->push(me);
+	callerFrame->push(strRef);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	callerFrame->push(me);
+	return 0L;
+}
+
+/* j_insertIACII
+ *
+ * Insert an Array of Chars at a given Position
+ */
+
+unsigned long JStringBuffer::j_insertIACII(Frame *callerFrame) {
+	unsigned long length = callerFrame->pop();
+	unsigned long offset = callerFrame->pop();
+	unsigned long arrRef = callerFrame->pop();
+	unsigned long pos = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	// Get a SubString starting at the position
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	unsigned long exc = j_substringI(callerFrame);
+	if(exc != 0L) return exc;
+	unsigned long strRef = callerFrame->pop();
+
+	// Truncate the remainder that we now have as a String
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	exc = j_setLengthI(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Now append the parameter
+	callerFrame->push(me);
+	callerFrame->push(arrRef);
+	callerFrame->push(offset);
+	callerFrame->push(length);
+	exc = j_appendACII(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Finally, append remainder String
+	callerFrame->push(me);
+	callerFrame->push(strRef);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	callerFrame->push(me);
+	return 0L;
+}
+
+/* j_insertID
+ *
+ * Insert a Double at a given Position
+ */
+
+unsigned long JStringBuffer::j_insertID(Frame *callerFrame) {
+	unsigned long loVal = callerFrame->pop();
+	unsigned long hiVal = callerFrame->pop();
+	unsigned long pos = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	// Get a SubString starting at the position
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	unsigned long exc = j_substringI(callerFrame);
+	if(exc != 0L) return exc;
+	unsigned long strRef = callerFrame->pop();
+
+	// Truncate the remainder that we now have as a String
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	exc = j_setLengthI(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Now append the parameter
+	callerFrame->push(me);
+	callerFrame->push(hiVal);
+	callerFrame->push(loVal);
+	exc = j_appendD(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Finally, append remainder String
+	callerFrame->push(me);
+	callerFrame->push(strRef);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	callerFrame->push(me);
+	return 0L;
+}
+
+/* j_insertIF
+ *
+ * Insert a Float at a given Position
+ */
+
+unsigned long JStringBuffer::j_insertIF(Frame *callerFrame) {
+	unsigned long flVal = callerFrame->pop();
+	unsigned long pos = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	// Get a SubString starting at the position
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	unsigned long exc = j_substringI(callerFrame);
+	if(exc != 0L) return exc;
+	unsigned long strRef = callerFrame->pop();
+
+	// Truncate the remainder that we now have as a String
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	exc = j_setLengthI(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Now append the parameter
+	callerFrame->push(me);
+	callerFrame->push(flVal);
+	exc = j_appendF(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Finally, append remainder String
+	callerFrame->push(me);
+	callerFrame->push(strRef);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	callerFrame->push(me);
+	return 0L;
+}
+
+/* j_insertII
+ *
+ * Insert an Integer at a given Position
+ */
+
+unsigned long JStringBuffer::j_insertII(Frame *callerFrame) {
+	unsigned long param = callerFrame->pop();
+	unsigned long pos = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	// Get a SubString starting at the position
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	unsigned long exc = j_substringI(callerFrame);
+	if(exc != 0L) return exc;
+	unsigned long strRef = callerFrame->pop();
+
+	// Truncate the remainder that we now have as a String
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	exc = j_setLengthI(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Now append the parameter
+	callerFrame->push(me);
+	callerFrame->push(param);
+	exc = j_appendI(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Finally, append remainder String
+	callerFrame->push(me);
+	callerFrame->push(strRef);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	callerFrame->push(me);
+	return 0L;
+}
+
+/* j_insertIJ
+ *
+ * Insert a Long at a given Position
+ */
+
+unsigned long JStringBuffer::j_insertIJ(Frame *callerFrame) {
+	unsigned long loVal = callerFrame->pop();
+	unsigned long hiVal = callerFrame->pop();
+	unsigned long pos = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	// Get a SubString starting at the position
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	unsigned long exc = j_substringI(callerFrame);
+	if(exc != 0L) return exc;
+	unsigned long strRef = callerFrame->pop();
+
+	// Truncate the remainder that we now have as a String
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	exc = j_setLengthI(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Now append the parameter
+	callerFrame->push(me);
+	callerFrame->push(hiVal);
+	callerFrame->push(loVal);
+	exc = j_appendJ(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Finally, append remainder String
+	callerFrame->push(me);
+	callerFrame->push(strRef);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	callerFrame->push(me);
+	return 0L;
+}
+
+/* j_insertIL
+ *
+ * Insert an Object at a given Position
+ */
+
+unsigned long JStringBuffer::j_insertIL(Frame *callerFrame) {
+	unsigned long objRef = callerFrame->pop();
+	unsigned long pos = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	// Get a SubString starting at the position
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	unsigned long exc = j_substringI(callerFrame);
+	if(exc != 0L) return exc;
+	unsigned long strRef = callerFrame->pop();
+
+	// Truncate the remainder that we now have as a String
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	exc = j_setLengthI(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Now append the parameter
+	callerFrame->push(me);
+	callerFrame->push(objRef);
+	exc = j_appendL(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Finally, append remainder String
+	callerFrame->push(me);
+	callerFrame->push(strRef);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	callerFrame->push(me);
+	return 0L;
+}
+
+/* j_insertIL2
+ *
+ * Insert a String at a given Position
+ */
+
+unsigned long JStringBuffer::j_insertIL2(Frame *callerFrame) {
+	unsigned long strRef = callerFrame->pop();
+	unsigned long pos = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	// Get a SubString starting at the position
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	unsigned long exc = j_substringI(callerFrame);
+	if(exc != 0L) return exc;
+	unsigned long strRef2 = callerFrame->pop();
+
+	// Truncate the remainder that we now have as a String
+	callerFrame->push(me);
+	callerFrame->push(pos);
+	exc = j_setLengthI(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Now append the parameter
+	callerFrame->push(me);
+	callerFrame->push(strRef);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Finally, append remainder String
+	callerFrame->push(me);
+	callerFrame->push(strRef2);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	callerFrame->push(me);
+	return 0L;
+}
+
+/* j_length
+ *
+ * Returns the current length of the StringBuffer
+ */
+
+unsigned long JStringBuffer::j_length(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		ObjectField *field = objInf->getField("<size>");
+		if(field)
+			callerFrame->push(field->getLong());
+		else
+			callerFrame->push(0L);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_replaceIIL
+ *
+ * Replaces a substring with another String
+ */
+
+unsigned long JStringBuffer::j_replaceIIL(Frame *callerFrame) {
+	unsigned long strRef = callerFrame->pop();
+	unsigned long pEnd   = callerFrame->pop();
+	unsigned long pStart = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+
+	// Get a SubString starting at the position
+	callerFrame->push(me);
+	callerFrame->push(pEnd);
+	unsigned long exc = j_substringI(callerFrame);
+	if(exc != 0L) return exc;
+	unsigned long strRef2 = callerFrame->pop();
+
+	// Truncate the remainder that we now have as a String
+	callerFrame->push(me);
+	callerFrame->push(pStart);
+	exc = j_setLengthI(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Now append the parameter
+	callerFrame->push(me);
+	callerFrame->push(strRef);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	// Finally, append remainder String
+	callerFrame->push(me);
+	callerFrame->push(strRef2);
+	exc = j_appendL2(callerFrame);
+	if(exc != 0L) return exc;
+
+	callerFrame->push(me);
+	return 0L;
+}
+
+/* j_reverse
+ *
+ * Reverses the String
+ */
+
+unsigned long JStringBuffer::j_reverse(Frame *callerFrame) {
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		unsigned long mySize = 0L;
+		unsigned short *myContent = NULL;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) mySize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) myContent = (unsigned short *)field->getGeneric();
+
+		for(int i=0; i<((mySize/2)+1); i++) {
+			unsigned short help = myContent[i];
+			myContent[i] = myContent[mySize-i-1];
+			myContent[mySize-i-1] = help;
+		}
+
+		callerFrame->push(me);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_setCharAtIC
+ *
+ * Sets a certain character
+ */
+
+unsigned long JStringBuffer::j_setCharAtIC(Frame *callerFrame) {
+	unsigned long ch  = callerFrame->pop();
+	unsigned long pos = callerFrame->pop();
+	unsigned long me  = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		unsigned long mySize = 0L;
+		unsigned short *myContent = NULL;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) mySize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) myContent = (unsigned short *)field->getGeneric();
+
+		if(pos >= mySize) return newException("java/lang/IndexOutOfBoundsException", callerFrame);
+		myContent[pos] = (unsigned short)ch;
+
+		return 0L;
+	}
+}
+
+/* j_setLengthI
+ *
+ * Sets a new length ?!?!?!
+ */
+
+unsigned long JStringBuffer::j_setLengthI(Frame *callerFrame) {
+	unsigned long len = callerFrame->pop();
+	unsigned long me  = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	if(objInf) {
+		unsigned long oldSize = 0L;
+		unsigned short *oldContent = NULL;
+		unsigned short *newContent = NULL;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) oldSize = field->getLong();
+
+		if(len <= oldSize) {
+			if(field) field->setLong(len);
+			return 0L;
+		}
+		else {
+			field = objInf->getField("<content>");
+			if(field) oldContent = (unsigned short *)field->getGeneric();
+			newContent = new unsigned short[len];
+			if(!newContent) return newException("java/lang/OutOfMemoryError", callerFrame);
+			int i=0;
+			if(oldContent) {
+				for(i=0; i<oldSize; i++) newContent[i] = oldContent[i];
+				for(i=oldSize; i<len; i++) newContent[i] = 0;
+			}
+			else
+				for(i=0; i<len; newContent[i++] = 0);
+
+			if(field) field->setGeneric((unsigned char *)newContent);
+			if(oldContent)	delete[] oldContent;
+
+			field = objInf->getField("<size>");
+			if(field) field->setLong(len);
+
+			return 0L;
+		}
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_substringI
+ *
+ * Returns a Substring
+ */
+
+unsigned long JStringBuffer::j_substringI(Frame *callerFrame) {
+	unsigned long pStart = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	JString *strCl = (JString *)globalClassStack->getClass("java/lang/String");
+	if(objInf) {
+		unsigned long mySize = 0L;
+		unsigned short *myContent = NULL;
+		unsigned short *strContent = NULL;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) mySize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) myContent = (unsigned short *)field->getGeneric();
+
+		if(pStart > mySize) return newException("java/lang/StringIndexOutOfBoundsException", callerFrame);
+
+		unsigned long strRef = strCl->instantiate();
+		ObjectInfo *strInf = globalObjectStack->getObjectInfo(strRef);
+		if(!strInf) return newException("java/lang/OutOfMemoryError", callerFrame);
+
+		field = strInf->getField("<length>");
+		if(field) field->setLong(mySize - pStart);
+		strContent = new unsigned short[mySize - pStart];
+
+		for(int i=0; i<mySize-pStart; i++) strContent[i] = myContent[pStart + i];
+
+		field = strInf->getField("<content>");
+		if(field) field->setGeneric((unsigned char *)strContent);
+
+		callerFrame->push(strRef);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_substringII
+ *
+ * Returns a Substring
+ */
+
+unsigned long JStringBuffer::j_substringII(Frame *callerFrame) {
+	unsigned long pEnd   = callerFrame->pop();
+	unsigned long pStart = callerFrame->pop();
+	unsigned long me = callerFrame->pop();
+	ObjectInfo *objInf = globalObjectStack->getObjectInfo(me);
+	JString *strCl = (JString *)globalClassStack->getClass("java/lang/String");
+	if(objInf) {
+		unsigned long mySize = 0L;
+		unsigned short *myContent = NULL;
+		unsigned short *strContent = NULL;
+		ObjectField *field = objInf->getField("<size>");
+		if(field) mySize = field->getLong();
+		field = objInf->getField("<content>");
+		if(field) myContent = (unsigned short *)field->getGeneric();
+
+		if((pStart > pEnd) || (pEnd > mySize)) return newException("java/lang/StringIndexOutOfBoundsException", callerFrame);
+
+		unsigned long strRef = strCl->instantiate();
+		ObjectInfo *strInf = globalObjectStack->getObjectInfo(strRef);
+		if(!strInf) return newException("java/lang/OutOfMemoryError", callerFrame);
+
+		field = strInf->getField("<length>");
+		if(field) field->setLong(pEnd - pStart);
+		strContent = new unsigned short[pEnd - pStart];
+
+		for(int i=0; i<pEnd-pStart; i++) strContent[i] = myContent[pStart + i];
+
+		field = strInf->getField("<content>");
+		if(field) field->setGeneric((unsigned char *)strContent);
+
+		callerFrame->push(strRef);
+		return 0L;
+	}
+	else
+		return newException("java/lang/NullPointerException", callerFrame);
+}
+
+/* j_toString
+ *
+ * Returns the content as String
+ */
+
+unsigned long JStringBuffer::j_toString(Frame *callerFrame) {
+	callerFrame->push(0L);
+	return j_substringI(callerFrame);
+}
+
 //>
 /*
  * JJJJJ TTTTT H   H RRRR  EEEEE  AAA  DDDD

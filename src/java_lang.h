@@ -228,6 +228,55 @@ public:
 	virtual ~JStrictMath();
 };
 
+class JStringBuffer : public Java {
+protected:
+	virtual unsigned long j_clinit(Frame *callerFrame);
+	virtual unsigned long j_init(Frame *callerFrame);
+	virtual unsigned long j_initI(Frame *callerFrame);
+	virtual unsigned long j_initL(Frame *callerFrame);
+
+	virtual unsigned long j_appendZ(Frame *callerFrame);
+	virtual unsigned long j_appendC(Frame *callerFrame);
+	virtual unsigned long j_appendAC(Frame *callerFrame);
+	virtual unsigned long j_appendACII(Frame *callerFrame);
+	virtual unsigned long j_appendD(Frame *callerFrame);
+	virtual unsigned long j_appendF(Frame *callerFrame);
+	virtual unsigned long j_appendI(Frame *callerFrame);
+	virtual unsigned long j_appendJ(Frame *callerFrame);
+	virtual unsigned long j_appendL(Frame *callerFrame);
+	virtual unsigned long j_appendL2(Frame *callerFrame);
+	virtual unsigned long j_capacity(Frame *callerFrame);
+	virtual unsigned long j_charAtI(Frame *callerFrame);
+	virtual unsigned long j_deleteII(Frame *callerFrame);
+	virtual unsigned long j_deleteCharAtI(Frame *callerFrame);
+	virtual unsigned long j_ensureCapacityI(Frame *callerFrame);
+	virtual unsigned long j_getCharsIIACI(Frame *callerFrame);
+	virtual unsigned long j_insertIZ(Frame *callerFrame);
+	virtual unsigned long j_insertIC(Frame *callerFrame);
+	virtual unsigned long j_insertIAC(Frame *callerFrame);
+	virtual unsigned long j_insertIACII(Frame *callerFrame);
+	virtual unsigned long j_insertID(Frame *callerFrame);
+	virtual unsigned long j_insertIF(Frame *callerFrame);
+	virtual unsigned long j_insertII(Frame *callerFrame);
+	virtual unsigned long j_insertIJ(Frame *callerFrame);
+	virtual unsigned long j_insertIL(Frame *callerFrame);
+	virtual unsigned long j_insertIL2(Frame *callerFrame);
+	virtual unsigned long j_length(Frame *callerFrame);
+	virtual unsigned long j_replaceIIL(Frame *callerFrame);
+	virtual unsigned long j_reverse(Frame *callerFrame);
+	virtual unsigned long j_setCharAtIC(Frame *callerFrame);
+	virtual unsigned long j_setLengthI(Frame *callerFrame);
+	virtual unsigned long j_substringI(Frame *callerFrame);
+	virtual unsigned long j_substringII(Frame *callerFrame);
+	virtual unsigned long j_toString(Frame *callerFrame);
+	
+public:
+	JStringBuffer();
+	virtual ~JStringBuffer();
+	
+	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
+};
+
 class JThread : public Java {
 protected:
 	virtual unsigned long j_clinit(Frame *callerFrame);
