@@ -21,6 +21,8 @@ public:
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
 };
 
+#ifdef USE_OLD_INETADDRESS
+
 class JNETInetAddress : public Java {
 protected:
 	virtual unsigned long j_clinit(Frame *callerFrame);
@@ -70,6 +72,8 @@ public:
 	
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
 };
+
+#endif
 
 class JNETPlainDatagramSocketImpl : public Java {
 protected:
