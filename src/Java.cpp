@@ -1251,7 +1251,7 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 #ifdef JDEBUG
 		if(debug) {
 			Forbid();
-			printf("Pos: %5i, Code: %3i (%s)\n", (int)pc, (int)code[pc], mnemonics[((int)code[pc]) & 0xff]);
+			printf("Pos: %5i, Code: %3i (%s) CL: %s\n", (int)pc, (int)code[pc], mnemonics[((int)code[pc]) & 0xff], parent->getClassName());
 			Permit();
 			if(debug > 1) Delay(25);
 		}
@@ -4152,9 +4152,33 @@ unsigned long CodeAttribute::run(Frame *methodFrame) {
 						if(classHandler) {
 							exception = classHandler->runMethod(fullMethodName, methodFrame);
 						}
+						else {
+							Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
+							if(exc) {
+								exception = exc->instantiate();
+								methodFrame->push(exception);
+								exc->runMethod("<init>()V", methodFrame);
+							}
+						}
+					}
+					else {
+						Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
+						if(exc) {
+							exception = exc->instantiate();
+							methodFrame->push(exception);
+							exc->runMethod("<init>()V", methodFrame);
+						}
 					}
 
 					delete[] fullMethodName;
+				}
+				else {
+					Java *exc = globalClassStack->getClass("java/lang/NullPointerException");
+					if(exc) {
+						exception = exc->instantiate();
+						methodFrame->push(exception);
+						exc->runMethod("<init>()V", methodFrame);
+					}
 				}
 
 				pc+=3L;
