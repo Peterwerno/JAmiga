@@ -8,6 +8,7 @@
 #define JAVASTREAM_H
 
 #include <stdio.h>
+#include <dos/dos.h>
 
 
 class JavaStream {
@@ -23,7 +24,11 @@ public:
 
 class JavaFileStream : public JavaStream {
 protected:
-	FILE *handle;
+	FILE *fileHandle;
+	BPTR handle;
+	long byteCount;
+	long overRead;
+	char *completeName;
 	
 public:
 	JavaFileStream(char *fileName);
