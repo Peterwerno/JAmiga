@@ -119,6 +119,7 @@ public:
 
 class JNETSocketInputStream : public Java {
 protected:
+	virtual unsigned long j_initL(Frame *callerFrame);
 	virtual unsigned long j_init(Frame *callerFrame);
 	virtual unsigned long j_socketReadABII(Frame *callerFrame);
 	
@@ -131,6 +132,7 @@ public:
 
 class JNETSocketOutputStream : public Java {
 protected:
+	virtual unsigned long j_initL(Frame *callerFrame);
 	virtual unsigned long j_init(Frame *callerFrame);
 	virtual unsigned long j_socketWriteLABII(Frame *callerFrame);
 	
