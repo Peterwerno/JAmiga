@@ -4,7 +4,7 @@
  * This implements the native methods of the
  * Java-Package java.io.*
  * Some of the more frequently used classes will
- * actually be COMPLETELY natively coded
+ * actually be COMPLETELY natively coded **
  *
  * Author: Peter Werno
  * Version: 1.0
