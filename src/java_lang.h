@@ -222,6 +222,34 @@ public:
 	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
 };
 
+class JSecurityManager : public Java {
+protected:
+	virtual unsigned long j_check0P(Frame *callerFrame);
+	virtual unsigned long j_check1P(Frame *callerFrame);
+	virtual unsigned long j_check2P(Frame *callerFrame);
+	virtual unsigned long j_check3P(Frame *callerFrame);
+	
+	virtual unsigned long j_clinit(Frame *callerFrame);
+	virtual unsigned long j_init(Frame *callerFrame);
+	
+	virtual unsigned long j_classDepthL(Frame *callerFrame);
+	virtual unsigned long j_classLoaderDepth(Frame *callerFrame);
+	virtual unsigned long j_currentClassLoader(Frame *callerFrame);
+	virtual unsigned long j_currentLoadedClass(Frame *callerFrame);
+	virtual unsigned long j_getClassContext(Frame *callerFrame);
+	virtual unsigned long j_getInCheck(Frame *callerFrame);
+	virtual unsigned long j_getSecurityContext(Frame *callerFrame);
+	virtual unsigned long j_getThreadGroup(Frame *callerFrame);
+	virtual unsigned long j_inClassL(Frame *callerFrame);
+	virtual unsigned long j_inClassLoader(Frame *callerFrame);
+	
+public:
+	JSecurityManager();
+	virtual ~JSecurityManager();
+	
+	virtual unsigned long runMethod(char *methodName, Frame *callerFrame);
+};
+
 class JStrictMath : public JMath {
 public:
 	JStrictMath();
