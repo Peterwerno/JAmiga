@@ -1,0 +1,148 @@
+/*
+ * File:    srclib/gc.h
+ * Project: JAmiga
+ *
+ * Copyright (C) 2003-2004 Peter Werno
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
+ */
+
+/*
+ * Definitions for the garbage collection
+ */
+
+#ifndef JAMIGA_GC_H
+#define JAMIGA_GC_H
+
+#include "config.h"
+#include "jni.h"
+#include "locking.h"
+
+#define JAMIGA_LEAVE_OS_MEM_MAX		(16 * 1024 * 1024)
+#define JAMIGA_LEAVE_OS_MEM_MIN		(1024 * 1024)
+#define JAMIGA_MAX_GC_TRIES	5
+
+#define JAMIGA_INITIAL_ENTITY_SIZE      2048
+
+#define MEM_OK		0
+#define MEM_ERR	-1		// General error code
+#define MEM_LOCKERR	-2	// Error when locking/unlocking memory slices
+
+#define MEM_STATUS_LOCKED			1		// When user OP happens, do not relocate
+#define MEM_STATUS_ALWAYSREACHED	2		// Use this for static stuff, classes, etc.
+#define MEM_STATUS_REACHED			4		// Set when garbage collector has reached this mem
+#define MEM_STATUS_DONOTLOCK		8		// Do not lock when requesting mem (dangerous !!!)
+#define MEM_STATUS_OBJECT			16		// This points to a JAVA OBJECT
+#define MEM_STATUS_CLASS			32 	// This points to a JAVA CLASS
+#define MEM_STATUS_ARRAY			64		// This points to a JAVA ARRAY OBJECT
+#define MEM_STATUS_FRAME			128	// This points to a method frame
+#define MEM_STATUS_THREAD			256	// Defines an OS Thread (not a java thread!!)
+
+#define MEM_ALIGNMENT	4		// Make sure, addresses are aligned on 4 bytes
+
+// This structure defines an entry in the heap. This is a chained list of
+// heap entries
+
+struct JavaHeapEntry {
+	void *address;
+	int status;
+	int size;
+	int lockCount;
+};
+
+// This structure represents an entity in a java class, e.g. a method
+// or variable name.
+
+struct JavaEntity {
+    int id;
+    char *name;
+    char *type;
+};
+
+
+// This structure contains the Main Heap descriptor. It is placed at the
+// Beginning of the heap, the heap pointer actually points to this structure
+
+struct JavaHeapDescriptor {
+	int totalSize;
+	int remainingHeap;
+	struct JavaHeapEntry *entryList;
+	int entryCount;
+        int lastEntry;
+        int usedEntries;
+        JNIEnv *env;
+	JAMIGALOCK lock;
+        struct JavaEntity *entitiesByID;
+        void **handleByID;
+        struct JavaEntity *entitiesByName;
+        void **handleByName;
+        int entityCount;
+        int entitySize;
+};
+
+// A JAmiga Heap Handle
+typedef void **HEAPHANDLE;
+
+// Initializes the heap
+int InitializeHeap(struct JNIInvokeInterface *vm, int minHeap, int maxHeap);
+
+// Releases the heap from OS mem
+void DestructHeap(struct JNIInvokeInterface *vm);
+
+// Methods for allocating, deallocating and locking the heap mem
+
+HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attributes);
+void ReleaseHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address);
+void *FindHeapClass(struct JNIInvokeInterface *vm, char *className, void *loader);
+struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObject);
+HEAPHANDLE FindFreeHeapBlock(struct JNIInvokeInterface *vm, int size, int attributes);
+void *GetHeapAddress(struct JNIInvokeInterface *vm, HEAPHANDLE address);
+void *LockHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address);
+void UnlockHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address);
+int IsValidHeap(struct JNIInvokeInterface *vm, HEAPHANDLE address);
+
+// Methods that request memory from the OS (NOT the heap)
+
+void *OSAllocMemory(int size);
+void OSFreeMemory(void *mem);
+
+// Methods to handle tasks/threads
+
+void StopAllTasks(struct JNIInvokeInterface *vm);
+int CountAllTasks(struct JNIInvokeInterface *vm);
+void WaitForAllTasks(struct JNIInvokeInterface *vm);
+
+// Methods that handle garbage collection
+
+void SetGCEnvironment(JavaVM *vm, JNIEnv *env);
+void CallFinalizersForExit(JNIEnv *env);
+void CallFinalizersForExitVM(JavaVM *vm);
+void RunGC(JNIEnv *env);
+void RunVMGC(JavaVM *vm);
+
+// Methods that handle the class's methods and variables into numbers
+int NumberEntity(JavaVM *vm, char *name, char *type);
+
+#endif
+
+
+

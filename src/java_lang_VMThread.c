@@ -1,0 +1,376 @@
+/*
+ * File:    src/java_lang_VMThread.c
+ * Project: JAmiga
+ *
+ * Copyright (C) 2003-2004 Peter Werno
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
+ */
+
+/*
+ * This file implements the native methods of the
+ * java.lang.VMThread class
+ */
+
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <dos/dostags.h>
+
+#include "config.h"
+#include "java_lang_VMThread.h"
+#include "natives.h"
+#include "locking.h"
+#include "gc.h"
+#include "jnienv.h"
+
+jobject nextThread = NULL;
+JavaVM *nextThreadVM = NULL;
+
+/**
+ * This method handles the starting of a new thread
+ */
+void
+#if (JA_TARGETOS == JA_CLASSIC)
+__saveds
+#endif
+startThread(void) {
+    JavaVM *vm = nextThreadVM;
+    jobject vmThread = nextThread;
+    struct JavaHeapDescriptor *jhd = (struct JavaHeapDescriptor *)((*vm)->reserved0);
+    struct VMThread *thrd = NULL;
+    jmethodID methodID;
+    jfieldID fieldID;
+    jclass vmThrdCl;
+    HEAPHANDLE h;
+    JNIEnv *env;
+
+    // notify calling thread to continue
+    JAmigaLock(&(jhd->lock));
+    JAmigaNotifyAll(&(jhd->lock));
+    JAmigaUnlock(&(jhd->lock));
+
+    // Create new environment & new thread structures
+    h = RequestHeapMem(*vm, sizeof(struct JNINativeInterface), MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED);
+    if(!h) return;
+
+    env = (struct JNINativeInterface **)h;
+    if(!(*env)) return;
+
+    // Initialize libraries and register the vm-linked-in natives
+    InitializeNativeInterface(vm, *env);
+
+    // Create new Thread structure
+    h = RequestHeapMem(*vm, sizeof(struct VMThread), MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_THREAD);
+    if(!h) {
+        ReleaseHeapMem(*vm, (HEAPHANDLE)env);
+        return;
+    }
+
+    // Fill Thread structure
+    thrd = GetHeapAddress(*vm, h);
+    if(!thrd) return;
+    thrd->javaThread = NULL; // COME BACK !!!! Assign the thread ID here!
+    thrd->env = env;
+    thrd->systemTask = FindTask(NULL);
+    thrd->exception = NULL;
+    thrd->currentFrame = NULL;
+    thrd->internalStackBottom = NULL;
+    thrd->interrupted = JNI_FALSE;
+    thrd->next = NULL;
+    thrd->currentLock = NULL;
+
+    (*env)->reserved1 = (void *)thrd;
+    vmThrdCl = (*env)->FindClass(env, "java/lang/VMThread");
+    fieldID  = (*env)->GetFieldID(env, vmThrdCl, "thread", "Ljava/lang/Thread;");
+
+    while(!thrd->javaThread) {
+        thrd->javaThread = (*env)->GetObjectField(env, vmThread, fieldID);
+        if(!thrd->javaThread) Delay(1);
+    }
+
+    // start "run" method
+    methodID = (*env)->GetMethodID(env, vmThrdCl, "run", "()V");
+
+    (*env)->CallVoidMethod(env, vmThread, methodID);
+
+    // Finally, thread has finished, so remove thread from list
+    ReleaseHeapMem(*vm, h);
+    ReleaseHeapMem(*vm, (HEAPHANDLE)env);
+
+    return;
+}
+
+/**
+ * This method starts a new thread
+ *
+ * Class:   java.lang.VMThread
+ * Method:  start
+ * Type:    (J)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
+    JavaVM *vm = (JavaVM *)((*env)->reserved0);
+    struct JavaHeapDescriptor *jhd = (struct JavaHeapDescriptor *)((*vm)->reserved0);
+    jobject thread = (jobject)frame->locals[0];
+    struct Process *proc = NULL;
+#if (JA_TARGETOS != JA_MORPHOS) && (JA_TARGETOS != JA_CLASSIC) && (JA_TARGETOS != JA_AMIGAOS4) && (JA_TARGETOS != JA_AROS)
+    jclass clazz;
+    jmethodID methodID;
+#endif
+//    jlong stackSize = ((jlong *)&frame->locals[1])[0];
+
+    //lock complete vm
+    JAmigaLock(&(jhd->lock));
+
+    while(nextThreadVM) JAmigaWaitTime(&(jhd->lock), 500, 0);
+    nextThread = thread;
+    nextThreadVM = vm;
+#if JA_TARGETOS == JA_MORPHOS
+    proc = CreateNewProcTags(NP_Entry, startThread, NP_CodeType, CODETYPE_PPC, NP_StackSize, NATIVESTACKSIZE, TAG_END);
+    JAmigaWait(&(jhd->lock));
+#elif (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
+    proc = CreateNewProcTags(NP_Entry, startThread, NP_StackSize, NATIVESTACKSIZE, TAG_END);
+    JAmigaWait(&(jhd->lock));
+#else
+    clazz = (*env)->FindClass(env, "java/lang/VMThread");
+    methodID = (*env)->GetMethodID(env, clazz, "run", "()V");
+    (*env)->CallVoidMethod(env, thread, methodID);
+#endif
+
+    nextThread = NULL;
+    nextThreadVM = NULL;
+
+    JAmigaUnlock(&(jhd->lock));
+}
+
+/**
+ * This method interrupts a thread
+ *
+ * Class:   java.lang.VMThread
+ * Method:  interrupt
+ * Type:    ()V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMThread_interrupt(JNIEnv *env, struct MethodFrame *frame) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct VMThread *thrd;
+    jobject vmThread = (jobject)frame->locals[0];
+    jobject thread;
+    jclass vmtCls;
+    jfieldID fieldID;
+
+    Printf("Interrupting a Thread\n");
+
+    // Find underlying thread object first
+    vmtCls = (*env)->GetObjectClass(env, vmThread);
+    fieldID = (*env)->GetFieldID(env, vmtCls, "thread", "Ljava/lang/Thread;");
+    thread = (*env)->GetObjectField(env, vmThread, fieldID);
+
+    // find thread
+    thrd = FindThreadMem(*vm, thread);
+    if(thrd) {
+        thrd->interrupted = 1;
+    }
+}
+
+/**
+ * Checks, if a thread has been interrupted
+ *
+ * Class:   java.lang.VMThread
+ * Method:  isInterrupted
+ * Type:    ()Z
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMThread_isInterrupted(JNIEnv *env, struct MethodFrame *frame) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct VMThread *thrd;
+    jobject vmThread = (jobject)frame->locals[0];
+    jobject thread;
+    jclass vmtCls;
+    jfieldID fieldID;
+
+    // Find underlying thread object first
+    vmtCls = (*env)->GetObjectClass(env, vmThread);
+    fieldID = (*env)->GetFieldID(env, vmtCls, "thread", "Ljava/lang/Thread;");
+    thread = (*env)->GetObjectField(env, vmThread, fieldID);
+
+    // find thread and return interrupted flag
+    thrd = FindThreadMem(*vm, thread);
+    frame->stack[frame->stackPointer++] = (thrd)?thrd->interrupted:JNI_TRUE;
+}
+
+/**
+ * suspends a thread, until it gets resumed
+ *
+ * Class:   java.lang.VMThread
+ * Method:  suspend
+ * Type:    ()V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMThread_suspend(JNIEnv *env, struct MethodFrame *frame) {
+//    jobject thread = (jobject)frame->locals[0];
+
+    // COME BACK !!!!
+}
+
+/**
+ * resumes a thread that had been suspended previously
+ *
+ * Class:   java.lang.VMThread
+ * Method:  resume
+ * Type:    ()V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMThread_resume(JNIEnv *env, struct MethodFrame *frame) {
+//    jobject thread = (jobject)frame->locals[0];
+
+    // COME BACK !!!!
+}
+
+/**
+ * sets a thread's priority
+ *
+ * Class:   java.lang.VMThread
+ * Method:  nativeSetPriority
+ * Type:    (I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMThread_nativeSetPriority(JNIEnv *env, struct MethodFrame *frame) {
+//    jobject thread = (jobject)frame->locals[0];
+//    jint priority = frame->locals[1];
+
+    // COME BACK !!!!
+}
+
+/**
+ * stops a thread by throwing an exception into it
+ *
+ * Class:   java.lang.VMThread
+ * Method:  nativeStop
+ * Type:    (Ljava/lang/Throwable;)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMThread_nativeStop(JNIEnv *env, struct MethodFrame *frame) {
+//    jobject thread = (jobject)frame->locals[0];
+//    jthrowable exc = (jthrowable)frame->locals[1];
+
+    // COME BACK !!!!
+}
+
+/**
+ * returns the currently executing thread object
+ *
+ * Class:   java.lang.VMThread
+ * Method:  currentThread
+ * Type:    ()Ljava/lang/Thread;
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMThread_currentThread(JNIEnv *env, struct MethodFrame *frame) {
+    struct VMThread *thrd = (*env)->reserved1;
+
+    frame->stack[frame->stackPointer++] = (unsigned long)thrd->javaThread;
+}
+
+/**
+ * "yields" the current thread to allow others to run
+ *
+ * Class:   java.lang.VMThread
+ * Method:  yield
+ * Type:    ()V
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMThread_yield(JNIEnv *env, struct MethodFrame *frame) {
+    // COME BACK !!!!
+}
+
+/**
+ * sleeps for a number of milli-/nano-seconds
+ *
+ * Class:   java.lang.VMThread
+ * Method:  sleep
+ * Type:    (JI)V
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
+    jlong ms = ((jlong *)&frame->locals[0])[0];
+    jint ns = frame->locals[2];
+
+#if JA_TARGETOS == JA_LINUX || JA_TARGETOS == JA_MACOSX
+    // COME BACK !!!!
+#else
+    int ticks = (int)(ms / 20L);
+    ns /= 20000000;
+    ticks += ns;
+
+    Delay(ticks);
+    // COME BACK !!!! (implement interruption)
+#endif
+}
+
+/**
+ * Checks, if the curren thread has been interrupted. If this was
+ * the case, JNI_TRUE is returned and the interruption flag cleared.
+ * Otherwise, JNI_FALSE is returned.
+ *
+ * Class:   java.lang.VMThread
+ * Method:  interrupted
+ * Type:    ()Z
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame*)
+ */
+void JAmiga_java_lang_VMThread_interrupted(JNIEnv *env, struct MethodFrame *frame) {
+    struct VMThread *thrd = (*env)->reserved1;
+
+    frame->stack[frame->stackPointer++] = thrd->interrupted;
+    thrd->interrupted = JNI_FALSE;
+}
+
+
+
+
+
+

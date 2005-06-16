@@ -1,0 +1,514 @@
+/*
+ * File:    gui/jamint/org_jamiga_int_Window.c
+ * Project: JAmiga
+ *
+ * Copyright (C) 2003-2004 Peter Werno
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
+ */
+
+/*
+ * This file contains the implementation of native methods of
+ * the class org.jamiga.intuition.Window
+ */
+
+
+#include <proto/intuition.h>
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <proto/gadtools.h>
+
+#include "jni.h"
+#include "org_jamiga_int_Window.h"
+
+extern struct SysBase *SysBase;
+extern struct IntuitionBase *IntuitionBase;
+extern struct DOSBase *DOSBase;
+extern struct GadToolsBase *GadToolsBase;
+
+/**
+ * This method shows a window
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  show
+ * Type:    ()I
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the method class (static method)
+ */
+JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_openWindow(JNIEnv *env, jobject obj) {
+    jclass winCl = (*env)->FindClass(env, "org/jamiga/intuition/Window");
+    jfieldID ttlPtr = (*env)->GetFieldID(env, winCl, "titlePtr", "I");
+    jfieldID field;
+    struct NewWindow newWin;
+    char *title;
+    char *ttlsrc;
+    int length;
+    jstring jttl;
+    struct Window *win;
+    int i;
+    struct Gadget *mainGadget;
+    struct Gadget *list = NULL;
+
+    // Okay, reserve some space for the title
+    field = (*env)->GetFieldID(env, winCl, "title", "Ljava/lang/String;");
+    jttl = (*env)->GetObjectField(env, obj, field);
+
+    length = (*env)->GetStringUTFLength(env, jttl);
+    title = AllocVec(length+1, MEMF_PUBLIC);
+    ttlsrc = (char *)((*env)->GetStringUTFChars(env, jttl, NULL));
+    for(i=0; i<length; i++) title[i] = ttlsrc[i];
+    title[length] = 0;
+
+    (*env)->ReleaseStringUTFChars(env, jttl, ttlsrc);
+
+    (*env)->SetIntField(env, obj, ttlPtr, (int)title);
+
+    // now get window coordinates
+    field = (*env)->GetFieldID(env, winCl, "x", "I");
+    newWin.LeftEdge = (*env)->GetIntField(env, obj, field);
+    field = (*env)->GetFieldID(env, winCl, "y", "I");
+    newWin.TopEdge = (*env)->GetIntField(env, obj, field);
+    field = (*env)->GetFieldID(env, winCl, "width", "I");
+    newWin.Width = (*env)->GetIntField(env, obj, field);
+    field = (*env)->GetFieldID(env, winCl, "height", "I");
+    newWin.Height = (*env)->GetIntField(env, obj, field);
+
+    newWin.DetailPen = -1;
+    newWin.BlockPen = -1;
+
+    field = (*env)->GetFieldID(env, winCl, "windowFlags", "I");
+    newWin.Flags = (*env)->GetIntField(env, obj, field);
+    field = (*env)->GetFieldID(env, winCl, "eventFlags", "I");
+    newWin.IDCMPFlags = (*env)->GetIntField(env, obj, field);
+
+    newWin.FirstGadget = NULL;
+    newWin.CheckMark = NULL;
+    newWin.Title = title;
+    newWin.Type = WBENCHSCREEN;
+    newWin.Screen = NULL;
+    newWin.BitMap = NULL;
+    field = (*env)->GetFieldID(env, winCl, "minWidth", "I");
+    newWin.MinWidth = (*env)->GetIntField(env, obj, field);
+    field = (*env)->GetFieldID(env, winCl, "minHeight", "I");
+    newWin.MinHeight = (*env)->GetIntField(env, obj, field);
+    field = (*env)->GetFieldID(env, winCl, "maxWidth", "I");
+    newWin.MaxWidth = (*env)->GetIntField(env, obj, field);
+    field = (*env)->GetFieldID(env, winCl, "maxHeight", "I");
+    newWin.MaxHeight = (*env)->GetIntField(env, obj, field);
+
+    win = OpenWindow(&newWin);
+
+    // store window info in variables
+    field = (*env)->GetFieldID(env, winCl, "borderLeft", "I");
+    (*env)->SetIntField(env, obj, field, (int)win->BorderLeft);
+    field = (*env)->GetFieldID(env, winCl, "borderTop", "I");
+    (*env)->SetIntField(env, obj, field, (int)win->BorderTop);
+    field = (*env)->GetFieldID(env, winCl, "borderRight", "I");
+    (*env)->SetIntField(env, obj, field, (int)win->BorderRight);
+    field = (*env)->GetFieldID(env, winCl, "borderBottom", "I");
+    (*env)->SetIntField(env, obj, field, (int)win->BorderBottom);
+
+    // Initialize Gadgets
+    mainGadget = CreateContext(&list);
+
+    field = (*env)->GetFieldID(env, winCl, "majorGadgetPtr", "I");
+    (*env)->SetIntField(env, obj, field, (int)mainGadget);
+    field = (*env)->GetFieldID(env, winCl, "gadListPtr", "I");
+    (*env)->SetIntField(env, obj, field, (int)list);
+
+    newWin.FirstGadget = list;
+
+    return (jint)win;
+}
+
+/**
+ * This method hides a previously opened window
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  hide
+ * Type:    ()V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_closeWindow(JNIEnv *env, jobject obj, jint windowPtr) {
+    jclass winCl = (*env)->FindClass(env, "org/jamiga/intuition/Window");
+    jfieldID ttlPtr = (*env)->GetFieldID(env, winCl, "titlePtr", "I");
+    jfieldID field;
+    char *title;
+    struct Window *win;
+    struct Gadget *glist;
+
+    win = (struct Window *)(windowPtr);
+    if(win) CloseWindow(win);
+
+    title = (char *)((*env)->GetIntField(env, obj, ttlPtr));
+    if(title) FreeVec(title);
+
+    // Free Gadgets (!!!!)
+    field = (*env)->GetFieldID(env, winCl, "gadListPtr", "I");
+    glist = (struct Gadget *)((*env)->GetIntField(env, obj, field));
+
+//    Printf("Releasing Gadget List now at %lx\n", (int)glist);
+//    FreeGadgets(glist);
+//    Printf("Success\n");
+}
+
+/**
+ * This method returns a messageport that this window is associated to
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  getMessagePort
+ * Type:    (I)Lorg/jamiga/msg/MessagePort;
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window object
+ * @return a new messageport object (or null)
+ */
+JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Window_getMessagePort(JNIEnv *env, jobject obj, jint windowPtr) {
+    struct Window *win = (struct Window *)windowPtr;
+    jclass msgCl = (*env)->FindClass(env, "org/jamiga/intuition/WindowMessagePort");
+    jmethodID method = (*env)->GetMethodID(env, msgCl, "<init>", "(I)V");
+    jobject retVal = NULL;
+
+    // check, if window HAS a message port
+    if(win->UserPort) {
+        retVal = ((*env)->NewObject)(env, msgCl, method, (int)win->UserPort);
+    }
+
+    return retVal;
+}
+
+/**
+ * This method replaces the window's userport with a different
+ * Messageport
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeSetMessagePort
+ * Type:    (ILorg/jamiga/msg/MessagePort;)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window object
+ * @param port (jobject) the new messageport object
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSetMessagePort(JNIEnv *env, jobject obj, jint windowPtr, jobject port) {
+    struct Window *win = (struct Window *)windowPtr;
+    jclass msgCl = (*env)->FindClass(env, "org/jamiga/msg/MessagePort");
+    jmethodID method = (*env)->GetMethodID(env, msgCl, "getPortPtr", "()I");
+    struct MsgPort *msgPort;
+
+    Printf("Setting new messageport for window\n");
+    if(win && msgCl && method) {
+        msgPort = (struct MsgPort *)((*env)->CallIntMethod(env, port, method));
+        Forbid();
+        win->UserPort = msgPort;
+        Permit();
+        Printf("Done!!!\n");
+    }
+}
+
+/**
+ * This method returns the window's rastport
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeGetRastPort
+ * Type:    (I)Lorg/jamiga/intuition/RastPort;
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ * @return a new rasport object
+ */
+JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Window_nativeGetRastPort(JNIEnv *env, jobject obj, jint windowPtr) {
+    struct Window *win = (struct Window *)windowPtr;
+    jclass rpCl = (*env)->FindClass(env, "org/jamiga/intuition/RastPort");
+    jmethodID method = (*env)->GetMethodID(env, rpCl, "<init>", "(ILorg/jamiga/intuition/Drawable;)V");
+    jobject retVal = NULL;
+
+    if(win && win->RPort) {
+        retVal = ((*env)->NewObject)(env, rpCl, method, (jint)win->RPort, obj);
+    }
+    return retVal;
+}
+
+/**
+ * This method returns the window's viewport
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeGetViewPort
+ * Type:    (I)Lorg/jamiga/intuition/ViewPort;
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ * @return a new viewport object
+ */
+JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Window_nativeGetViewPort(JNIEnv *env, jobject obj, jint windowPtr) {
+    struct Window *win = (struct Window *)windowPtr;
+    jclass vpCl = (*env)->FindClass(env, "org/jamiga/intuition/ViewPort");
+    jmethodID method;
+    jobject retVal = NULL;
+    struct ViewPort *vp = ViewPortAddress(win);
+
+    if(vp) {
+        method = (*env)->GetMethodID(env, vpCl, "<init>", "(ILorg/jamiga/intuition/Drawable;)V");
+        if(method) retVal = ((*env)->NewObject)(env, vpCl, method, (jint)vp, obj);
+    }
+    return retVal;
+}
+
+/**
+ * This method changes the IDCMP (event) flags for the window
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeSetEvents
+ * Type:    (II)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ * @param evemts (jint) the new events
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSetEvents(JNIEnv *env, jobject obj, jint windowPtr, jint events) {
+    struct Window *win = (struct Window *)windowPtr;
+
+    if(win) {
+        ModifyIDCMP(win, events);
+    }
+}
+
+/**
+ * This method updates the window object's size properties from
+ * the window structure
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeUpdateCoordinates
+ * Type:    (I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeUpdateCoordinates(JNIEnv *env, jobject obj, jint windowPtr) {
+    jclass winCl = (*env)->FindClass(env, "org/jamiga/intuition/Window");
+    jfieldID field;
+    struct Window *win = (struct Window *)windowPtr;
+
+    field = (*env)->GetFieldID(env, winCl, "x", "I");
+    (*env)->SetIntField(env, obj, field, (int)win->LeftEdge);
+    field = (*env)->GetFieldID(env, winCl, "y", "I");
+    (*env)->SetIntField(env, obj, field, (int)win->TopEdge);
+    field = (*env)->GetFieldID(env, winCl, "width", "I");
+    (*env)->SetIntField(env, obj, field, (int)win->Width);
+    field = (*env)->GetFieldID(env, winCl, "height", "I");
+    (*env)->SetIntField(env, obj, field, (int)win->Height);
+}
+
+/**
+ * This method starts a refresh cycle on a window
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeBeginRefresh
+ * Type:    (I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeBeginRefresh(JNIEnv *env, jobject obj, jint windowPtr) {
+    struct Window *win = (struct Window *)windowPtr;
+
+    BeginRefresh(win);
+}
+
+/**
+ * This method ends a refresh cycle on a window
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeEndRefresh
+ * Type:    (I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeEndRefresh(JNIEnv *env, jobject obj, jint windowPtr) {
+    struct Window *win = (struct Window *)windowPtr;
+
+    EndRefresh(win, TRUE);
+}
+
+/**
+ * This method moves a window to the front
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeToFront
+ * Type:    (I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeToFront(JNIEnv *env, jobject obj, jint windowPtr) {
+    struct Window *win = (struct Window *)windowPtr;
+
+    WindowToFront(win);
+}
+
+/**
+ * This method moves a window to the back
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeToBack
+ * Type:    (I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeToBack(JNIEnv *env, jobject obj, jint windowPtr) {
+    struct Window *win = (struct Window *)windowPtr;
+
+    WindowToBack(win);
+}
+
+/**
+ * This method changes a window position & size
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeSetWindowSize
+ * Type:    (IIIII)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ * @param x (jint)
+ * @param y (jint)
+ * @param width (jint)
+ * @param height (jint)
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSetWindowSize(JNIEnv *env, jobject obj, jint windowPtr, jint x, jint y, jint width, jint height) {
+    struct Window *win = (struct Window *)windowPtr;
+
+    ChangeWindowBox(win, x, y, width, height);
+}
+
+/**
+ * This method adds a gadget to the window
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeAddGadget
+ * Type:    (II)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ * @param gadgetPtr (jint) a pointer to the gadget structure
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeAddGadget(JNIEnv *env, jobject obj, jint windowPtr, jint gadgetPtr) {
+    struct Window *win = (struct Window *)windowPtr;
+
+    AddGadget(win, (struct Gadget *)gadgetPtr, 0);
+    RefreshGList((struct Gadget *)gadgetPtr, win, NULL, 1);
+}
+
+/**
+ * This method removes a gadget from the window
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeRemoveGadget
+ * Type:    (II)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ * @param gadgetPtr (jint) a pointer to the gadget structure
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeRemoveGadget(JNIEnv *env, jobject obj, jint windowPtr, jint gadgetPtr) {
+    struct Window *win = (struct Window *)windowPtr;
+
+    RemoveGadget(win, (struct Gadget *)gadgetPtr);
+}
+
+/**
+ * This method sets new min&max width/height for the window
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeSetWindowLimits
+ * Type:    (IIIII)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param minWidth (jint)
+ * @param minHeight (jint)
+ * @param maxWidth (jint)
+ * @param maxHeight (jint)
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSetWindowLimits(JNIEnv *env, jobject obj, jint windowPtr, jint minWidth, jint minHeight, jint maxWidth, jint maxHeight) {
+    WindowLimits((struct Window *)windowPtr, minWidth, minHeight, maxWidth, maxHeight);
+}
+
+/**
+ * This method changes the title on an existing window
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeSetTitle
+ * Type:    (IILjava/lang/String;)I
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ * @param titlePtr (jint) a pointer to the current title
+ * @param title (jstring) the new title
+ * @return a pointer to the new title (char *)
+ */
+JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_nativeSetTitle(JNIEnv *env, jobject obj, jint windowPtr, jint titlePtr, jstring title) {
+    struct Window *win = (struct Window *)windowPtr;
+    char *oldTitle = (char *)(titlePtr);
+    char *newTitle;
+    int i, length;
+    char *buffer;
+
+    // Create new "native" title
+    length = (*env)->GetStringUTFLength(env, title);
+    newTitle = AllocVec(length + 1, MEMF_PUBLIC);
+    buffer = (char *)((*env)->GetStringUTFChars(env, title, NULL));
+    for(i=0; i<length; i++) newTitle[i] = buffer[i];
+    newTitle[length] = 0;
+    (*env)->ReleaseStringUTFChars(env, title, buffer);
+
+    // Change window title
+    SetWindowTitles(win, newTitle, (char *)~0);
+
+    // Remove old title
+    if(oldTitle) FreeVec(oldTitle);
+
+    // Done :)
+    return (jint)newTitle;
+}
+
+
+
+

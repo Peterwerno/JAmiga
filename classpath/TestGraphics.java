@@ -1,40 +1,94 @@
+/*
+ * TestGraphics.java
+ *
+ * Created on 15. MŠrz 2005, 22:12
+ */
+
 import java.awt.*;
+import java.awt.event.*;
 
-class TestGraphics extends Frame {
-	TestGraphics() {
-		super("Graphics Test");
-		setBounds(0, 0, 500, 400);
-	}
-	
-	public void paint(Graphics g) {
-		Dimension size = getSize();
-		double winWidth = size.getWidth();
-		double winHeight = size.getHeight();
-		for(int i=0; i<100; i++) {
-			int x = (int)(Math.random() * winWidth);
-			int y = (int)(Math.random() * winHeight);
-			int width = (int)(Math.random() * (winWidth-(double)x));
-			int height = (int)(Math.random() * (winHeight-(double)y));
-
-			g.setColor(new Color((float)Math.random(), (float)Math.random(), (float)Math.random()));
-
-			switch((int)(Math.random()*3.0)) {
-				case 0:	// Draw Rectangle
-					g.fillRect(x, y, width, height);
-					break;
-				case 1:	// Draw Oval
-					g.fillOval(x, y, width, height);
-					break;
-				case 2: // Draw Line
-					g.drawLine(x, y, width, height);
-					break;
-			}
-		}
-	}
-
-	public static void main(String[] args) {
-		Frame f = new TestGraphics();
-		f.show();
-		f.repaint();
-	}
+/**
+ *
+ * @author  peter
+ */
+public class TestGraphics {
+    
+    /** Creates a new instance of TestGraphics */
+    public TestGraphics() {
+    }
+    
+    /**
+     * @param args the command line arguments
+     */
+    public static void main(String[] args) throws Exception {
+        Frame myFrame = new Frame("Graphics test");
+        myFrame.setBounds(10, 10, 500, 400);
+        myFrame.show();
+        Graphics g = myFrame.getGraphics();
+        
+        myFrame.addWindowListener(new java.awt.event.WindowAdapter() {
+            public void windowClosing(WindowEvent event) {
+                System.exit(1);
+            }
+        });
+        
+        System.out.println("Now drawing 100 lines!");
+        for(int i=0; i<100; i++) {
+            int x1 = (int)(Math.random() * 500.0);
+            int y1 = (int)(Math.random() * 400.0);
+            int x2 = (int)(Math.random() * 500.0);
+            int y2 = (int)(Math.random() * 400.0);
+            Color col = new Color((int)(Math.random() * 255.0), (int)(Math.random() * 255.0), (int)(Math.random() * 255.0));
+            
+            g.setColor(col);
+            g.drawLine(x1, y1, x2, y2);
+        }
+        System.gc();
+        
+        System.out.println("Now drawing 100 texts");
+        for(int i=0; i<100; i++) {
+            int x1 = (int)(Math.random() * 400.0);
+            int y1 = (int)(Math.random() * 400.0);
+            Color col = new Color((int)(Math.random() * 255.0), (int)(Math.random() * 255.0), (int)(Math.random() * 255.0));
+            
+            g.setColor(col);
+            g.drawString("Hello World", x1, y1);
+        }
+        
+        System.gc();
+        
+        System.out.println("Now drawing 100 boxes");
+        for(int i=0; i<100; i++) {
+            int x1 = (int)(Math.random() * 500.0);
+            int y1 = (int)(Math.random() * 400.0);
+            int x2 = (int)(Math.random() * 500.0);
+            int y2 = (int)(Math.random() * 400.0);
+            Color col = new Color((int)(Math.random() * 255.0), (int)(Math.random() * 255.0), (int)(Math.random() * 255.0));
+            
+            g.setColor(col);
+            g.fillRect(x1, y1, x2, y2);
+        }
+        
+        System.out.println("Now drawing 100 arcs");
+        for(int i=0; i<100; i++) {
+            int x = (int)(Math.random() * 500.0);
+            int y = (int)(Math.random() * 400.0);
+            int width = (int)(Math.random() * 250.0);
+            int height = (int)(Math.random() * 200.0);
+            int sa = (int)(Math.random() * 360.0);
+            int aa = (int)(Math.random() * 360.0);
+            
+            Color col = new Color((int)(Math.random() * 255.0), (int)(Math.random() * 255.0), (int)(Math.random() * 255.0));
+            
+            g.setColor(col);
+            g.drawArc(x, y, width, height, sa, aa);
+        }
+        
+        // Waiting a few seconds
+        try { Thread.sleep(5000); } catch (Exception e) {}
+        
+        System.gc();
+        System.exit(0);
+    }
+    
 }

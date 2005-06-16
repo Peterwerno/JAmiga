@@ -1,0 +1,74 @@
+(welcome "JAmiga 0.0.5 Installation")
+
+; Allows the user to chose the destination.
+(set @default-dest
+    (askdir
+        (prompt "Please select the destination disk/folder")
+        (help "This is the folder where the libraries and the classpath will go. Attention, a Folder named JAmiga will be created under the selected destination!")
+        (default @default-dest)
+    )
+)
+
+; Puts executables in c:, but allows the user to change this choice
+(set #cfolder
+    (askdir
+        (prompt "Please select the folder where the java executable will be copied (c: is recommended)")
+        (help "This is the folder where the executables will go. The 'c:' folder is recommended so that they are in the regular path from the command line")
+        (default "c:")
+    )
+)
+
+; Come back later and allow user to select lib and classpath folders
+
+(set #targetfolder ("%sJAmiga" @default-dest))
+
+(if (= (exists #targetfolder) 0)
+    (
+        (makedir #targetfolder)
+    )
+)
+
+(if (= (exists ("%s/libs" #targetfolder)) 0)
+    (
+        (makedir ("%s/libs" #targetfolder))
+    )
+)
+
+(if (= (exists ("%s/classpath" #targetfolder)) 0)
+    (
+        (makedir ("%s/classpath" #targetfolder))
+    )
+)
+
+(copyfiles
+    (source "libs")
+    (dest ("%s/libs/" #targetfolder))
+    (pattern "#?.library")
+)
+
+(copyfiles
+    (source "classpath")
+    (dest ("%s/classpath/" #targetfolder))
+    (all)
+)
+
+(copyfiles
+    (source "bin")
+    (dest #cfolder)
+    (pattern "java")
+)
+
+(startup
+    "JAmiga - Classpath"
+    (command ("setenv CLASSPATH %s/classpath/," #targetfolder))
+    (prompt "Setting the java classpath")
+    (help "The Java Classpath variable tells the java runtime where to find the default classes")
+)
+
+(startup
+    "JAmiga - Library Path"
+    (command ("setenv JAMIGALIBPATH %s/libs/" #targetfolder))
+    (prompt "Setting the JAmiga library path")
+    (help "The Library Path tells JAmiga where to find the native libraries")
+)
+

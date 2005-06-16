@@ -1,0 +1,6464 @@
+/*
+ * File:    srclib/jnienv.c
+ * Project: JAmiga
+ *
+ * Copyright (C) 2003-2004 Peter Werno
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
+ */
+
+/*
+ * This file contains the methods that are required by the JNIEnv
+ * structure.
+ */
+
+#include <stdio.h>
+#include <string.h>
+#include "jnienv.h"
+#include "jni.h"
+#include "class.h"
+#include "gc.h"
+#include "fileio.h"
+#include "locking.h"
+#include "runtime.h"
+#include "interpreter.h"
+
+/**
+ * the following variables store links to the primitive classes which
+ * are generated as empty stub classes
+ */
+jclass primitiveVoid = NULL;
+jclass primitiveBoolean = NULL;
+jclass primitiveByte = NULL;
+jclass primitiveChar = NULL;
+jclass primitiveShort = NULL;
+jclass primitiveInt = NULL;
+jclass primitiveLong = NULL;
+jclass primitiveFloat = NULL;
+jclass primitiveDouble = NULL;
+
+/**
+ * This function fills a JNINativeInterface structure with all the
+ * function pointers
+ *
+ * @param vm (JavaVM *)
+ * @param env (struct JNINativeInterface *)
+ */
+void InitializeNativeInterface(JavaVM *vm, struct JNINativeInterface *env) {
+    env->reserved0 = vm;
+
+    // Version information
+    env->GetVersion = &J_GetVersion;
+
+    // Class operations
+    env->DefineClass = &J_DefineClass;
+    env->FindClass = &J_FindClass;
+    env->GetSuperclass = &J_GetSuperclass;
+    env->IsAssignableFrom = &J_IsAssignableFrom;
+
+    // Exceptions:
+    env->Throw = &J_Throw;
+    env->ThrowNew = &J_ThrowNew;
+    env->ExceptionOccurred = &J_ExceptionOccurred;
+    env->ExceptionDescribe = &J_ExceptionDescribe;
+    env->ExceptionClear = &J_ExceptionClear;
+    env->FatalError = &J_FatalError;
+
+    // Global & Local References
+    env->NewGlobalRef = &J_NewGlobalRef;
+    env->DeleteGlobalRef = &J_DeleteGlobalRef;
+    env->DeleteLocalRef = &J_DeleteLocalRef;
+    env->IsSameObject = &J_IsSameObject;
+
+    // Object Operations
+    env->AllocObject = &J_AllocObject;
+    env->NewObject = &J_NewObject;
+    env->NewObjectV = &J_NewObjectV;
+    env->NewObjectA = &J_NewObjectA;
+
+    env->GetObjectClass = &J_GetObjectClass;
+    env->IsInstanceOf = &J_IsInstanceOf;
+
+    // Object / Instance Fields
+    env->GetFieldID = &J_GetFieldID;
+    env->GetObjectField = &J_GetObjectField;
+    env->GetBooleanField = &J_GetBooleanField;
+    env->GetByteField = &J_GetByteField;
+    env->GetCharField = &J_GetCharField;
+    env->GetShortField = &J_GetShortField;
+    env->GetIntField = &J_GetIntField;
+    env->GetLongField = &J_GetLongField;
+    env->GetFloatField = &J_GetFloatField;
+    env->GetDoubleField = &J_GetDoubleField;
+    env->SetObjectField = &J_SetObjectField;
+    env->SetBooleanField = &J_SetBooleanField;
+    env->SetByteField = &J_SetByteField;
+    env->SetCharField = &J_SetCharField;
+    env->SetShortField = &J_SetShortField;
+    env->SetIntField = &J_SetIntField;
+    env->SetLongField = &J_SetLongField;
+    env->SetFloatField = &J_SetFloatField;
+    env->SetDoubleField = &J_SetDoubleField;
+
+    // Calling instance methods
+    env->GetMethodID = &J_GetMethodID;
+    env->CallVoidMethod = &J_CallVoidMethod;
+    env->CallVoidMethodA = &J_CallVoidMethodA;
+    env->CallVoidMethodV = &J_CallVoidMethodV;
+    env->CallObjectMethod = &J_CallObjectMethod;
+    env->CallObjectMethodA = &J_CallObjectMethodA;
+    env->CallObjectMethodV = &J_CallObjectMethodV;
+    env->CallBooleanMethod = &J_CallBooleanMethod;
+    env->CallBooleanMethodA = &J_CallBooleanMethodA;
+    env->CallBooleanMethodV = &J_CallBooleanMethodV;
+    env->CallByteMethod = &J_CallByteMethod;
+    env->CallByteMethodA = &J_CallByteMethodA;
+    env->CallByteMethodV = &J_CallByteMethodV;
+    env->CallCharMethod = &J_CallCharMethod;
+    env->CallCharMethodA = &J_CallCharMethodA;
+    env->CallCharMethodV = &J_CallCharMethodV;
+    env->CallShortMethod = &J_CallShortMethod;
+    env->CallShortMethodA = &J_CallShortMethodA;
+    env->CallShortMethodV = &J_CallShortMethodV;
+    env->CallIntMethod = &J_CallIntMethod;
+    env->CallIntMethodA = &J_CallIntMethodA;
+    env->CallIntMethodV = &J_CallIntMethodV;
+    env->CallLongMethod = &J_CallLongMethod;
+    env->CallLongMethodA = &J_CallLongMethodA;
+    env->CallLongMethodV = &J_CallLongMethodV;
+    env->CallFloatMethod = &J_CallFloatMethod;
+    env->CallFloatMethodA = &J_CallFloatMethodA;
+    env->CallFloatMethodV = &J_CallFloatMethodV;
+    env->CallDoubleMethod = &J_CallDoubleMethod;
+    env->CallDoubleMethodA = &J_CallDoubleMethodA;
+    env->CallDoubleMethodV = &J_CallDoubleMethodV;
+
+    env->CallNonvirtualVoidMethod = &J_CallNonvirtualVoidMethod;
+    env->CallNonvirtualVoidMethodA = &J_CallNonvirtualVoidMethodA;
+    env->CallNonvirtualVoidMethodV = &J_CallNonvirtualVoidMethodV;
+    env->CallNonvirtualObjectMethod = &J_CallNonvirtualObjectMethod;
+    env->CallNonvirtualObjectMethodA = &J_CallNonvirtualObjectMethodA;
+    env->CallNonvirtualObjectMethodV = &J_CallNonvirtualObjectMethodV;
+    env->CallNonvirtualBooleanMethod = &J_CallNonvirtualBooleanMethod;
+    env->CallNonvirtualBooleanMethodA = &J_CallNonvirtualBooleanMethodA;
+    env->CallNonvirtualBooleanMethodV = &J_CallNonvirtualBooleanMethodV;
+    env->CallNonvirtualByteMethod = &J_CallNonvirtualByteMethod;
+    env->CallNonvirtualByteMethodA = &J_CallNonvirtualByteMethodA;
+    env->CallNonvirtualByteMethodV = &J_CallNonvirtualByteMethodV;
+    env->CallNonvirtualCharMethod = &J_CallNonvirtualCharMethod;
+    env->CallNonvirtualCharMethodA = &J_CallNonvirtualCharMethodA;
+    env->CallNonvirtualCharMethodV = &J_CallNonvirtualCharMethodV;
+    env->CallNonvirtualShortMethod = &J_CallNonvirtualShortMethod;
+    env->CallNonvirtualShortMethodA = &J_CallNonvirtualShortMethodA;
+    env->CallNonvirtualShortMethodV = &J_CallNonvirtualShortMethodV;
+    env->CallNonvirtualIntMethod = &J_CallNonvirtualIntMethod;
+    env->CallNonvirtualIntMethodA = &J_CallNonvirtualIntMethodA;
+    env->CallNonvirtualIntMethodV = &J_CallNonvirtualIntMethodV;
+    env->CallNonvirtualLongMethod = &J_CallNonvirtualLongMethod;
+    env->CallNonvirtualLongMethodA = &J_CallNonvirtualLongMethodA;
+    env->CallNonvirtualLongMethodV = &J_CallNonvirtualLongMethodV;
+    env->CallNonvirtualFloatMethod = &J_CallNonvirtualFloatMethod;
+    env->CallNonvirtualFloatMethodA = &J_CallNonvirtualFloatMethodA;
+    env->CallNonvirtualFloatMethodV = &J_CallNonvirtualFloatMethodV;
+    env->CallNonvirtualDoubleMethod = &J_CallNonvirtualDoubleMethod;
+    env->CallNonvirtualDoubleMethodA = &J_CallNonvirtualDoubleMethodA;
+    env->CallNonvirtualDoubleMethodV = &J_CallNonvirtualDoubleMethodV;
+
+    // Accessing Static Fields
+    env->GetStaticFieldID = &J_GetStaticFieldID;
+    env->GetStaticObjectField = &J_GetStaticObjectField;
+    env->GetStaticBooleanField = &J_GetStaticBooleanField;
+    env->GetStaticByteField = &J_GetStaticByteField;
+    env->GetStaticCharField = &J_GetStaticCharField;
+    env->GetStaticShortField = &J_GetStaticShortField;
+    env->GetStaticIntField = &J_GetStaticIntField;
+    env->GetStaticLongField = &J_GetStaticLongField;
+    env->GetStaticFloatField = &J_GetStaticFloatField;
+    env->GetStaticDoubleField = &J_GetStaticDoubleField;
+    env->SetStaticObjectField = &J_SetStaticObjectField;
+    env->SetStaticBooleanField = &J_SetStaticBooleanField;
+    env->SetStaticByteField = &J_SetStaticByteField;
+    env->SetStaticCharField = &J_SetStaticCharField;
+    env->SetStaticShortField = &J_SetStaticShortField;
+    env->SetStaticIntField = &J_SetStaticIntField;
+    env->SetStaticLongField = &J_SetStaticLongField;
+    env->SetStaticFloatField = &J_SetStaticFloatField;
+    env->SetStaticDoubleField = &J_SetStaticDoubleField;
+
+    // Calling Static Methods
+    env->GetStaticMethodID = &J_GetStaticMethodID;
+    env->CallStaticVoidMethod = &J_CallStaticVoidMethod;
+    env->CallStaticVoidMethodA = &J_CallStaticVoidMethodA;
+    env->CallStaticVoidMethodV = &J_CallStaticVoidMethodV;
+    env->CallStaticObjectMethod = &J_CallStaticObjectMethod;
+    env->CallStaticObjectMethodA = &J_CallStaticObjectMethodA;
+    env->CallStaticObjectMethodV = &J_CallStaticObjectMethodV;
+    env->CallStaticBooleanMethod = &J_CallStaticBooleanMethod;
+    env->CallStaticBooleanMethodA = &J_CallStaticBooleanMethodA;
+    env->CallStaticBooleanMethodV = &J_CallStaticBooleanMethodV;
+    env->CallStaticByteMethod = &J_CallStaticByteMethod;
+    env->CallStaticByteMethodA = &J_CallStaticByteMethodA;
+    env->CallStaticByteMethodV = &J_CallStaticByteMethodV;
+    env->CallStaticCharMethod = &J_CallStaticCharMethod;
+    env->CallStaticCharMethodA = &J_CallStaticCharMethodA;
+    env->CallStaticCharMethodV = &J_CallStaticCharMethodV;
+    env->CallStaticShortMethod = &J_CallStaticShortMethod;
+    env->CallStaticShortMethodA = &J_CallStaticShortMethodA;
+    env->CallStaticShortMethodV = &J_CallStaticShortMethodV;
+    env->CallStaticIntMethod = &J_CallStaticIntMethod;
+    env->CallStaticIntMethodA = &J_CallStaticIntMethodA;
+    env->CallStaticIntMethodV = &J_CallStaticIntMethodV;
+    env->CallStaticLongMethod = &J_CallStaticLongMethod;
+    env->CallStaticLongMethodA = &J_CallStaticLongMethodA;
+    env->CallStaticLongMethodV = &J_CallStaticLongMethodV;
+    env->CallStaticFloatMethod = &J_CallStaticFloatMethod;
+    env->CallStaticFloatMethodA = &J_CallStaticFloatMethodA;
+    env->CallStaticFloatMethodV = &J_CallStaticFloatMethodV;
+    env->CallStaticDoubleMethod = &J_CallStaticDoubleMethod;
+    env->CallStaticDoubleMethodA = &J_CallStaticDoubleMethodA;
+    env->CallStaticDoubleMethodV = &J_CallStaticDoubleMethodV;
+
+    // String Operations
+    env->NewString = &J_NewString;
+    env->GetStringLength = &J_GetStringLength;
+    env->GetStringChars = &J_GetStringChars;
+    env->ReleaseStringChars = &J_ReleaseStringChars;
+    env->NewStringUTF = &J_NewStringUTF;
+    env->GetStringUTFLength = &J_GetStringUTFLength;
+    env->GetStringUTFChars = &J_GetStringUTFChars;
+    env->ReleaseStringUTFChars = &J_ReleaseStringUTFChars;
+
+    // Array Operations
+    env->GetArrayLength = &J_GetArrayLength;
+    env->NewObjectArray = &J_NewObjectArray;
+    env->GetObjectArrayElement = &J_GetObjectArrayElement;
+    env->SetObjectArrayElement = &J_SetObjectArrayElement;
+    env->NewBooleanArray = &J_NewBooleanArray;
+    env->NewByteArray = &J_NewByteArray;
+    env->NewCharArray = &J_NewCharArray;
+    env->NewShortArray = &J_NewShortArray;
+    env->NewIntArray = &J_NewIntArray;
+    env->NewLongArray = &J_NewLongArray;
+    env->NewFloatArray = &J_NewFloatArray;
+    env->NewDoubleArray = &J_NewDoubleArray;
+    (void *)(env->GetBooleanArrayElements) = &J_GetPrimitiveArrayElements;
+    (void *)(env->GetByteArrayElements) = &J_GetPrimitiveArrayElements;
+    (void *)(env->GetCharArrayElements) = &J_GetPrimitiveArrayElements;
+    (void *)(env->GetShortArrayElements) = &J_GetPrimitiveArrayElements;
+    (void *)(env->GetIntArrayElements) = &J_GetPrimitiveArrayElements;
+    (void *)(env->GetLongArrayElements) = &J_GetPrimitiveArrayElements;
+    (void *)(env->GetFloatArrayElements) = &J_GetPrimitiveArrayElements;
+    (void *)(env->GetDoubleArrayElements) = &J_GetPrimitiveArrayElements;
+    (void *)(env->ReleaseBooleanArrayElements) = &J_ReleasePrimitiveArrayElements;
+    (void *)(env->ReleaseByteArrayElements) = &J_ReleasePrimitiveArrayElements;
+    (void *)(env->ReleaseCharArrayElements) = &J_ReleasePrimitiveArrayElements;
+    (void *)(env->ReleaseShortArrayElements) = &J_ReleasePrimitiveArrayElements;
+    (void *)(env->ReleaseIntArrayElements) = &J_ReleasePrimitiveArrayElements;
+    (void *)(env->ReleaseLongArrayElements) = &J_ReleasePrimitiveArrayElements;
+    (void *)(env->ReleaseFloatArrayElements) = &J_ReleasePrimitiveArrayElements;
+    (void *)(env->ReleaseDoubleArrayElements) = &J_ReleasePrimitiveArrayElements;
+    env->GetBooleanArrayRegion = &J_GetBooleanArrayRegion;
+    env->GetByteArrayRegion = &J_GetByteArrayRegion;
+    env->GetCharArrayRegion = &J_GetCharArrayRegion;
+    env->GetShortArrayRegion = &J_GetShortArrayRegion;
+    env->GetIntArrayRegion = &J_GetIntArrayRegion;
+    env->GetLongArrayRegion = &J_GetLongArrayRegion;
+    env->GetFloatArrayRegion = &J_GetFloatArrayRegion;
+    env->GetDoubleArrayRegion = &J_GetDoubleArrayRegion;
+    env->SetBooleanArrayRegion = &J_SetBooleanArrayRegion;
+    env->SetByteArrayRegion = &J_SetByteArrayRegion;
+    env->SetCharArrayRegion = &J_SetCharArrayRegion;
+    env->SetShortArrayRegion = &J_SetShortArrayRegion;
+    env->SetIntArrayRegion = &J_SetIntArrayRegion;
+    env->SetLongArrayRegion = &J_SetLongArrayRegion;
+    env->SetFloatArrayRegion = &J_SetFloatArrayRegion;
+    env->SetDoubleArrayRegion = &J_SetDoubleArrayRegion;
+
+    // Native method registration
+    env->RegisterNatives = &J_RegisterNatives;
+    env->UnregisterNatives = &J_UnregisterNatives;
+
+    // Monitor Operations
+    env->MonitorEnter = &J_MonitorEnter;
+    env->MonitorExit = &J_MonitorExit;
+
+    // JavaVM
+    env->GetJavaVM = &J_GetJavaVM;
+}
+
+/**
+ * This method initializes a structure that keeps generic information for
+ * the VM, such as classpath, settings, etc.
+ *
+ * @param vm (JavaVM *)
+ * @param vmArgs (struct JDK1_1InitArgs *)
+ */
+void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs) {
+	struct VMInfo *vmInfo;
+	char *fullPath, *buf;
+	int pathCnt=1;
+	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct VMInfo), MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+	
+	if(!h) return;
+	vmInfo = GetHeapAddress(*vm, h);
+	if(!vmInfo) return;
+	h = RequestHeapMem(*vm, strlen(vmArgs->classpath)+1, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+	if(!h) return;
+	fullPath = GetHeapAddress(*vm, h);
+	if(!fullPath) return;
+
+	strcpy(fullPath, vmArgs->classpath);
+	// Count the number of classpathes first:
+	buf = fullPath;
+	while(*buf) {
+		if(*(buf++)==',')pathCnt++;
+	}
+	vmInfo->classPathCount = pathCnt;
+
+	h = RequestHeapMem(*vm, sizeof(char *) * pathCnt, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+	if(!h) return;
+	vmInfo->classPaths = GetHeapAddress(*vm, h);
+	if(!vmInfo->classPaths) return;
+
+	buf = fullPath;
+	pathCnt = 1;
+	vmInfo->classPaths[0] = fullPath;
+	while(*buf) {
+		if(*buf == ',') {
+			*buf = 0;
+			vmInfo->classPaths[pathCnt++] = ++buf;
+		}
+		else buf++;
+	}
+
+	// Register with VM
+	(*vm)->reserved2 = vmInfo;
+}
+
+/**
+ * This method creates a stub class for primitive datatypes
+ *
+ * @param vm (JavaVM *)
+ * @param name (char *)
+ * @param clazz (jclass)
+ * @return the class (jclass)
+ */
+jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass superClass) {
+    JavaVM *vm = (JavaVM *)((*env)->reserved0);
+    HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ClassInfo) + 100, MEM_STATUS_CLASS | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+    struct ClassInfo *retVal;
+
+    if(!h) return NULL;
+    retVal = GetHeapAddress(*vm, h);
+    if(!retVal) return NULL;
+
+    retVal->object.clazz = clazz;
+    InitializeLock(vm, &(retVal->object.lock));
+    retVal->object.instanceVarStart = sizeof(struct ClassInfo) + 10;
+    retVal->object.instanceVarCount = 0;
+    retVal->loader = NULL;
+    retVal->constPoolCount = 0;
+    retVal->constPool = NULL;
+    retVal->accessFlags = CLASS_FLAG_PRIMITIVE;
+    retVal->status = 3;
+    retVal->className = name;
+    retVal->superClass = superClass;
+    retVal->interfaceCount = 0;
+    retVal->interfaces = NULL;
+    retVal->instanceVarCount = 0;
+    retVal->instanceVars = NULL;
+    retVal->instanceVarEnd = 0;
+    retVal->classVarCount = 0;
+    retVal->classVars = NULL;
+    retVal->methodCount = 0;
+    retVal->methods = NULL;
+
+    if(name[0] == '[') {
+        retVal->accessFlags |= CLASS_FLAG_ARRAY;
+        retVal->interfaceCount = 1;
+        retVal->interfaces = (HEAPHANDLE *)((int)retVal + sizeof(struct ClassInfo) + 88);
+        retVal->interfaces[0] = (*env)->FindClass(env, "java/lang/Cloneable");
+    }
+
+    return h;
+}
+
+/**
+ * This method initilizes the primitive datatypes
+ *
+ * @param vm (JavaVM *) the java vm
+ * @param env (JNIEnv *) the initial environment
+ * @return a success/failure flag
+ */
+int InitializePrimitives(JavaVM *vm, JNIEnv *env) {
+    jclass clazz = (*env)->FindClass(env, "java/lang/Class");
+
+    primitiveVoid = GeneratePrimitiveClass(env, "void", clazz, NULL);
+    primitiveBoolean = GeneratePrimitiveClass(env, "boolean", clazz, NULL);
+    primitiveByte = GeneratePrimitiveClass(env, "byte", clazz, NULL);
+    primitiveChar = GeneratePrimitiveClass(env, "char", clazz, NULL);
+    primitiveShort = GeneratePrimitiveClass(env, "short", clazz, NULL);
+    primitiveInt = GeneratePrimitiveClass(env, "int", clazz, NULL);
+    primitiveLong = GeneratePrimitiveClass(env, "long", clazz, NULL);
+    primitiveFloat = GeneratePrimitiveClass(env, "float", clazz, NULL);
+    primitiveDouble = GeneratePrimitiveClass(env, "double", clazz, NULL);
+
+    return JNI_OK;
+}
+
+/************************************************************************
+ *
+ * V   V EEEEE RRRR   SSSS III  OOO  N   N
+ * V   V E     R   R S      I  O   O NN  N
+ * V   V EEE   RRRR   SSS   I  O   O N N N
+ *  V V  E     R   R     S  I  O   O N  NN
+ *   V   EEEEE R   R SSSS  III  OOO  N   N
+ *
+ ***********************************************************************/
+
+/**
+ * Returns the version information about this JNI
+ *
+ * @param env (JNIEnv *) pointer to the JNIEnv structure
+ * @return the version code (jint)
+ */
+jint J_GetVersion(JNIEnv *env) {
+	return JNI_VERSION_1_4;
+}
+
+/************************************************************************
+ *
+ *  CCCC L      AAA   SSSS  SSSS
+ * C     L     A   A S     S
+ * C     L     AAAAA  SSS   SSS
+ * C     L     A   A     S     S
+ *  CCCC LLLLL A   A SSSS  SSSS
+ *
+ ***********************************************************************/
+
+/**
+ * Defines (loads) a class from a buffer of raw class data
+ *
+ * @param env (JNIEnv *)
+ * @param name (char *) the class name (Utf8)
+ * @param loader (jobject) the loader used
+ * @param buf (jbyte *) the byte array
+ * @param bufLen (jsize) the size (length) of the buffer
+ * @return a java class object
+ */
+jclass J_DefineClass(JNIEnv *env, const char *name, jobject loader, const jbyte *buf, jsize bufLen) {
+	return loadClass(env, name, loader, buf, bufLen);
+}
+
+/**
+ * Searches the full classpath for a class of the given name, loads it and
+ * returns a reference to it.
+ *
+ * @param env (JNIEnv *)
+ * @param name (char *) the class name (Utf8)
+ * @return a java class object
+ */
+jclass J_FindClass(JNIEnv *env, const char *name) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct VMInfo *vmInfo = (struct VMInfo *)(*vm)->reserved2;
+	HEAPHANDLE h, hf;
+	char *myPath;
+	unsigned char *buffer;
+	int i, fileSize, fileRead;
+	jclass retVal = NULL;
+
+	// Check first, if class was already loaded:
+	retVal = (jclass)FindHeapClass(*vm, (char *)name, NULL);
+	if(retVal) {
+		return retVal;
+	}
+
+        // Now check, if we are talking about an array class
+        if(name[0] == '[') {
+            retVal = GeneratePrimitiveClass(env, (char *)name, (*env)->FindClass(env, "java/lang/Class"), (*env)->FindClass(env, "java/lang/Object"));
+            return retVal;
+        }
+
+
+	// Okay, not loaded yet, so load class
+	for(i=0; i<vmInfo->classPathCount; i++) {
+		if(strstr(vmInfo->classPaths[i], ".jar") || strstr(vmInfo->classPaths[i], ".zip")) {
+			// In zipped file
+		}
+		else {
+			// Normal Folder
+			h = RequestHeapMem(*vm, strlen(vmInfo->classPaths[i]) + 8 + strlen(name), MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+			if(!h) break;
+			myPath = GetHeapAddress(*vm, h);
+			if(!myPath) break;
+			strcpy(myPath, vmInfo->classPaths[i]);
+			if(myPath[strlen(myPath)-1] != '/') strcat(myPath, "/");
+			strcat(myPath, name);
+			strcat(myPath, ".class");
+
+			if(FileExists(myPath)) {
+				fileSize = FileSize(myPath);
+				if(fileSize <= 0) break;
+				hf = RequestHeapMem(*vm, fileSize, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+				if(!hf) break;
+				buffer = GetHeapAddress(*vm, hf);
+				if(!buffer) break;
+
+				fileRead = FileReadToBuffer(myPath, buffer, fileSize);
+				if(fileRead	!= fileSize) break;
+
+				retVal = J_DefineClass(env, name, NULL, (jbyte *)buffer, fileSize);
+				ReleaseHeapMem(*vm, hf);
+				ReleaseHeapMem(*vm, h);
+				return retVal;
+			}
+
+			ReleaseHeapMem(*vm, h);
+		}
+	}
+
+	return NULL;
+}
+
+/**
+ * Returns a given class' superclass.
+ *
+ * @param env (JNIEnv *)
+ * @param clazz (jclass) the superclass object
+ */
+jclass J_GetSuperclass(JNIEnv *env, jclass clazz) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	return (jclass)clInfo->superClass;
+}
+
+/**
+ * Checks, if the first class can be cast to the second class.
+ *
+ * @param env (JNIEnv *)
+ * @param clazz1 (jclass) the first class
+ * @param clazz2 (jclass) the second class
+ * @return if clazz1 can be cast into clazz2 (boolean)
+ */
+jboolean J_IsAssignableFrom(JNIEnv *env, jclass clazz1, jclass clazz2) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo1 = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz1);
+	struct ClassInfo *clInfo2 = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz2);
+	struct ClassInfo *interf;
+	int i;
+
+	// Directly same class?
+	if(clInfo1 == clInfo2) return JNI_TRUE;
+
+	// Otherwise, check Interfaces
+	for(i=0; i<clInfo1->interfaceCount; i++) {
+		interf = (struct ClassInfo *)GetHeapAddress(*vm, clInfo1->interfaces[i]);
+		if(clInfo2 == interf) return JNI_TRUE;
+	}
+
+	// Finally, recursively check superclass
+	if(clInfo1->superClass)
+		return J_IsAssignableFrom(env, (jclass)clInfo1->superClass, clazz2);
+
+	return JNI_FALSE;
+}
+
+/************************************************************************
+ *
+ * EEEEE X   X  CCCC EEEEE PPPP  TTTTT III  OOO  N   N
+ * E      X X  C     E     P   P   T    I  O   O NN  N
+ * EEE     X   C     EEE   PPPP    T    I  O   O N N N
+ * E      X X  C     E     P       T    I  O   O N  NN
+ * EEEEE X   X  CCCC EEEEE P       T   III  OOO  N   N
+ *
+ ***********************************************************************/
+
+/**
+ * This method sets the environment into a state of a thrown exception
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jthrowable) the object to throw
+ * @return 0 on success or <0 on failure (jint)
+ */
+jint J_Throw(JNIEnv *env, jthrowable obj) {
+        JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+        jclass clazz = (*env)->GetObjectClass(env, obj);
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	printf("Setting an exception %x (%s)\n", (int)obj, clInfo->className);
+	thrd->exception = (void *)obj;
+	return JNI_OK;
+}
+
+/**
+ * This method throws an exception of a certain class (type)
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class of the exception
+ * @param message (const char *)
+ * @return 0=success, <0 = failure (jint)
+ */
+jint J_ThrowNew(JNIEnv *env, jclass clazz, const char *message) {
+	jstring str;
+	jmethodID method;
+	jobject exception;
+	jvalue value;
+
+	if(message) {
+		str = (*env)->NewStringUTF(env, message);
+		method = (*env)->GetMethodID(env, clazz, "<init>", "(Ljava/lang/String;)V");
+		value.l = str;
+
+		if(!str || !method) return JNI_ERR;
+
+		// Create Exception Object
+		exception = (*env)->NewObjectA(env, clazz, method, &value);
+		if(!exception) return JNI_ERR;
+	}
+	else {
+		method = (*env)->GetMethodID(env, clazz, "<init>", "()V");
+		if(!method) return JNI_ERR;
+
+		exception = (*env)->NewObjectA(env, clazz, method, NULL);
+		if(!exception) return JNI_ERR;
+	}
+
+	// Throw Exception
+	return (*env)->Throw(env, exception);
+}
+
+/**
+ * This method returns any exception that may have been thrown
+ * or NULL if no exception is thrown
+ *
+ * @param env (JNIEnv *) the environment
+ * @return the exception (jthrowable)
+ */
+jthrowable J_ExceptionOccurred(JNIEnv *env) {
+	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+
+	return thrd->exception;
+}
+
+/**
+ * This method is intended for debugging. It prints an exception
+ * description to the standard output.
+ *
+ * @param env (JNIEnv *) the environment
+ */
+void J_ExceptionDescribe(JNIEnv *env) {
+	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+
+	if(thrd->exception) {
+		// COME BACK !!!!
+		Forbid();
+		printf("An Exception %x was thrown\n", (int)thrd);
+		Permit();
+	}
+}
+
+/**
+ * This method clears any exception that may have occurred in the VM.
+ *
+ * @param env (JNIEnv *) the environment
+ */
+void J_ExceptionClear(JNIEnv *env) {
+	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+	thrd->exception = NULL;
+}
+
+/**
+ * This method throws a "Fatal Error" and forcefully quits
+ *
+ * @param env (JNIEnv *) the environment
+ * @param msg (const char *) any message describing the cause
+ */
+void J_FatalError(JNIEnv *env, const char *msg) {
+	Forbid();
+	printf("Fatal Error %s\n", msg);
+	Permit();
+	exit(1);
+}
+
+/************************************************************************
+ *
+ * RRRR  EEEEE FFFFF EEEEE RRRR  EEEEE N   N  CCCC EEEEE  SSSS
+ * R   R E     F     E     R   R E     NN  N C     E     S
+ * RRRR  EEE   FFF   EEE   RRRR  EEE   N N N C     EEE    SSS
+ * R   R E     F     E     R   R E     N  NN C     E         S
+ * R   R EEEEE F     EEEEE R   R EEEEE N   N  CCCC EEEEE SSSS
+ *
+ ***********************************************************************/
+
+/**
+ * This method returns a new global reference. As the memory had been
+ * reserved as public, this is actually the SAME pointer!!
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the other object
+ * @return the reference
+ */
+jobject J_NewGlobalRef(JNIEnv *env, jobject obj) {
+	return obj;
+}
+
+/**
+ * This method disposes a global reference. This will actually do NOTHING!
+ *
+ * @param env (JNIEnv *) the environment
+ * @param globalRef (jobject) the global reference
+ */
+void J_DeleteGlobalRef(JNIEnv *env, jobject globalRef) {
+	// Do nothing
+}
+
+/**
+ * This method deletes a local reference.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param localRef (jobject) the local reference
+ */
+void J_DeleteLocalRef(JNIEnv *env, jobject localRef) {
+	// Do nothing. Garbage collection will do this for us!
+}
+
+/************************************************************************
+ *
+ *  OOO  BBBB  JJJJJ EEEEE  CCCC TTTTT  SSSS
+ * O   O B   B     J E     C       T   S
+ * O   O BBBB      J EEE   C       T    SSS
+ * O   O B   B J   J E     C       T       S
+ *  OOO  BBBB   JJJ  EEEEE  CCCC   T   SSSS
+ *
+ ***********************************************************************/
+
+/**
+ * Allocates space for a new object
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class
+ * @return the new object reference
+ */
+jobject J_AllocObject(JNIEnv *env, jclass clazz) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ObjectInfo) + clInfo->instanceVarEnd, MEM_STATUS_OBJECT);
+	struct ObjectInfo *objInf;
+	int i;
+	unsigned char *buf;
+
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	if(!h) return NULL;
+	objInf = LockHeapMem(*vm, h);
+	if(!objInf) return NULL;
+
+	objInf->clazz = (HEAPHANDLE)clazz;
+	InitializeLock(vm, &(objInf->lock));
+        objInf->isFinalized = 0;
+	objInf->instanceVarStart = sizeof(struct ObjectInfo);
+	objInf->instanceVarCount = clInfo->instanceVarEnd;
+
+	// Initializing everything to zero
+	buf = (unsigned char *)((int)objInf + objInf->instanceVarStart);
+	for(i=0; i<clInfo->instanceVarEnd; buf[i++] = 0);
+
+	UnlockHeapMem(*vm, h);
+
+	return h;
+}
+
+/**
+ * Creates a new object of a certain class, arguments as elipse
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class object
+ * @param methodID (jmethodID) the constructor method
+ * @param ... (the parameters for the java method call)
+ * @return the new object
+ */
+jobject J_NewObject(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
+	jobject retVal = (*env)->AllocObject(env, clazz);
+	va_list ap;
+
+	va_start(ap, methodID);
+	(*env)->CallVoidMethodV(env, retVal, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * Creates a new object of a certain class, arguments as array of jvalue
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class object
+ * @param methodID (jmethodID) the constructor method
+ * @param args (jvalue *) an array of arguments
+ * @return the new object
+ */
+jobject J_NewObjectA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args) {
+	jobject retVal = (*env)->AllocObject(env, clazz);
+	(*env)->CallVoidMethodA(env, retVal, methodID, args);
+
+	return retVal;
+}
+
+/**
+ * Creates a new object of a certain class, arguments as va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class object
+ * @param methodID (jmethodID) the constructor method
+ * @param args (va_list) the arguments
+ * @return the new object
+ */
+jobject J_NewObjectV(JNIEnv *env, jclass clazz, jmethodID methodID, va_list args) {
+	jobject retVal = (*env)->AllocObject(env, clazz);
+	(*env)->CallVoidMethodV(env, retVal, methodID, args);
+
+	return retVal;
+}
+
+/**
+ * This method returns the class of an object
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @return the class of the object (jclass)
+ */
+jclass J_GetObjectClass(JNIEnv *env, jobject obj) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	HEAPHANDLE h = (HEAPHANDLE)obj;
+	struct ObjectInfo *objInf;
+	jclass retVal;
+
+	if(!h) return NULL;
+	objInf = LockHeapMem(*vm, h);
+	if(!objInf) return NULL;
+	retVal = (jclass)objInf->clazz;
+
+	UnlockHeapMem(*vm, h);
+
+	return retVal;
+}
+
+/**
+ * This method checks, if a given object is an instance of a certain
+ * class.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param clazz (jclass) the class
+ * @return if obj can be cast to clazz (jboolean)
+ */
+jboolean J_IsInstanceOf(JNIEnv *env, jobject obj, jclass clazz) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	HEAPHANDLE h = (HEAPHANDLE)obj;
+	struct ObjectInfo *objInf;
+	jboolean retVal;
+
+	if(!h) return JNI_FALSE;
+	objInf = LockHeapMem(*vm, h);
+	if(!objInf) return JNI_FALSE;
+
+	retVal = (*env)->IsAssignableFrom(env, objInf->clazz, clazz);
+
+	UnlockHeapMem(*vm, h);
+	return retVal;
+}
+
+/**
+ * This method checks, if two references refer to the same object.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param ref1 (jobject) the first reference
+ * @param ref2 (jobject) the second reference
+ * @return if both refer to the same object (jboolean)
+ */
+jboolean J_IsSameObject(JNIEnv *env, jobject ref1, jobject ref2) {
+	HEAPHANDLE h1 = (HEAPHANDLE)ref1;
+	HEAPHANDLE h2 = (HEAPHANDLE)ref2;
+
+	if(!h1 && !h2) return JNI_TRUE;
+	if(!h1 || !h2) return JNI_FALSE;
+
+	return (h1 == h2)?JNI_TRUE:JNI_FALSE;
+}
+
+/************************************************************************
+ *
+ * FFFFF III EEEEE L     DDDD   SSSS
+ * F      I  E     L     D   D S
+ * FFF    I  EEE   L     D   D  SSS
+ * F      I  E     L     D   D     S
+ * F     III EEEEE LLLLL DDDD  SSSS
+ *
+ ***********************************************************************/
+
+/**
+ * Returns the field ID for a given instance field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class
+ * @param name (const char *) the field name
+ * @param sig (const char *) the field type
+ * @return the field ID (jfieldID)
+ */
+jfieldID J_GetFieldID(JNIEnv *env, jclass clazz, const char *name, const char *sig) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	int i;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	for(i=0; i<clInfo->instanceVarCount; i++) {
+		if(!strcmp(name, clInfo->instanceVars[i].name) && !strcmp(sig, clInfo->instanceVars[i].type)) return clInfo->instanceVars[i].position;
+	}
+
+	if(clInfo->superClass) return (*env)->GetFieldID(env, (jclass)clInfo->superClass, (const char *)name, (const char *)sig);
+	return NULL;
+}
+
+/**
+ * This method returns the content of an "OBJECT" Field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @return the object content of the field (jobject)
+ */
+jobject J_GetObjectField(JNIEnv *env, jobject obj, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	void **objPtr = (void **)((int)objInf + objInf->instanceVarStart + fieldID);
+	jobject retVal = (jobject)(*objPtr);
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+
+	return retVal;
+}
+
+/**
+ * This method returns the content of a "boolean" type field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @return the boolean content of the field (jboolean)
+ */
+jboolean J_GetBooleanField(JNIEnv *env, jobject obj, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	unsigned long *objPtr = (unsigned long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	jboolean retVal = JNI_FALSE;
+	if(*objPtr) retVal = JNI_TRUE;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+
+	return retVal;
+}
+
+/**
+ * This method returns the content of a "byte" type field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @return the byte content of the field (jbyte)
+ */
+jbyte J_GetByteField(JNIEnv *env, jobject obj, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	signed long *ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	jbyte retVal = (signed char)(*ptr);
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+
+	return retVal;
+}
+
+/**
+ * This method returns the content of a "char" type field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @return the char content of the field (jchar)
+ */
+jchar J_GetCharField(JNIEnv *env, jobject obj, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	signed long *ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	jchar retVal = (unsigned short)(*ptr);
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+
+	return retVal;
+}
+
+/**
+ * This method returns the content of a "short" type field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @return the short content of the field (jshort)
+ */
+jshort J_GetShortField(JNIEnv *env, jobject obj, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	signed long *ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	jshort retVal = (signed short)(*ptr);
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+
+	return retVal;
+}
+
+/**
+ * This method returns the content of an "int" type field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @return tbe int content of the field (jint)
+ */
+jint J_GetIntField(JNIEnv *env, jobject obj, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	signed long *ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	jint retVal = (signed long)(*ptr);
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+
+	return retVal;
+}
+
+/**
+ * This method returns the content of a "long" type field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @return the long content of the field (jlong)
+ */
+jlong J_GetLongField(JNIEnv *env, jobject obj, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	signed long long *ptr = (signed long long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	jlong retVal = *ptr;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+
+	return retVal;
+}
+
+/**
+ * This method returns the content of a "float" type field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @return the float content of the field (jfLoat)
+ */
+jfloat J_GetFloatField(JNIEnv *env, jobject obj, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	float	*ptr = (float *)((int)objInf + objInf->instanceVarStart + fieldID);
+	jfloat retVal = *ptr;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+
+	return retVal;
+}
+
+/**
+ * This method returns the content of a "double" type field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @return the double content of the field (jdouble)
+ */
+jdouble J_GetDoubleField(JNIEnv *env, jobject obj, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	double *ptr = (double *)((int)objInf + objInf->instanceVarStart + fieldID);
+	jdouble retVal = *ptr;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+
+	return retVal;
+}
+
+/**
+ * This method sets the value of an object field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @param value (jobject) the new value
+ */
+void J_SetObjectField(JNIEnv *env, jobject obj, jfieldID fieldID, jobject value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	void **objPtr = (void **)((int)objInf + objInf->instanceVarStart + fieldID);
+	*objPtr = value;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+}
+
+/**
+ * This method sets the value of a boolean field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @param value (jboolean) the new value
+ */
+void J_SetBooleanField(JNIEnv *env, jobject obj, jfieldID fieldID, jboolean value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	signed long *ptr = (signed long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	*ptr = value;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+}
+
+/**
+ * This method sets the value of a byte field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @param value (jbyte) the new value
+ */
+void J_SetByteField(JNIEnv *env, jobject obj, jfieldID fieldID, jbyte value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	signed long *ptr = (signed long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	*ptr = value;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+}
+
+/**
+ * This method sets the value of a char field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @param value (jchar) the new value
+ */
+void J_SetCharField(JNIEnv *env, jobject obj, jfieldID fieldID, jchar value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	signed long *ptr = (signed long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	*ptr = (unsigned long)value;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+}
+
+/**
+ * This method sets the value of a short field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @param value (jshort) the new value
+ */
+void J_SetShortField(JNIEnv *env, jobject obj, jfieldID fieldID, jshort value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	signed long *ptr = (signed long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	*ptr = value;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+}
+
+/**
+ * This method sets the value of an integer field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @param value (jint) the new value
+ */
+void J_SetIntField(JNIEnv *env, jobject obj, jfieldID fieldID, jint value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	signed long *ptr = (signed long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	*ptr = value;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+}
+
+/**
+ * This method sets the value of a long field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @param value (jlong) the new value
+ */
+void J_SetLongField(JNIEnv *env, jobject obj, jfieldID fieldID, jlong value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	signed long long *ptr = (signed long long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	*ptr = value;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+}
+
+/**
+ * This method sets the value of a float field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @param value (jboolean) the new value
+ */
+void J_SetFloatField(JNIEnv *env, jobject obj, jfieldID fieldID, jfloat value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	float	*ptr = (float *)((int)objInf + objInf->instanceVarStart + fieldID);
+	*ptr = value;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+}
+
+/**
+ * This method sets the value of a double field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object
+ * @param fieldID (jfieldID) the field
+ * @param value (jboolean) the new value
+ */
+void J_SetDoubleField(JNIEnv *env, jobject obj, jfieldID fieldID, jdouble value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	double *ptr = (double *)((int)objInf + objInf->instanceVarStart + fieldID);
+	*ptr = value;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+}
+
+/************************************************************************
+ *
+ * M   M EEEEE TTTTT H   H  OOO  DDDD   SSSS
+ * MM MM E       T   H   H O   O D   D S
+ * M M M EEE     T   HHHHH O   O D   D  SSS
+ * M   M E       T   H   H O   O D   D     S
+ * M   M EEEEE   T   H   H  OOO  DDDD  SSSS
+ *
+ ***********************************************************************/
+
+/**
+ * This method returns a reference to an instance method
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class
+ * @param name (const char *) the name of the method
+ * @param sig (const char *) the signature (type) of the method
+ * @return the method reference (jmethodID)
+ */
+jmethodID J_GetMethodID(JNIEnv *env, jclass clazz, const char *name, const char *sig) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	int i;
+
+	// Find method in the selected class:
+	while(clInfo) {
+		for(i=0; i<clInfo->methodCount; i++) {
+			if((clInfo->methods[i].flags & METHOD_FLAG_STATIC) == 0) {
+				if(!strcmp(clInfo->methods[i].name, name) && !strcmp(clInfo->methods[i].type, sig)) return (jmethodID)&(clInfo->methods[i]);
+			}
+		}
+		if(clInfo->superClass)
+			clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clInfo->superClass);
+		else
+			clInfo = NULL;
+	}
+
+	// When execution gets here, the method could not be found!
+	return NULL;
+}
+
+/**
+ * This method calls a method that returns void. The parameters are
+ * passed in the ellipse
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ */
+extern int debug;
+void J_CallVoidMethod(JNIEnv *env, jobject obj, jmethodID methodID, ...) {
+	va_list ap;
+//    if (debug) Printf("In CallVoidMethod\n");
+	va_start(ap, methodID);
+	J_CallVoidMethodV(env, obj, methodID, ap);
+	va_end(ap);
+}
+
+/**
+ * This method pushes parameters into the local variables ready to
+ * run a method.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param method (struct MethodInfo *) the method
+ * @param frame (struct MethodFrame *) the frame
+ * @param args (jvalue *) the argument array
+ * @param startat (int) to skip the first one for virtual methods
+ */
+void PushParametersA(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, jvalue *args, int startat) {
+	char *type = method->type;
+	int pos = 0;
+
+	while(*type && (*type != ')')) {
+		switch(*type) {
+			case 'Z':
+				frame->locals[startat++] = args[pos++].z;
+				break;
+			case 'B':
+				frame->locals[startat++] = args[pos++].b;
+				break;
+			case 'C':
+				frame->locals[startat++] = args[pos++].c;
+				break;
+			case 'S':
+				frame->locals[startat++] = args[pos++].s;
+				break;
+			case 'I':
+			case 'F':
+				frame->locals[startat++] = args[pos++].i;
+				break;
+			case 'J':
+			case 'D':
+				frame->locals[startat++] = (unsigned long)(args[pos].j >> 32L);
+				frame->locals[startat++] = (unsigned long)(args[pos++].j);
+				break;
+			case 'L':
+				frame->locals[startat++] = (unsigned long)args[pos++].l;
+				while(*type && (*type != ';')) type++;
+				break;
+			case '[':
+				frame->locals[startat++] = (unsigned long)args[pos++].l;
+				while(*type == '[') type++;
+				if(*type == 'L') while(*type && (*type != ';')) type ++;
+				break;
+		}
+		type++;
+	}
+}
+
+/**
+ * This method calls a method that returns void. The parameters are
+ * passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ */
+void J_CallVoidMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+
+	if(!method) {
+Printf("jnienv.exception.1\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.2\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	RemoveFrame(env, frame);
+}
+
+/**
+ * This method pushes parameters into the locals of a method frame.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param method (struct MethodInfo *) the method
+ * @param frame (struct MethodFrame *) the frame
+ * @param args (va_list) the arguments
+ * @param startat (int) to skip the first object for "this"
+ */
+void PushParametersV(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, va_list args, int startat) {
+	char *type = method->type;
+	jvalue value;
+
+	while(*type && (*type != ')')) {
+		switch(*type) {
+			case 'Z':
+				value.z = va_arg(args, int);
+				frame->locals[startat++] = value.z;
+				break;
+			case 'B':
+				value.b = va_arg(args, int);
+				frame->locals[startat++] = value.b;
+				break;
+			case 'C':
+				value.c = va_arg(args, int);
+				frame->locals[startat++] = value.c;
+				break;
+			case 'S':
+				value.s = va_arg(args, int);
+				frame->locals[startat++] = value.s;
+				break;
+			case 'I':
+				value.i = va_arg(args, jint);
+				frame->locals[startat++] = value.i;
+				break;
+			case 'F':
+				value.f = (float)va_arg(args, jdouble);
+				frame->locals[startat++] = value.i;
+				break;
+			case 'J':
+				value.j = va_arg(args, jlong);
+				frame->locals[startat++] = (unsigned long)(value.j >> 32L);
+				frame->locals[startat++] = (unsigned long)(value.j);
+				break;
+			case 'D':
+				value.d = va_arg(args, jdouble);
+				frame->locals[startat++] = (unsigned long)(value.j >> 32L);
+				frame->locals[startat++] = (unsigned long)(value.j);
+				break;
+			case 'L':
+				value.l = va_arg(args, jobject);
+				frame->locals[startat++] = (unsigned long)value.l;
+				while(*type && (*type != ';')) type++;
+				break;
+			case '[':
+				value.l = va_arg(args, jobject);
+				frame->locals[startat++] = (unsigned long)value.l;
+				while(*type == '[') type++;
+				if(*type == 'L') while(*type && (*type != ';')) type ++;
+				break;
+		}
+		type++;
+	}
+}
+
+/**
+ * This method calls a method that returns void. The parameters are
+ * passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ */
+void J_CallVoidMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+
+	if(!method) {
+Printf("jnienv.exception.3 method pointer: %lx, object: %lx, methodID: %lx (%s%s)\n", (int)method, (int)obj, (int)methodID, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return;
+	}
+//        if (debug) Printf("Creating new frame\n");
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.4\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+//        if (debug) Printf("Pushing Parameters\n");
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+//        if (debug) Printf("Running Method\n");
+	RunMethod(env, method, frame);
+	RemoveFrame(env, frame);
+}
+
+/**
+ * This method calls a method that returns an object value
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return an object reference (jobject)
+ */
+jobject J_CallObjectMethod(JNIEnv *env, jobject obj, jmethodID methodID, ...) {
+	va_list ap;
+	jobject retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallObjectMethodV(env, obj, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns an object. The parameters are
+ * passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return on object reference (jobject)
+ */
+jobject J_CallObjectMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jobject retVal = NULL;
+
+	if(!method) {
+Printf("jnienv.exception.5\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.6\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = (jobject)frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns an object. The parameters are
+ * passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return an object reference (jobject)
+ */
+jobject J_CallObjectMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jobject retVal = NULL;
+
+	if(!method) {
+Printf("jnienv.exception.7\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.8\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = (jobject)frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a boolean value
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a boolean (jboolean)
+ */
+jboolean J_CallBooleanMethod(JNIEnv *env, jobject obj, jmethodID methodID, ...) {
+	va_list ap;
+	jboolean retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallBooleanMethodV(env, obj, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a boolean. The parameters are
+ * passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a boolean (jboolean)
+ */
+jboolean J_CallBooleanMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jboolean retVal = JNI_FALSE;
+
+	if(!method) {
+Printf("jnienv.exception.9\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.10\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a boolean. The parameters are
+ * passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a boolean (jboolean)
+ */
+jboolean J_CallBooleanMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jboolean retVal = JNI_FALSE;
+
+	if(!method) {
+Printf("jnienv.exception.11\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.12\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a byte value
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a byte (jbyte)
+ */
+jbyte J_CallByteMethod(JNIEnv *env, jobject obj, jmethodID methodID, ...) {
+	va_list ap;
+	jbyte retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallByteMethodV(env, obj, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a byte. The parameters are
+ * passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a byte (jbyte)
+ */
+jbyte J_CallByteMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jbyte retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.13\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.14\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a byte. The parameters are
+ * passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a byte (jbyte)
+ */
+jbyte J_CallByteMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jbyte retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.15\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.16\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a char value
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a char (jchar)
+ */
+jchar J_CallCharMethod(JNIEnv *env, jobject obj, jmethodID methodID, ...) {
+	va_list ap;
+	jchar retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallCharMethodV(env, obj, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a char. The parameters are
+ * passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a char (jchar)
+ */
+jchar J_CallCharMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jchar retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.17\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.18\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a char. The parameters are
+ * passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a char (jchar)
+ */
+jchar J_CallCharMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jchar retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.19\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.20\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a short value
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a short (jshort)
+ */
+jshort J_CallShortMethod(JNIEnv *env, jobject obj, jmethodID methodID, ...) {
+	va_list ap;
+	jshort retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallShortMethodV(env, obj, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a short. The parameters are
+ * passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a short (jshort)
+ */
+jshort J_CallShortMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jshort retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.21\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.22\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a short. The parameters are
+ * passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a short (jshort)
+ */
+jshort J_CallShortMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jshort retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.23\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.24\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns an int value
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return an int (jint)
+ */
+jint J_CallIntMethod(JNIEnv *env, jobject obj, jmethodID methodID, ...) {
+	va_list ap;
+	jint retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallIntMethodV(env, obj, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns an int. The parameters are
+ * passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return an int (jint)
+ */
+jint J_CallIntMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jint retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.25\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.26\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns an int. The parameters are
+ * passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return an int (jint)
+ */
+jint J_CallIntMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jint retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.27\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.28\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a long value
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a long (jlong)
+ */
+jlong J_CallLongMethod(JNIEnv *env, jobject obj, jmethodID methodID, ...) {
+	va_list ap;
+	jlong retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallLongMethodV(env, obj, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a long. The parameters are
+ * passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a long (jlong)
+ */
+jlong J_CallLongMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jlong retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.29\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.30\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jlong *)&(frame->stack[--frame->stackPointer-2]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a long. The parameters are
+ * passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a long (jlong)
+ */
+jlong J_CallLongMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jlong retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.31\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.32\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jlong *)&(frame->stack[frame->stackPointer-2]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a float value
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a float (jfloat)
+ */
+jfloat J_CallFloatMethod(JNIEnv *env, jobject obj, jmethodID methodID, ...) {
+	va_list ap;
+	jfloat retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallFloatMethodV(env, obj, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a float. The parameters are
+ * passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a float (jfloat)
+ */
+jfloat J_CallFloatMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jfloat retVal = 0.0;
+
+	if(!method) {
+Printf("jnienv.exception.33\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.34\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jfloat *)&(frame->stack[--frame->stackPointer]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a float. The parameters are
+ * passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a float (jfloat)
+ */
+jfloat J_CallFloatMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jfloat retVal = 0.0;
+
+	if(!method) {
+Printf("jnienv.exception.35\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.36\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jfloat *)&(frame->stack[--frame->stackPointer]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a double value
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a double (jdouble)
+ */
+jdouble J_CallDoubleMethod(JNIEnv *env, jobject obj, jmethodID methodID, ...) {
+	va_list ap;
+	jdouble retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallDoubleMethodV(env, obj, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a double. The parameters are
+ * passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a double (jdouble)
+ */
+jdouble J_CallDoubleMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jdouble retVal = 0.0;
+
+	if(!method) {
+Printf("jnienv.exception.37\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.38\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jdouble *)&(frame->stack[frame->stackPointer-2]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a double. The parameters are
+ * passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a double (jdouble)
+ */
+jdouble J_CallDoubleMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = FindVirtualMethod(env, (struct MethodInfo *)methodID, obj);
+	struct MethodFrame *frame;
+	jdouble retVal = 0.0;
+
+	if(!method) {
+Printf("jnienv.exception.39\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.40\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jdouble *)&(frame->stack[frame->stackPointer-2]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns void
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ */
+void J_CallNonvirtualVoidMethod(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+
+	va_start(ap, methodID);
+	J_CallNonvirtualVoidMethodV(env, obj, clazz, methodID, ap);
+	va_end(ap);
+}
+
+/**
+ * This method calls a non-virtual method that returns void. The parameters are
+ * passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ */
+void J_CallNonvirtualVoidMethodA(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+
+	if(!method) {
+Printf("jnienv.exception.41\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.42\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	RemoveFrame(env, frame);
+}
+
+/**
+ * This method calls a method that returns void. The parameters are
+ * passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ */
+void J_CallNonvirtualVoidMethodV(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+
+	if(!method) {
+Printf("jnienv.exception.43\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.44\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	RemoveFrame(env, frame);
+}
+
+/**
+ * This method calls a non-virtual method that returns a boolean
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a boolean (jboolean)
+ */
+jboolean	J_CallNonvirtualBooleanMethod(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jboolean retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallNonvirtualBooleanMethodV(env, obj, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a boolean.
+ * The parameters are passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a boolean (jboolean)
+ */
+jboolean	J_CallNonvirtualBooleanMethodA(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jboolean retVal = JNI_FALSE;
+
+	if(!method) {
+Printf("jnienv.exception.45\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.46\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a boolean.
+ * The parameters are passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a boolean (jboolean)
+ */
+jboolean	J_CallNonvirtualBooleanMethodV(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jboolean retVal = JNI_FALSE;
+
+	if(!method) {
+Printf("jnienv.exception.47\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.48\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a byte
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a byte (jbyte)
+ */
+jbyte	J_CallNonvirtualByteMethod(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jbyte retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallNonvirtualByteMethodV(env, obj, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a byte.
+ * The parameters are passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a byte (jbyte)
+ */
+jbyte	J_CallNonvirtualByteMethodA(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jbyte retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.49\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.50\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a byte.
+ * The parameters are passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a byte (jbyte)
+ */
+jbyte	J_CallNonvirtualByteMethodV(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jbyte retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.51\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.52\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a char
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a char (jchar)
+ */
+jchar	J_CallNonvirtualCharMethod(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jchar retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallNonvirtualCharMethodV(env, obj, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a char.
+ * The parameters are passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a char (jchar)
+ */
+jchar	J_CallNonvirtualCharMethodA(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jchar retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.53\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.54\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a char.
+ * The parameters are passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a char (jchar)
+ */
+jchar	J_CallNonvirtualCharMethodV(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jchar retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.55\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.56\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a short
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a short (jshort)
+ */
+jshort J_CallNonvirtualShortMethod(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jshort retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallNonvirtualShortMethodV(env, obj, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a short.
+ * The parameters are passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a short (jshort)
+ */
+jshort J_CallNonvirtualShortMethodA(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jshort retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.57\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.58\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a short.
+ * The parameters are passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a short (jshort)
+ */
+jshort J_CallNonvirtualShortMethodV(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jshort retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.59\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.60\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns an int
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return an int (jint)
+ */
+jint J_CallNonvirtualIntMethod(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jint retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallNonvirtualIntMethodV(env, obj, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns an int.
+ * The parameters are passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return an int (jint)
+ */
+jint J_CallNonvirtualIntMethodA(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jint retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.61\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.62\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns an int.
+ * The parameters are passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return an int (jint)
+ */
+jint J_CallNonvirtualIntMethodV(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jint retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.63\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.64\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a long
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a long (jlong)
+ */
+jlong	J_CallNonvirtualLongMethod(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jlong retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallNonvirtualLongMethodV(env, obj, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a long.
+ * The parameters are passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a long (jlong)
+ */
+jlong	J_CallNonvirtualLongMethodA(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jlong retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.65\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.66\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jlong *)&(frame->stack[frame->stackPointer-2]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a long.
+ * The parameters are passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a long (jlong)
+ */
+jlong	J_CallNonvirtualLongMethodV(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jlong retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.67\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.68\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jlong *)&(frame->stack[frame->stackPointer-2]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a float
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a float (jfloat)
+ */
+jfloat J_CallNonvirtualFloatMethod(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jfloat retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallNonvirtualFloatMethodV(env, obj, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a float.
+ * The parameters are passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a float (jfloat)
+ */
+jfloat J_CallNonvirtualFloatMethodA(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jfloat retVal = 0.0;
+
+	if(!method) {
+Printf("jnienv.exception.69\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.70\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jfloat *)&(frame->stack[--frame->stackPointer]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a float.
+ * The parameters are passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a float (jfloat)
+ */
+jfloat J_CallNonvirtualFloatMethodV(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jfloat retVal = 0.0;
+
+	if(!method) {
+Printf("jnienv.exception.71\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.72\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jfloat *)&(frame->stack[--frame->stackPointer]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a double
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return a double (jdouble)
+ */
+jdouble J_CallNonvirtualDoubleMethod(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jdouble retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallNonvirtualDoubleMethodV(env, obj, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns a double.
+ * The parameters are passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return a double (jdouble)
+ */
+jdouble J_CallNonvirtualDoubleMethodA(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jdouble retVal = 0.0;
+
+	if(!method) {
+Printf("jnienv.exception.73\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.74\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jdouble *)&(frame->stack[frame->stackPointer-2]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns a double.
+ * The parameters are passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return a double (jdouble)
+ */
+jdouble J_CallNonvirtualDoubleMethodV(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jdouble retVal = 0.0;
+
+	if(!method) {
+Printf("jnienv.exception.75\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.76\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jdouble *)&(frame->stack[frame->stackPointer-2]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns an object reference
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param ... the parameters for the method
+ * @return an object reference (jobject)
+ */
+jobject J_CallNonvirtualObjectMethod(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jobject retVal;
+
+	va_start(ap, methodID);
+	retVal = J_CallNonvirtualObjectMethodV(env, obj, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method calls a non-virtual method that returns an object reference.
+ * The parameters are passed as an array of jvalues.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (jvalue *) the arguments for the method
+ * @return an object reference (jobject)
+ */
+jobject J_CallNonvirtualObjectMethodA(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, jvalue *args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jobject retVal = NULL;
+
+	if(!method) {
+Printf("jnienv.exception.77\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.78\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 1);
+	frame->locals[0] = (int)obj;
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = (jobject)frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method calls a method that returns an object reference.
+ * The parameters are passed as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object in question
+ * @param clazz (jclass) the class in which to look for the method
+ * @param methodID (jmethodID) the method that should be called
+ * @param args (va_list) the arguments for the method
+ * @return an object reference (jobject)
+ */
+jobject J_CallNonvirtualObjectMethodV(JNIEnv *env, jobject obj, jclass clazz, jmethodID methodID, va_list args) {
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+	jobject retVal = NULL;
+
+	if(!method) {
+Printf("jnienv.exception.79\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.80\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+	// Push all arguments on frame stack
+	frame->locals[0] = (int)obj;
+	PushParametersV(env, method, frame, args, 1);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = (jobject)frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/************************************************************************
+ *
+ *  SSSS TTTTT  AAA  TTTTT III  CCCC FFFFF III EEEEE L     DDDD   SSSS
+ * S       T   A   A   T    I  C     F      I  E     L     D   D S
+ *  SSS    T   AAAAA   T    I  C     FFF    I  EEE   L     D   D  SSS
+ *     S   T   A   A   T    I  C     F      I  E     L     D   D     S
+ * SSSS    T   A   A   T   III  CCCC F     III EEEEE LLLLL DDDD  SSSS
+ *
+ ***********************************************************************/
+
+/**
+ * This method returns the identifier of a static field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class to search
+ * @param name (const char *) the name of the field
+ * @param sig (const char *) the type of the field
+ * @return the field identifier (jfieldID)
+ */
+jfieldID J_GetStaticFieldID(JNIEnv *env, jclass clazz, const char *name, const char *sig) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	int i;
+
+	for(i=0; i<clInfo->classVarCount; i++) {
+		if(!strcmp(clInfo->classVars[i].name, name) && !strcmp(clInfo->classVars[i].type, sig)) return (i+1);
+	}
+
+	return NULL;
+}
+
+/**
+ * This method returns the content of a static object field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param fieldID (jfieldID) the field
+ * @return the object content
+ */
+jobject J_GetStaticObjectField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.81\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return NULL;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	return clInfo->classVars[fieldID-1].value.l;
+}
+
+/**
+ * This method returns the content of a static boolean field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param fieldID (jfieldID) the field
+ * @return the boolean content
+ */
+jboolean J_GetStaticBooleanField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.82\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return JNI_FALSE;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	return clInfo->classVars[fieldID-1].value.z;
+}
+
+/**
+ * This method returns the content of a static byte field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param fieldID (jfieldID) the field
+ * @return the byte content
+ */
+jbyte J_GetStaticByteField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.83\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return 0;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	return clInfo->classVars[fieldID-1].value.b;
+}
+
+/**
+ * This method returns the content of a static char field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param fieldID (jfieldID) the field
+ * @return the char content
+ */
+jchar J_GetStaticCharField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.84\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return 0;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	return clInfo->classVars[fieldID-1].value.c;
+}
+
+/**
+ * This method returns the content of a static short field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param fieldID (jfieldID) the field
+ * @return the short content
+ */
+jshort J_GetStaticShortField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.85\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return 0;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	return clInfo->classVars[fieldID-1].value.s;
+}
+
+/**
+ * This method returns the content of a static int field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param fieldID (jfieldID) the field
+ * @return the int content
+ */
+jint J_GetStaticIntField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.86\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return 0;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	return clInfo->classVars[fieldID-1].value.i;
+}
+
+/**
+ * This method returns the content of a static long field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param fieldID (jfieldID) the field
+ * @return the long content
+ */
+jlong J_GetStaticLongField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.87\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return NULL;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	return clInfo->classVars[fieldID-1].value.j;
+}
+
+/**
+ * This method returns the content of a static float field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param fieldID (jfieldID) the field
+ * @return the float content
+ */
+jfloat J_GetStaticFloatField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.88\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return NULL;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	return clInfo->classVars[fieldID-1].value.f;
+}
+
+/**
+ * This method returns the content of a static double field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param fieldID (jfieldID) the field
+ * @return the object content
+ */
+jdouble J_GetStaticDoubleField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.89\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return NULL;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	return clInfo->classVars[fieldID-1].value.d;
+}
+
+/**
+ * This method sets the content of a static object field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param field (jfieldID) the field that is concerned
+ * @param value (jobject) the new value
+ */
+void J_SetStaticObjectField(JNIEnv *env, jclass clazz, jfieldID fieldID, jobject value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.90\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	clInfo->classVars[fieldID-1].value.l = value;
+}
+
+/**
+ * This method sets the content of a static boolean field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param field (jfieldID) the field that is concerned
+ * @param value (jboolean) the new value
+ */
+void J_SetStaticBooleanField(JNIEnv *env, jclass clazz, jfieldID fieldID, jboolean value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.91\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	clInfo->classVars[fieldID-1].value.z = value;
+}
+
+/**
+ * This method sets the content of a static byte field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param field (jfieldID) the field that is concerned
+ * @param value (jbyte) the new value
+ */
+void J_SetStaticByteField(JNIEnv *env, jclass clazz, jfieldID fieldID, jbyte value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.92\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	clInfo->classVars[fieldID-1].value.b = value;
+}
+
+/**
+ * This method sets the content of a static char field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param field (jfieldID) the field that is concerned
+ * @param value (jchar) the new value
+ */
+void J_SetStaticCharField(JNIEnv *env, jclass clazz, jfieldID fieldID, jchar value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.93\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	clInfo->classVars[fieldID-1].value.c = value;
+}
+
+/**
+ * This method sets the content of a static short field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param field (jfieldID) the field that is concerned
+ * @param value (jshort) the new value
+ */
+void J_SetStaticShortField(JNIEnv *env, jclass clazz, jfieldID fieldID, jshort value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.94\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	clInfo->classVars[fieldID-1].value.s = value;
+}
+
+/**
+ * This method sets the content of a static int field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param field (jfieldID) the field that is concerned
+ * @param value (jint) the new value
+ */
+void J_SetStaticIntField(JNIEnv *env, jclass clazz, jfieldID fieldID, jint value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.95\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	clInfo->classVars[fieldID-1].value.i = value;
+}
+
+/**
+ * This method sets the content of a static long field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param field (jfieldID) the field that is concerned
+ * @param value (jlong) the new value
+ */
+void J_SetStaticLongField(JNIEnv *env, jclass clazz, jfieldID fieldID, jlong value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.96\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	clInfo->classVars[fieldID-1].value.j = value;
+}
+
+/**
+ * This method sets the content of a static float field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param field (jfieldID) the field that is concerned
+ * @param value (jfloat) the new value
+ */
+void J_SetStaticFloatField(JNIEnv *env, jclass clazz, jfieldID fieldID, jfloat value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.97\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	clInfo->classVars[fieldID-1].value.f = value;
+}
+
+/**
+ * This method sets the content of a static double field
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param field (jfieldID) the field that is concerned
+ * @param value (jdouble) the new value
+ */
+void J_SetStaticDoubleField(JNIEnv *env, jclass clazz, jfieldID fieldID, jdouble value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+
+	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
+Printf("jnienv.exception.98\n");
+		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
+		return;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	clInfo->classVars[fieldID-1].value.d = value;
+}
+
+/************************************************************************
+ *
+ *  SSSS TTTTT  AAA  TTTTT III  CCCC M   M EEEEE TTTTT H   H  OOO  DDDD
+ * S       T   A   A   T    I  C     MM MM E       T   H   H O   O D   D
+ *  SSS    T   AAAAA   T    I  C     M M M EEE     T   HHHHH O   O D   D
+ *     S   T   A   A   T    I  C     M   M E       T   H   H O   O D   D
+ * SSSS    T   A   A   T   III  CCCC M   M EEEEE   T   H   H  OOO  DDDD
+ *
+ ***********************************************************************/
+
+/**
+ * This method returns the method ID for a static method
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class that should be searched
+ * @param name (const char *) the name of the method
+ * @param sig (const char *) the type of the method
+ * @return a method identifier (jmethodID)
+ */
+jmethodID J_GetStaticMethodID(JNIEnv *env, jclass clazz, const char *name, const char *sig) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	int i;
+
+	for(i=0; i<clInfo->methodCount; i++) {
+		if(clInfo->methods[i].flags & METHOD_FLAG_STATIC) {
+			if(!strcmp(clInfo->methods[i].name, name) && !strcmp(clInfo->methods[i].type, sig)) return (jmethodID)(&clInfo->methods[i]);
+		}
+	}
+        // Check superclasses
+        if(clInfo->superClass)
+            return J_GetStaticMethodID(env, clInfo->superClass, name, sig);
+        else {
+Printf("jnienv.exception.99\n");
+    	    RaiseException(env, "java/lang/NoSuchMethodError", NULL);
+            return NULL;
+        }
+}
+
+/**
+ * This method runs a static method that returns void.
+ * The parameters are passed in the ellipse
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param ... other parameters
+ */
+void J_CallStaticVoidMethod(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+
+	va_start(ap, methodID);
+	J_CallStaticVoidMethodV(env, clazz, methodID, ap);
+	va_end(ap);
+}
+
+/**
+ * This method runs a static method that returns void.
+ * The parameters are passed as an array of jvalues
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (jvalue *) the parameters for the method
+ */
+void J_CallStaticVoidMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE) clazz);
+
+	if(!method) {
+Printf("jnienv.exception.100\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.101\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	RemoveFrame(env, frame);
+}
+
+/**
+ * This method runs a static method that returns void.
+ * The parameters are passes as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (va_list) the parameters for the method
+ */
+void J_CallStaticVoidMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_list args) {
+	JavaVM *vm = (JavaVM *)((*env)->reserved0);
+        struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE) clazz);
+
+	if(!method) {
+Printf("jnienv.exception.102\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.103\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersV(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	RemoveFrame(env, frame);
+}
+
+/**
+ * This method runs a static method that returns an object reference.
+ * The parameters are passed in the ellipse
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param ... other parameters
+ * @return the object reference (jobject)
+ */
+jobject J_CallStaticObjectMethod(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jobject retVal = NULL;
+
+	va_start(ap, methodID);
+	retVal = J_CallStaticObjectMethodV(env, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns an object reference.
+ * The parameters are passed as an array of jvalues
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (jvalue *) the parameters for the method
+ * @return the object reference (jobject)
+ */
+jobject J_CallStaticObjectMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jobject retVal = NULL;
+
+	if(!method) {
+Printf("jnienv.exception.104\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.105\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = (jobject)frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns an object reference.
+ * The parameters are passes as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (va_list) the parameters for the method
+ * @return the object reference (jobject)
+ */
+jobject J_CallStaticObjectMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_list args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jobject retVal = NULL;
+
+	if(!method) {
+Printf("jnienv.exception.106\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.107\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersV(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = (jobject)frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a boolean.
+ * The parameters are passed in the ellipse
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param ... other parameters
+ * @return a boolean (jboolean)
+ */
+jboolean J_CallStaticBooleanMethod(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jboolean retVal = JNI_FALSE;
+
+	va_start(ap, methodID);
+	retVal = J_CallStaticBooleanMethodV(env, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a boolean.
+ * The parameters are passed as an array of jvalues
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (jvalue *) the parameters for the method
+ * @return a boolean (jboolean)
+ */
+jboolean J_CallStaticBooleanMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jboolean retVal = JNI_FALSE;
+
+	if(!method) {
+Printf("jnienv.exception.108\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.109\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a boolean.
+ * The parameters are passes as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (va_list) the parameters for the method
+ * @return a boolean (jboolean)
+ */
+jboolean J_CallStaticBooleanMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_list args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jboolean retVal = JNI_FALSE;
+
+	if(!method) {
+Printf("jnienv.exception.110\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.111\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersV(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a byte.
+ * The parameters are passed in the ellipse
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param ... other parameters
+ * @return a byte (jbyte)
+ */
+jbyte J_CallStaticByteMethod(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jbyte retVal = 0;
+
+	va_start(ap, methodID);
+	retVal = J_CallStaticByteMethodV(env, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a byte.
+ * The parameters are passed as an array of jvalues
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (jvalue *) the parameters for the method
+ * @return a byte (jbyte)
+ */
+jbyte J_CallStaticByteMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jbyte retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.112\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.113\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a byte.
+ * The parameters are passes as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (va_list) the parameters for the method
+ * @return a byte (jbyte)
+ */
+jbyte J_CallStaticByteMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_list args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jbyte retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.114\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.115\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersV(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a char.
+ * The parameters are passed in the ellipse
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param ... other parameters
+ * @return a char (jchar)
+ */
+jchar J_CallStaticCharMethod(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jchar retVal = 0;
+
+	va_start(ap, methodID);
+	retVal = J_CallStaticCharMethodV(env, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a char.
+ * The parameters are passed as an array of jvalues
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (jvalue *) the parameters for the method
+ * @return a char (jchar)
+ */
+jchar J_CallStaticCharMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jchar retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.116\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.117\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a char.
+ * The parameters are passes as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (va_list) the parameters for the method
+ * @return a char (jchar)
+ */
+jchar J_CallStaticCharMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_list args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jchar retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.118\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.119\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersV(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a short.
+ * The parameters are passed in the ellipse
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param ... other parameters
+ * @return a short (jshort)
+ */
+jshort J_CallStaticShortMethod(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jshort retVal = 0;
+
+	va_start(ap, methodID);
+	retVal = J_CallStaticShortMethodV(env, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a short.
+ * The parameters are passed as an array of jvalues
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (jvalue *) the parameters for the method
+ * @return a short (jshort)
+ */
+jshort J_CallStaticShortMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jshort retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.120\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.121\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a short.
+ * The parameters are passes as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (va_list) the parameters for the method
+ * @return a short (jshort)
+ */
+jshort J_CallStaticShortMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_list args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jshort retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.122\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.123\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersV(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a int.
+ * The parameters are passed in the ellipse
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param ... other parameters
+ * @return a int (jint)
+ */
+jint J_CallStaticIntMethod(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jint retVal = 0;
+
+	va_start(ap, methodID);
+	retVal = J_CallStaticIntMethodV(env, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns an int .
+ * The parameters are passed as an array of jvalues
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (jvalue *) the parameters for the method
+ * @return an int (jint)
+ */
+jint J_CallStaticIntMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jint retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.124\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.125\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns an int.
+ * The parameters are passes as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (va_list) the parameters for the method
+ * @return a int (jint)
+ */
+jint J_CallStaticIntMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_list args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jint retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.126\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.127\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersV(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = frame->stack[--frame->stackPointer];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a long.
+ * The parameters are passed in the ellipse
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param ... other parameters
+ * @return a long (jlong)
+ */
+jlong J_CallStaticLongMethod(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jlong retVal = 0;
+
+	va_start(ap, methodID);
+	retVal = J_CallStaticLongMethodV(env, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a long.
+ * The parameters are passed as an array of jvalues
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (jvalue *) the parameters for the method
+ * @return a long (jlong)
+ */
+jlong J_CallStaticLongMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jlong retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.128\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.129\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jlong *)&(frame->stack[frame->stackPointer-2]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a long.
+ * The parameters are passes as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (va_list) the parameters for the method
+ * @return a long (jlong)
+ */
+jlong J_CallStaticLongMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_list args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jlong retVal = 0;
+
+	if(!method) {
+Printf("jnienv.exception.130\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.131\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersV(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jlong *)&(frame->stack[frame->stackPointer-2]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a float.
+ * The parameters are passed in the ellipse
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param ... other parameters
+ * @return a float (jfloat)
+ */
+jfloat J_CallStaticFloatMethod(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jfloat retVal = 0.0;
+
+	va_start(ap, methodID);
+	retVal = J_CallStaticFloatMethodV(env, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a float.
+ * The parameters are passed as an array of jvalues
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (jvalue *) the parameters for the method
+ * @return a float (jfloat)
+ */
+jfloat J_CallStaticFloatMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jfloat retVal = 0.0;
+
+	if(!method) {
+Printf("jnienv.exception.132\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.133\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jfloat *)&(frame->stack[--frame->stackPointer]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a float.
+ * The parameters are passes as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (va_list) the parameters for the method
+ * @return a float (jfloat)
+ */
+jfloat J_CallStaticFloatMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_list args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jfloat retVal = 0.0;
+
+	if(!method) {
+Printf("jnienv.exception.134\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.135\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersV(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jfloat *)&(frame->stack[--frame->stackPointer]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a double.
+ * The parameters are passed in the ellipse
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param ... other parameters
+ * @return a double (jdouble)
+ */
+jdouble J_CallStaticDoubleMethod(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
+	va_list ap;
+	jdouble retVal = 0.0;
+
+	va_start(ap, methodID);
+	retVal = J_CallStaticDoubleMethodV(env, clazz, methodID, ap);
+	va_end(ap);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a double.
+ * The parameters are passed as an array of jvalues
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (jvalue *) the parameters for the method
+ * @return a double (jdouble)
+ */
+jdouble J_CallStaticDoubleMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jdouble retVal = 0.0;
+
+	if(!method) {
+Printf("jnienv.exception.136\n");
+		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.137\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersA(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jdouble *)&(frame->stack[frame->stackPointer-2]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/**
+ * This method runs a static method that returns a double.
+ * The parameters are passes as a va_list
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class in question
+ * @param methodID (jmethodID) the method to run
+ * @param args (va_list) the parameters for the method
+ * @return a double (jdouble)
+ */
+jdouble J_CallStaticDoubleMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_list args) {
+        JavaVM *vm = (JavaVM *)((*env)->reserved0);
+	struct MethodInfo *method = (struct MethodInfo *)(*env)->GetStaticMethodID(env, clazz, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+	struct MethodFrame *frame;
+        struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	jdouble retVal = 0.0;
+
+	if(!method) {
+Printf("jnienv.exception.138\n");
+		RaiseException(env, "java/lang/NoS      uchMethodException", NULL);
+		return retVal;
+	}
+	frame = CreateNewFrame(env, method);
+	if(!frame) {
+Printf("jnienv.exception.139\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return retVal;
+	}
+
+        // Check if class needs to be initialized
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+
+	// Push all arguments on frame stack
+	PushParametersV(env, method, frame, args, 0);
+
+	// Run Method
+	RunMethod(env, method, frame);
+	retVal = ((jdouble *)&(frame->stack[frame->stackPointer-2]))[0];
+	RemoveFrame(env, frame);
+
+	return retVal;
+}
+
+/************************************************************************
+ *
+ *  SSSS TTTTT RRRR  III N   N  GGGG  OOO  PPPP   SSSS
+ * S       T   R   R  I  NN  N G     O   O P   P S
+ *  SSS    T   RRRR   I  N N N G  GG O   O PPPP   SSS
+ *     S   T   R   R  I  N  NN G   G O   O P         S
+ * SSSS    T   R   R III N   N  GGGG  OOO  P     SSSS
+ *
+ ***********************************************************************/
+
+/**
+ * This method generates a new String Object off an array of java chars.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param unicodeChars (const jchar *) the char content
+ * @param len (jsize) the length of the string
+ * @return the new string object (jstring)
+ */
+jstring J_NewString(JNIEnv *env, const jchar *unicodeChars, jsize len) {
+	jcharArray arr = (*env)->NewCharArray(env, len);
+	jclass strCls = (*env)->FindClass(env, "java/lang/String");
+	jmethodID method = (*env)->GetMethodID(env, strCls, "<init>", "([C)V");
+	jobject retVal = (*env)->AllocObject(env, strCls);
+	jvalue value;
+
+	value.l = arr;
+	(*env)->SetCharArrayRegion(env, arr, 0, len, (jchar *)unicodeChars);
+
+	(*env)->CallVoidMethodA(env, retVal, method, &value);
+
+	return retVal;
+}
+
+/**
+ * This method returns the length of a string
+ *
+ * @param env (JNIEnv *) the environment
+ * @param string (jstring) the string object
+ * @return the length of the string
+ */
+jsize J_GetStringLength(JNIEnv *env, jstring string) {
+    // Alternative: Use "count" variable
+    jclass clazz = (*env)->GetObjectClass(env, string);
+    jfieldID fieldID = (*env)->GetFieldID(env, clazz, "count", "I");
+    int retVal = 0;
+    if (!clazz || !fieldID) {
+        printf("Error, string class: %x, field id: %x\n", (int)clazz, (int)fieldID);
+        return 0;
+    }
+
+    retVal = (*env)->GetIntField(env, string, fieldID);
+    return retVal;
+
+/*	  jclass clazz = (*env)->GetObjectClass(env, string);
+	jmethodID method;
+	jint retVal = 0;
+	
+	if(!clazz) {
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return retVal;
+	}
+	method = (*env)->GetMethodID(env, clazz, "length", "()I");
+	if(!method) {
+		RaiseException(env, "java/lang/ClassCastException", NULL);
+		return retVal;
+	}
+
+	retVal = (*env)->CallIntMethod(env, string, method);
+	return retVal;*/
+}
+
+/**
+ * This method returns the content of the string as an array of chars
+ *
+ * @param env (JNIEnv *) the environment
+ * @param string (jstring) the string object
+ * @param isCopy (jboolean *) a flag
+ * @return the string content (const jchar *)
+ */
+const jchar *J_GetStringChars(JNIEnv *env, jstring string, jboolean *isCopy) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	jclass clazz = (*env)->GetObjectClass(env, string);
+	jmethodID method;
+	jobject obj = NULL;
+	struct ArrayObjectInfo *arrObjInf = NULL;
+
+	if(isCopy) *isCopy = JNI_FALSE;
+	if(!clazz) {
+Printf("jnienv.exception.140\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return NULL;
+	}
+	method = (*env)->GetMethodID(env, clazz, "toCharArray", "()[C");
+	if(!method) {
+Printf("jnienv.exception.141\n");
+		RaiseException(env, "java/lang/ClassCastException", NULL);
+		return NULL;
+	}
+
+	// Run "toCharArray()" to get the array
+	obj = (*env)->CallObjectMethodA(env, string, method, NULL);
+	if(!obj) {
+Printf("jnienv.exception.142\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return NULL;
+	}
+
+	arrObjInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	if(!arrObjInf) {
+Printf("jnienv.exception.143\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return NULL;
+	}
+
+	return (jchar *)((int)arrObjInf + arrObjInf->arrayStartOffset);
+}
+
+/**
+ * This method releases any locked array from a GetStringChars request
+ *
+ * @param env (JNIEnv *) the environment
+ * @param string (jstring) the string
+ * @param chars (const jchar *) the char array that can be released
+ */
+void J_ReleaseStringChars(JNIEnv *env, jstring string, const jchar *chars) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	jclass clazz = (*env)->GetObjectClass(env, string);
+	jmethodID method;
+	jobject obj = NULL;
+	struct ArrayObjectInfo *arrObjInf = NULL;
+
+	if(!clazz) {
+Printf("jnienv.exception.144\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+	method = (*env)->GetMethodID(env, clazz, "toCharArray", "()[C");
+	if(!method) {
+Printf("jnienv.exception.145\n");
+		RaiseException(env, "java/lang/ClassCastException", NULL);
+		return;
+	}
+
+	// Run "toCharArray()" to get the array
+	obj = (*env)->CallObjectMethodA(env, string, method, NULL);
+	if(!obj) {
+Printf("jnienv.exception.146\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+	arrObjInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)obj);
+	if(!arrObjInf) {
+Printf("jnienv.exception.147\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+	if(((jchar *)((int)arrObjInf + arrObjInf->arrayStartOffset)) == chars)
+		UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+}
+
+/**
+ * This method creates a new string off a UTF8 encoded array
+ *
+ * @param env (JNIEnv *) the environment
+ * @param bytes (const char *) the null-terminated UTF8 String
+ * @return the string object (jstring)
+ */
+jstring J_NewStringUTF(JNIEnv *env, const char *bytes) {
+	int javaStrLen = 0;
+	char *buf = (char *)bytes;
+	jcharArray arr;
+	jclass strCls = (*env)->FindClass(env, "java/lang/String");
+	jmethodID method = (*env)->GetMethodID(env, strCls, "<init>", "([C)V");
+	jobject retVal = (*env)->AllocObject(env, strCls);
+	jvalue value;
+	jchar javaChr;
+	int i=0;
+
+	// First, calculate string length for java string
+	while(*buf) {
+		if((*buf & 0xF0) == 0xE0) buf+=3;	// step over two
+		else if((*buf & 0xE0) == 0xC0) buf+=2;	// step over one
+		else buf++;
+		javaStrLen++;
+	}
+
+	// Now request an array of the given length
+	arr = (*env)->NewCharArray(env, javaStrLen);
+	if(!arr) {
+Printf("jnienv.exception.148\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return NULL;
+	}
+
+	value.l = arr;
+	// Fill array
+	buf = (char *)bytes;
+	while(*buf) {
+		if((*buf & 0xF0) == 0xE0) {
+			javaChr = (((unsigned short)(buf[0] & 0xF))<<12) + (((unsigned short)(buf[1] & 0x3F))<<6) + (((unsigned short)(buf[2] & 0x3F)));
+			buf+=3;
+		}
+		else if((*buf & 0xE0) == 0xC0) {
+			javaChr = (((unsigned short)(buf[0] & 0x1F))<<6) + (((unsigned short)(buf[1] & 0x3F)));
+			buf+=2;
+		}
+		else {
+			javaChr = ((unsigned short)*buf);
+			buf++;
+		}
+
+		(*env)->SetCharArrayRegion(env, arr, i++, 1, (jchar *)&javaChr);
+	}
+
+	(*env)->CallVoidMethodA(env, retVal, method, &value);
+
+	return retVal;
+}
+
+/**
+ * This method returns the length that will be required when encoding a
+ * String as UTF8.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param string (jstring) the string
+ * @return the utf8-size required (jsize)
+ */
+jsize J_GetStringUTFLength(JNIEnv *env, jstring string) {
+	const jchar *content = (*env)->GetStringChars(env, string, NULL);
+	int javaLen = (*env)->GetStringLength(env, string);
+	int i;
+	int counter = 0;
+
+	if(*content) {
+		for(i=0; i<javaLen; i++) {
+			if((content[i] == 0) || (((content[i] >= 0x0080) && (content[i] <= 0x07FF))))
+				counter += 2;
+			else if(content[i] >= 0x0800)
+				counter += 3;
+			else
+				counter ++;
+		}
+	}
+
+	(*env)->ReleaseStringChars(env, string, content);
+
+	return counter;
+}
+
+/**
+ * This method returns the content of a string encoded as an array of
+ * 8bit chars using UTF8.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param string (jstring) the string
+ * @param isCopy (jboolean *) a copy flag
+ * @return a link to the char array (const char *)
+ */
+const char *J_GetStringUTFChars(JNIEnv *env, jstring string, jboolean *isCopy) {
+	int utfLen = (*env)->GetStringUTFLength(env, string);
+	int javaLen = (*env)->GetStringLength(env, string);
+	char *retVal = NULL;
+	const jchar *content = (*env)->GetStringChars(env, string, NULL);
+	int i;
+	int pos=0;
+
+	// Reserve from "regular" memory !!!!
+	retVal = OSAllocMemory(utfLen+1);
+	if(retVal) {
+		// Fill content
+		for(i=0; i<javaLen; i++) {
+			if(content[i] >= 0x0800) {
+				retVal[pos++] = ((content[i]>>12) & 0x0F) | 0xE0;
+				retVal[pos++] = ((content[i]>>6) & 0x3F) | 0x80;
+				retVal[pos++] = (content[i] & 0x3F) | 0x80;
+			}
+			else if((content[i] == 0) || ((content[i] >= 0x0080) && (content[i] <= 0x07FF))){
+				retVal[pos++] = ((content[i]>>6) &0x1F) | 0xC0;
+				retVal[pos++] = (content[i] & 0x3F) | 0x80;
+			}
+			else {
+				retVal[pos++] = (unsigned char)content[i];
+			}
+		}
+                retVal[pos++] = 0;
+	}
+
+	(*env)->ReleaseStringChars(env, string, content);
+	return retVal;
+}
+
+/**
+ * This method releases anything related to a previous GetStringUTFChars
+ * call.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param string (jstring) the string
+ * @param utf (const char *) the string link
+ */
+void J_ReleaseStringUTFChars(JNIEnv *env, jstring string, const char *utf) {
+	OSFreeMemory((void *)utf);
+}
+
+/************************************************************************
+ *
+ *  AAA  RRRR  RRRR   AAA  Y   Y  OOO  PPPP   SSSS
+ * A   A R   R R   R A   A Y   Y O   O P   P S
+ * AAAAA RRRR  RRRR  AAAAA  Y Y  O   O PPPP   SSS
+ * A   A R   R R   R A   A   Y   O   O P         S
+ * A   A R   R R   R A   A   Y    OOO  P     SSSS
+ *
+ ***********************************************************************/
+
+/**
+ * This method returns the length of an array
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jarray) the array
+ * @return the size of the array (jsize)
+ */
+jsize J_GetArrayLength(JNIEnv *env, jarray array) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *objInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jsize retVal = 0;
+
+	if(!objInf) {
+Printf("jnienv.exception.149\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return retVal;
+	}
+
+	retVal = objInf->arrayLength;
+//        printf("Obtaining array length of: %i\n", retVal);
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+
+	return retVal;
+}
+
+/**
+ * This method creates a new object array with a given size and fills
+ * all entries with a certain preset
+ *
+ * @param env (JNIEnv *) the environment
+ * @param length (jsize) the length of the array
+ * @param elementClass (jclass)
+ * @param initialElement (jobject) the initializer
+ * @return the object array (jobjectArray)
+ */
+jobjectArray J_NewObjectArray(JNIEnv *env, jsize length, jclass elementClass, jobject initialElement) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	jclass clazz;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)elementClass);
+	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + 20 + (length * sizeof(jobject)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+	struct ArrayObjectInfo *objInf;
+	int i;
+	unsigned char *buf;
+	jobject *buf2;
+        char *arrayClassName;
+        HEAPHANDLE nameH = RequestHeapMem(*vm, strlen(clInfo->className)+4, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+
+        if(!nameH) return NULL;
+	if(!h) return NULL;
+	objInf = LockHeapMem(*vm, h);
+	if(!objInf) return NULL;
+        arrayClassName = (char *)GetHeapAddress(*vm, nameH);
+        if(!arrayClassName) {
+            UnlockHeapMem(*vm, h);
+            return NULL;
+        }
+
+        strcpy(arrayClassName, "[L");
+        strcat(arrayClassName, clInfo->className);
+        strcat(arrayClassName, ";");
+        clazz = (*env)->FindClass(env, arrayClassName);
+
+	objInf->object.clazz = (HEAPHANDLE)clazz;
+	InitializeLock(vm, &(objInf->object.lock));
+        objInf->object.isFinalized = 0;
+	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
+	objInf->object.instanceVarCount = 20; //clInfo->instanceVarEnd;
+
+	objInf->flags = ARRAY_TYPE_REF;
+	objInf->elementClass = elementClass;
+	objInf->arrayLength = length;
+	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo) + objInf->object.instanceVarCount;
+
+	// Initializing object variables to zero
+	buf = (unsigned char *)((int)objInf + objInf->object.instanceVarStart);
+	for(i=0; i<20; buf[i++] = 0);
+
+	// Initialize array elements
+	buf2 = (jobject *)((int)objInf + objInf->arrayStartOffset);
+	for(i=0; i<length; buf2[i++] = initialElement);
+
+	UnlockHeapMem(*vm, h);
+
+	return h;
+}
+
+/**
+ * This method returns an element at a certain position in an object array
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jobjectArray) the array
+ * @param index (jsize) the element number
+ * @return the element (jobject)
+ */
+jobject J_GetObjectArrayElement(JNIEnv *env, jobjectArray array, jsize index) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *objInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jobject retVal = NULL;
+
+	if(!objInf) {
+Printf("jnienv.exception.150\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return retVal;
+	}
+
+	if((index < 0) || (index >= objInf->arrayLength)) {
+Printf("jnienv.exception.151\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		return retVal;
+	}
+
+	// Return array element
+	retVal = ((jobject *)((int)objInf + objInf->arrayStartOffset))[index];
+	UnlockHeapMem(*vm, array);
+
+	return retVal;
+}
+
+/**
+ * This method sets the value of an object array at a given index
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jobjectArray) the array
+ * @param index (jsize) the index in the array
+ * @param value (jobject) the new value
+ */
+void J_SetObjectArrayElement(JNIEnv *env, jobjectArray array, jsize index, jobject value) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *objInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jclass objCls = (*env)->GetObjectClass(env, value);
+
+	if(!objInf) {
+Printf("jnienv.exception.152\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((index < 0) || (index >= objInf->arrayLength)) {
+Printf("jnienv.exception.153\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		return;
+	}
+	// Check if class is assignable
+	if((*env)->IsAssignableFrom(env, objCls, objInf->elementClass) != JNI_TRUE) {
+Printf("jnienv.exception.154\n");
+		RaiseException(env, "java/lang/ArrayStoreException", NULL);
+		UnlockHeapMem(*vm, array);
+		return;
+	}
+	// Set array element
+	((jobject *)((int)objInf + objInf->arrayStartOffset))[index] = value;
+	UnlockHeapMem(*vm, array);
+}
+
+/**
+ * This method creates a new array of booleans
+ *
+ * @param env (JNIEnv *) the environment
+ * @param length (jsize) the number of elements
+ * @return the array (jbooleanArray)
+ */
+jbooleanArray J_NewBooleanArray(JNIEnv *env, jsize length) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+        jclass clazz = (*env)->FindClass(env, "[Z");
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + clInfo->instanceVarEnd + (length * sizeof(jboolean)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+	struct ArrayObjectInfo *objInf;
+	int i;
+	unsigned char *buf;
+	jboolean *buf2;
+
+	if(!h) return NULL;
+	objInf = LockHeapMem(*vm, h);
+	if(!objInf) return NULL;
+
+	objInf->object.clazz = (HEAPHANDLE)clazz;
+	InitializeLock(vm, &(objInf->object.lock));
+	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
+	objInf->object.instanceVarCount = clInfo->instanceVarEnd;
+
+	objInf->flags = ARRAY_TYPE_BOOLEAN;
+	objInf->elementClass = NULL;
+	objInf->arrayLength = length;
+	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo) + objInf->object.instanceVarCount;
+
+	// Initializing object variables to zero
+	buf = (unsigned char *)((int)objInf + objInf->object.instanceVarStart);
+	for(i=0; i<clInfo->instanceVarEnd; buf[i++] = 0);
+
+	// Initialize array elements
+	buf2 = (jboolean *)((int)objInf + objInf->arrayStartOffset);
+	for(i=0; i<length; buf2[i++] = JNI_FALSE);
+
+	UnlockHeapMem(*vm, h);
+
+	return h;
+}
+
+/**
+ * This method creates a new array of bytes
+ *
+ * @param env (JNIEnv *) the environment
+ * @param length (jsize) the number of elements
+ * @return the array (jbyteArray)
+ */
+jbyteArray J_NewByteArray(JNIEnv *env, jsize length) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+        jclass clazz = (*env)->FindClass(env, "[B");
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + clInfo->instanceVarEnd + (length * sizeof(jbyte)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+	struct ArrayObjectInfo *objInf;
+	int i;
+	unsigned char *buf;
+	jbyte *buf2;
+
+	if(!h) return NULL;
+	objInf = LockHeapMem(*vm, h);
+	if(!objInf) return NULL;
+
+	objInf->object.clazz = (HEAPHANDLE)clazz;
+	InitializeLock(vm, &(objInf->object.lock));
+	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
+	objInf->object.instanceVarCount = clInfo->instanceVarEnd;
+
+	objInf->flags = ARRAY_TYPE_BYTE;
+	objInf->elementClass = NULL;
+	objInf->arrayLength = length;
+	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo) + objInf->object.instanceVarCount;
+
+	// Initializing object variables to zero
+	buf = (unsigned char *)((int)objInf + objInf->object.instanceVarStart);
+	for(i=0; i<clInfo->instanceVarEnd; buf[i++] = 0);
+
+	// Initialize array elements
+	buf2 = (jbyte *)((int)objInf + objInf->arrayStartOffset);
+	for(i=0; i<length; buf2[i++] = 0);
+
+	UnlockHeapMem(*vm, h);
+
+	return h;
+}
+
+/**
+ * This method creates a new array of chars
+ *
+ * @param env (JNIEnv *) the environment
+ * @param length (jsize) the number of elements
+ * @return the array (jcharArray)
+ */
+jcharArray J_NewCharArray(JNIEnv *env, jsize length) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+        jclass clazz = (*env)->FindClass(env, "[C");
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + clInfo->instanceVarEnd + (length * sizeof(jchar)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+	struct ArrayObjectInfo *objInf;
+	int i;
+	unsigned char *buf;
+	jchar *buf2;
+
+	if(!h) return NULL;
+	objInf = LockHeapMem(*vm, h);
+	if(!objInf) return NULL;
+
+	objInf->object.clazz = (HEAPHANDLE)clazz;
+	InitializeLock(vm, &(objInf->object.lock));
+	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
+	objInf->object.instanceVarCount = clInfo->instanceVarEnd;
+
+	objInf->flags = ARRAY_TYPE_CHAR;
+	objInf->elementClass = NULL;
+	objInf->arrayLength = length;
+	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo) + objInf->object.instanceVarCount;
+
+	// Initializing object variables to zero
+	buf = (unsigned char *)((int)objInf + objInf->object.instanceVarStart);
+	for(i=0; i<clInfo->instanceVarEnd; buf[i++] = 0);
+
+	// Initialize array elements
+	buf2 = (jchar *)((int)objInf + objInf->arrayStartOffset);
+	for(i=0; i<length; buf2[i++] = 0);
+
+	UnlockHeapMem(*vm, h);
+
+	return h;
+}
+
+/**
+ * This method creates a new array of shorts
+ *
+ * @param env (JNIEnv *) the environment
+ * @param length (jsize) the number of elements
+ * @return the array (jshortArray)
+ */
+jshortArray J_NewShortArray(JNIEnv *env, jsize length) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+        jclass clazz = (*env)->FindClass(env, "[S");
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + clInfo->instanceVarEnd + (length * sizeof(jshort)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+	struct ArrayObjectInfo *objInf;
+	int i;
+	unsigned char *buf;
+	jshort *buf2;
+
+	if(!h) return NULL;
+	objInf = LockHeapMem(*vm, h);
+	if(!objInf) return NULL;
+
+	objInf->object.clazz = (HEAPHANDLE)clazz;
+	InitializeLock(vm, &(objInf->object.lock));
+	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
+	objInf->object.instanceVarCount = clInfo->instanceVarEnd;
+
+	objInf->flags = ARRAY_TYPE_SHORT;
+	objInf->elementClass = NULL;
+	objInf->arrayLength = length;
+	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo) + objInf->object.instanceVarCount;
+
+	// Initializing object variables to zero
+	buf = (unsigned char *)((int)objInf + objInf->object.instanceVarStart);
+	for(i=0; i<clInfo->instanceVarEnd; buf[i++] = 0);
+
+	// Initialize array elements
+	buf2 = (jshort *)((int)objInf + objInf->arrayStartOffset);
+	for(i=0; i<length; buf2[i++] = 0);
+
+	UnlockHeapMem(*vm, h);
+
+	return h;
+}
+
+/**
+ * This method creates a new array of ints
+ *
+ * @param env (JNIEnv *) the environment
+ * @param length (jsize) the number of elements
+ * @return the array (jintArray)
+ */
+jintArray J_NewIntArray(JNIEnv *env, jsize length) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+        jclass clazz = (*env)->FindClass(env, "[I");
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + clInfo->instanceVarEnd + (length * sizeof(jint)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+	struct ArrayObjectInfo *objInf;
+	int i;
+	unsigned char *buf;
+	jint *buf2;
+
+	if(!h) return NULL;
+	objInf = LockHeapMem(*vm, h);
+	if(!objInf) return NULL;
+
+	objInf->object.clazz = (HEAPHANDLE)clazz;
+	InitializeLock(vm, &(objInf->object.lock));
+	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
+	objInf->object.instanceVarCount = clInfo->instanceVarEnd;
+
+	objInf->flags = ARRAY_TYPE_INT;
+	objInf->elementClass = NULL;
+	objInf->arrayLength = length;
+	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo) + objInf->object.instanceVarCount;
+
+	// Initializing object variables to zero
+	buf = (unsigned char *)((int)objInf + objInf->object.instanceVarStart);
+	for(i=0; i<clInfo->instanceVarEnd; buf[i++] = 0);
+
+	// Initialize array elements
+	buf2 = (jint *)((int)objInf + objInf->arrayStartOffset);
+	for(i=0; i<length; buf2[i++] = 0);
+
+	UnlockHeapMem(*vm, h);
+
+	return h;
+}
+
+/**
+ * This method creates a new array of longs
+ *
+ * @param env (JNIEnv *) the environment
+ * @param length (jsize) the number of elements
+ * @return the array (jlongArray)
+ */
+jlongArray J_NewLongArray(JNIEnv *env, jsize length) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+        jclass clazz = (*env)->FindClass(env, "[J");
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + clInfo->instanceVarEnd + (length * sizeof(jlong)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+	struct ArrayObjectInfo *objInf;
+	int i;
+	unsigned char *buf;
+	jlong *buf2;
+
+	if(!h) return NULL;
+	objInf = LockHeapMem(*vm, h);
+	if(!objInf) return NULL;
+
+	objInf->object.clazz = (HEAPHANDLE)clazz;
+	InitializeLock(vm, &(objInf->object.lock));
+	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
+	objInf->object.instanceVarCount = clInfo->instanceVarEnd;
+
+	objInf->flags = ARRAY_TYPE_LONG;
+	objInf->elementClass = NULL;
+	objInf->arrayLength = length;
+	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo) + objInf->object.instanceVarCount;
+
+	// Initializing object variables to zero
+	buf = (unsigned char *)((int)objInf + objInf->object.instanceVarStart);
+	for(i=0; i<clInfo->instanceVarEnd; buf[i++] = 0);
+
+	// Initialize array elements
+	buf2 = (jlong *)((int)objInf + objInf->arrayStartOffset);
+	for(i=0; i<length; buf2[i++] = 0);
+
+	UnlockHeapMem(*vm, h);
+
+	return h;
+}
+
+/**
+ * This method creates a new array of floats
+ *
+ * @param env (JNIEnv *) the environment
+ * @param length (jsize) the number of elements
+ * @return the array (jfloatArray)
+ */
+jfloatArray J_NewFloatArray(JNIEnv *env, jsize length) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+        jclass clazz = (*env)->FindClass(env, "[F");
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + clInfo->instanceVarEnd + (length * sizeof(jfloat)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+	struct ArrayObjectInfo *objInf;
+	int i;
+	unsigned char *buf;
+	jfloat *buf2;
+
+	if(!h) return NULL;
+	objInf = LockHeapMem(*vm, h);
+	if(!objInf) return NULL;
+
+	objInf->object.clazz = (HEAPHANDLE)clazz;
+	InitializeLock(vm, &(objInf->object.lock));
+	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
+	objInf->object.instanceVarCount = clInfo->instanceVarEnd;
+
+	objInf->flags = ARRAY_TYPE_FLOAT;
+	objInf->elementClass = NULL;
+	objInf->arrayLength = length;
+	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo) + objInf->object.instanceVarCount;
+
+	// Initializing object variables to zero
+	buf = (unsigned char *)((int)objInf + objInf->object.instanceVarStart);
+	for(i=0; i<clInfo->instanceVarEnd; buf[i++] = 0);
+
+	// Initialize array elements
+	buf2 = (jfloat *)((int)objInf + objInf->arrayStartOffset);
+	for(i=0; i<length; buf2[i++] = 0.0);
+
+	UnlockHeapMem(*vm, h);
+
+	return h;
+}
+
+/**
+ * This method creates a new array of doubles
+ *
+ * @param env (JNIEnv *) the environment
+ * @param length (jsize) the number of elements
+ * @return the array (jdoubleArray)
+ */
+jdoubleArray J_NewDoubleArray(JNIEnv *env, jsize length) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+        jclass clazz = (*env)->FindClass(env, "[D");
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + clInfo->instanceVarEnd + (length * sizeof(jdouble)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+	struct ArrayObjectInfo *objInf;
+	int i;
+	unsigned char *buf;
+	jdouble *buf2;
+
+	if(!h) return NULL;
+	objInf = LockHeapMem(*vm, h);
+	if(!objInf) return NULL;
+
+	objInf->object.clazz = (HEAPHANDLE)clazz;
+	InitializeLock(vm, &(objInf->object.lock));
+	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
+	objInf->object.instanceVarCount = clInfo->instanceVarEnd;
+
+	objInf->flags = ARRAY_TYPE_REF;
+	objInf->elementClass = NULL;
+	objInf->arrayLength = length;
+	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo) + objInf->object.instanceVarCount;
+
+	// Initializing object variables to zero
+	buf = (unsigned char *)((int)objInf + objInf->object.instanceVarStart);
+	for(i=0; i<clInfo->instanceVarEnd; buf[i++] = 0);
+
+	// Initialize array elements
+	buf2 = (jdouble *)((int)objInf + objInf->arrayStartOffset);
+	for(i=0; i<length; buf2[i++] = 0.0);
+
+	UnlockHeapMem(*vm, h);
+
+	return h;
+}
+
+/**
+ * This method returns a pointer to the content of a boolean array
+ *
+ * @param env (JNIEnv *)
+ * @param array (jbooleanArray)
+ * @param isCopy (jboolean *)
+ * @return a pointer to the content
+ */
+void *J_GetPrimitiveArrayElements(JNIEnv *env, jarray array, jboolean *isCopy) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+
+	if(!arr) {
+Printf("jnienv.exception.155\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return NULL;
+	}
+
+	if(isCopy) *isCopy = JNI_FALSE;
+
+	return (void *)((int)arr + arr->arrayStartOffset);
+}
+
+/**
+ * This method releases a locked array object after a GetPrimitiveArrayElements
+ * call
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jarray) the array
+ * @param elems (void *) the previously requested pointer
+ * @param mode (jint) - ignored
+ */
+void J_ReleasePrimitiveArrayElements(JNIEnv *env, jarray array, void *elems, jint mode) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array into a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jbooleanArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jboolean *) the destination buffer
+ */
+void J_GetBooleanArrayRegion(JNIEnv *env, jbooleanArray array, jsize start, jsize len, jboolean *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jboolean *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.156\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.157\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jboolean *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) buf[i] = src[i+start];
+	
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array into a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jbyteArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jbyte *) the destination buffer
+ */
+void J_GetByteArrayRegion(JNIEnv *env, jbyteArray array, jsize start, jsize len, jbyte *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jbyte *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.158\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.159\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jbyte *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) buf[i] = src[i+start];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array into a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jcharArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jchar *) the destination buffer
+ */
+void J_GetCharArrayRegion(JNIEnv *env, jcharArray array, jsize start, jsize len, jchar *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jchar *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.160\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.161\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jchar *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) buf[i] = src[i+start];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array into a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jshortArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jshort *) the destination buffer
+ */
+void J_GetShortArrayRegion(JNIEnv *env, jshortArray array, jsize start, jsize len, jshort *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jshort *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.162\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.163\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jshort *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) buf[i] = src[i+start];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array into a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jintArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jint *) the destination buffer
+ */
+void J_GetIntArrayRegion(JNIEnv *env, jintArray array, jsize start, jsize len, jint *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jint *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.164\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.165\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jint *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) buf[i] = src[i+start];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array into a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jlongArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jlong *) the destination buffer
+ */
+void J_GetLongArrayRegion(JNIEnv *env, jlongArray array, jsize start, jsize len, jlong *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jlong *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.166\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.167\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jlong *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) buf[i] = src[i+start];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array into a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jfloatArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jfloat *) the destination buffer
+ */
+void J_GetFloatArrayRegion(JNIEnv *env, jfloatArray array, jsize start, jsize len, jfloat *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jfloat *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.168\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.169\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jfloat *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) buf[i] = src[i+start];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array into a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jdoubleArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jdouble *) the destination buffer
+ */
+void J_GetDoubleArrayRegion(JNIEnv *env, jdoubleArray array, jsize start, jsize len, jdouble *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jdouble *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.170\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.171\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jdouble *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) buf[i] = src[i+start];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array with a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jbooleanArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jboolean *) the destination buffer
+ */
+void J_SetBooleanArrayRegion(JNIEnv *env, jbooleanArray array, jsize start, jsize len, jboolean *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jboolean *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.172\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.173\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jboolean *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) src[i+start] = buf[i];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array with a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jbyteArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jbyte *) the destination buffer
+ */
+void J_SetByteArrayRegion(JNIEnv *env, jbyteArray array, jsize start, jsize len, jbyte *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jbyte *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.174\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.175\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jbyte *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) src[i+start] = buf[i];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array with a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jcharArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jchar *) the destination buffer
+ */
+void J_SetCharArrayRegion(JNIEnv *env, jcharArray array, jsize start, jsize len, jchar *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jchar *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.176\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.177\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jchar *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) src[i+start] = buf[i];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array with a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jshortArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jshort *) the destination buffer
+ */
+void J_SetShortArrayRegion(JNIEnv *env, jshortArray array, jsize start, jsize len, jshort *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jshort *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.178\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.179\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jshort *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) src[i+start] = buf[i];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array with a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jintArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jint *) the destination buffer
+ */
+void J_SetIntArrayRegion(JNIEnv *env, jintArray array, jsize start, jsize len, jint *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jint *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.180\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.181\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jint *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) src[i+start] = buf[i];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array with a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jlongArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jlong *) the destination buffer
+ */
+void J_SetLongArrayRegion(JNIEnv *env, jlongArray array, jsize start, jsize len, jlong *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jlong *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.182\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.183\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jlong *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) src[i+start] = buf[i];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array with a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jfloatArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jfloat *) the destination buffer
+ */
+void J_SetFloatArrayRegion(JNIEnv *env, jfloatArray array, jsize start, jsize len, jfloat *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jfloat *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.184\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.185\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jfloat *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) src[i+start] = buf[i];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/**
+ * This method fills a region of an array with a provided buffer
+ *
+ * @param env (JNIEnv *) the environment
+ * @param array (jdoubleArray) the array
+ * @param start (jsize) the offset where copying starts
+ * @param len (jsize) the number of elements to copy
+ * @param buf (jdouble *) the destination buffer
+ */
+void J_SetDoubleArrayRegion(JNIEnv *env, jdoubleArray array, jsize start, jsize len, jdouble *buf) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	jdouble *src;
+	int i;
+
+	if(!arr) {
+Printf("jnienv.exception.186\n");
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
+
+	if((start < 0) || (start+len > arr->arrayLength)) {
+Printf("jnienv.exception.187\n");
+		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, (HEAPHANDLE)array);
+		return;
+	}
+
+	// Copy elements
+	src = (jdouble *)((int)arr + arr->arrayStartOffset);
+	for(i=0; i<len; i++) src[i+start] = buf[i];
+
+	UnlockHeapMem(*vm, (HEAPHANDLE)array);
+}
+
+/************************************************************************
+ *
+ * N   N  AAA  TTTTT III V   V EEEEE  SSSS
+ * NN  N A   A   T    I  V   V E     S
+ * N N N AAAAA   T    I  V   V EEE    SSS
+ * N  NN A   A   T    I   V V  E         S
+ * N   N A   A   T   III   V   EEEEE SSSS
+ *
+ ***********************************************************************/
+
+/**
+ * This method registers native methods with a class.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class that the methods should be registered with
+ * @param methods (const JNINativeMethod *) the methods
+ * @param nMethods (jint) the number of methods in the array
+ * @return a success/failure flag (jint)
+ */
+jint J_RegisterNatives(JNIEnv *env, jclass clazz, const JNINativeMethod *methods, jint nMethods) {
+	// COME BACK !!!!
+	return JNI_ERR;
+}
+
+/**
+ * This method unregisters the native methods from a class again.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the class
+ * @return a success/failure flag (jint)
+ */
+jint J_UnregisterNatives(JNIEnv *env, jclass clazz) {
+	// COME BACK !!!!
+	return JNI_ERR;
+}
+
+/************************************************************************
+ *
+ * M   M  OOO  N   N III TTTTT  OOO  RRRR
+ * MM MM O   O NN  N  I    T   O   O R   R
+ * M M M O   O N N N  I    T   O   O RRRR
+ * M   M O   O N  NN  I    T   O   O R   R
+ * M   M  OOO  N   N III   T    OOO  R   R
+ *
+ ***********************************************************************/
+
+/**
+ * This method enters the current thread into a monitor on the given
+ * object.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object to enter a monitor on
+ * @return a success/failure flag (jint)
+ */
+jint J_MonitorEnter(JNIEnv *env, jobject obj) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	jint retVal = JNI_ERR;
+
+	if(!objInf) {
+		UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+		return retVal;
+	}
+
+	retVal = JAmigaLock(&(objInf->lock));
+	if(retVal == LOCK_OK) retVal = JNI_OK;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+
+	return retVal;
+}
+
+/**
+ * This method exits/closes a monitor on an object.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the object to remove monitor from
+ * @return a success/failure flag (jint)
+ */
+jint J_MonitorExit(JNIEnv *env, jobject obj) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	jint retVal = JNI_ERR;
+
+	if(!objInf) {
+		UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+		return retVal;
+	}
+
+	retVal = JAmigaUnlock(&(objInf->lock));
+	if(retVal == LOCK_OK) retVal = JNI_OK;
+	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+
+	return retVal;
+}
+
+/************************************************************************
+ *
+ * V   V M   M III N   N TTTTT EEEEE RRRR  FFFFF  AAA   CCCC EEEEE
+ * V   V MM MM  I  NN  N   T   E     R   R F     A   A C     E
+ * V   V M M M  I  N N N   T   EEE   RRRR  FFF   AAAAA C     EEE
+ *  V V  M   M  I  N  NN   T   E     R   R F     A   A C     E
+ *   V   M   M III N   N   T   EEEE  R   R F     A   A  CCCC EEEEE
+ *
+ ***********************************************************************/
+
+/**
+ * This method returns the currently running vm
+ *
+ * @param env (JNIEnv *) the environment
+ * @param vm (JavaVM **) the destination buffer
+ * @return a success/failure flag (jint)
+ */
+jint J_GetJavaVM(JNIEnv *env, JavaVM **vm) {
+	*vm = (JavaVM *)(*env)->reserved0;
+	return JNI_OK;
+}
+
+
+

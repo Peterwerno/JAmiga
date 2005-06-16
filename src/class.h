@@ -1,0 +1,219 @@
+/*
+ * File:    src/class.h
+ * Project: JAmiga
+ *
+ * Copyright (C) 2003-2004 Peter Werno
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
+ */
+
+/*
+ * This file defines the methods and structures that are related to
+ * classes.
+ */
+
+#ifndef JAMIGA_CLASS_H
+#define JAMIGA_CLASS_H
+
+#include "config.h"
+#include "jnienv.h"
+#include "gc.h"
+
+// Defines for the various constant pool types
+
+#define CONSTPOOL_TYPE_UTF8					1
+#define CONSTPOOL_TYPE_INTEGER				3
+#define CONSTPOOL_TYPE_FLOAT					4
+#define CONSTPOOL_TYPE_LONG					5
+#define CONSTPOOL_TYPE_DOUBLE					6
+#define CONSTPOOL_TYPE_CLASS					7
+#define CONSTPOOL_TYPE_STRING					8
+#define CONSTPOOL_TYPE_FIELDREF				9
+#define CONSTPOOL_TYPE_METHODREF				10
+#define CONSTPOOL_TYPE_INTERFACEMETHODREF	11
+#define CONSTPOOL_TYPE_NAMEANDTYPE			12
+
+// Defines for FIELD access flags
+
+#define CLASS_FLAG_PUBLIC		0x0001
+#define CLASS_FLAG_FINAL		0x0010
+#define CLASS_FLAG_SUPER		0x0020
+#define CLASS_FLAG_INTERFACE	0x0200
+#define CLASS_FLAG_ABSTRACT	0x0400
+#define CLASS_FLAG_ARRAY        0x4000
+#define CLASS_FLAG_PRIMITIVE    0x8000
+
+#define FIELD_FLAG_PUBLIC		0x0001
+#define FIELD_FLAG_PRIVATE		0x0002
+#define FIELD_FLAG_PROTECTED	0x0004
+#define FIELD_FLAG_STATIC		0x0008
+#define FIELD_FLAG_FINAL		0x0010
+#define FIELD_FLAG_VOLATILE	0x0040
+#define FIELD_FLAG_TRANSIENT	0x0080
+
+#define METHOD_FLAG_PUBLIC			0x0001
+#define METHOD_FLAG_PRIVATE		0x0002
+#define METHOD_FLAG_PROTECTED		0x0004
+#define METHOD_FLAG_STATIC			0x0008
+#define METHOD_FLAG_FINAL			0x0010
+#define METHOD_FLAG_SYNCHRONIZED 0x0020
+#define METHOD_FLAG_NATIVE			0x0100
+#define METHOD_FLAG_ABSTRACT		0x0400
+#define METHOD_FLAG_STRICT			0x0800
+#define METHOD_FLAG_NATIVEJAMIGA	0x4000
+
+#define CLASS_STATUS_NUMBERED			0x0001
+#define CLASS_STATUS_INITIALIZED 	0x0002
+#define CLASS_STATUS_FINALIZED		0x0004
+#define CLASS_STATUS_ININITIALIZER      0x0008
+
+// Structures for the constant pool
+
+struct ConstPoolClassContent {	// Structure for constPool "CLASS" entries
+	unsigned short nameIndex;
+        struct ClassInfo *clInfo;
+};
+
+struct ConstPoolRefContent {		// Structure for constPool Reference entries
+	unsigned short classIndex;
+	unsigned short nameAndTypeIndex;
+        void *reference;                // A pointer to the resolved method, or field
+};
+
+struct ConstPoolStringContent {
+	unsigned short stringIndex;
+};
+
+struct ConstPoolIntegerContent {
+	unsigned long intValue;
+};
+
+struct ConstPoolFloatContent {
+	float floatValue;
+};
+
+struct ConstPoolLongContent {
+	unsigned long long longValue;
+};
+
+struct ConstPoolDoubleContent {
+	double doubleValue;
+};
+
+struct ConstPoolNameAndTypeContent {
+	unsigned short nameIndex;
+	unsigned short descriptorIndex;
+        int entityID;
+};
+
+struct ConstPoolEntry {
+	unsigned char type;
+	void *content;
+};
+
+// The JAmiga internal representation of a loaded class
+
+struct ObjectInfo;
+
+struct ClassInfo {
+	struct ObjectInfo object;
+	HEAPHANDLE loader;
+	int constPoolCount;
+	struct ConstPoolEntry *constPool;
+        struct Task *initializerTask;
+
+	unsigned short accessFlags;
+	unsigned short status;
+	unsigned char *className;
+	HEAPHANDLE superClass;
+
+	int interfaceCount;
+	HEAPHANDLE *interfaces;
+
+	int instanceVarCount;
+	struct FieldInfo *instanceVars;
+	int instanceVarEnd;
+
+	int classVarCount;
+	struct FieldInfo *classVars;
+
+	int methodCount;
+	struct MethodInfo *methods;
+};
+
+// Structure(s) that store information about fields
+
+struct FieldInfo {
+	char *name;
+	char *type;
+        int entityID;
+	int flags;
+	int position;
+	jvalue value;		// only used by static
+	int initValue;
+};
+
+// Structure(s) that store information about methods
+
+struct ExceptionTableInfo {
+	int startPC;
+	int endPC;
+	int handlerPC;
+	int catchType;
+};
+
+struct MethodInfo {
+	char *name;
+	char *type;
+        int entityID;
+	HEAPHANDLE clazz;
+	int returnType;
+
+	int flags;
+	int parameterCount; // The number of 32 bit arguments (64 bit count as 2)
+
+	int maxStack;
+	int maxLocals;
+
+        int extraArgs;      // Required by PPC
+
+	int codeLength;
+	unsigned char *code;
+
+	int exceptionTableLength;
+	struct ExceptionTableInfo *exceptionTable;
+
+	void *address;					// Pointer to the code OR to a native method!
+};
+
+// Methods
+
+struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const jbyte *buf, jsize buflen);
+void NumberClass(JNIEnv *env, struct ClassInfo *clazz);
+void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl);
+void CalcExtraArgs(struct MethodInfo *method);
+
+#endif
+
+
+
+

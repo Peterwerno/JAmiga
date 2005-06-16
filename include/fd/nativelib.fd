@@ -1,0 +1,7 @@
+* "nativelib.library"
+##base _NativeLibBase
+##bias 30
+##public
+GetLibraryContent()()
+##end
+

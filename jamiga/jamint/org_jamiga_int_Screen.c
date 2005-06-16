@@ -1,0 +1,275 @@
+/*
+ * File:    gui/jamint/org_jamiga_int_Screen.c
+ * Project: JAmiga
+ *
+ * Copyright (C) 2003-2004 Peter Werno
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
+ */
+
+/*
+ * This file contains the implementation of native methods of
+ * the class org.jamiga.intuition.Screen
+ */
+
+
+#include <proto/intuition.h>
+#include <proto/graphics.h>
+#include <proto/gadtools.h>
+#include <proto/exec.h>
+
+#include "jni.h"
+#include "org_jamiga_int_Screen.h"
+
+extern struct SysBase *SysBase;
+extern struct IntuitionBase *IntuitionBase;
+extern struct GfxBase *GfxBase;
+extern struct GadToolsBase *GadToolsBase;
+
+/**
+ * This method obtains the Workbench screen data
+ *
+ * Class:   org_jamiga_int_Screen
+ * Method:  obtainWorkbenchScreen
+ * Type:    ()V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the method class (static method)
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_obtainWorkbenchScreen(JNIEnv *env, jobject obj) {
+    jclass scrCl = (*env)->FindClass(env, "org/jamiga/intuition/Screen");
+    jfieldID field;
+    jstring title;
+    struct Screen *scr = LockPubScreen(NULL);
+
+    if(scr) {
+        field = (*env)->GetFieldID(env, scrCl, "x", "I");
+        (*env)->SetIntField(env, obj, field, (int)scr->LeftEdge);
+        field = (*env)->GetFieldID(env, scrCl, "y", "I");
+        (*env)->SetIntField(env, obj, field, (int)scr->TopEdge);
+        field = (*env)->GetFieldID(env, scrCl, "width", "I");
+        (*env)->SetIntField(env, obj, field, (int)scr->Width);
+        field = (*env)->GetFieldID(env, scrCl, "height", "I");
+        (*env)->SetIntField(env, obj, field, (int)scr->Height);
+        field = (*env)->GetFieldID(env, scrCl, "title", "Ljava/lang/String;");
+        title = (*env)->NewStringUTF(env, scr->Title);
+        (*env)->SetObjectField(env, obj, field, title);
+    }
+
+    UnlockPubScreen(NULL, scr);
+}
+
+/**
+ * This method opens a new screen
+ *
+ * Class:   org_jamiga_int_Screen
+ * Method:  openScreen
+ * Type:    ()I
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @return the screen structure pointer (jint)
+ */
+JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Screen_openScreen(JNIEnv *env, jobject obj) {
+    jclass scrCl = (*env)->FindClass(env, "org/jamiga/intuition/Screen");
+    jfieldID field;
+    struct NewScreen newScr;
+    char *title;
+    jstring jttl;
+    jobject font;
+    int i, length;
+    char *ttlsrc;
+
+    field = (*env)->GetFieldID(env, scrCl, "x", "I");
+    newScr.LeftEdge = (*env)->GetIntField(env, obj, field);
+    field = (*env)->GetFieldID(env, scrCl, "y", "I");
+    newScr.TopEdge = (*env)->GetIntField(env, obj, field);
+    field = (*env)->GetFieldID(env, scrCl, "width", "I");
+    newScr.Width = (*env)->GetIntField(env, obj, field);
+    field = (*env)->GetFieldID(env, scrCl, "height", "I");
+    newScr.Height = (*env)->GetIntField(env, obj, field);
+    field = (*env)->GetFieldID(env, scrCl, "depth", "I");
+    newScr.Depth = (*env)->GetIntField(env, obj, field);
+    newScr.ViewModes = HIRES; // COME BACK !!!!
+    field = (*env)->GetFieldID(env, scrCl, "type", "I");
+    newScr.Type = (*env)->GetIntField(env, obj, field);
+
+    // Get FONT
+    field = (*env)->GetFieldID(env, scrCl, "font", "Lorg/jamiga/intuition/Font;");
+    font = (*env)->GetObjectField(env, obj, field);
+
+    newScr.Font = NULL; // COME BACK !!!!
+
+    // Get Title
+    field = (*env)->GetFieldID(env, scrCl, "title", "Ljava/lang/String;");
+    jttl = (*env)->GetObjectField(env, obj, field);
+    if(jttl) {
+        length = (*env)->GetStringUTFLength(env, jttl);
+        ttlsrc = (char *)((*env)->GetStringUTFChars(env, jttl, NULL));
+
+        title = AllocVec(length+1, MEMF_PUBLIC);
+
+        for(i=0; i<length; i++) title[i] = ttlsrc[i];
+        title[length] = 0;
+        (*env)->ReleaseStringUTFChars(env, jttl, ttlsrc);
+
+        newScr.DefaultTitle = title;
+
+        field = (*env)->GetFieldID(env, scrCl, "titlePtr", "I");
+        (*env)->SetIntField(env, obj, field, (int)title);
+    }
+    else
+        newScr.DefaultTitle = "";
+
+    newScr.Gadgets = NULL;
+    newScr.CustomBitMap = NULL;
+
+    return (jint)OpenScreen(&newScr);
+}
+
+/**
+ * This method closes a previously opened Screen
+ *
+ * Class:   org_jamiga_int_Screen
+ * Method:  closeScreen
+ * Type:    (I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param screenPtr (jint)
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_closeScreen(JNIEnv *env, jobject obj, jint screenPtr) {
+    jclass scrCl = (*env)->FindClass(env, "org/jamiga/intuition/Screen");
+    jfieldID field;
+    char *title;
+
+    if(screenPtr) CloseScreen((struct Screen *)screenPtr);
+
+    // checking title
+    field = (*env)->GetFieldID(env, scrCl, "titlePtr", "I");
+    title = (char *)((*env)->GetIntField(env, obj, field));
+
+    if(title) FreeVec(title);
+}
+
+/**
+ * This method returns a new RastPort object for this screen
+ *
+ * Class:   org_jamiga_int_Screen
+ * Method:  nativeGetRastPort
+ * Type:    (I)Lorg/jamiga/intuition/RastPort;
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param screenPtr (jint)
+ * @return the new rastport (jobject)
+ */
+JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Screen_nativeGetRastPort(JNIEnv *env, jobject obj, jint screenPtr) {
+    struct Screen *scr = (struct Screen *)screenPtr;
+    jclass rpCl = (*env)->FindClass(env, "org/jamiga/intuition/RastPort");
+    jmethodID method;
+    jobject retVal = NULL;
+
+    if(scr && rpCl) {
+        method = (*env)->GetMethodID(env, rpCl, "<init>", "(ILorg/jamiga/intuition/Drawable;)V");
+        if(method) retVal = ((*env)->NewObject)(env, rpCl, method, (int)&(scr->RastPort), obj);
+    }
+
+    return retVal;
+}
+
+/**
+ * This method returns a new ViewPort object for this screen
+ *
+ * Class:   org_jamiga_int_Screen
+ * Method:  nativeGetViewPort
+ * Type:    (I)Lorg/jamiga/intuition/ViewPort;
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param screenPtr (jint)
+ * @return the new viewport (jobject)
+ */
+JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Screen_nativeGetViewPort(JNIEnv *env, jobject obj, jint screenPtr) {
+    struct Screen *scr = (struct Screen *)screenPtr;
+    jclass vpCl = (*env)->FindClass(env, "org/jamiga/intuition/ViewPort");
+    jmethodID method;
+    jobject retVal = NULL;
+
+    if(scr && vpCl) {
+        method = (*env)->GetMethodID(env, vpCl, "<init>", "(ILorg/jamiga/intuition/Drawable;)V");
+        if(method) retVal = ((*env)->NewObject)(env, vpCl, method, (int)&(scr->ViewPort), obj);
+    }
+
+    return retVal;
+}
+
+/**
+ * Lets the screen beep/flash
+ *
+ * Class:   org_jamiga_int_Screen
+ * Method:  nativeDisplayBeep
+ * Type:    (I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param screenPtr (jint) a pointer to the screen structure
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_nativeDisplayBeep(JNIEnv *env, jobject obj, jint screenPtr) {
+    DisplayBeep((struct Screen *)screenPtr);
+}
+
+/**
+ * Returns the screen's visual info structure
+ *
+ * Class:   org_jamiga_int_Screen
+ * Method:  nativeGetVisualInfo
+ * Type:    (I)I
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param screenPtr (jint) a pointer to the screen structure
+ */
+JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Screen_nativeGetVisualInfo(JNIEnv *env, jobject obj, jint screenPtr) {
+    if(!screenPtr) {
+        screenPtr = (int)LockPubScreen(NULL);
+        UnlockPubScreen(NULL, (struct Screen *)screenPtr);
+    }
+    return (jint)GetVisualInfoA((struct Screen *)screenPtr, NULL);
+}
+
+/**
+ * Frees up the screen's visual info structure
+ *
+ * Class:   org_jamiga_int_Screen
+ * Method:  nativeFreeVisualInfo
+ * Type:    (I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param vi (jint) the visual info
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_nativeFreeVisualInfo(JNIEnv *env, jobject obj, jint vi) {
+    FreeVisualInfo((APTR)vi);
+}
+
+

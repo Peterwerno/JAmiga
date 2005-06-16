@@ -1,0 +1,21 @@
+==id $Id: jamiga_lib.sfd,v 1.1 2005/02/01 17:15:38 peter Exp $
+==base _JAmigaBase
+==bias 30
+==public
+==include <exec/types.h>
+==include <exec/tasks.h>
+==include <exec/memory.h>
+==include <exec/ports.h>
+==include <exec/devices.h>
+==include <exec/io.h>
+==include <exec/semaphores.h>
+==include <exec/avl.h>
+==include <jni.h>
+ULONG GetVersion() ()
+ULONG JNI_GetDefaultJavaVMInitArgs(ULONG args) (d0)
+ULONG JNI_CreateJavaVM(struct JavaVM **vms, struct JNIEnv **arg1, struct JDK1_1InitArgs *arg2) (a0, a1, a2)
+ULONG JNI_GetCreatedJavaVMs(JavaVM **vms, ULONG size, ULONG *size2) (a0, d0, a1)
+ULONG JNI_OnLoad(JavaVM *vm, void *arg) (a0, a1)
+VOID JNI_OnUnload(JavaVM *vm, void *arg) (a0, a1)
+==end
+

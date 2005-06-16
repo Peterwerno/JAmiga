@@ -1,0 +1,409 @@
+/*
+ * File:    src/java_lang_VMRuntime.c
+ * Project: JAmiga
+ *
+ * Copyright (C) 2003-2004 Peter Werno
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
+ */
+
+/*
+ * This file implements the native methods of the java.lang.VMRuntime class
+ */
+
+#include "config.h"
+#include "java_lang_VMRuntime.h"
+#include "natives.h"
+#include "gc.h"
+#include "libs.h"
+#include <stdlib.h>
+
+/**
+ * This method returns the number of available processors
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  availableProcessors
+ * Type:    ()I
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_availableProcessors(JNIEnv *env, struct MethodFrame *frame) {
+    // Return that we only have 1 processor:
+    frame->stack[frame->stackPointer++] = 1;
+}
+
+/**
+ * This method returns the free memory on the heap
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  freeMemory
+ * Type:    ()J
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_freeMemory(JNIEnv *env, struct MethodFrame *frame) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct JavaHeapDescriptor *jhd = (struct JavaHeapDescriptor *)(*vm)->reserved0;
+
+    frame->stack[frame->stackPointer++] = 0;
+    frame->stack[frame->stackPointer++] = jhd->remainingHeap;
+}
+
+/**
+ * This method returns the total heap size
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  totalMemory
+ * Type:    ()J
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_totalMemory(JNIEnv *env, struct MethodFrame *frame) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct JavaHeapDescriptor *jhd = (struct JavaHeapDescriptor *)(*vm)->reserved0;
+
+    frame->stack[frame->stackPointer++] = 0;
+    frame->stack[frame->stackPointer++] = jhd->totalSize;
+}
+
+/**
+ * The maximum number of bytes available in the heap in one piece
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  maxMemory
+ * Type:    ()J
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_maxMemory(JNIEnv *env, struct MethodFrame *frame) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct JavaHeapDescriptor *jhd = (struct JavaHeapDescriptor *)(*vm)->reserved0;
+
+    frame->stack[frame->stackPointer++] = 0;
+    frame->stack[frame->stackPointer++] = jhd->remainingHeap;
+
+    // COME BACK !!!! (at one point, do the actual calculation)
+}
+
+/**
+ * Run the garbage collector
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  gc
+ * Type:    ()V
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_gc(JNIEnv *env, struct MethodFrame *frame) {
+    RunGC(env);
+}
+
+/**
+ * Run the finalizers
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  runFinalization
+ * Type:    ()V
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_runFinalization(JNIEnv *env, struct MethodFrame *frame) {
+    // COME BACK !!!!
+}
+
+/**
+ * Run finalizers on all finalizationable objects
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  runFinalizationForExit
+ * Type:    ()V
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_runFinalizationForExit(JNIEnv *env, struct MethodFrame *frame) {
+    // COME BACK !!!!
+}
+
+/**
+ * Switch the instruction tracer on/off
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  traceInstructions
+ * Type:    (Z)V
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_traceInstructions(JNIEnv *env, struct MethodFrame *frame) {
+    // JAmiga will not implement this feature
+}
+
+/**
+ * Switchin the method call tracer on/off
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  traceMethodCalls
+ * Type:    (Z)V
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_traceMethodCalls(JNIEnv *env, struct MethodFrame *frame) {
+    // JAmiga will not implement this feature
+}
+
+/**
+ * Switching the running of finalizers on exit
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  runFinalizersOnExit
+ * Type:    (Z)V
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_runFinalizersOnExit(JNIEnv *env, struct MethodFrame *frame) {
+    // COME BACK !!!!
+}
+
+/**
+ * This method will terminate the VM
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  exit
+ * Type:    (I)V
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_exit(JNIEnv *env, struct MethodFrame *frame) {
+    struct Task *myTask = FindTask(NULL);
+    JavaVM *vm = (JavaVM *)((*env)->reserved0);
+    jint result = frame->locals[0];
+    Printf("Now stopping all tasks\n");
+    // Now browse all objects for more threads and (if not this thread)
+    StopAllTasks(*vm);
+
+    // Release memory
+    Printf("Now calling finalizers\n");
+    CallFinalizersForExit(env);
+    Printf("Finished Finalizers!!!\n");
+    DestructHeap(*vm);
+
+    // Finally, stop own thread
+    Printf("DONE!!!\n");
+    exit(result);
+//    Forbid();
+//    RemTask(myTask);
+//    Permit();
+}
+
+/**
+ * Loads a file ( I *guess* this will load a library !!! )
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  nativeLoad
+ * Type:    (Ljava/lang/String;)I
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_nativeLoad(JNIEnv *env, struct MethodFrame *frame) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    jstring str = (jstring)frame->locals[0];
+    const char *fileName = (*env)->GetStringUTFChars(env, str, NULL);
+
+    RegisterLibrary(vm, (char *)fileName);
+
+    (*env)->ReleaseStringUTFChars(env, str, (char *)fileName);
+    frame->stack[frame->stackPointer++] = 1;
+}
+
+/**
+ * Transfer a library short name into the full name
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  nativeGetLibname
+ * Type:    (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_nativeGetLibname(JNIEnv *env, struct MethodFrame *frame) {
+    jstring fileName = (jstring)frame->locals[1];
+
+    jstring append = (*env)->NewStringUTF(env, ".library");
+    jclass clSB = (*env)->FindClass(env, "java/lang/StringBuffer");
+    jmethodID methodID = (*env)->GetMethodID(env, clSB, "<init>", "(Ljava/lang/String;)V");
+    jobject strBuf = (*env)->NewObject(env, clSB, methodID, fileName);
+
+    // now append ".library"
+    methodID = (*env)->GetMethodID(env, clSB, "append", "(Ljava/lang/String;)Ljava/lang/StringBuffer;");
+    strBuf = (*env)->CallObjectMethod(env, strBuf, methodID, append);
+
+    // Transfer to a normal string
+    methodID = (*env)->GetMethodID(env, clSB, "toString", "()Ljava/lang/String;");
+    fileName = (*env)->CallObjectMethod(env, strBuf, methodID);
+
+    // Return the full filename
+    frame->stack[frame->stackPointer++] = (unsigned long)fileName;
+}
+
+/**
+ * This method adds a property information to a properties object
+ *
+ * @param env (JNIEnv *) the environment
+ * @param props (jobject) the properties object
+ * @param name (char *) the property name
+ * @param value (char *) the property value
+ */
+void AddProperty(JNIEnv *env, jobject props, char *name, char *value) {
+    jclass propCl = (*env)->GetObjectClass(env, props);
+    jmethodID methodID = (*env)->GetMethodID(env, propCl, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;");
+
+    jstring propName = (*env)->NewStringUTF(env, name);
+    jstring propValue = (*env)->NewStringUTF(env, value);
+
+    (*env)->CallObjectMethod(env, props, methodID, propName, propValue);
+}
+
+/**
+ * Add all required System properties
+ *
+ * Class:   java.lang.VMRuntime
+ * Method:  insertSystemProperties
+ * Type:    (Ljava/util/Properties;)V
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct MethodFrame *frame) {
+    char *libPath = getenv("JAMIGALIBPATH");
+    jobject props = (jobject)frame->locals[0];
+
+    AddProperty(env, props, "java.version", "1.4");
+    AddProperty(env, props, "java.vendor", "JAmiga");
+    AddProperty(env, props, "java.vendor.url", "www.jamiga.org");
+    AddProperty(env, props, "java.home", "Java:");
+    AddProperty(env, props, "java.vm.specification.version", "1.4");
+    AddProperty(env, props, "java.vm.specification.vendor", "Sun Microsystems");
+    AddProperty(env, props, "java.vm.specification.name", "Java");
+    AddProperty(env, props, "java.vm.version", "1.4");
+    AddProperty(env, props, "java.vm.vendor", "JAmiga");
+    AddProperty(env, props, "java.vm.name", "JAmiga");
+    AddProperty(env, props, "java.specification.version", "1.4");
+    AddProperty(env, props, "java.specification.vendor", "Sun Microsystems");
+    AddProperty(env, props, "java.specification.name", "Java");
+    AddProperty(env, props, "java.class.version", "48.0");
+    AddProperty(env, props, "java.class.path", "");
+    AddProperty(env, props, "java.library.path", libPath?libPath:"");
+    AddProperty(env, props, "java.io.tmpdir", "T:");
+    AddProperty(env, props, "java.compiler", "JAmiga JIT");
+    AddProperty(env, props, "java.ext.dirs", "");
+
+#if JA_TARGETOS==JA_CLASSIC
+    AddProperty(env, props, "os.name", "Amiga OS");
+    AddProperty(env, props, "os.version", "3.x");
+#elif JA_TARGETOS==JA_AROS
+    AddProperty(env, props, "os.name", "Amiga Research OS");
+    AddProperty(env, props, "os.version", "3.1");
+#elif JA_TARGETOS==JA_AMIGAOS4
+    AddProperty(env, props, "os.name", "Amiga OS 4.x");
+    AddProperty(env, props, "os.version", "4.x");
+#elif JA_TARGETOS==JA_MORPHOS
+    AddProperty(env, props, "os.name", "MorphOS");
+    AddProperty(env, props, "os.version", "1.4");
+#elif JA_TARGETOS==JA_MACOSX
+    AddProperty(env, props, "os.name", "Apple Macintosh OS X");
+    AddProperty(env, props, "os.version", "10.x");
+#elif JA_TARGETOS==JA_LINUX
+    AddProperty(env, props, "os.name", "Linux");
+    AddProperty(env, props, "os.version", "unknown");
+#elif JA_TARGETOS==JA_NUOS
+    AddProperty(env, props, "os.name", "NUOS");
+    AddProperty(env, props, "os.version", "unknown");
+#else
+    AddProperty(env, props, "os.name", "Unknown");
+    AddProperty(env, props, "os.version", "unknown");
+#endif
+
+#if JA_PROCESSOR==JA_M68000
+    AddProperty(env, props, "os.arch", "Motorola 68000");
+#elif JA_PROCESSOR==JA_M68020
+    AddProperty(env, props, "os.arch", "Motorola 68020");
+#elif JA_PROCESSOR==JA_M68040
+    AddProperty(env, props, "os.arch", "Motorola 68040");
+#elif JA_PROCESSOR==JA_M68060
+    AddProperty(env, props, "os.arch", "Motorola 68060");
+#elif JA_PROCESSOR==JA_PPC
+    AddProperty(env, props, "os.arch", "Power PC");
+#elif JA_PROCESSOR==JA_PPC_ALTIVEC
+    AddProperty(env, props, "os.arch", "Power PC with Altivec");
+#elif JA_PROCESSOR==JA_INTEL
+    AddProperty(env, props, "os.arch", "Intel x86");
+#else
+    AddProperty(env, props, "os.arch", "uknown");
+#endif
+
+    AddProperty(env, props, "file.separator", "/");
+    AddProperty(env, props, "file.encoding", "8859_1");
+    AddProperty(env, props, "path.separator", ",");
+    AddProperty(env, props, "line.separator", "\n");
+    AddProperty(env, props, "user.name", "unknown");
+    AddProperty(env, props, "user.dir", "Ram:");
+#if JA_GUI == JA_INTUITION
+    AddProperty(env, props, "awt.toolkit", "org.jamiga.intuition.peer.IntuiToolkit");
+#elif JA_GUI == JA_REACTION
+#elif JA_GUI == JA_MUI
+#elif JA_GUI == JA_AQUA
+#endif
+}
+
+
+
+
+
+
+
+
+

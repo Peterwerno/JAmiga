@@ -1,0 +1,444 @@
+/*
+ * RastPort.java
+ *
+ * Created on 22. Februar 2005, 20:47
+ */
+
+package org.jamiga.intuition;
+
+/**
+ *
+ * @author  peter
+ */
+public class RastPort {
+    /** This variable stores the rastport pointer */
+    int rastPortPtr;
+    /** Stores the underlying object */
+    Drawable drawable;
+    /** Stores the viewport of the underlying object */
+    ViewPort viewPort;
+    /** Stores the size of the area vector buffer */
+    int areaSize;
+    /** Stores a pointer to the area vector buffer */
+    int areaBuffer = 0;
+    
+    /**
+     * Registers native library
+     */
+    static {
+        System.loadLibrary("jamint");
+    }
+    
+    /**
+     * Creates a new instance of RastPort
+     * 
+     * @param rastPortPtr (int) a pointer to the rastport
+     * @param win (Window) the underlying window
+     */
+    protected RastPort(int rastPortPtr, Drawable drawable) throws IntuitionException {
+        this.rastPortPtr = rastPortPtr;
+        this.drawable = drawable;
+        this.viewPort = drawable.getViewPort();
+    }
+    
+    /**
+     * Sets a new color in the RastPort
+     *
+     * @param r (int) the red component (0-255)
+     * @param g (int) the green component (0-255)
+     * @param b (int) the blue component (0-255)
+     */
+    public void setColor(int r, int g, int b) {
+        Pen pen = viewPort.getPen(r, g, b);
+        nativeSetColor(rastPortPtr, pen.getPenNumber());
+    }
+    
+    /**
+     * Sets a new color in the RastPort
+     *
+     * @param r (float) the read component (0.0F - 1.0F)
+     * @param g (float) the green component (0.0F - 1.0F)
+     * @param b (float) the blue component (0.0F - 1.0F)
+     */
+    public void setColor(float r, float g, float b) {
+        Pen pen = viewPort.getPen((int)(r * 255.0F), (int)(g * 255.0F), (int)(b * 255.0F));
+        nativeSetColor(rastPortPtr, pen.getPenNumber());
+    }
+    
+    /**
+     * Sets a new color in the RastPort
+     *
+     * @param r (double) the red component (0.0 - 1.0)
+     * @param g (double) the green component (0.0 - 1.0)
+     * @param b (double) the blue component (0.0 - 1.0)
+     */
+    public void setColor(double r, double g, double b) {
+        Pen pen = viewPort.getPen((int)(r * 255.0), (int)(g * 255.0), (int)(b * 255.0));
+        nativeSetColor(rastPortPtr, pen.getPenNumber());
+    }
+    
+    /**
+     * Sets a new color in the RastPort
+     *
+     * @param pen (Pen) the new pen
+     */
+    public void setColor(Pen pen) {
+        nativeSetColor(rastPortPtr, pen.getPenNumber());
+    }
+    
+    /**
+     * Moves the rastport to a certain coordinate
+     *
+     * @param x (int) the new x coordinate
+     * @param y (int) the new y coordinate
+     */
+    public void move(int x, int y) {
+        nativeMove(rastPortPtr, x, y);
+    }
+    
+    /**
+     * Draws a line to the given coordinates
+     *
+     * @param x (int)
+     * @param y (int)
+     */
+    public void draw(int x, int y) {
+        nativeDraw(rastPortPtr, x, y);
+    }
+    
+    /**
+     * Draws a line from  a given coordinate to another coordinate
+     *
+     * @param x1 (int)
+     * @param y1 (int)
+     * @param x2 (int)
+     * @param y2 (int)
+     */
+    public void line(int x1, int y1, int x2, int y2) {
+        nativeMove(rastPortPtr, x1, y1);
+        nativeDraw(rastPortPtr, x2, y2);
+    }
+    
+    /**
+     * Erases a certain rectangle
+     *
+     * @param xmin (int)
+     * @param ymin (int)
+     * @param xmax (int) 
+     * @param ymax (int)
+     */
+    public void eraseRect(int xmin, int ymin, int xmax, int ymax) {
+        if(xmin > xmax) {
+            int help = xmin;
+            xmin = xmax;
+            xmax = help;
+        }
+        
+        if(ymin > ymax) {
+            int help = ymin;
+            ymin = ymax;
+            ymax = help;
+        }
+        
+        nativeEraseRect(rastPortPtr, xmin, ymin, xmax, ymax);
+    }
+    
+    /**
+     * This method fills a rectangle
+     *
+     * @param xmin (int)
+     * @param ymin (int)
+     * @param xmax (int)
+     * @param ymax (int)
+     */
+    public void rectFill(int xmin, int ymin, int xmax, int ymax) {
+        if(xmin > xmax) {
+            int help = xmin;
+            xmin = xmax;
+            xmax = help;
+        }
+        
+        if(ymin > ymax) {
+            int help = ymin;
+            ymin = ymax;
+            ymax = help;
+        }
+        
+        nativeRectFill(rastPortPtr, xmin, ymin, xmax, ymax);
+    }
+    
+    /**
+     * Draws an ellipse
+     *
+     * @param cx (int)
+     * @param cy (int)
+     * @param radx (int)
+     * @param rady (int)
+     */
+    public void drawEllipse(int cx, int cy, int radx, int rady) {
+        nativeDrawEllipse(rastPortPtr, cx, cy, radx, rady);
+    }
+    
+    /**
+     * This method draws a poligon
+     *
+     * @param xPoints (int[]) the x Coordinates
+     * @param yPoints (int[]) the y Coordinates
+     * @param nPoints (int) the number of points to draw
+     */
+    public void drawPolygon(int[] xPoints, int[] yPoints, int nPoints) {
+        nativeMove(rastPortPtr, xPoints[0], yPoints[0]);
+        for(int i=1; i<nPoints; i++) {
+            nativeDraw(rastPortPtr, xPoints[i], yPoints[i]);
+        }
+        nativeDraw(rastPortPtr, xPoints[0], yPoints[0]);
+    }
+    
+    /**
+     * This method draws a certain String at the given position
+     *
+     * @param text (String) the text to print
+     * @param x (int) the x coordinate
+     * @param y (int) the y coordinate
+     */
+    public void drawString(String text, int x, int y) {
+        nativeDrawString(rastPortPtr, text, x, y);
+    }
+    
+    /**
+     * This method sets the font int the rastport
+     *
+     * @param font (Font) the font object
+     */
+    public void setFont(Font font) throws IntuitionException {
+        nativeSetFont(rastPortPtr, font.getTextFontPtr());
+    }
+    
+    /**
+     * This method returns the currently set font
+     *
+     * @return the font object
+     */
+    public Font getFont() {
+        return nativeGetFont(rastPortPtr);
+    }
+    
+    
+    /**
+     * Closes the rastport to make sure that nothing gets drawn to a
+     * window that has been closed
+     */
+    public void close() {
+        this.rastPortPtr = 0;
+    }
+    
+    /**
+     * Initializes the rastport's area fill to a certain size and provides
+     * an appropriately sized buffer for vectors
+     *
+     * @param size (int)
+     */
+    public void areaInit(int size) throws AreaException {
+        if(areaBuffer != 0) nativeReleaseAreaBuffer(areaBuffer);
+        this.areaSize = size;
+        areaBuffer = nativeAreaInit(this.rastPortPtr, size);
+        
+        if(areaBuffer == 0) throw new AreaException("Cannot create area buffer");
+    }
+    
+    /**
+     * This method defines a new starting point in the area vector list
+     *
+     * @param x (int) the x coordinate
+     * @param y (int) the y coordinate
+     */
+    public void areaMove(int x, int y) throws AreaException {
+        if(areaBuffer == 0) throw new AreaException("No buffer defined");
+        nativeAreaMove(rastPortPtr, x, y);
+    }
+    
+    /**
+     * This method draws a new line into the area vector list
+     *
+     * @param x (int) the x coordinate
+     * @param y (int) the y coordinate
+     */
+    public void areaDraw(int x, int y) throws AreaException {
+        if(areaBuffer == 0) throw new AreaException("No buffer defined");
+        nativeAreaDraw(rastPortPtr, x, y);
+    }
+    
+    /**
+     * This method draws an ellipse into the area vector list
+     *
+     * @param x (int) the center x coordinate
+     * @param y (int) the center y coordinate
+     * @param radX (int) the x radius
+     * @param radY (int) the y radius
+     */
+    public void areaEllipse(int x, int y, int radX, int radY) throws AreaException {
+        if(areaBuffer == 0) throw new AreaException("No buffer defined");
+        nativeAreaEllipse(rastPortPtr, x, y, radX, radY);
+    }
+    
+    /**
+     * This method initiates the rendering of an area buffer.
+     */
+    public void areaEnd() throws AreaException {
+        if(areaBuffer == 0) throw new AreaException("No buffer defined");
+        nativeAreaEnd(rastPortPtr);
+    }
+    
+    /* --------------------------------------------------------------
+     * NATIVE METHODS
+     * -------------------------------------------------------------- */
+    
+    /**
+     * Sets another color on the RastPort
+     *
+     * @param rastPortPtr (int)
+     * @param r (int)
+     * @param g (int)
+     * @param b (int)
+     */
+    protected static native void nativeSetColor(int rastPortPtr, int penNumber);
+    
+    /**
+     * moves the rasport pointer
+     *
+     * @param rastPortPtr (int)
+     * @param x (int)
+     * @param y (int)
+     */
+    protected static native void nativeMove(int rastPortPtr, int x, int y);
+    
+    /**
+     * Draws a line
+     *
+     * @param rastPortPtr (int)
+     * @param x (int)
+     * @param y (int)
+     */
+    protected static native void nativeDraw(int rastPortPtr, int x, int y);
+    
+    /**
+     * Erases a certain rectangle
+     *
+     * @param rastPortPtr (int)
+     * @param xmin (int)
+     * @param ymin (int)
+     * @param xmax (int)
+     * @param ymax (int)
+     */
+    protected static native void nativeEraseRect(int rastPortPtr, int xmin, int ymin, int xmax, int ymax);
+    
+    /**
+     * Flood fills an area, starting at the given coordinates
+     *
+     * @param rastPortPtr (int)
+     * @param mode (int)
+     * @param x (int)
+     * @param y (int)
+     */
+    protected static native void nativeFlood(int rastPortPtr, int mode, int x, int y);
+    
+    /**
+     * Draws a filled rectanfle
+     *
+     * @param rastPortPtr (int)
+     * @param xmin (int)
+     * @param ymin (int)
+     * @param xmax (int)
+     * @param ymax (int)
+     */
+    protected static native void nativeRectFill(int rastPortPtr, int xmin, int ymin, int xmax, int ymax);
+    
+    /**
+     * Draws an ellipse
+     *
+     * @param rastPortPtr (int)
+     * @param cx (int)
+     * @param cy (int)
+     * @param radx (int)
+     * @param rady (int)
+     */
+    protected static native void nativeDrawEllipse(int rastPortPtr, int cx, int cy, int radx, int rady);
+    
+    /**
+     * Draws a String
+     *
+     * @param rastPortPtr (int)
+     * @param text (String)
+     * @param x (int)
+     * @param y (int)
+     */
+    protected static native void nativeDrawString(int rastPortPtr, String text, int x, int y);
+    
+    /**
+     * Changes the font in the rastport
+     *
+     * @param rastPortPtr (int)
+     * @param textFontPtr (int)
+     */
+    protected static native void nativeSetFont(int rastPortPtr, int textFontPtr);
+    
+    /**
+     * Returns the font that is currently selected
+     *
+     * @param rastPortPtr (int)
+     * @return the current Font (Font)
+     */
+    protected static native Font nativeGetFont(int rastPortPtr);
+    
+    /**
+     * This method releases a previously allocated buffer for areas
+     *
+     * @param areaBuffer (int) the pointer to the area buffer
+     */
+    protected static native void nativeReleaseAreaBuffer(int areaBuffer);
+    
+    /**
+     * This method initializes the area info and the area buffer.
+     *
+     * @param rastPortPtr (int) the pointer to the RastPort structure
+     * @param size (int) the number of vectors that should go into the buffer
+     * @return the pointer to the buffer (int)
+     */
+    protected static native int nativeAreaInit(int rastPortPtr, int size);
+    
+    /**
+     * This method defines a new starting point in the area vector buffer
+     *
+     * @param rastPortPtr (int) the pointer to the RastPort structure
+     * @param x (int) the x coordinate
+     * @param y (int) the y coordinate
+     */
+    protected static native void nativeAreaMove(int rastPortPtr, int x, int y);
+    
+    /**
+     * This method draws a line in the area vector table
+     *
+     * @param rastPortPtr (int) the pointer to the RastPort structure
+     * @param x (int) the x coordinate
+     * @param y (int) the y coordinate
+     */
+    protected static native void nativeAreaDraw(int rastPortPtr, int x, int y);
+    
+    /**
+     * This method draws an ellipse in the area vector table
+     *
+     * @param rastPortPtr (int) the pointer to the RastPort structre
+     * @param x (int) the center x coordinate
+     * @param y (int) the center y coordinate
+     * @param radX (int) the radius in x dimension
+     * @param radY (int) the radius in y dimension
+     */
+    protected static native void nativeAreaEllipse(int rastPortPtr, int x, int y, int radX, int radY);
+    
+    /**
+     * This method finalizes and renders the area.
+     *
+     * @param rastPortPtr (int) the pointer to the RastPort structure
+     */
+    protected static native void nativeAreaEnd(int rastPortPtr);
+}

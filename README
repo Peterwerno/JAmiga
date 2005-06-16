@@ -1,0 +1,156 @@
+-------------------------------------------------------------------------
+Please read this document carefully when trying to compile JAmiga on
+your platform. It contains information on all necessary steps to
+get a working result.
+
+The current process is a little complicated, due to the various number
+of files that need to be compiled, namely a number of libraries and
+the java executable.
+-------------------------------------------------------------------------
+
+1 Configuration
+
+
+
+1.1 Environment Variables
+
+Please make sure that your system has the following two environment
+variables configured before you start the Java executable:
+
+CLASSPATH       This should point to Wherever:you/installed/jamiga/classpath/,
+                Please make sure you add a trailing comma to always include
+                the "current" directory
+
+JAMIGALIBPATH   This should point to
+                Wherever:you/installed/jamiga/build/libs/
+                this time, the trailing slash "/" is important.
+                (Next versions may become a bit more "stable" about these
+                sublteties, but please remember that you're dealing with
+                a pre-alpha version here)
+
+
+
+
+1.2 GNU Classpath
+
+JAmiga needs the GNU classpath. You can obtain it using the
+following link:
+
+http://www.classpath.org/
+
+We recommend you download the version 0.12 for JAmiga.
+
+GNU Classpath has a configuration file in gnu/classpath/Configuration.java
+This file needs to be amended to configure the classpath as follows:
+
+CLASSPATH_HOME = "classpath"
+
+CLASSPATH_VERSION = "0.12"
+
+DEBUG = false
+
+INIT_LOAD_LIBRARY = true
+
+HAVE_NATIVE_GET_PROXY_CLASS = false
+
+HAVE_NATIVE_GET_PROXY_DATA = false
+
+HAVE_NATIVE_GENERATE_PROXY_CLASS = false
+
+default_awt_peer_toolkit = "org.jamiga.intuition.peer.IntuiToolkit"
+
+JAVA_LANG_SYSTEM_EXPLICIT_INITIALIZATION = false
+
+
+
+
+1.3 Combining GNU Classpath and JAmiga Classpath
+
+JAmiga comes with a couple of classes in the "classpath/org/jamiga" folder.
+Please make sure you also compile them into the same directory as the
+GNU classpath. There currently is no make file available, so you'll need
+to do that manually.
+
+
+
+2 Compilation
+
+
+
+2.1 Preparing the Header Files
+
+Please change to the "include" folder
+Depending on the underlying system, the headers can be compiled as follows:
+
+SYSTEM              COMMAND
+Classic (OS3.x)     make os3
+MorphOS             make mos
+Amiga OS 4          make os4
+
+(Attention, the OS4 variant couldn't be tested by us due to a lack of
+hardware)
+
+
+
+
+2.2 Preparing the config file
+
+the config.h - file can be found in the main folder.
+Usually, you do not need to change this file, as it takes the default
+values based on the system that JAmiga is compiled on. However, you might
+want to tweak it to toggle certain features on/off or set a processor
+version on classic. Be advised though, that not all switches are supported
+just yet.
+
+
+
+2.3 Compiling the main executable
+
+please change to the "src" folder
+run "make" in this folder. It will create a "java" executable file
+
+
+
+2.4 Compiling the libraries
+
+Please go through the following folders and run "make" in all of them:
+
+java-io/
+java-lang/
+java-nio/
+java-util/
+jamiga/jamint/
+jamiga/jammsg/
+
+This will create a number of ".library" files in /build/libs (please see above
+to map this filder as your JAMIGALIBPATH. You can copy those files to
+any other location, but you'll have to adjust this environment variable)
+
+
+
+3 Running test classes
+
+The "classpath" folder contains a number of TestXXX Classes. You may want to
+compile and run them using the following syntax:
+
+java HelloWorld
+
+or
+
+java TestWindow
+
+for additional parameters, please run
+
+java --help
+
+
+
+Enjoy,
+
+P.Werno
+-------------------------------------------------------------------------
+28-Mar-2005
+
+
+
+

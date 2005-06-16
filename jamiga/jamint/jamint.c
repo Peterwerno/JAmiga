@@ -1,0 +1,817 @@
+/*
+ * File:    gui/jamint/jamint.c
+ * Project: JAmiga
+ *
+ * Copyright (C) 2003-2004 Peter Werno
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
+ */
+
+/*
+ * This method collects the native methods that are in the package
+ * org.jamiga.intuition
+ */
+
+#include "config.h"
+#include "natives.h"
+#include "jni.h"
+#include "jamint.h"
+
+#include <exec/types.h>
+#include <exec/libraries.h>
+#include <exec/resident.h>
+#include <dos/dos.h>
+
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <proto/intuition.h>
+#include <proto/graphics.h>
+
+#if (JA_TARGETOS==JA_AMIGAOS4)
+#include <exec/emulation.h>
+#endif
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <ctype.h>
+
+#include "SDI_lib.h"
+#include "SDI_stdarg.h"
+
+#include "org_jamiga_int_Window.h"
+#include "org_jamiga_int_Screen.h"
+#include "org_jamiga_int_RastPort.h"
+#include "org_jamiga_int_ViewPort.h"
+#include "org_jamiga_int_Gadget.h"
+#include "org_jamiga_int_Menu.h"
+#include "org_jamiga_int_Font.h"
+
+#define VERSION		1
+#define REVISION		0
+#define DATE			"20.02.2005"
+#define VERS			"jamintl.library 0.12"
+#define VSTRING		"jamint.library 1.0 (20.02.2005)\r\n"
+#define VERSTAG		"\0$VER: jamint.library 1.0 (20.02.2005)"
+
+static const char UserLibName[] = "jamint.library";
+static const char UserLibID[]   = "\0$VER: jamint.library 1.0 (20.02.05)";
+
+#if (JA_TARGETOS == JA_MORPHOS) || defined(__NOLIBBASE__)
+struct DOSBase *DOSBase = NULL;
+struct ExecBase *SysBase = NULL;
+struct IntuitionBase *IntuitionBase = NULL;
+struct GfxBase *GfxBase = NULL;
+struct GadToolsBase *GadToolsBase = NULL;
+struct DiskfontBase *DiskfontBase = NULL;
+#endif
+
+/*
+ * Below the public library functions will be defined
+ */
+
+// Prototypes:
+LIBPROTO(GetLibraryContent, struct JNINativeLibrary *);
+
+// Create the libvector.
+#define libvector LFUNC_FAS(GetLibraryContent)
+
+// this is for AOS 4.0 to generate special library interface *
+#if (JA_TARGETOS == JA_AMIGAOS4)
+
+LIBPROTO(GetLibraryContent, struct JNINativeLibrary *) {
+	return GetLibraryContent();
+}
+
+#endif /* JA_TARGETOS == JA_AMIGAOS4 */
+
+// Finally, the REALimplementation of the library functions:
+
+// GetLibraryContent: Returns the library content information
+struct JNINativeLibrary *LIBFUNC GetLibraryContent() {
+	return &vmLibrary;
+}
+
+/*
+ * The code below is preparing the Library "standard" stuff.
+ */
+
+struct LibraryHeader {
+	struct Library libBase;
+	struct Library *sysBase;
+	ULONG segList;
+};
+
+#if (JA_TARGETOS == JA_AMIGAOS4)
+
+static struct LibraryHeader * LIBFUNC LibInit(struct LibraryHeader *base, BPTR librarySegment, struct ExecIFace *pIExec);
+static BPTR LIBFUNC LibExpunge(struct LibraryManagerInterface *Self);
+static struct LibraryHeader * LIBFUNC LibOpen(struct LibraryManagerInterface *Self, ULONG version);
+static BPTR LIBFUNC LibClose(struct LibraryManagerInterface *Self);
+
+#elif (JA_TARGETOS == JA_MORPHOS)
+
+static struct LibraryHeader * LIBFUNC LibInit(struct LibraryHeader *base, BPTR librarySegment, struct ExecBase *sb);
+static BPTR LIBFUNC LibExpunge(void);
+static struct LibraryHeader * LIBFUNC LibOpen(void);
+static BPTR LIBFUNC LibClose(void);
+static LONG LIBFUNC LibNull(void);
+
+#else
+
+static struct LibraryHeader * LIBFUNC LibInit(REG(a0, BPTR Segment), REG(d0, struct LibraryHeader *lh), REG(a6, struct ExecBase *sb));
+static BPTR LIBFUNC LibExpunge(REG(a6, struct LibraryHeader *base));
+static struct LibraryHeader * LIBFUNC LibOpen(REG(a6, struct LibraryHeader *base));
+static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base));
+static LONG LIBFUNC LibNull(void);
+
+#endif
+
+/*
+ * Dummy entry point and LibNull() functions all in on
+ */
+
+#if (JA_TARGETOS == JA_AMIGAOS4)
+int _start(void)
+#else
+int Main(void)
+#endif
+{
+	return RETURN_FAIL;
+}
+
+#if (JA_TARGETOS != JA_AMIGAOS4)
+static LONG LIBFUNC LibNull(VOID) {
+	return(0);
+}
+#endif
+
+/*
+ * Local data structures
+ */
+
+#if (JA_TARGETOS == JA_AMIGAOS4)
+STATIC ULONG LibObtain(struct LibraryManagerInterface *Self) {
+	return(Self->Data.RefCount++);
+}
+
+STATIC ULONG LibRelease(struct LibraryManagerInterface *Self) {
+	return(Self->Data.RefCount--);
+}
+
+STATIC CONST APTR LibManagerVectors[] = {
+	(APTR)LibObtain,
+	(APTR)LibRelease,
+	(APTR)NULL,
+	(APTR)NULL,
+	(APTR)LibOpen,
+	(APTR)LibClose,
+	(APTR)LibExpunge,
+	(APTR)NULL,
+	(APTR)-1
+};
+
+STATIC CONST struct TagItem LibManagerTags[] = {
+	{MIT_Name, (ULONG)"__library"},
+	{MIT_VectorTable, (ULONG)LibManagerVectors},
+	{MIT_Version, 1},
+	{TAG_DONE, 0}
+};
+
+// Library Interfaces(s)
+
+STATIC CONST APTR LibVectors[] = {
+	(APTR)LibObtain,
+	(APTR)LibRelease,
+	(APTR)NULL,
+	(APTR)NULL,
+	(APTR)libvector,
+	(APTR)-1
+};
+
+STATIC CONST struct TagItem MainTags[] = {
+	{MIT_Name, (ULONG)"main"},
+	{MIT_VectorTable, (ULONG)LibVectors},
+	{MIT_Version, 1},
+	{TAG_DONE, 0}
+};
+
+STATIC CONST ULONG LibInterfaces[] = {
+	(ULONG)LibManagerTags,
+	(ULONG)MainTags,
+	(ULONG)0
+};
+
+// m68k Library stubs
+
+STATIC ULONG stub_OpenPPC(ULONG *regarray) {
+	struct Library *Base = (struct Library *)regarray[REG68K_A6/4];
+	struct ExtendedLibrary *ExtLib = (struct ExtendedLibrary *)((ULONG)Base + Base->lib_PosSize);
+	struct LibraryManagerInterface *Self = (struct LibraryManagerInterface *)ExtLib->ILibrary;
+
+	return (ULONG)Self->Open(0);
+}
+struct EmuTrap stub_Open = { TRAPINST, TRAPTYPE, stub_OpenPPC };
+
+STATIC ULONG stub_ClosePPC(ULONG *regarray) {
+	struct Library *Base = (struct Library *)regarray[REG68K_A6/4];
+	struct ExtendedLibrary *ExtLib = (struct ExtendedLibrary *)((ULONG)Base + Base->lib_PosSize);
+	struct LibraryManagerInterface *Self = (struct LibraryManagerInterface *)ExtLib->ILibrary;
+
+	return (ULONG)Self->Close();
+}
+struct EmuTrap stub_Close = { TRAPINST, TRAPTYPE, stub_ClosePPC };
+
+STATIC ULONG stub_ExpungePPC(ULONG *regarray) {
+	return 0UL;
+}
+struct EmuTrap stub_Expunge = { TRAPINST, TRAPTYPE, stub_ExpungePPC };
+
+STATIC ULONG stub_ReservedPPC(ULONG *regarray) {
+	return 0UL;
+}
+struct EmuTrap stub_Reserved = { TRAPINST, TRAPTYPE, stub_ReservedPPC };
+
+STATIC ULONG VecTable68K[] = {
+	(ULONG)&stub_Open,
+	(ULONG)&stub_Close,
+	(ULONG)&stub_Expunge,
+	(ULONG)&stub_Reserved,
+	(ULONG)-1
+};
+
+// LibCreate Tags
+
+STATIC CONST struct TagItem LibCreateTags[] = {
+	{CLT_DataSize, (ULONG)(sizeof(struct LibraryHeader)) },
+	{CLT_InitFunc, (ULONG)LibInit },
+	{CLT_Interfaces, (ULONG)LibInterfaces },
+	{CLT_Vector68K, (ULONG)VecTable68K },
+	{TAG_DONE, 0}
+};
+
+#else
+
+STATIC CONST APTR LibVectors[] = {
+	#if (JA_TARGETOS == JA_MORPHOS)
+	(APTR)FUNCARRAY_32BIT_NATIVE,
+	#endif
+	(APTR)LibOpen,
+	(APTR)LibClose,
+	(APTR)LibExpunge,
+	(APTR)LibNull,
+	(APTR)libvector,
+	(APTR)-1
+};
+
+STATIC CONST ULONG LibInitTab[] = {
+	sizeof(struct LibraryHeader),
+	(ULONG)LibVectors,
+	(ULONG)NULL,
+	(ULONG)LibInit
+};
+
+#endif
+
+// ROM Tag
+
+static const USED_VAR struct Resident ROMTag = {
+	RTC_MATCHWORD,
+	(struct Resident *)&ROMTag,
+	(struct Resident *)&ROMTag + 1,
+	#if (JA_TARGETOS == JA_AMIGAOS4)
+	RTF_AUTOINIT|RTF_NATIVE,
+	#elif (JA_TARGETOS == JA_MORPHOS)
+	RTF_AUTOINIT|RTF_PPC,
+	#else
+	RTF_AUTOINIT,
+	#endif
+	VERSION,
+	NT_LIBRARY,
+	0,
+	(APTR)UserLibName,
+	VSTRING,
+	#if (JA_TARGETOS == JA_AMIGAOS4)
+	(APTR)LibCreateTags
+	#else
+	(APTR)LibInitTab
+	#endif
+};
+
+#if (JA_TARGETOS == JA_MORPHOS)
+ULONG USED_VAR __amigappc__ = 1;
+ULONG USED_VAR __abox__ = 1;
+#endif /* JA_TARGETOS == JA_MORPHOS */
+
+/*
+ * Standard Library Functions
+ */
+
+#if (JA_TARGETOS != JA_AMIGAOS4)
+#define DeleteLibrary(LIB) \
+	FreeMem((STRPTR)(LIB)-(LIB)->lib_NegSize, (ULONG)((LIB)->lib_NegSize+(LIB)->lib_PosSize))
+#endif
+
+#if (JA_TARGETOS == JA_AMIGAOS4)
+static struct LibraryHeader * LibInit(struct LibraryHeader *base, BPTR librarySegment, struct ExecIFace *pIExec) {
+	struct ExecBase *sb = (struct ExecVase *)pIExec->Data.LibBase;
+	IExec = pIExec;
+#elif (JA_TARGETOS == JA_MORPHOS)
+static struct LibraryHeader * LibInit(struct LibraryHeader *base, BPTR librarySegment, struct ExecBase *sb) {
+#else
+static struct LibraryHeader * LIBFUNC LibInit(REG(a0, BPTR librarySegment), REG(d0, struct LibraryHeader *base), REG(a6, struct ExecBase *sb)) {
+#endif
+
+	SysBase = (APTR)sb;
+
+	base->libBase.lib_Node.ln_Type = NT_LIBRARY;
+	base->libBase.lib_Node.ln_Pri = 0;
+	base->libBase.lib_Node.ln_Name = (char *)UserLibName;
+	base->libBase.lib_Flags = LIBF_CHANGED | LIBF_SUMUSED;
+	base->libBase.lib_Version = VERSION;
+	base->libBase.lib_Revision = REVISION;
+	base->libBase.lib_IdString = (char *)UserLibID;
+
+	base->segList = librarySegment;
+	base->sysBase = (APTR)SysBase;
+
+        DOSBase = (struct DOSBase *)OpenLibrary("dos.library", 0);
+        IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library", 0);
+        GfxBase = (struct GfxBase *)OpenLibrary("graphics.library", 0);
+        GadToolsBase = (struct GadToolsBase *)OpenLibrary("gadtools.library", 0);
+        DiskfontBase = (struct DiskfontBase *)OpenLibrary("diskfont.library", 0);
+	return(base);
+}
+
+#if (JA_TARGETOS == JA_AMIGAOS4)
+static BPTR LibExpunge(struct LibraryManagerInterface *Self) {
+	struct LibraryHeader *base = (struct LibraryHeader *)Self->Data.LibBase;
+#elif (JA_TARGETOS == JA_MORPHOS)
+static BPTR LibExpunge(void) {
+	struct LibraryHeader *base = (struct LibraryHeader *)REG_A6;
+#else
+static BPTR LIBFUNC LibExpunge(REG(a6, struct LibraryHeader *base)) {
+#endif
+
+	BPTR rc;
+
+	if(base->libBase.lib_OpenCnt > 0) {
+		base->libBase.lib_Flags |= LIBF_DELEXP;
+		return 0;
+	}
+
+	SysBase = (APTR)base->sysBase;
+	rc = base->segList;
+
+	Remove((struct Node *)base);
+
+        if(IntuitionBase) CloseLibrary((struct Library *)IntuitionBase);
+        if(GfxBase) CloseLibrary((struct Library *)GfxBase);
+        if(GadToolsBase) CloseLibrary((struct Library *)GadToolsBase);
+        if(DiskfontBase) CloseLibrary((struct Library *)DiskfontBase);
+        if(DOSBase) CloseLibrary((struct Library *)DOSBase);
+	DeleteLibrary(&base->libBase);
+
+	return(rc);
+}
+
+#if (JA_TARGETOS == JA_AMIGAOS4)
+static struct LibraryHeader *LibOpen(struct LibraryManagerInterface *Self, ULONG version) {
+	struct LibraryHeader *base = (struct LibraryHeader *)Self->Data.LibBase;
+#elif (JA_TARGETOS == JA_MORPHOS)
+static struct LibraryHeader *LibOpen(void) {
+	struct LibraryHeader *base = (struct LibraryHeader *)REG_A6;
+#else
+static struct LibraryHeader *LIBFUNC LibOpen(REG(a6, struct LibraryHeader *base)) {
+#endif
+
+	base->libBase.lib_Flags &= ~LIBF_DELEXP;
+	base->libBase.lib_OpenCnt++;
+
+	return base;
+}
+
+#if (JA_TARGETOS == JA_AMIGAOS4)
+static BPTR LibClose(struct LibraryManagerInterface *Self) {
+	struct LibraryHeader *base = (struct LibraryHeader *)Self->Data.LibBase;
+#elif (JA_TARGETOS == JA_MORPHOS)
+static BPTR LibClose(void) {
+	struct LibraryHeader *base = (struct LibraryHeader *)REG_A6;
+#else
+static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
+#endif
+
+	if(base->libBase.lib_OpenCnt > 0 && --base->libBase.lib_OpenCnt == 0) {
+		if(base->libBase.lib_Flags & LIBF_DELEXP) {
+			#if (JA_TARGETOS == JA_AMIGAOS4)
+			return LibExpunge(Self);
+			#elif (JA_TARGETOS == JA_MORPHOS)
+			return LibExpunge();
+			#else
+			return LibExpunge(base);
+			#endif
+		}
+	}
+
+	return 0;
+}
+
+static struct JNINativeMethod vmNativeMethodList[] = {
+/* Native methods of org.jamiga.intuition.Window */
+    {
+	"org/jamiga/intuition/Window",
+	"openWindow",
+	"()I",
+	&Java_org_jamiga_intuition_Window_openWindow,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "closeWindow",
+        "(I)V",
+        &Java_org_jamiga_intuition_Window_closeWindow,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "getMessagePort",
+        "(I)Lorg/jamiga/msg/MessagePort;",
+        &Java_org_jamiga_intuition_Window_getMessagePort,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeSetMessagePort",
+        "(ILorg/jamiga/msg/MessagePort;)V",
+        &Java_org_jamiga_intuition_Window_nativeSetMessagePort,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeGetRastPort",
+        "(I)Lorg/jamiga/intuition/RastPort;",
+        &Java_org_jamiga_intuition_Window_nativeGetRastPort,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeGetViewPort",
+        "(I)Lorg/jamiga/intuition/ViewPort;",
+        &Java_org_jamiga_intuition_Window_nativeGetViewPort,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeSetEvents",
+        "(II)V",
+        &Java_org_jamiga_intuition_Window_nativeSetEvents,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeUpdateCoordinates",
+        "(I)V",
+        &Java_org_jamiga_intuition_Window_nativeUpdateCoordinates,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeBeginRefresh",
+        "(I)V",
+        &Java_org_jamiga_intuition_Window_nativeBeginRefresh,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeEndRefresh",
+        "(I)V",
+        &Java_org_jamiga_intuition_Window_nativeEndRefresh,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeToFront",
+        "(I)V",
+        &Java_org_jamiga_intuition_Window_nativeToFront,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeToBack",
+        "(I)V",
+        &Java_org_jamiga_intuition_Window_nativeToBack,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeSetWindowSize",
+        "(IIIII)V",
+        &Java_org_jamiga_intuition_Window_nativeSetWindowSize,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeAddGadget",
+        "(II)V",
+        &Java_org_jamiga_intuition_Window_nativeAddGadget,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeRemoveGadget",
+        "(II)V",
+        &Java_org_jamiga_intuition_Window_nativeRemoveGadget,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeSetWindowLimits",
+        "(IIIII)V",
+        &Java_org_jamiga_intuition_Window_nativeSetWindowLimits,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeSetTitle",
+        "(IILjava/lang/String;)I",
+        &Java_org_jamiga_intuition_Window_nativeSetTitle,
+        0
+    },
+
+/* Native methods of org.jamiga.intuition.Screen */
+    {
+        "org/jamiga/intuition/Screen",
+        "obtainWorkbenchScreen",
+        "()V",
+        &Java_org_jamiga_intuition_Screen_obtainWorkbenchScreen,
+        0
+    },
+    {
+        "org/jamiga/intuition/Screen",
+        "openScreen",
+        "()I",
+        &Java_org_jamiga_intuition_Screen_openScreen,
+        0
+    },
+    {
+        "org/jamiga/intuition/Screen",
+        "closeScreen",
+        "(I)V",
+        &Java_org_jamiga_intuition_Screen_closeScreen,
+        0
+    },
+    {
+        "org/jamiga/intuition/Screen",
+        "nativeGetRastPort",
+        "(I)Lorg/jamiga/intuition/RastPort;",
+        &Java_org_jamiga_intuition_Screen_nativeGetRastPort,
+        0
+    },
+    {
+        "org/jamiga/intuition/Screen",
+        "nativeGetViewPort",
+        "(I)Lorg/jamiga/intuition/ViewPort;",
+        &Java_org_jamiga_intuition_Screen_nativeGetViewPort,
+        0
+    },
+    {
+        "org/jamiga/intuition/Screen",
+        "nativeDisplayBeep",
+        "(I)V",
+        &Java_org_jamiga_intuition_Screen_nativeDisplayBeep,
+        0
+    },
+    {
+        "org/jamiga/intuition/Screen",
+        "nativeGetVisualInfo",
+        "(I)I",
+        &Java_org_jamiga_intuition_Screen_nativeGetVisualInfo,
+        0
+    },
+    {
+        "org/jamiga/intuition/Screen",
+        "nativeFreeVisualInfo",
+        "(I)V",
+        &Java_org_jamiga_intuition_Screen_nativeFreeVisualInfo,
+        0
+    },
+
+/* Native methods of org.jamiga.intuition.RastPort */
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeSetColor",
+        "(II)V",
+        &Java_org_jamiga_intuition_RastPort_nativeSetColor,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeMove",
+        "(III)V",
+        &Java_org_jamiga_intuition_RastPort_nativeMove,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeDraw",
+        "(III)V",
+        &Java_org_jamiga_intuition_RastPort_nativeDraw,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeEraseRect",
+        "(IIIII)V",
+        &Java_org_jamiga_intuition_RastPort_nativeEraseRect,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeFlood",
+        "(III)V",
+        &Java_org_jamiga_intuition_RastPort_nativeFlood,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeRectFill",
+        "(IIIII)V",
+        &Java_org_jamiga_intuition_RastPort_nativeRectFill,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeDrawEllipse",
+        "(IIIII)V",
+        &Java_org_jamiga_intuition_RastPort_nativeDrawEllipse,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeDrawString",
+        "(ILjava/lang/String;II)V",
+        &Java_org_jamiga_intuition_RastPort_nativeDrawString,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeSetFont",
+        "(II)V",
+        &Java_org_jamiga_intuition_RastPort_nativeSetFont,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeReleaseAreaBuffer",
+        "(I)V",
+        &Java_org_jamiga_intuition_RastPort_nativeReleaseAreaBuffer,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeAreaInit",
+        "(II)I",
+        &Java_org_jamiga_intuition_RastPort_nativeAreaInit,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeAreaMove",
+        "(III)V",
+        &Java_org_jamiga_intuition_RastPort_nativeAreaMove,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeAreaDraw",
+        "(III)V",
+        &Java_org_jamiga_intuition_RastPort_nativeAreaDraw,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeAreaEllipse",
+        "(IIIII)V",
+        &Java_org_jamiga_intuition_RastPort_nativeAreaEllipse,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeAreaEnd",
+        "(I)V",
+        &Java_org_jamiga_intuition_RastPort_nativeAreaEnd,
+        0
+    },
+
+/* Native methods of org.jamiga.intuition.ViewPort */
+    {
+        "org/jamiga/intuition/ViewPort",
+        "nativeGetPen",
+        "(IIII)Lorg/jamiga/intuition/Pen;",
+        &Java_org_jamiga_intuition_ViewPort_nativeGetPen,
+        0
+    },
+
+/* Native methods of org.jamiga.intuition.Gadget */
+    {
+        "org/jamiga/intuition/Gadget",
+        "nativeCreateGadget",
+        "(II)I",
+        &Java_org_jamiga_intuition_Gadget_nativeCreateGadget,
+        0
+    },
+    {
+        "org/jamiga/intuition/Gadget",
+        "nativeDeleteGadget",
+        "(I)V",
+        &Java_org_jamiga_intuition_Gadget_nativeDeleteGadget,
+        0
+    },
+    {
+        "org/jamiga/intuition/Gadget",
+        "nativeDisable",
+        "(II)V",
+        &Java_org_jamiga_intuition_Gadget_nativeDisable,
+        0
+    },
+    {
+        "org/jamiga/intuition/Gadget",
+        "nativeEnable",
+        "(II)V",
+        &Java_org_jamiga_intuition_Gadget_nativeEnable,
+        0
+    },
+
+/* Native methods of org.jamiga.intuition.Menu */
+    {
+        "org/jamiga/intuition/Menu",
+        "nativeShowMenu",
+        "(II)I",
+        &Java_org_jamiga_intuition_Menu_nativeShowMenu,
+        0
+    },
+    {
+        "org/jamiga/intuition/Menu",
+        "nativeRemoveMenu",
+        "(II)V",
+        &Java_org_jamiga_intuition_Menu_nativeRemoveMenu,
+        0
+    },
+
+/* Native methods of org.jamiga.intuition.Font */
+    {
+        "org/jamiga/intuition/Font",
+        "nativeGetAvailableFonts",
+        "(I)[Lorg/jamiga/intuition/Font;",
+        &Java_org_jamiga_intuition_Font_nativeGetAvailableFonts,
+        0
+    },
+    {
+        "org/jamiga/intuition/Font",
+        "nativeOpenFont",
+        "(Ljava/lang/String;III)I",
+        &Java_org_jamiga_intuition_Font_nativeOpenFont,
+        0
+    },
+    {
+        "org/jamiga/intuition/Font",
+        "nativeOpenDiskFont",
+        "(Ljava/lang/String;III)I",
+        &Java_org_jamiga_intuition_Font_nativeOpenDiskFont,
+        0
+    },
+    {
+        "org/jamiga/intuition/Font",
+        "nativeCloseFont",
+        "(I)V",
+        &Java_org_jamiga_intuition_Font_nativeCloseFont,
+        0
+    },
+};
+
+static struct JNINativeLibrary vmLibrary = {
+	"jamint",
+	1,
+	sizeof(vmNativeMethodList) / sizeof(struct JNINativeMethod),
+	vmNativeMethodList
+};
+
+

@@ -1,0 +1,64 @@
+/*
+ * File:    gui/jamint/org_jamiga_int_RastPort.h
+ * Project: JAmiga
+ *
+ * Copyright (C) 2003-2004 Peter Werno
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ *
+ * Peter Werno
+ * Alpenroderstr. 26
+ * 65936 Frankfurt
+ * Germany
+ *
+ * info -at- jamiga -dot- org
+ */
+
+/*
+ * This file contains definitions and structures for the native
+ * methods of the class org_jamiga_int_RastPort
+ */
+
+#ifndef ORG_JAMIGA_INTUITION_RASTPORT_H
+#define ORG_JAMIGA_INTUITION_RASTPORT_H
+
+#include "jni.h"
+
+// Colors
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeSetColor(JNIEnv *env, jclass clazz, jint rastPortPtr, jint penNumber);
+
+// General drawing
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeMove(JNIEnv *env, jclass clazz, jint rastPortPtr, jint x, jint y);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDraw(JNIEnv *env, jclass clazz, jint rastPortPtr, jint x, jint y);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeEraseRect(JNIEnv *env, jclass clazz, jint rastPortPtr, jint xmin, jint ymin, jint xmax, jint ymax);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeFlood(JNIEnv *env, jclass clazz, jint rastPortPtr, jint mode, jint x, jint y);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeRectFill(JNIEnv *env, jclass clazz, jint rastPortPtr, jint xmin, jint ymin, jint xmax, jint ymax);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDrawEllipse(JNIEnv *env, jclass clazz, jint rastPortPtr, jint cx, jint cy, jint radx, jint rady);
+
+// Text output
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDrawString(JNIEnv *env, jclass clazz, jint rastPortPtr, jstring text, jint x, jint y);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeSetFont(JNIEnv *env, jclass clazz, jint rastPortPtr, jint textFontPtr);
+
+// Area functions
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeReleaseAreaBuffer(JNIEnv *env, jclass clazz, jint areaBuffer);
+JNIEXPORT jint JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaInit(JNIEnv *env, jclass clazz, int rastPortPtr, int size);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaMove(JNIEnv *env, jclass clazz, jint rastPortPtr, jint x, jint y);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaDraw(JNIEnv *env, jclass clazz, jint rastPortPtr, jint x, jint y);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaEllipse(JNIEnv *env, jclass clazz, jint rastPortPtr, jint x, jint y, jint radX, jint radY);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaEnd(JNIEnv *env, jclass clazz, jint rastPortPtr);
+
+#endif /* ORG_JAMIGA_INTUITION_RASTPORT_H */
+
+
