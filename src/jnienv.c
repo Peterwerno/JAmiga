@@ -5809,7 +5809,7 @@ jdoubleArray J_NewDoubleArray(JNIEnv *env, jsize length) {
 	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
 	objInf->object.instanceVarCount = clInfo->instanceVarEnd;
 
-	objInf->flags = ARRAY_TYPE_REF;
+	objInf->flags = ARRAY_TYPE_DOUBLE;
 	objInf->elementClass = NULL;
 	objInf->arrayLength = length;
 	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo) + objInf->object.instanceVarCount;

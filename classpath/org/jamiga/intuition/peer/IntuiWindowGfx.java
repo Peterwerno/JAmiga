@@ -101,13 +101,15 @@ public class IntuiWindowGfx extends Graphics {
             arcAngle = -arcAngle;
         }
         
+        // Java angles run counter-clockwise from 3 o'clock, screen y grows downwards
+        if (arcAngle > 360) arcAngle = 360;
         double dx = centerX + Math.cos(sa) * radX;
-        double dy = centerY + Math.sin(sa) * radY;
+        double dy = centerY - Math.sin(sa) * radY;
         rastPort.move((int)dx, (int)dy);
-        for(int i=1; i<arcAngle; i++) {
+        for(int i=1; i<=arcAngle; i++) {
             sa += angleStep;
             dx = centerX + Math.cos(sa) * radX;
-            dy = centerY + Math.sin(sa) * radY;
+            dy = centerY - Math.sin(sa) * radY;
             rastPort.draw((int)dx, (int)dy);
         }
     }
@@ -278,12 +280,13 @@ public class IntuiWindowGfx extends Graphics {
                 angleStep = -angleStep;
                 arcAngle = -arcAngle;
             }
+            if (arcAngle > 360) arcAngle = 360;
             rastPort.areaInit(arcAngle + 4);
             rastPort.areaMove((int)centerX, (int)centerY);
             
-            for(int i=0; i<arcAngle; i++) {
+            for(int i=0; i<=arcAngle; i++) {
                 double dx = centerX + Math.cos(sa) * radX;
-                double dy = centerY + Math.sin(sa) * radY;
+                double dy = centerY - Math.sin(sa) * radY;
                 rastPort.areaDraw((int)dx, (int)dy);
                 sa += angleStep;
             }
