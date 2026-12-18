@@ -1,0 +1,28 @@
+; Boot script for the JAmiga GUI test in FS-UAE (AROS ROM, no Workbench).
+Stack 65536
+FailAt 30
+CD DH0:
+Echo "boot ok" >DH0:out/boot.txt
+C:Assign LIBS: DH0:Libs
+C:Assign FONTS: DH0:Fonts
+C:Version LIBS:mathieeedoubbas.library FULL >DH0:out/version.txt
+C:List LIBS: >DH0:out/libs.txt
+C:Assign >DH0:out/assigns.txt
+C:Date >DH0:out/time-hello-start.txt
+java <DH0:in.txt >DH0:out/hello.txt HelloWorld
+C:Date >DH0:out/time-hello-end.txt
+; TestFrame in the background, so a hang still gives us its output
+; Run starts with a small stack, so go through a script that sets it
+C:Date >DH0:out/time-frame-start.txt
+C:Run >DH0:out/frame.txt C:Execute DH0:S/frame-test
+C:Wait 15
+C:Status FULL >DH0:out/status-15s.txt
+C:Avail >DH0:out/avail.txt
+C:Wait 45
+C:Status FULL >DH0:out/status-60s.txt
+C:Wait 120
+C:Status FULL >DH0:out/status-180s.txt
+C:Wait 300
+C:Status FULL >DH0:out/status-480s.txt
+C:Date >DH0:out/time-end.txt
+Echo "all done" >DH0:out/done.txt

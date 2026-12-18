@@ -1,0 +1,15 @@
+[fs-uae]
+amiga_model = A1200
+kickstart_file = internal
+fast_memory = 8192
+uae_cpu_speed = max
+hard_drive_0 = dh0
+hard_drive_0_label = DH0
+floppy_drive_count = 0
+fullscreen = 0
+window_width = 960
+window_height = 600
+automatic_input_grab = 0
+sound_card = none
+accuracy = -1
+jit_compiler = 1
