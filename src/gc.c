@@ -286,8 +286,14 @@ void ReleaseHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
  * heap entry last found; a hit is checked against the entry, so a freed
  * or reused entry simply misses and falls back to the scan.
  */
-#define CLASS_CACHE_SIZE 512
-static struct JavaHeapEntry *classCache[CLASS_CACHE_SIZE];
+#define CLASS_CACHE_SIZE 1024
+
+struct ClassRegEntry {
+	struct ClassRegEntry *next;
+	struct JavaHeapEntry *entry;
+};
+
+static struct ClassRegEntry *classRegistry[CLASS_CACHE_SIZE];
 
 static unsigned int classNameHash(const char *name) {
 	unsigned int h = 0;
@@ -295,25 +301,49 @@ static unsigned int classNameHash(const char *name) {
 	return h & (CLASS_CACHE_SIZE - 1);
 }
 
-void *FindHeapClass(struct JNIInvokeInterface *vm, char *className, void *loader) {
-	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
-	int i;
+/**
+ * Makes a class findable by FindHeapClass(). Called as soon as the class
+ * name is known (loadClass, GeneratePrimitiveClass). Classes are never
+ * freed, so entries stay; a reused or released heap entry is filtered out
+ * on lookup.
+ *
+ * @param vm (struct JNIInvokeInterface *)
+ * @param h (HEAPHANDLE) the class
+ */
+void RegisterHeapClass(struct JNIInvokeInterface *vm, HEAPHANDLE h) {
+	struct JavaHeapEntry *e = (struct JavaHeapEntry *)h;
 	struct ClassInfo *cls;
-	unsigned int h = classNameHash(className);
-	struct JavaHeapEntry *e = classCache[h];
+	struct ClassRegEntry *r;
+	unsigned int hash;
 
-	if(e && (e->status & MEM_STATUS_CLASS) && e->address) {
-		cls = (struct ClassInfo *)e->address;
-		if((cls->loader == loader) && cls->className && !strcmp((char *)cls->className, className)) return e;
-	}
+	if(!e || !e->address) return;
+	cls = (struct ClassInfo *)e->address;
+	if(!cls->className) return;
+	r = (struct ClassRegEntry *)ClassMemAlloc(sizeof(struct ClassRegEntry));
+	if(!r) return;
+	hash = classNameHash(cls->className);
+	r->entry = e;
+	Forbid();
+	r->next = classRegistry[hash];
+	classRegistry[hash] = r;
+	Permit();
+}
 
-	for(i=0; i<heap->entryCount; i++) {
-		if(heap->entryList[i].status & MEM_STATUS_CLASS) {
-			cls = (struct ClassInfo *)heap->entryList[i].address;
-			if((cls->loader == loader) && !strcmp(cls->className, className)) {
-				classCache[h] = &(heap->entryList[i]);
-				return &(heap->entryList[i]);
-			}
+/*
+ * Before, every miss (each class not loaded yet, i.e. every class load)
+ * scanned all heap entries, objects included. Now classes are kept in a
+ * hash table of their own.
+ */
+void *FindHeapClass(struct JNIInvokeInterface *vm, char *className, void *loader) {
+	struct ClassRegEntry *r = classRegistry[classNameHash(className)];
+	struct JavaHeapEntry *e;
+	struct ClassInfo *cls;
+
+	for(; r; r = r->next) {
+		e = r->entry;
+		if((e->status & MEM_STATUS_CLASS) && e->address) {
+			cls = (struct ClassInfo *)e->address;
+			if((cls->loader == loader) && cls->className && !strcmp((char *)cls->className, className)) return e;
 		}
 	}
 
@@ -715,6 +745,7 @@ JNIEnv *CreateEnvironment(JavaVM *vm) {
     thrd->internalStackBottom = NULL;
     thrd->interrupted = JNI_FALSE;
     thrd->next = NULL;
+    thrd->frameCacheCount = 0;
 
     (*retVal)->reserved1 = (void *)thrd;
 
@@ -1001,109 +1032,66 @@ void SetGCEnvironment(JavaVM *vm, JNIEnv *env) {
  * @param type (char *) the entity's type
  * @return the entitiy ID
  */
+/*
+ * Entities (name + type of fields and methods) used to be kept in an array
+ * sorted by name; adding one moved and compared every larger entry, which
+ * made strcmp() the top item of the start-up profile. Now a hash table.
+ */
+#define ENTITY_HASH_SIZE 2048
+
+struct EntityHashEntry {
+    struct EntityHashEntry *next;
+    char *name;
+    char *type;
+    int id;
+};
+
+static struct EntityHashEntry *entityHash[ENTITY_HASH_SIZE];
+
+static unsigned int entityHashOf(const char *name, const char *type) {
+    unsigned int h = 0;
+    while(*name) h = h * 31 + (unsigned char)*name++;
+    h = h * 31 + ':';
+    while(*type) h = h * 31 + (unsigned char)*type++;
+    return h & (ENTITY_HASH_SIZE - 1);
+}
+
 int NumberEntity(JavaVM *vm, char *name, char *type) {
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)((*vm)->reserved0);
-    int pos = heap->entityCount / 2;
-    int min = 0;
-    int max = heap->entityCount;
-    int comp;
-    HEAPHANDLE newHdlByID;
-    HEAPHANDLE newHdlByName;
-    struct JavaEntity *newByID;
-    struct JavaEntity *newByName;
+    struct EntityHashEntry *e;
+    unsigned int hash;
+    int id;
 
     if(!name || !type) {
         Printf("Name or type is null: name: %lx, type: %lx\n", (int)name, (int)type);
         return -1;
     }
 
+    hash = entityHashOf(name, type);
+
     JAmigaLock(&(heap->lock));
-    // Try to find entity first
-
-    while (min <= max) {
-        comp = strcmp(name, heap->entitiesByName[pos].name);
-        if(comp < 0) {
-            max = pos;
-            pos = (min + max) / 2;
-        }
-        else if(comp > 0) {
-            min = pos+1;
-            pos = (min + max) / 2;
-        }
-        else {
-            comp = strcmp(type, heap->entitiesByName[pos].type);
-            if(comp < 0) {
-                max = pos;
-                pos = (min + max) / 2;
-            }
-            else if(comp > 0) {
-                min = pos+1;
-                pos = (min + max) / 2;
-            }
-            else {
-                JAmigaUnlock(&(heap->lock));
-                return heap->entitiesByName[pos].id;
-            }
-        }
-        if(min==max) break;
-    }
-
-    // When I get here, the new entity needs to be added!
-    // First check, if entity array needs to be expanded
-    if(heap->entityCount >= heap->entitySize) {
-        newHdlByID = RequestHeapMem(*vm, sizeof(struct JavaEntity) * (heap->entitySize + JAMIGA_INITIAL_ENTITY_SIZE), MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED);
-        newHdlByName = RequestHeapMem(*vm, sizeof(struct JavaEntity) * (heap->entitySize + JAMIGA_INITIAL_ENTITY_SIZE), MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED);
-        if(!newHdlByID || !newHdlByName) {
+    for(e = entityHash[hash]; e; e = e->next) {
+        if(!strcmp(name, e->name) && !strcmp(type, e->type)) {
             JAmigaUnlock(&(heap->lock));
-            return -1;
+            return e->id;
         }
-
-        newByID = GetHeapAddress(*vm, newHdlByID);
-        newByName = GetHeapAddress(*vm, newHdlByName);
-
-        for(min = 0; min < heap->entityCount; min++) {
-            newByID[min] = heap->entitiesByID[min];
-            newByName[min] = heap->entitiesByName[min];
-        }
-
-        ReleaseHeapMem(*vm, heap->handleByID);
-        ReleaseHeapMem(*vm, heap->handleByName);
-
-        heap->handleByID = newHdlByID;
-        heap->handleByName = newHdlByName;
-        heap->entitiesByID = newByID;
-        heap->entitiesByName = newByName;
-        heap->entitySize += JAMIGA_INITIAL_ENTITY_SIZE;
     }
 
-    // Add new entry to "by id" list
-    heap->entitiesByID[heap->entityCount].id = heap->entityCount;
-    heap->entitiesByID[heap->entityCount].name = name;
-    heap->entitiesByID[heap->entityCount].type = type;
-
-    // Add new entry to "by name" list
-    for(max=heap->entityCount; max>0; max--) {
-        comp = strcmp(heap->entitiesByName[max-1].name, name);
-        if((comp < 0) || ((comp == 0) && (strcmp(heap->entitiesByName[max-1].type, type) < 0))) {
-            heap->entitiesByName[max].id   = heap->entityCount;
-            heap->entitiesByName[max].name = name;
-            heap->entitiesByName[max].type = type;
-            break;
-        }
-
-        heap->entitiesByName[max].id   = heap->entitiesByName[max-1].id;
-        heap->entitiesByName[max].name = heap->entitiesByName[max-1].name;
-        heap->entitiesByName[max].type = heap->entitiesByName[max-1].type;
+    // New entity
+    e = (struct EntityHashEntry *)ClassMemAlloc(sizeof(struct EntityHashEntry));
+    if(!e) {
+        JAmigaUnlock(&(heap->lock));
+        return -1;
     }
-    if(max < 1) {
-        heap->entitiesByName[0].id   = heap->entityCount;
-        heap->entitiesByName[0].name = name;
-        heap->entitiesByName[0].type = type;
-    }
-    comp = heap->entityCount++;
+    id = heap->entityCount++;
+    e->name = name;
+    e->type = type;
+    e->id = id;
+    e->next = entityHash[hash];
+    entityHash[hash] = e;
 
     JAmigaUnlock(&(heap->lock));
-    return comp;
+    return id;
 }
 
 /*
@@ -1174,6 +1162,9 @@ void ClassMemFreeAll(void) {
     Forbid();
     c = classMem;
     classMem = NULL;
+    // the hash tables point into class memory
+    memset(classRegistry, 0, sizeof(classRegistry));
+    memset(entityHash, 0, sizeof(entityHash));
     Permit();
     while(c) {
         next = c->next;

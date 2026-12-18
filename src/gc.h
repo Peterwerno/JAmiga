@@ -117,6 +117,7 @@ void DestructHeap(struct JNIInvokeInterface *vm);
 HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attributes);
 void ReleaseHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address);
 void *FindHeapClass(struct JNIInvokeInterface *vm, char *className, void *loader);
+void RegisterHeapClass(struct JNIInvokeInterface *vm, HEAPHANDLE h);
 struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObject);
 HEAPHANDLE FindFreeHeapBlock(struct JNIInvokeInterface *vm, int size, int attributes);
 void *GetHeapAddress(struct JNIInvokeInterface *vm, HEAPHANDLE address);

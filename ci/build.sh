@@ -40,5 +40,13 @@ for part in src java-lang java-io java-nio java-util jamiga/jamint jamiga/jammsg
     status=1
   fi
 done
+# Symbol list of the VM for ci/vamos-prof.py: link once more without -s
+case "$TARGET" in
+  m68k-*)
+    if (cd "$ROOT/src" && gcc -noixemul -o "$ROOT/out/java.sym" *.o -lm) >/dev/null 2>&1; then
+      "$TARGET-nm" -n "$ROOT/out/java.sym" > "$ROOT/out/java.syms" 2>/dev/null
+      "$TARGET-objdump" -h "$ROOT/out/java.sym" 2>/dev/null | head -12
+    fi ;;
+esac
 echo "errors: $(grep -c ' error: ' "$LOG")  warnings: $(grep -c ' warning: ' "$LOG")" | tee -a "$ROOT/out/summary-$TARGET.txt"
 exit $status

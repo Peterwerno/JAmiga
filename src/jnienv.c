@@ -384,6 +384,7 @@ jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass supe
     retVal->status = 3;
     retVal->className = name;
     retVal->superClass = superClass;
+    RegisterHeapClass(*vm, h);
     retVal->interfaceCount = 0;
     retVal->interfaces = NULL;
     retVal->instanceVarCount = 0;

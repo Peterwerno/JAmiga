@@ -179,9 +179,21 @@ struct MethodInfo *FindVirtualMethod(JNIEnv *env, struct MethodInfo *nameAndType
 struct MethodFrame *CreateNewFrame(JNIEnv *env, struct MethodInfo *methodInfo) {
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
     struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
-    HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct MethodFrame) + (methodInfo->maxStack + methodInfo->maxLocals + 20) * 4, MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_FRAME);
+    int size = sizeof(struct MethodFrame) + (methodInfo->maxStack + methodInfo->maxLocals + 20) * 4;
+    HEAPHANDLE h = NULL;
     struct MethodFrame *retVal;
     int i;
+
+    // Reuse a released frame of this thread if one is big enough
+    for(i = thrd->frameCacheCount - 1; i >= 0; i--) {
+        struct MethodFrame *f = thrd->frameCache[i];
+        if(((struct JavaHeapEntry *)f->ownHandle)->size >= size) {
+            h = f->ownHandle;
+            thrd->frameCache[i] = thrd->frameCache[--thrd->frameCacheCount];
+            break;
+        }
+    }
+    if(!h) h = RequestHeapMem(*vm, size, MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_FRAME);
 
     if(!h) return NULL;
     retVal = (struct MethodFrame *)GetHeapAddress(*vm, h);
@@ -190,20 +202,25 @@ struct MethodFrame *CreateNewFrame(JNIEnv *env, struct MethodInfo *methodInfo) {
     retVal->ownHandle = h;
     retVal->runningMethod = methodInfo;
     retVal->prev = thrd->currentFrame;
-    retVal->localSize = methodInfo->maxLocals + 10;
-    retVal->stackSize = methodInfo->maxStack + 10;
+    retVal->flags = 0;
+    retVal->pc = 0;
     retVal->stackPointer = 0;
     retVal->locals = (unsigned long *)((int)retVal + sizeof(struct MethodFrame));
-    retVal->stack = (unsigned long *)((int)retVal + sizeof(struct MethodFrame) + 4 * retVal->localSize);
+    retVal->stack = (unsigned long *)((int)retVal + sizeof(struct MethodFrame) + 4 * (methodInfo->maxLocals + 10));
 
-    for(i=0; i<retVal->localSize; retVal->locals[i++] = 0);
-    for(i=0; i<retVal->stackSize; retVal->stack[i++] = 0);
+    for(i=0; i<methodInfo->maxLocals + 10; retVal->locals[i++] = 0);
+    for(i=0; i<methodInfo->maxStack + 10; retVal->stack[i++] = 0);
+
+    // Sizes last: the GC scans locals and stack of every frame
+    retVal->localSize = methodInfo->maxLocals + 10;
+    retVal->stackSize = methodInfo->maxStack + 10;
 
     return retVal;
 }
 
 /**
- * This method removes a frame from the heap again.
+ * This method removes a frame from the heap again (or keeps it for reuse
+ * by the same thread).
  *
  * @param env (JNIEnv *) the environment
  * @param frame (struct MethodFrame *) the frame to remove
@@ -212,10 +229,30 @@ void RemoveFrame(JNIEnv *env, struct MethodFrame *frame) {
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
     struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
 
-    // COME BACK !!!!
-
     if(thrd->currentFrame == frame) thrd->currentFrame = frame->prev;
-    ReleaseHeapMem(*vm, frame->ownHandle);
+    if(thrd->frameCacheCount < VMTHREAD_FRAME_CACHE) {
+        // The GC must not see old references in a cached frame
+        frame->localSize = 0;
+        frame->stackSize = 0;
+        thrd->frameCache[thrd->frameCacheCount++] = frame;
+    }
+    else {
+        ReleaseHeapMem(*vm, frame->ownHandle);
+    }
+}
+
+/**
+ * Releases the frames a thread kept for reuse (when the thread ends)
+ *
+ * @param env (JNIEnv *) the environment of the thread
+ */
+void FreeFrameCache(JNIEnv *env) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+
+    while(thrd->frameCacheCount > 0) {
+        ReleaseHeapMem(*vm, thrd->frameCache[--thrd->frameCacheCount]->ownHandle);
+    }
 }
 
 /*****************************************************************

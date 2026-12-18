@@ -86,6 +86,18 @@ jobs:
             -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java HelloWorld 2>&1 | grep -v mem_alloc | tee hello.txt
           grep -q 'Hallo Peter' hello.txt
+      - name: Profile the VM (sampling, informational)
+        continue-on-error: true
+        run: |
+          # Where do the 68k cycles go? Start-up alone (Bench 0), then with
+          # a little work. See ci/vamos-prof.py.
+          for r in 0 300; do
+            timeout 1200 python3 ci/vamos-prof.py out/java.syms prof-$r.txt -- \
+              --slice-cycles 997 -C 68020 -m 8192 -s 64 -V jam:$PWD \
+              -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              -- src/java Bench $r 2>&1 | grep -v mem_alloc | tail -12
+            echo "===== profile Bench $r"; cat prof-$r.txt
+          done
 
   gui:
     name: AWT in FS-UAE (AROS kickstart)
@@ -134,3 +146,58 @@ jobs:
         with:
           name: gui-screenshots
           path: gui-out/
+
+  bench:
+    name: Bench in FS-UAE (${{ matrix.machine }}, real speed)
+    needs: build
+    # Measures speed only, never fails the workflow
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [a500, a1200]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: jamiga-m68k-amigaos
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "8"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install amitools
+      - name: Install FS-UAE and Xvfb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fs-uae xvfb libarchive-tools >/dev/null
+      - name: Build GNU Classpath 0.12
+        run: |
+          ci/fetch-classpath.sh /tmp/classpath-0.12.tar.gz
+          ci/classpath.sh /tmp/classpath-0.12.tar.gz | tail -1
+      - name: Fetch AROS kickstart and disk libraries
+        run: ci/fetch-aros-libs.sh /tmp/aros-files >/dev/null
+      - name: Run Bench
+        run: |
+          AROS_FILES=/tmp/aros-files ci/bench.sh ${{ matrix.machine }} 2000
+          { echo '```'; cat bench-out/${{ matrix.machine }}.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: bench-${{ matrix.machine }}
+          path: bench-out/
+      - name: Build the hard disk image for emulators
+        if: matrix.machine == 'a1200'
+        run: ci/make-hdf.sh jamiga.hdf /tmp/aros-files
+      - uses: actions/upload-artifact@v5
+        if: matrix.machine == 'a1200'
+        with:
+          # Bootable FFS image (AROS ROM files in aros-rom/), see ci/make-hdf.sh
+          name: jamiga-hdf
+          path: |
+            jamiga.hdf
+            /tmp/aros-rom/

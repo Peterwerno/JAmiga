@@ -125,7 +125,7 @@ void Jop_GetField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
     }
     fieldRef = (struct FieldInfo *)refCP->reference;
     obj = (jobject)frame->stack[--frame->stackPointer];
-    objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
+    objInf = GetHeapAddress(*vm, (HEAPHANDLE)obj);
     addr = ((unsigned long *)((int)objInf + objInf->instanceVarStart + fieldRef->position));
     switch(fieldRef->type[0]) {
         case 'Z':
@@ -154,7 +154,6 @@ void Jop_GetField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
             break;
     }
 
-    UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 }
 
 /**
@@ -233,7 +232,7 @@ void Jop_PutField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
        obj = (jobject)frame->stack[frame->stackPointer-3];
     else
        obj = (jobject)frame->stack[frame->stackPointer-2];
-    objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
+    objInf = GetHeapAddress(*vm, (HEAPHANDLE)obj);
     addr = ((unsigned long *)((int)objInf + objInf->instanceVarStart + fieldRef->position));
     switch(fieldRef->type[0]) {
         case 'Z':
@@ -256,7 +255,6 @@ void Jop_PutField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
             break;
     }
 
-    UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 }
 
 /**
@@ -558,7 +556,7 @@ void LoadDataFromConstPool(JNIEnv *env, struct MethodInfo *method, struct Method
  */
 unsigned long Jop_ArrayLoad(JNIEnv *env, jarray array, int index) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)array);
 	unsigned long retVal = 0;
 
 	if((index < 0) || (index >= arrInf->arrayLength)) {
@@ -593,7 +591,6 @@ unsigned long Jop_ArrayLoad(JNIEnv *env, jarray array, int index) {
 			break;
 	}
 
-	UnlockHeapMem(*vm, (HEAPHANDLE)array);
 	return retVal;
 }
 
@@ -608,7 +605,7 @@ unsigned long Jop_ArrayLoad(JNIEnv *env, jarray array, int index) {
  */
 unsigned long long Jop_ArrayLoad64(JNIEnv *env, jarray array, int index) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)array);
 	unsigned long long retVal = 0;
 
 	if((index < 0) || (index >= arrInf->arrayLength)) {
@@ -629,7 +626,6 @@ unsigned long long Jop_ArrayLoad64(JNIEnv *env, jarray array, int index) {
 			break;
 	}
 
-	UnlockHeapMem(*vm, (HEAPHANDLE)array);
 	return retVal;
 }
 
@@ -643,7 +639,7 @@ unsigned long long Jop_ArrayLoad64(JNIEnv *env, jarray array, int index) {
  */
 void Jop_ArrayStore(JNIEnv *env, jarray array, int index, unsigned long value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)array);
 
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         Printf("Interpreter.exception.27\n");
@@ -677,7 +673,6 @@ void Jop_ArrayStore(JNIEnv *env, jarray array, int index, unsigned long value) {
 			break;
 	}
 
-	UnlockHeapMem(*vm, (HEAPHANDLE)array);
 }
 
 /**
@@ -691,7 +686,7 @@ void Jop_ArrayStore(JNIEnv *env, jarray array, int index, unsigned long value) {
  */
 void Jop_ArrayStore64(JNIEnv *env, jarray array, int index, unsigned long long value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
+	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)array);
 
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         Printf("Interpreter.exception.29\n");
@@ -711,7 +706,6 @@ void Jop_ArrayStore64(JNIEnv *env, jarray array, int index, unsigned long long v
 			break;
 	}
 
-	UnlockHeapMem(*vm, (HEAPHANDLE)array);
 }
 
 float fround(float value) {
@@ -877,9 +871,8 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
         RaiseException(env, "java/lang/NullPointerException", NULL);
         return NULL;
     }
-    objInf = LockHeapMem(*vm, obj);
+    objInf = GetHeapAddress(*vm, obj);
     objClInfo = GetHeapAddress(*vm, objInf->clazz);
-    UnlockHeapMem(*vm, obj);
     newMethod = NULL;
 
     // Find Virtual Method
@@ -1043,9 +1036,8 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
         RaiseException(env, "java/lang/NullPointerException", NULL);
         return NULL;
     }
-    objInf = LockHeapMem(*vm, obj);
+    objInf = GetHeapAddress(*vm, obj);
     objClInfo = GetHeapAddress(*vm, method->clazz);
-    UnlockHeapMem(*vm, obj);
     objClInfo = GetHeapAddress(*vm, objClInfo->superClass);
 
     if((mthClass->accessFlags & CLASS_FLAG_SUPER) && IsSuperclass(env, method->clazz, clazz) && (strcmp((char *)searchMethod->name, "<init>") !=0)) {
@@ -1367,9 +1359,8 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
         return NULL;
     }
 //    Printf("Search for entityID: %ld (%s%s) in object %lx parameters: %ld\n", searchMethod->entityID, searchMethod->name, searchMethod->type, (int)obj, searchMethod->parameterCount);
-    objInf = LockHeapMem(*vm, obj);
+    objInf = GetHeapAddress(*vm, obj);
     objClInfo = GetHeapAddress(*vm, objInf->clazz);
-    UnlockHeapMem(*vm, obj);
     newMethod = NULL;
 
     // Find Virtual Method
@@ -1794,21 +1785,14 @@ void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame 
 		}
 		if(wide) wide--;
 
-		clInfo = (struct ClassInfo *)GetHeapAddress(*vm, method->clazz);
-		if(clInfo) {
-                        addr = 0;
-                        if(frame->stackPointer>0) addr = frame->stack[frame->stackPointer-1];
-                        if(debug) {
-                            Forbid();
-                            printf("%x: %s.%s%s ->%3x %s, Stack: %x, stackpointer: %i, locks: %i\n", (int)task, clInfo->className, method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer, lockCount);
-                            Permit();
-//                            printf("%s.%s%s ->%3x %s, Stack: %x, stackpointer: %i\n", clInfo->className, method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer);
-//		          Delay(10);
-                        }
-		}
-		else {
-			printf("Class Not Found !!!\n");
-			return;
+		// Trace output only when debugging: this ran before every byte code
+		if(debug) {
+			clInfo = (struct ClassInfo *)GetHeapAddress(*vm, method->clazz);
+			addr = 0;
+			if(frame->stackPointer>0) addr = frame->stack[frame->stackPointer-1];
+			Forbid();
+			printf("%x: %s.%s%s ->%3x %s, Stack: %x, stackpointer: %i, locks: %i\n", (int)task, clInfo ? (char *)clInfo->className : "?", method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer, lockCount);
+			Permit();
 		}
 
 		switch(method->code[frame->pc]) {

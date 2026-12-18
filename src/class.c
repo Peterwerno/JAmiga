@@ -395,6 +395,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	i = ((struct ConstPoolClassContent *)retVal->constPool[i].content)->nameIndex;
 	if(retVal->constPool[i].type != CONSTPOOL_TYPE_UTF8) break;
 	retVal->className = (char *)retVal->constPool[i].content;
+	RegisterHeapClass(*vm, h);
 
 	// Superclass
 	i = readWordFromClass(&bufReader);

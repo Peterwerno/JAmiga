@@ -49,6 +49,9 @@ struct MethodFrame {
 	unsigned long *stack;
 };
 
+// Also needed by natives (thread end), so outside the guard below
+void FreeFrameCache(JNIEnv *env);
+
 #ifndef JAMIGA_NORUNTIMEFUNCS
 
 void RunMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame);
