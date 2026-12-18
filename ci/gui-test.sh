@@ -10,7 +10,7 @@ mkdir -p "$OUT" "$WORK/dh0/Libs" "$WORK/dh0/S" "$WORK/dh0/out"
 cp "$ROOT/src/java" "$WORK/dh0/java"
 cp "$ROOT"/build/libs/*.library "$WORK/dh0/Libs/"
 cp -r "$ROOT/classpath-build" "$WORK/dh0/classpath"
-cp "$ROOT/ci/fs-uae/Startup-Sequence" "$ROOT/ci/fs-uae/frame-test" "$WORK/dh0/S/"
+cp "$ROOT/ci/fs-uae/Startup-Sequence" "$WORK/dh0/S/"
 # Disk libraries and fonts from AROS (see ci/fetch-aros-libs.sh)
 [ -n "${AROS_FILES:-}" ] && cp -r "$AROS_FILES"/. "$WORK/dh0/"
 chmod -R u+rwX,go+rX "$WORK/dh0"

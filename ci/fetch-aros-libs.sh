@@ -15,7 +15,7 @@ curl -fsSL -o "$TMP/aros.zip" "$URL"
 (cd "$TMP" && unzip -q aros.zip)
 ISO=$(ls "$TMP"/*/aros-amiga-m68k.iso)
 mkdir -p "$DEST/Libs" "$DEST/Fonts" "$DEST/C"
-bsdtar -xf "$ISO" -C "$TMP" 'Libs/mathieee*' Libs/diskfont.library Fonts C/Assign C/List C/Version C/Run C/Wait C/Status C/Avail C/Execute C/Date boot/amiga/aros-rom.bin boot/amiga/aros-ext.bin
+bsdtar -xf "$ISO" -C "$TMP" 'Libs/mathieee*' Libs/diskfont.library Fonts C/Assign C/List C/Version C/Status C/Avail boot/amiga/aros-rom.bin boot/amiga/aros-ext.bin
 # Kickstart replacement from the same build, so ROM and libraries match
 mkdir -p "$DEST/../aros-rom"
 cp "$TMP"/boot/amiga/aros-rom.bin "$TMP"/boot/amiga/aros-ext.bin "$DEST/../aros-rom/"

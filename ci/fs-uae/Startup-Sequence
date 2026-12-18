@@ -9,11 +9,7 @@ C:Assign FONTS: DH0:Fonts
 C:Version LIBS:mathieeedoubbas.library FULL >DH0:out/version.txt
 java <DH0:in.txt >DH0:out/hello.txt HelloWorld
 java >DH0:out/threads.txt TestThreads
-; TestFrame in the background, so a hang still gives us its output.
-; Run starts with a small stack, so go through a script that sets it.
-C:Run >DH0:out/frame.txt C:Execute DH0:S/frame-test
-C:Wait 15
+java >DH0:out/frame.txt TestFrame
 C:Avail >DH0:out/avail.txt
-C:Wait 45
 C:Status FULL >DH0:out/status.txt
 Echo "all done" >DH0:out/done.txt
