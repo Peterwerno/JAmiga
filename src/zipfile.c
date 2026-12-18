@@ -55,6 +55,7 @@ struct ZipEntry {
 
 struct ZipIndex {
 	char *fileName;
+	ZFILE file;		/* kept open: opening a file per class is slow on FFS */
 	int count;
 	struct ZipEntry *entries;	/* sorted by name */
 	char *names;
@@ -73,6 +74,7 @@ static int compareEntries(const void *a, const void *b) {
 
 void ZipFreeIndex(struct ZipIndex *zip) {
 	if(!zip) return;
+	if(zip->file) zClose(zip->file);
 	free(zip->fileName);
 	free(zip->entries);
 	free(zip->names);
@@ -143,7 +145,7 @@ struct ZipIndex *ZipOpenIndex(const char *zipName) {
 	qsort(zip->entries, count, sizeof(struct ZipEntry), compareEntries);
 
 	free(cd);
-	zClose(f);
+	zip->file = f;
 	return zip;
 
 fail:
@@ -176,13 +178,12 @@ int ZipReadEntry(struct ZipIndex *zip, const char *entryName, unsigned char *buf
 
 	if(!e || e->method != 0) return 0;
 	if(bufLen > (int)e->size) bufLen = (int)e->size;
-	f = zOpen(zip->fileName);
+	f = zip->file;
 	if(!f) return 0;
 	/* The local header can have a different extra field than the central one */
 	if(zSeek(f, e->localOffset) && zRead(f, lh, 30) == 30 && le32(lh) == 0x04034b50) {
 		if(zSeek(f, e->localOffset + 30 + le16(lh + 26) + le16(lh + 28)))
 			retVal = zRead(f, buf, bufLen);
 	}
-	zClose(f);
 	return retVal;
 }

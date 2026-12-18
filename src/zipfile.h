@@ -48,7 +48,11 @@ void ZipFreeIndex(struct ZipIndex *zip);
  */
 int ZipEntrySize(struct ZipIndex *zip, const char *entryName);
 
-/* Reads an entry into buf. Returns the number of bytes read. */
+/*
+ * Reads an entry into buf. Returns the number of bytes read. The ZIP file
+ * stays open while the index exists, so calls must not overlap (the class
+ * loader is serialized).
+ */
 int ZipReadEntry(struct ZipIndex *zip, const char *entryName, unsigned char *buf, int bufLen);
 
 #endif
