@@ -80,8 +80,11 @@ void RunMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame
 		if(!method->address) {
 			clInfo = GetHeapAddress(*vm, method->clazz);
 			if(clInfo) {
-				method->address = FindNativeMethod(vm, clInfo->className, method->name, method->type, &nativeFlags);
+				// Set the calling convention before the address: another
+				// thread takes a non-NULL address as "ready to call"
+				void *address = FindNativeMethod(vm, clInfo->className, method->name, method->type, &nativeFlags);
 				if(nativeFlags) method->flags |= METHOD_FLAG_NATIVEJAMIGA;
+				method->address = address;
 			}
 
 			// If still null, raise exception here
@@ -357,8 +360,11 @@ asm (
     "   MOVE.L D0, -(A7)    ;\n"
     "   MOVE.L 28(A5), A1   ;\n"
     "   JSR (A1)            ;\n"
-    // Now make sure that return value is correctly put in stack
-    "   MOVE.L (A2), D6     ;\n"
+    // Now make sure that return value is correctly put in stack.
+    // A2 points to the return type character: read a byte. A long read
+    // compared the wrong character, and on a 68000 it is an address error
+    // whenever A2 is odd.
+    "   MOVE.B (A2), D6     ;\n"
     "   CMPI.B #'V', D6     ;\n"
     "   BEQ CJNIMreturn     ;\n"
     "   CMPI.B #'D', D6     ;\n"

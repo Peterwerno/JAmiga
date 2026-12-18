@@ -102,10 +102,10 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                     port.waitPort();
                 }
                 catch (Exception e) {
-                    // The native wait throws InterruptedException when
-                    // stopListener() interrupts us; the loop checks stopping
-                    if(!(e instanceof InterruptedException)) break;
-                    continue;
+                    // Only stopListener() and the VM's exit interrupt this
+                    // process: both mean "close the window and end".
+                    // (Looping on at exit kept System.exit() waiting forever.)
+                    break;
                 }
                 
                 // One signal can stand for several messages: read them all

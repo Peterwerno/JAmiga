@@ -8,6 +8,8 @@
 #include "jni.h"
 
 #include "libs.h"   // remove this again
+#include "class.h"
+#include "gc.h"
 
 char *version = "JAMIGA V0.0.5 (C) 2004-2005 P.Werno";
 
@@ -130,7 +132,9 @@ int main(int argc, char *argv[]) {
 
             // Check for Exception
             if((*env)->ExceptionOccurred(env)) {
-                Printf("An Exception occurred\n");
+                jthrowable exc = (*env)->ExceptionOccurred(env);
+                struct ClassInfo *excInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)(*env)->GetObjectClass(env, exc));
+                Printf("Exception in thread \"main\": %s\n", excInfo ? (char *)excInfo->className : "(unknown)");
                 // COME BACK !!!! Have stack trace etc. be printed!
             }
 
