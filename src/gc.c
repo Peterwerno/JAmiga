@@ -178,7 +178,7 @@ HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attribute
     int gcDone = 0;
 
     if(!size) return NULL;
-    if(!(attributes & MEM_STATUS_DONOTLOCK)) JAmigaLock(&(heap->lock));
+    JAmigaLock(&(heap->lock));
 
 retry:
     // First, try to find something before the entryCount
@@ -223,7 +223,7 @@ retry:
         }
     }
 
-    if(!(attributes & MEM_STATUS_DONOTLOCK)) JAmigaUnlock(&(heap->lock));
+    JAmigaUnlock(&(heap->lock));
 
     return retVal;
 }
@@ -345,7 +345,7 @@ struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObje
 	int bestFitPos, bestFitDiff;
 	int thePos, theDiff;
 
-	if(!(attributes & MEM_STATUS_DONOTLOCK)) JAmigaLock(&(heap->lock));
+	JAmigaLock(&(heap->lock));
 	// First, find a free heap handle:
 	for(pos=0; pos<heap->entryCount; pos++) {
 		if(heap->entryList[pos].address == NULL) break;
@@ -377,7 +377,7 @@ struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObje
 	if(bestFitPos == minAddr) {
 		bestFitPos = (maxAddr - size) & ~MEM_ALIGNMENT;
 		if(bestFitPos < minAddr) {
-			if(!(attributes & MEM_STATUS_DONOTLOCK)) JAmigaUnlock(&(heap->lock));
+			JAmigaUnlock(&(heap->lock));
 			if(pos == heap->entryCount-1) heap->entryCount--;
 			return NULL;
 		}
@@ -395,7 +395,7 @@ struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObje
 	// finally, ensure that memory area is always blanked out:
 	for(i=0; i<size; ((unsigned char *)heap->entryList[pos].address)[i++]=0);
 
-	if(!(attributes & MEM_STATUS_DONOTLOCK)) JAmigaUnlock(&(heap->lock));
+	JAmigaUnlock(&(heap->lock));
 
 	return &(heap->entryList[pos].address);
 }*/
