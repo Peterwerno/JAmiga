@@ -41,7 +41,7 @@ if [ "${WITH_AWT:-0}" = 1 ]; then
   ROOTS="$ROOTS $(cd "$CP" && ls java/awt/*.java java/awt/event/*.java | sed "s|^|$CP/|")"
   ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/intuition" -name "*.java") $(ls "$ROOT"/classpath/Test*.java)"
 fi
-ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/io" "$ROOT/classpath/org/jamiga/msg" -name "*.java") $ROOT/classpath/HelloWorld.java"
+ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/io" "$ROOT/classpath/org/jamiga/msg" -name "*.java") $ROOT/classpath/HelloWorld.java $ROOT/classpath/Bench.java"
 javac -nowarn -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS 2>&1 | grep -v '^Note:' | tail -40
 echo "classes: $(find "$OUT" -name '*.class' | wc -l), size: $(du -sh "$OUT" | cut -f1)"

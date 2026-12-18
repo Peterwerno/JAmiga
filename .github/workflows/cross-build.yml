@@ -134,3 +134,43 @@ jobs:
         with:
           name: gui-screenshots
           path: gui-out/
+
+  bench:
+    name: Bench in FS-UAE (${{ matrix.machine }}, real speed)
+    needs: build
+    # Measures speed only, never fails the workflow
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [a500, a1200]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: jamiga-m68k-amigaos
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "8"
+      - name: Install FS-UAE and Xvfb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fs-uae xvfb libarchive-tools >/dev/null
+      - name: Build GNU Classpath 0.12
+        run: |
+          ci/fetch-classpath.sh /tmp/classpath-0.12.tar.gz
+          ci/classpath.sh /tmp/classpath-0.12.tar.gz | tail -1
+      - name: Fetch AROS kickstart and disk libraries
+        run: ci/fetch-aros-libs.sh /tmp/aros-files >/dev/null
+      - name: Run Bench
+        run: |
+          AROS_FILES=/tmp/aros-files ci/bench.sh ${{ matrix.machine }} 2000
+          { echo '```'; cat bench-out/${{ matrix.machine }}.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: bench-${{ matrix.machine }}
+          path: bench-out/
