@@ -170,7 +170,7 @@ void DestructHeap(struct JNIInvokeInterface *vm) {
 HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attributes) {
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
     void **retVal = NULL;
-    int i,j;
+    int i;
     int gcDone = 0;
 
     if(!size) return NULL;
@@ -188,9 +188,6 @@ retry:
                 heap->entryList[i].lockCount = (attributes & MEM_STATUS_LOCKED)?1:0;
                 retVal = (void **)(&(heap->entryList[i]));
                 heap->usedEntries++;
-                for(j=0; j<size; j++) {
-                    ((unsigned char *)(*retVal))[j] = 0;
-                }
             }
         }
     }
@@ -212,10 +209,6 @@ retry:
             heap->entryCount++;
             heap->usedEntries++;
             heap->lastEntry = heap->entryCount;
-
-            for(i=0; i<size; i++) {
-                ((unsigned char *)(*retVal))[i] = 0;
-            }
         }
     }
 
@@ -286,15 +279,41 @@ void ReleaseHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
  * @param loader (void *) the loader of the class
  * @return the class (void *) if found, or NULL
  */
+/*
+ * Class lookups by name are very frequent (every FindClass), and a scan
+ * goes over every heap entry, objects included: on a 68000 that was a
+ * large part of the start-up time. A small cache maps a name hash to the
+ * heap entry last found; a hit is checked against the entry, so a freed
+ * or reused entry simply misses and falls back to the scan.
+ */
+#define CLASS_CACHE_SIZE 512
+static struct JavaHeapEntry *classCache[CLASS_CACHE_SIZE];
+
+static unsigned int classNameHash(const char *name) {
+	unsigned int h = 0;
+	while(*name) h = h * 31 + (unsigned char)*name++;
+	return h & (CLASS_CACHE_SIZE - 1);
+}
+
 void *FindHeapClass(struct JNIInvokeInterface *vm, char *className, void *loader) {
 	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
 	int i;
 	struct ClassInfo *cls;
+	unsigned int h = classNameHash(className);
+	struct JavaHeapEntry *e = classCache[h];
+
+	if(e && (e->status & MEM_STATUS_CLASS) && e->address) {
+		cls = (struct ClassInfo *)e->address;
+		if((cls->loader == loader) && cls->className && !strcmp((char *)cls->className, className)) return e;
+	}
 
 	for(i=0; i<heap->entryCount; i++) {
 		if(heap->entryList[i].status & MEM_STATUS_CLASS) {
 			cls = (struct ClassInfo *)heap->entryList[i].address;
-			if((cls->loader == loader) && !strcmp(cls->className, className)) return &(heap->entryList[i]);
+			if((cls->loader == loader) && !strcmp(cls->className, className)) {
+				classCache[h] = &(heap->entryList[i]);
+				return &(heap->entryList[i]);
+			}
 		}
 	}
 
@@ -491,7 +510,7 @@ void *OSAllocMemory(int size) {
 #if JA_TARGETOS == JA_AMIGAOS4
 	retVal = AllocVec(size, MEMF_PUBLIC | MEMF_CLEAR | MEMF_EXECUTABLE);
 #elif (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
-	retVal = malloc(size);
+	retVal = calloc(1, size);	// cleared like MEMF_CLEAR
 #else
 	retVal = AllocVec(size, MEMF_PUBLIC | MEMF_CLEAR);
 #endif
