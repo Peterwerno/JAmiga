@@ -20,7 +20,6 @@
  *
  * Peter Werno <pwerno@gmx.de>
  *
- * info -at- jamiga -dot- org
  */
 
 /*
