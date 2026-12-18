@@ -132,6 +132,8 @@ int IsValidHeap(struct JNIInvokeInterface *vm, HEAPHANDLE address);
 
 void *OSAllocMemory(int size);
 void OSFreeMemory(void *mem);
+void *ClassMemAlloc(int size);
+void ClassMemFreeAll(void);
 
 // Methods to handle tasks/threads
 
