@@ -8,7 +8,7 @@
  * need that tool.
  *
  * Copyright (C) 2003-2005 Peter Werno
- * Licensed under the GNU General Public License, version 2 or later.
+ * Same license as the rest of JAmiga, see LICENSE.
  */
 #ifndef PROTO_NATIVELIB_H
 #define PROTO_NATIVELIB_H
