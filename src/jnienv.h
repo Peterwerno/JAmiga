@@ -52,6 +52,10 @@ struct LibraryContainer;
 struct VMInfo {
 	int classPathCount;
 	char **classPaths;
+	// Index of each classpath entry that is a ZIP/JAR file (see zipfile.h),
+	// read on first use; zipState: 0 = not read yet, 1 = ok, -1 = failed
+	struct ZipIndex **zips;
+	signed char *zipState;
 
 	struct LibraryContainer *libs;
 };

@@ -865,7 +865,9 @@ int JNI_GetDefaultJavaVMInitArgs(struct JDK1_1InitArgs *vm_args) {
         vm_args->stdOut = NULL;
         vm_args->stdErr = NULL;
 
-	if(!vm_args->classpath) vm_args->classpath = "classpath/,";
+	// classes.zip: classes in one stored ZIP (no 30 character name limit
+	// on FFS), classpath/: single class files (handy for development)
+	if(!vm_args->classpath) vm_args->classpath = "classes.zip,classpath/";
 
         vm_args->stdIn = (void *)Input();
         vm_args->stdOut = (void *)Output();

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs HelloWorld, TestThreads and TestFrame in FS-UAE (built-in AROS ROM) under Xvfb
-# and takes screenshots. Expects src/java, build/libs and classpath-build
-# (built with WITH_AWT=1). Results go to gui-out/.
+# and takes screenshots. Expects src/java, build/libs
+# and classes.zip (from ci/classpath.sh with WITH_AWT=1). Results go to gui-out/.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
@@ -9,7 +9,8 @@ OUT=$ROOT/gui-out
 mkdir -p "$OUT" "$WORK/dh0/Libs" "$WORK/dh0/S" "$WORK/dh0/out"
 cp "$ROOT/src/java" "$WORK/dh0/java"
 cp "$ROOT"/build/libs/*.library "$WORK/dh0/Libs/"
-cp -r "$ROOT/classpath-build" "$WORK/dh0/classpath"
+# Classes from the stored ZIP (the VM default classpath, see src/zipfile.h)
+cp "$ROOT/classes.zip" "$WORK/dh0/classes.zip"
 cp "$ROOT/ci/fs-uae/Startup-Sequence" "$WORK/dh0/S/"
 # Disk libraries and fonts from AROS (see ci/fetch-aros-libs.sh)
 [ -n "${AROS_FILES:-}" ] && cp -r "$AROS_FILES"/. "$WORK/dh0/"
