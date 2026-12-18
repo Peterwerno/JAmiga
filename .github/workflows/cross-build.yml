@@ -48,9 +48,6 @@ jobs:
     name: Run under vamos (m68k)
     needs: build
     runs-on: ubuntu-latest
-    env:
-      CLASSPATH_URL: https://ftp.gnu.org/gnu/classpath/classpath-0.12.tar.gz
-      CLASSPATH_SHA256: 582420469f983cd024682dd6fd7af64a1f0c8d92a213fc6e1bbe034b22ec811f
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
@@ -66,8 +63,7 @@ jobs:
       - run: pip install amitools greenlet machine68k
       - name: Build GNU Classpath 0.12
         run: |
-          curl -fsSL -o /tmp/classpath-0.12.tar.gz "$CLASSPATH_URL"
-          echo "$CLASSPATH_SHA256  /tmp/classpath-0.12.tar.gz" | sha256sum -c -
+          ci/fetch-classpath.sh /tmp/classpath-0.12.tar.gz
           ci/classpath.sh /tmp/classpath-0.12.tar.gz
       - name: Start the VM
         run: |
@@ -89,9 +85,6 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      CLASSPATH_URL: https://ftp.gnu.org/gnu/classpath/classpath-0.12.tar.gz
-      CLASSPATH_SHA256: 582420469f983cd024682dd6fd7af64a1f0c8d92a213fc6e1bbe034b22ec811f
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
@@ -107,8 +100,7 @@ jobs:
           sudo apt-get install -y -qq fs-uae xvfb imagemagick tesseract-ocr libarchive-tools >/dev/null
       - name: Build GNU Classpath 0.12 with AWT
         run: |
-          curl -fsSL -o /tmp/classpath-0.12.tar.gz "$CLASSPATH_URL"
-          echo "$CLASSPATH_SHA256  /tmp/classpath-0.12.tar.gz" | sha256sum -c -
+          ci/fetch-classpath.sh /tmp/classpath-0.12.tar.gz
           WITH_AWT=1 ci/classpath.sh /tmp/classpath-0.12.tar.gz | tail -1
       - name: Fetch AROS kickstart and disk libraries
         run: ci/fetch-aros-libs.sh /tmp/aros-files
