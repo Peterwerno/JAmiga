@@ -530,6 +530,17 @@ static void *PoolAllocMemory(int size) {
 	return (void *)(p + 2);		// keep 8 byte alignment
 }
 
+/**
+ * Releases the whole memory pool at VM shutdown, so that nothing the VM
+ * forgot to free is lost until the next reboot.
+ */
+void OSFreeAllMemory(void) {
+    if(memPool) {
+        DeletePool(memPool);
+        memPool = NULL;
+    }
+}
+
 static void PoolFreeMemory(void *mem) {
 	ULONG *p;
 	if(!mem) return;
@@ -537,6 +548,9 @@ static void PoolFreeMemory(void *mem) {
 	ObtainSemaphore(&memPoolSem);
 	FreePooled(memPool, p, p[0]);
 	ReleaseSemaphore(&memPoolSem);
+}
+#else
+void OSFreeAllMemory(void) {
 }
 #endif
 
