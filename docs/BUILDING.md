@@ -40,7 +40,16 @@ docker run --rm -v "$PWD":/work -w /work sacredbanana/amiga-compiler:ppc-amigaos
 
 Results go to `out/`, `src/java` and `build/libs/`.
 
-For vamos: `pip3 install amitools greenlet machine68k`, then `vamos -- src/java -version`.
+For vamos: `pip3 install amitools greenlet machine68k`, then
+`vamos -- src/java -version`. To run HelloWorld, build the class library
+with `ci/classpath.sh classpath-0.12.tar.gz` (needs JDK 8, tarball from
+<https://ftp.gnu.org/gnu/classpath/>), put `classpath-build` where the VM
+looks for classes (`classpath/`), and run:
+
+```sh
+vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs \
+  --set-var JAMIGALIBPATH=jam:build/libs/ -- src/java HelloWorld
+```
 
 ## 3. Real tests with GUI and AWT: an emulator
 
@@ -64,8 +73,11 @@ For Intuition, AWT and anything multithreaded you need a real AmigaOS:
 ## Known state (December 2026)
 
 - **AmigaOS 3.x (68k):** the VM (`src/java`) and all six native libraries
-  build with bebbo's gcc. The VM starts under vamos (`java -version`).
-  Running a class needs GNU Classpath 0.12 (not in this repository yet).
+  build with bebbo's gcc. Under vamos on an 8 MB machine the VM runs
+  `classpath/HelloWorld.java` (reads a name from stdin, prints it).
+- **Class library:** `ci/classpath.sh` builds a reduced GNU Classpath 0.12
+  (java.lang, java.io, java.util and what they need: 772 classes, 4 MB)
+  with JDK 8 for Java 1.4. AWT and the Intuition peers are not built yet.
 - **AmigaOS 4:** does not build yet. The library code uses the early OS4
   interface style (`IDOS` in the library manager, one-argument `Open`,
   `mathieeedoub*` libraries that OS4 no longer has). The CI job runs but
