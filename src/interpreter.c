@@ -1794,21 +1794,14 @@ void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame 
 		}
 		if(wide) wide--;
 
-		clInfo = (struct ClassInfo *)GetHeapAddress(*vm, method->clazz);
-		if(clInfo) {
-                        addr = 0;
-                        if(frame->stackPointer>0) addr = frame->stack[frame->stackPointer-1];
-                        if(debug) {
-                            Forbid();
-                            printf("%x: %s.%s%s ->%3x %s, Stack: %x, stackpointer: %i, locks: %i\n", (int)task, clInfo->className, method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer, lockCount);
-                            Permit();
-//                            printf("%s.%s%s ->%3x %s, Stack: %x, stackpointer: %i\n", clInfo->className, method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer);
-//		          Delay(10);
-                        }
-		}
-		else {
-			printf("Class Not Found !!!\n");
-			return;
+		// Trace output only when debugging: this ran before every byte code
+		if(debug) {
+			clInfo = (struct ClassInfo *)GetHeapAddress(*vm, method->clazz);
+			addr = 0;
+			if(frame->stackPointer>0) addr = frame->stack[frame->stackPointer-1];
+			Forbid();
+			printf("%x: %s.%s%s ->%3x %s, Stack: %x, stackpointer: %i, locks: %i\n", (int)task, clInfo ? clInfo->className : "?", method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer, lockCount);
+			Permit();
 		}
 
 		switch(method->code[frame->pc]) {
