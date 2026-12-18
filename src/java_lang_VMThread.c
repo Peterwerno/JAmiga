@@ -37,7 +37,6 @@
 #include "locking.h"
 #include "gc.h"
 #include "jnienv.h"
-#include "runtime.h"
 
 jobject nextThread = NULL;
 JavaVM *nextThreadVM = NULL;

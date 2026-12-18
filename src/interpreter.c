@@ -1791,7 +1791,7 @@ void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame 
 			addr = 0;
 			if(frame->stackPointer>0) addr = frame->stack[frame->stackPointer-1];
 			Forbid();
-			printf("%x: %s.%s%s ->%3x %s, Stack: %x, stackpointer: %i, locks: %i\n", (int)task, clInfo ? clInfo->className : "?", method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer, lockCount);
+			printf("%x: %s.%s%s ->%3x %s, Stack: %x, stackpointer: %i, locks: %i\n", (int)task, clInfo ? (char *)clInfo->className : "?", method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer, lockCount);
 			Permit();
 		}
 
