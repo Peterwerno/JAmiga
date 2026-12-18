@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs HelloWorld and TestFrame in FS-UAE (built-in AROS ROM) under Xvfb
+# Runs HelloWorld, TestThreads and TestFrame in FS-UAE (built-in AROS ROM) under Xvfb
 # and takes screenshots. Expects src/java, build/libs and classpath-build
 # (built with WITH_AWT=1). Results go to gui-out/.
 set -u
@@ -26,16 +26,16 @@ sleep 2
 (cd "$WORK" && DISPLAY=:99 SDL_AUDIODRIVER=dummy fs-uae jamiga.fs-uae >"$OUT/fs-uae.log" 2>&1) &
 UAE=$!
 
-# Screenshot every 15 s until the test is done (max ${GUI_TIMEOUT:-600} s)
+# Screenshot every 5 s until the test is done (max ${GUI_TIMEOUT:-600} s)
 t=0
 while [ $t -lt "${GUI_TIMEOUT:-600}" ]; do
-  sleep 15; t=$((t+15))
+  sleep 5; t=$((t+5))
   DISPLAY=:99 import -window root "$OUT/shot-$(printf %03d $t).png" 2>/dev/null
   [ -f "$WORK/dh0/out/done.txt" ] && break
 done
 kill $UAE 2>/dev/null; sleep 1; kill $XVFB 2>/dev/null
 cp "$WORK"/dh0/out/* "$OUT/" 2>/dev/null
-for f in boot version time-hello-start hello time-hello-end time-frame-start frame status-15s avail status-60s status-180s status-480s time-end done; do
+for f in boot version hello threads frame avail status done; do
   echo "----- $f.txt"; cat "$OUT/$f.txt" 2>/dev/null || echo "(missing)"
 done
 echo "----- fs-uae.log (tail)"; tail -15 "$OUT/fs-uae.log"
