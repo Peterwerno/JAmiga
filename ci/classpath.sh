@@ -35,6 +35,11 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 # Start from the core packages; javac pulls in whatever they reference.
 ROOTS=$(cd "$CP" && ls java/lang/*.java java/io/*.java java/util/*.java gnu/classpath/*.java gnu/java/io/encode/*.java gnu/java/io/decode/*.java 2>/dev/null | sed "s|^|$CP/|")
 ROOTS="$ROOTS $(ls "$CP"/vm/reference/java/lang/*.java "$CP"/vm/reference/java/io/*.java 2>/dev/null || true)"
+if [ "${WITH_AWT:-0}" = 1 ]; then
+  # AWT with the Intuition peers and the AWT test programs
+  ROOTS="$ROOTS $(cd "$CP" && ls java/awt/*.java java/awt/event/*.java | sed "s|^|$CP/|")"
+  ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/intuition" -name "*.java") $(ls "$ROOT"/classpath/Test*.java)"
+fi
 ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/io" "$ROOT/classpath/org/jamiga/msg" -name "*.java") $ROOT/classpath/HelloWorld.java"
 javac -nowarn -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS 2>&1 | grep -v '^Note:' | tail -40

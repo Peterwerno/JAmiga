@@ -178,7 +178,7 @@ HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attribute
     int gcDone = 0;
 
     if(!size) return NULL;
-    if(!(attributes & MEM_STATUS_DONOTLOCK)) JAmigaLock(&(heap->lock));
+    JAmigaLock(&(heap->lock));
 
 retry:
     // First, try to find something before the entryCount
@@ -223,7 +223,7 @@ retry:
         }
     }
 
-    if(!(attributes & MEM_STATUS_DONOTLOCK)) JAmigaUnlock(&(heap->lock));
+    JAmigaUnlock(&(heap->lock));
 
     return retVal;
 }
@@ -345,7 +345,7 @@ struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObje
 	int bestFitPos, bestFitDiff;
 	int thePos, theDiff;
 
-	if(!(attributes & MEM_STATUS_DONOTLOCK)) JAmigaLock(&(heap->lock));
+	JAmigaLock(&(heap->lock));
 	// First, find a free heap handle:
 	for(pos=0; pos<heap->entryCount; pos++) {
 		if(heap->entryList[pos].address == NULL) break;
@@ -377,7 +377,7 @@ struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObje
 	if(bestFitPos == minAddr) {
 		bestFitPos = (maxAddr - size) & ~MEM_ALIGNMENT;
 		if(bestFitPos < minAddr) {
-			if(!(attributes & MEM_STATUS_DONOTLOCK)) JAmigaUnlock(&(heap->lock));
+			JAmigaUnlock(&(heap->lock));
 			if(pos == heap->entryCount-1) heap->entryCount--;
 			return NULL;
 		}
@@ -395,7 +395,7 @@ struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObje
 	// finally, ensure that memory area is always blanked out:
 	for(i=0; i<size; ((unsigned char *)heap->entryList[pos].address)[i++]=0);
 
-	if(!(attributes & MEM_STATUS_DONOTLOCK)) JAmigaUnlock(&(heap->lock));
+	JAmigaUnlock(&(heap->lock));
 
 	return &(heap->entryList[pos].address);
 }*/
@@ -597,7 +597,27 @@ int CountAllTasks(struct JNIInvokeInterface *vm) {
  * @param vm (struct JNIInvokeInterface *)
  */
 void WaitForAllTasks(struct JNIInvokeInterface *vm) {
-    while(CountAllTasks(vm) > 1) Delay(5);
+    struct JavaHeapDescriptor *heap = vm->reserved0;
+    struct Task *current = FindTask(NULL);
+    struct VMThread *thrd;
+    int i, ticks = 0;
+
+    while(CountAllTasks(vm) > 1) {
+        Delay(5);
+        // A thread that was busy when StopAllTasks() signalled it clears
+        // CTRL-E before its next wait, so repeat the signal every second
+        if(++ticks % 10 == 0) {
+            JAmigaLock(&(heap->lock));
+            for(i=0; i<heap->entryCount; i++) {
+                if(heap->entryList[i].status & MEM_STATUS_THREAD) {
+                    thrd = (struct VMThread *)heap->entryList[i].address;
+                    if(thrd && thrd->systemTask && thrd->systemTask != current)
+                        Signal(thrd->systemTask, SIGBREAKF_CTRL_E);
+                }
+            }
+            JAmigaUnlock(&(heap->lock));
+        }
+    }
 }
 
 /**
@@ -1020,4 +1040,80 @@ int NumberEntity(JavaVM *vm, char *name, char *type) {
 
     JAmigaUnlock(&(heap->lock));
     return comp;
+}
+
+/*
+ * Class metadata (constant pool entries, method tables, byte code) lives
+ * as long as the VM, so it does not need a heap handle per item. Loading
+ * the AWT classes used ~40000 of the 65536 handles that way. It is now
+ * taken from a simple bump allocator in 32 KB chunks and freed when the
+ * VM is destroyed.
+ */
+struct ClassMemChunk {
+    struct ClassMemChunk *next;
+    int size;
+    int used;
+};
+
+#define CLASSMEM_CHUNK 32768
+#define CLASSMEM_LARGE (CLASSMEM_CHUNK / 4)
+
+static struct ClassMemChunk *classMem = NULL;
+
+/**
+ * Allocates cleared memory for class metadata. Never freed singly.
+ *
+ * @param size (int) the size in bytes
+ * @return a pointer to the memory (void *) or NULL
+ */
+void *ClassMemAlloc(int size) {
+    struct ClassMemChunk *c;
+    void *p;
+    int csize;
+
+    size = (size + 3) & ~3;
+    if(size <= 0) size = 4;
+
+    Forbid();
+    c = classMem;
+    if(size >= CLASSMEM_LARGE || !c || c->used + size > c->size) {
+        Permit();
+        csize = (size >= CLASSMEM_LARGE) ? size : CLASSMEM_CHUNK - (int)sizeof(struct ClassMemChunk);
+        c = (struct ClassMemChunk *)OSAllocMemory(sizeof(struct ClassMemChunk) + csize);
+        if(!c) return NULL;
+        memset(c, 0, sizeof(struct ClassMemChunk) + csize);
+        c->size = csize;
+        c->used = 0;
+        Forbid();
+        if(size >= CLASSMEM_LARGE && classMem) {
+            // keep the current chunk in front for small allocations
+            c->next = classMem->next;
+            classMem->next = c;
+        }
+        else {
+            c->next = classMem;
+            classMem = c;
+        }
+    }
+    p = (char *)(c + 1) + c->used;
+    c->used += size;
+    Permit();
+    return p;
+}
+
+/**
+ * Frees all class metadata (when the VM is destroyed)
+ */
+void ClassMemFreeAll(void) {
+    struct ClassMemChunk *c, *next;
+
+    Forbid();
+    c = classMem;
+    classMem = NULL;
+    Permit();
+    while(c) {
+        next = c->next;
+        OSFreeMemory(c);
+        c = next;
+    }
 }

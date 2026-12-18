@@ -67,14 +67,14 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * @param visible (boolean)
      */
     public void setVisible(boolean visible) {
-        System.out.println("FramePeer.setVisible");
-        super.setVisible(visible);
-        if(visible) {
-            if(win == null) {
-                if(maxBounds != null) setMaximizedBounds(maxBounds);
-                if(this.menu != null) drawMenuBar(this.menu);
-            }
+        // The window object is created on the first setVisible(true);
+        // give it limits and menu before the listener opens it
+        if(visible && win == null) {
+            win = createWindow();
+            if(maxBounds != null) setMaximizedBounds(maxBounds);
+            if(this.menu != null) drawMenuBar(this.menu);
         }
+        super.setVisible(visible);
     }
     
     /**
@@ -132,7 +132,7 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
         }
         
         this.intuiMenu = intuiMenu;
-        this.win.setMenu(intuiMenu);
+        if(this.win != null) this.win.setMenu(intuiMenu);
     }
     
     /**
@@ -140,7 +140,7 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      */
     protected synchronized void removeMenuBar() {
         this.intuiMenu = null;
-        this.win.setMenu(null);
+        if(this.win != null) this.win.setMenu(null);
     }
     
     /**

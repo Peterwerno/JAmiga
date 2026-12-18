@@ -478,7 +478,44 @@ jclass J_DefineClass(JNIEnv *env, const char *name, jobject loader, const jbyte 
  * @param name (char *) the class name (Utf8)
  * @return a java class object
  */
+static jclass FindClassLocked(JNIEnv *env, const char *name);
+
+/*
+ * Class loading is serialized: loadClass() makes a class visible to
+ * FindHeapClass() before it is filled in, so a second thread could get a
+ * half-loaded class (seen as random interpreter errors when the AWT event
+ * thread and the main thread loaded classes at the same time). A class
+ * counts as loaded once loadClass() has numbered it.
+ */
+static struct SignalSemaphore classLoaderSemaphore;
+static int classLoaderSemaphoreReady = 0;
+
 jclass J_FindClass(JNIEnv *env, const char *name) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo;
+	jclass retVal;
+
+	// Fast path: completely loaded classes need no lock
+	retVal = (jclass)FindHeapClass(*vm, (char *)name, NULL);
+	if(retVal) {
+		clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)retVal);
+		if(clInfo && (clInfo->status & CLASS_STATUS_NUMBERED)) return retVal;
+	}
+
+	Forbid();
+	if(!classLoaderSemaphoreReady) {
+		InitSemaphore(&classLoaderSemaphore);
+		classLoaderSemaphoreReady = 1;
+	}
+	Permit();
+
+	ObtainSemaphore(&classLoaderSemaphore);
+	retVal = FindClassLocked(env, name);
+	ReleaseSemaphore(&classLoaderSemaphore);
+	return retVal;
+}
+
+static jclass FindClassLocked(JNIEnv *env, const char *name) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct VMInfo *vmInfo = (struct VMInfo *)(*vm)->reserved2;
 	HEAPHANDLE h, hf;
@@ -487,7 +524,8 @@ jclass J_FindClass(JNIEnv *env, const char *name) {
 	int i, fileSize, fileRead;
 	jclass retVal = NULL;
 
-	// Check first, if class was already loaded:
+	// Check first, if class was already loaded (or is being loaded by
+	// this task further up the call chain):
 	retVal = (jclass)FindHeapClass(*vm, (char *)name, NULL);
 	if(retVal) {
 		return retVal;

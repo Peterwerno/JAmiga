@@ -147,6 +147,13 @@ int RegisterLibrary(JavaVM *vm, char *name) {
 
 	if(!strstr(name, ".library")) strcat(osName, ".library");
 
+	// Runtime.loadLibrary() appends "/" to every path entry; after a
+	// device or assign name ("LIBS:/x") that would mean the parent dir.
+	{
+		char *p;
+		while((p = strstr(osName, ":/"))) memmove(p + 1, p + 2, strlen(p + 2) + 1);
+	}
+
 	// Open library
 	myLib = OpenLibrary(osName, 0);
 	if(!myLib) {

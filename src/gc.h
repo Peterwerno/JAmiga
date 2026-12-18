@@ -58,7 +58,7 @@
 #define MEM_STATUS_LOCKED			1		// When user OP happens, do not relocate
 #define MEM_STATUS_ALWAYSREACHED	2		// Use this for static stuff, classes, etc.
 #define MEM_STATUS_REACHED			4		// Set when garbage collector has reached this mem
-#define MEM_STATUS_DONOTLOCK		8		// Do not lock when requesting mem (dangerous !!!)
+#define MEM_STATUS_DONOTLOCK		8		// Historic marker; the heap is always locked now
 #define MEM_STATUS_OBJECT			16		// This points to a JAVA OBJECT
 #define MEM_STATUS_CLASS			32 	// This points to a JAVA CLASS
 #define MEM_STATUS_ARRAY			64		// This points to a JAVA ARRAY OBJECT
@@ -132,6 +132,8 @@ int IsValidHeap(struct JNIInvokeInterface *vm, HEAPHANDLE address);
 
 void *OSAllocMemory(int size);
 void OSFreeMemory(void *mem);
+void *ClassMemAlloc(int size);
+void ClassMemFreeAll(void);
 
 // Methods to handle tasks/threads
 

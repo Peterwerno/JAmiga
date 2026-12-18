@@ -116,7 +116,21 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_openWindow(JNIEnv *env, 
     field = (*env)->GetFieldID(env, winCl, "maxHeight", "I");
     newWin.MaxHeight = (*env)->GetIntField(env, obj, field);
 
-    win = OpenWindow(&newWin);
+    // Let Intuition shrink and move the window to fit the screen
+    // (a 500x400 frame does not fit a 640x256 PAL Workbench)
+    {
+        struct TagItem tags[] = {
+            { WA_AutoAdjust, TRUE },
+            { TAG_END, 0 }
+        };
+        win = OpenWindowTagList(&newWin, tags);
+    }
+
+    if(!win) {
+        (*env)->SetIntField(env, obj, ttlPtr, 0);
+        FreeVec(title);
+        return 0;
+    }
 
     // store window info in variables
     field = (*env)->GetFieldID(env, winCl, "borderLeft", "I");

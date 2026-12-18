@@ -178,7 +178,12 @@ void NumberClass(JNIEnv *env, struct ClassInfo *clazz) {
         }
 
 
+	// status is also changed by InitializeClass in other tasks: keep the
+	// read-modify-write atomic, or a lost update can leave a class
+	// "in initializer" forever
+	Forbid();
 	clazz->status |= CLASS_STATUS_NUMBERED;
+	Permit();
 }
 
 /**
@@ -307,9 +312,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	retVal->constPoolCount = readWordFromClass(&bufReader);
         if(retVal->constPoolCount) {
 	    // Request memory for constant pool list
-	    help = RequestHeapMem(*vm, sizeof(struct ConstPoolEntry) * retVal->constPoolCount, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-	    if(!help) break;
-	    retVal->constPool = GetHeapAddress(*vm, help);
+	    retVal->constPool = ClassMemAlloc(sizeof(struct ConstPoolEntry) * retVal->constPoolCount);
 
 	    for(i=0; i<retVal->constPoolCount; i++) {
 		retVal->constPool[i].type = 0;
@@ -321,9 +324,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		switch(retVal->constPool[i].type) {
 		    case CONSTPOOL_TYPE_UTF8:
 			len = readWordFromClass(&bufReader);
-			help = RequestHeapMem(*vm, len+1, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-			if(!help) break;
-			retVal->constPool[i].content = GetHeapAddress(*vm, help);
+			retVal->constPool[i].content = ClassMemAlloc(len+1);
 			if(!retVal->constPool[i].content) break;
 
 			for(j=0; j<len; ((char *)retVal->constPool[i].content)[j++] = readByteFromClass(&bufReader));
@@ -333,9 +334,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 
 		    case CONSTPOOL_TYPE_INTEGER:
 		    case CONSTPOOL_TYPE_FLOAT:
-			help = RequestHeapMem(*vm, sizeof(struct ConstPoolIntegerContent), MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-			if(!help) break;
-			retVal->constPool[i].content = GetHeapAddress(*vm, help);
+			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolIntegerContent));
 			if(!retVal->constPool[i].content) break;
 			((struct ConstPoolIntegerContent *)retVal->constPool[i].content)->intValue = readLongFromClass(&bufReader);
 			len = 1;
@@ -343,9 +342,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 
 		    case CONSTPOOL_TYPE_LONG:
 		    case CONSTPOOL_TYPE_DOUBLE:
-			help = RequestHeapMem(*vm, sizeof(struct ConstPoolLongContent), MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-			if(!help) break;
-			retVal->constPool[i].content = GetHeapAddress(*vm, help);
+			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolLongContent));
 			if(!retVal->constPool[i].content) break;
 			((struct ConstPoolLongContent *)retVal->constPool[i].content)->longValue = readLongLongFromClass(&bufReader);
 			i++;
@@ -353,9 +350,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			break;
 
 		    case CONSTPOOL_TYPE_CLASS:
-			help = RequestHeapMem(*vm, sizeof(struct ConstPoolClassContent), MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-			if(!help) break;
-			retVal->constPool[i].content = GetHeapAddress(*vm, help);
+			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolClassContent));
 			if(!retVal->constPool[i].content) break;
 			((struct ConstPoolClassContent *)retVal->constPool[i].content)->nameIndex = readWordFromClass(&bufReader);
                         ((struct ConstPoolClassContent *)retVal->constPool[i].content)->clInfo = NULL;
@@ -363,9 +358,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			break;
 
 		    case CONSTPOOL_TYPE_STRING:
-			help = RequestHeapMem(*vm, sizeof(struct ConstPoolStringContent), MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-			if(!help) break;
-			retVal->constPool[i].content = GetHeapAddress(*vm, help);
+			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolStringContent));
 			if(!retVal->constPool[i].content) break;
 			((struct ConstPoolStringContent *)retVal->constPool[i].content)->stringIndex = readWordFromClass(&bufReader);
 			len = 1;
@@ -374,9 +367,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		    case CONSTPOOL_TYPE_FIELDREF:
 		    case CONSTPOOL_TYPE_METHODREF:
 		    case CONSTPOOL_TYPE_INTERFACEMETHODREF:
-			help = RequestHeapMem(*vm, sizeof(struct ConstPoolRefContent), MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-			if(!help) break;
-			retVal->constPool[i].content = GetHeapAddress(*vm, help);
+			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolRefContent));
 			if(!retVal->constPool[i].content) break;
 			((struct ConstPoolRefContent *)retVal->constPool[i].content)->classIndex = readWordFromClass(&bufReader);
 			((struct ConstPoolRefContent *)retVal->constPool[i].content)->nameAndTypeIndex = readWordFromClass(&bufReader);
@@ -385,9 +376,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			break;
 
 		    case CONSTPOOL_TYPE_NAMEANDTYPE:
-			help = RequestHeapMem(*vm, sizeof(struct ConstPoolNameAndTypeContent), MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-			if(!help) break;
-			retVal->constPool[i].content = GetHeapAddress(*vm, help);
+			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolNameAndTypeContent));
 			if(!retVal->constPool[i].content) break;
 			((struct ConstPoolNameAndTypeContent *)retVal->constPool[i].content)->nameIndex = readWordFromClass(&bufReader);
 			((struct ConstPoolNameAndTypeContent *)retVal->constPool[i].content)->descriptorIndex = readWordFromClass(&bufReader);
@@ -425,9 +414,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	// Interfaces:
 	retVal->interfaceCount = readWordFromClass(&bufReader);
 	if(retVal->interfaceCount) {
-	    help = RequestHeapMem(*vm, sizeof(HEAPHANDLE *) * retVal->interfaceCount, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-	    if(!help) break;
-	    retVal->interfaces = GetHeapAddress(*vm, help);
+	    retVal->interfaces = ClassMemAlloc(sizeof(HEAPHANDLE *) * retVal->interfaceCount);
 	    if(!retVal->interfaces) break;
 	    for(i=0; i<retVal->interfaceCount; i++) {
 		j = readWordFromClass(&bufReader);
@@ -449,16 +436,12 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	// FIRST create class object to store static variables in:
 
         if(retVal->classVarCount) {
-	    help = RequestHeapMem(*vm, sizeof(struct FieldInfo) * retVal->classVarCount, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-	    if(!help) break;
-	    retVal->classVars = GetHeapAddress(*vm, help);
+	    retVal->classVars = ClassMemAlloc(sizeof(struct FieldInfo) * retVal->classVarCount);
 	    if(!retVal->classVars) break;
         }
 
         if(retVal->instanceVarCount) {
-	    help = RequestHeapMem(*vm, sizeof(struct FieldInfo) * retVal->instanceVarCount, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-	    if(!help) break;
-	    retVal->instanceVars = GetHeapAddress(*vm, help);
+	    retVal->instanceVars = ClassMemAlloc(sizeof(struct FieldInfo) * retVal->instanceVarCount);
 	    if(!retVal->instanceVars) break;
         }
 	len = i;
@@ -530,9 +513,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	// Read METHODS
 	retVal->methodCount = readWordFromClass(&bufReader);
         if(retVal->methodCount) {
-	    help = RequestHeapMem(*vm, sizeof(struct MethodInfo) * retVal->methodCount, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-	    if(!help) break;
-	    retVal->methods = GetHeapAddress(*vm, help);
+	    retVal->methods = ClassMemAlloc(sizeof(struct MethodInfo) * retVal->methodCount);
 	    if(!retVal->methods) break;
 	    for(i=0; i<retVal->methodCount; i++) {
 		// Set the class "callback"
@@ -567,18 +548,14 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			retVal->methods[i].maxLocals = readWordFromClass(&bufReader);
 			retVal->methods[i].codeLength = readLongFromClass(&bufReader);
 			// Read java bytecode
-			help = RequestHeapMem(*vm, retVal->methods[i].codeLength, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-			if(!help) break;
-			retVal->methods[i].code = GetHeapAddress(*vm, help);
+			retVal->methods[i].code = ClassMemAlloc(retVal->methods[i].codeLength);
 			if(!retVal->methods[i].code) break;
 			for(attr=0; attr<retVal->methods[i].codeLength; retVal->methods[i].code[attr++] = *bufReader++);
 
 			// Exception table
 			retVal->methods[i].exceptionTableLength = readWordFromClass(&bufReader);
 			if(retVal->methods[i].exceptionTableLength > 0) {
-			    help = RequestHeapMem(*vm, sizeof(struct ExceptionTableInfo) * retVal->methods[i].exceptionTableLength, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-			    if(!help) break;
-			    retVal->methods[i].exceptionTable = GetHeapAddress(*vm, help);
+			    retVal->methods[i].exceptionTable = ClassMemAlloc(sizeof(struct ExceptionTableInfo) * retVal->methods[i].exceptionTableLength);
 			    if(!retVal->methods[i].exceptionTable) break;
 			    for(attr=0; attr<retVal->methods[i].exceptionTableLength; attr++) {
 				retVal->methods[i].exceptionTable[attr].startPC = readWordFromClass(&bufReader);
@@ -654,8 +631,9 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
         }
 
         // Otherwise, wait for other task to finish!
+        // (timed, so a missed notification cannot block forever)
         while(clazz->status & CLASS_STATUS_ININITIALIZER) {
-            JAmigaWait(&(clazz->object.lock));
+            JAmigaWaitTime(&(clazz->object.lock), 1000, 0);
         }
 
 	// First check, if class is already initialized
@@ -663,7 +641,9 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
             JAmigaUnlock(&(clazz->object.lock));
             return;
         }
+        Forbid();
 	clazz->status |= CLASS_STATUS_ININITIALIZER;
+        Permit();
         clazz->initializerTask = myTask;
         JAmigaUnlock(&(clazz->object.lock));
 
@@ -721,8 +701,9 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 	}
 
         JAmigaLock(&(clazz->object.lock));
-        clazz->status &= ~CLASS_STATUS_ININITIALIZER;
-        clazz->status |= CLASS_STATUS_INITIALIZED;
+        Forbid();
+        clazz->status = (clazz->status & ~CLASS_STATUS_ININITIALIZER) | CLASS_STATUS_INITIALIZED;
+        Permit();
         clazz->initializerTask = NULL;
         JAmigaNotifyAll(&(clazz->object.lock));
         JAmigaUnlock(&(clazz->object.lock));

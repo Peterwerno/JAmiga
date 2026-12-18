@@ -34,6 +34,7 @@
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <dos/dostags.h>
+#include <devices/timer.h>
 
 #include "config.h"
 #include "locking.h"
@@ -153,6 +154,108 @@ int JAmigaUnlock(JAMIGALOCK *lock) {
 	return LOCK_OK;
 }
 
+#ifndef LOCK_PTHREAD
+/**
+ * Waits on a lock until JAmigaNotify/NotifyAll, an interrupt (CTRL-E) or,
+ * if milliseconds >= 0, a timeout from timer.device. The calling task
+ * must own the lock. All nesting levels of the semaphore are released
+ * while waiting (Object.wait() inside nested synchronized blocks) and
+ * taken again afterwards.
+ *
+ * The timeout used to be a helper process per wait that was removed with
+ * RemTask() afterwards, which leaked it and could crash the system.
+ *
+ * @param lock (JAMIGALOCK *) the generic lock
+ * @param milliseconds (int) the timeout, or -1 to wait without timeout
+ * @param nanosecs (int) additional nanoseconds
+ * @return LOCK_OK, LOCK_INTERRUPTED, LOCK_NOLOCKERROR or LOCK_MEMERROR
+ */
+static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
+	int i, j, nest;
+	ULONG sig, waitMask = SIGBREAKF_CTRL_F | SIGBREAKF_CTRL_E;
+	struct Task *myTask = FindTask(NULL);
+	struct Task **newArray;
+	struct Task **help;
+	struct MsgPort *timerPort = NULL;
+	struct timerequest *timerReq = NULL;
+	int timerOpen = 0;
+
+	if(myTask != lock->semaphore.ss_Owner) return LOCK_NOLOCKERROR;
+
+	// Make sure the list of waiting tasks is large enough
+	if(lock->waitCount >= lock->arraySize) {
+		newArray = OSAllocMemory(sizeof(struct Task *) * (lock->arraySize + JAMIGA_INITIAL_WAITING_SIZE));
+		if(!newArray) return LOCK_MEMERROR;
+		for(i=0; i<lock->arraySize; i++)
+			newArray[i] = lock->taskList[i];
+		help = lock->taskList;
+		lock->taskList = newArray;
+		// The first list is a Java heap block that ReleaseLock() frees
+		// through its handle; it must not be freed here. (Larger lists
+		// are rare and are not freed: better a small leak than a crash.)
+		(void)help;
+		lock->arraySize += JAMIGA_INITIAL_WAITING_SIZE;
+	}
+
+	// Timer for timed waits (zero means: just yield to waiting tasks)
+	if(milliseconds >= 0) {
+		timerPort = CreateMsgPort();
+		if(timerPort) timerReq = (struct timerequest *)CreateIORequest(timerPort, sizeof(struct timerequest));
+		if(timerReq && !OpenDevice(TIMERNAME, UNIT_MICROHZ, (struct IORequest *)timerReq, 0)) {
+			timerOpen = 1;
+			timerReq->tr_node.io_Command = TR_ADDREQUEST;
+			timerReq->tr_time.tv_secs = milliseconds / 1000;
+			timerReq->tr_time.tv_micro = (milliseconds % 1000) * 1000 + nanosecs / 1000;
+			if(!timerReq->tr_time.tv_secs && !timerReq->tr_time.tv_micro) timerReq->tr_time.tv_micro = 1;
+			waitMask |= 1L << timerPort->mp_SigBit;
+		}
+	}
+
+	// Register as waiting, release the lock completely and wait
+	lock->taskList[lock->waitCount++] = myTask;
+	SetSignal(0L, SIGBREAKF_CTRL_F | SIGBREAKF_CTRL_E);
+	if(timerOpen) SendIO((struct IORequest *)timerReq);
+	nest = lock->semaphore.ss_NestCount;
+	for(i=0; i<nest; i++) ReleaseSemaphore(&(lock->semaphore));
+
+	if(milliseconds >= 0 && !timerOpen) {
+		// No timer: at least do not block forever
+		Delay(milliseconds / 20 + 1);
+		sig = SetSignal(0L, 0L) & waitMask;
+	}
+	else sig = Wait(waitMask);
+
+	for(i=0; i<nest; i++) ObtainSemaphore(&(lock->semaphore));
+
+	// Remove this task from the list again (if nobody else did)
+	for(i=0; i<lock->waitCount; i++) {
+		if(lock->taskList[i] == myTask) {
+			for(j=i; j<lock->waitCount-1; j++) {
+				lock->taskList[j] = lock->taskList[j+1];
+			}
+			lock->waitCount--;
+			lock->taskList[lock->waitCount] = NULL;
+			break;
+		}
+	}
+
+	if(timerOpen) {
+		if(!CheckIO((struct IORequest *)timerReq)) AbortIO((struct IORequest *)timerReq);
+		WaitIO((struct IORequest *)timerReq);
+		CloseDevice((struct IORequest *)timerReq);
+	}
+	if(timerReq) DeleteIORequest((struct IORequest *)timerReq);
+	if(timerPort) DeleteMsgPort(timerPort);
+
+	SetSignal(0L, SIGBREAKF_CTRL_F);
+	if(sig & SIGBREAKF_CTRL_E) {
+		SetSignal(0L, SIGBREAKF_CTRL_E);
+		return LOCK_INTERRUPTED;
+	}
+	return LOCK_OK;
+}
+#endif
+
 /**
  * This method waits for a signal on a lock/semaphore
  *
@@ -169,98 +272,18 @@ int JAmigaWait(JAMIGALOCK *lock) {
 				return LOCK_NOLOCKERROR;
 		}
 	}
-#else
-	// First check, if we have the lock at all ...
-	int i,j,sig;
-	struct Task *myTask = FindTask(NULL);
-	struct Task **newArray;
-	struct Task **help;
-
-	if(myTask != lock->semaphore.ss_Owner) return LOCK_NOLOCKERROR;
-
-	// When we get here, we DO have a lock, so create a MessagePort and
-	// add it to the list of listening ports
-	// FIRST: Make sure the array is large enough
-	if(lock->waitCount >= lock->arraySize) {
-                Printf("!!!!!!!!!!!!!!!!!!!! Should never get here !!!!!!!!!!!!!!\n");
-		newArray = OSAllocMemory(sizeof(struct Task *) * (lock->arraySize + JAMIGA_INITIAL_WAITING_SIZE));
-		if(!newArray) return LOCK_MEMERROR;
-		for(i=0; i<lock->arraySize; i++)
-			newArray[i] = lock->taskList[i];
-		help = lock->taskList;
-		lock->taskList = newArray;
-		OSFreeMemory(help);
-		lock->arraySize += JAMIGA_INITIAL_WAITING_SIZE;
-	}
-
-	// SECOND: Add this task to the list of ports, release the semaphore and WAIT
-	lock->taskList[lock->waitCount++] = myTask;
-//        Printf("Task %lx Wait untimed\n", (int)myTask);
-        SetSignal(0L, SIGBREAKF_CTRL_F);
-        SetSignal(0L, SIGBREAKF_CTRL_E);
-	ReleaseSemaphore(&(lock->semaphore));
-        sig = Wait(SIGBREAKF_CTRL_F | SIGBREAKF_CTRL_E);
-	ObtainSemaphore(&(lock->semaphore));
-
-	// Just in case, remove the task from the list again:
-	for(i=0; i<lock->waitCount; i++) {
-		if(lock->taskList[i] == myTask) {
-			for(j=i; j<lock->waitCount-1; j++) {
-				lock->taskList[j] = lock->taskList[j+1];
-			}
-			lock->waitCount--;
-			lock->taskList[lock->waitCount] = NULL;
-			break;
-		}
-	}
-
-	// Now that we are sure the port is not known to anyone anymore, check
-        // remove signal
-        SetSignal(0L, SIGBREAKF_CTRL_F);
-        if(sig & SIGBREAKF_CTRL_E) {
-            SetSignal(0L, SIGBREAKF_CTRL_E);
-            return LOCK_INTERRUPTED;
-        }
-#endif
 	return LOCK_OK;
-}
-
-#ifndef LOCK_PTHREAD
-/** Required to transfer data over to the subtask */
-struct Task *initTask;
-int initTicks;
-
-/**
- * This method is required when on an Amiga OS for sending a message if a
- * certain waiting-period has passed.
- *
- * @param port (struct MsgPort *) the port to send a message to
- * @param ticks (int) the number of "ticks" to wait
- */
-#if JA_TARGETOS == JA_CLASSIC
-void __saveds JAmigaNotifyProcess() {
 #else
-void JAmigaNotifyProcess() {
+	return WaitOnLock(lock, -1, 0);
 #endif
-	struct Task *task = initTask;
-	int ticks = initTicks;
-
-	// Send init OK message
-        Signal(task, SIGBREAKF_CTRL_D);
-	Delay(ticks);
-        Signal(task, SIGBREAKF_CTRL_F);
-	// Once this is done, wait forever, to be removed
-	Wait(0L);
 }
-
-#endif
 
 /**
  * This method Waits for a signal on a lock/semaphore
  *
  * @param lock (JAMIGALOCK *) the generic lock
  * @param milliseconds (int) the number of milliseconds
- * @oaran nanosecs (int) additional number of nanosecs
+ * @param nanosecs (int) additional number of nanosecs
  */
 int JAmigaWaitTime(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 #ifdef LOCK_PTHREAD
@@ -280,80 +303,11 @@ int JAmigaWaitTime(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 				return LOCK_NOLOCKERROR;
 		}
 	}
-#else
-	// First check, if we have the lock at all ...
-	int i,j, sig;
-	struct Task *myTask = FindTask(NULL);
-	struct Process *subProc = NULL;
-	struct Task **newArray;
-	struct Task **help;
-
-	if(myTask != lock->semaphore.ss_Owner) return LOCK_NOLOCKERROR;
-
-	// When we get here, we DO have a lock, so create a MessagePort and
-	// add it to the list of listening ports
-	// FIRST: Make sure the array is large enough
-	if(lock->waitCount >= lock->arraySize) {
-                Printf("!!!!!!!!!!!!!!!!!!!! Should never get here !!!!!!!!!!!!!!\n");
-		newArray = OSAllocMemory(sizeof(struct Task *) * (lock->arraySize + JAMIGA_INITIAL_WAITING_SIZE));
-		if(!newArray) return LOCK_MEMERROR;
-		for(i=0; i<lock->arraySize; i++)
-			newArray[i] = lock->taskList[i];
-		help = lock->taskList;
-		lock->taskList = newArray;
-		OSFreeMemory(help);
-		lock->arraySize += JAMIGA_INITIAL_WAITING_SIZE;
-	}
-
-	// SECOND: Add this task to the list of tasks, release the semaphore and WAIT
-	lock->taskList[lock->waitCount++] = myTask;
-        ObtainSemaphore(&notifySemaphore);
-	initTask = myTask;
-	initTicks = milliseconds / 20;
-	subProc = CreateNewProcTags(NP_Entry, (int)&JAmigaNotifyProcess);
-	// Wait for OKmessage from subtask
-	if(subProc) {
-            Wait(SIGBREAKF_CTRL_D | SIGBREAKF_CTRL_E);
-	}
-        ReleaseSemaphore(&notifySemaphore);
-        SetSignal(0L, SIGBREAKF_CTRL_D);
-//        SetSignal(0L, SIGBREAKF_CTRL_E);
-        SetSignal(0L, SIGBREAKF_CTRL_F);
-//        Printf("Task %lx now Waiting timed !!\n", (int)myTask);
-	// Okay, now wait for anything ...
-	ReleaseSemaphore(&(lock->semaphore));
-        sig = Wait(SIGBREAKF_CTRL_E | SIGBREAKF_CTRL_F);
-
-	ObtainSemaphore(&(lock->semaphore));
-	// Just in case, remove the port from the list again:
-	for(i=0; i<lock->waitCount; i++) {
-		if(lock->taskList[i] == myTask) {
-			for(j=i; j<lock->waitCount-1; j++) {
-				lock->taskList[j] = lock->taskList[j+1];
-			}
-			lock->waitCount--;
-			lock->taskList[lock->waitCount] = NULL;
-			break;
-		}
-	}
-
-	// Remove child process:
-	if(subProc) {
-		Forbid();
-		RemTask(&(subProc->pr_Task));
-		Permit();
-	}
-
-	// Now that we are sure the port is not known to anyone anymore, check
-        // clear signal
-        SetSignal(0L, SIGBREAKF_CTRL_F);
-        if(sig & SIGBREAKF_CTRL_E) {
-            SetSignal(0L, SIGBREAKF_CTRL_E);
-            return LOCK_INTERRUPTED;
-        }
-#endif
-
 	return LOCK_OK;
+#else
+	if(milliseconds < 0) milliseconds = 0;
+	return WaitOnLock(lock, milliseconds, nanosecs);
+#endif
 }
 
 /**

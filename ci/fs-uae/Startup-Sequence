@@ -1,0 +1,15 @@
+; Boot script for the JAmiga GUI test in FS-UAE (AROS ROM, no Workbench).
+; Results go to DH0:out/, ci/gui-test.sh prints them.
+Stack 65536
+FailAt 30
+CD DH0:
+Echo "boot ok" >DH0:out/boot.txt
+C:Assign LIBS: DH0:Libs
+C:Assign FONTS: DH0:Fonts
+C:Version LIBS:mathieeedoubbas.library FULL >DH0:out/version.txt
+java <DH0:in.txt >DH0:out/hello.txt HelloWorld
+java >DH0:out/threads.txt TestThreads
+java >DH0:out/frame.txt TestFrame
+C:Avail >DH0:out/avail.txt
+C:Status FULL >DH0:out/status.txt
+Echo "all done" >DH0:out/done.txt

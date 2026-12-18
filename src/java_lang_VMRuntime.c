@@ -251,10 +251,11 @@ void JAmiga_java_lang_VMRuntime_nativeLoad(JNIEnv *env, struct MethodFrame *fram
     jstring str = (jstring)frame->locals[0];
     const char *fileName = (*env)->GetStringUTFChars(env, str, NULL);
 
-    RegisterLibrary(vm, (char *)fileName);
+    int ok = (RegisterLibrary(vm, (char *)fileName) == JNI_OK);
 
     (*env)->ReleaseStringUTFChars(env, str, (char *)fileName);
-    frame->stack[frame->stackPointer++] = 1;
+    // 0 lets Runtime.loadLibrary() try the next path entry
+    frame->stack[frame->stackPointer++] = ok ? 1 : 0;
 }
 
 /**
@@ -336,7 +337,8 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     AddProperty(env, props, "java.specification.name", "Java");
     AddProperty(env, props, "java.class.version", "48.0");
     AddProperty(env, props, "java.class.path", "");
-    AddProperty(env, props, "java.library.path", libPath?libPath:"");
+    // Without JAMIGALIBPATH, look in LIBS: like any Amiga library
+    AddProperty(env, props, "java.library.path", (libPath && *libPath)?libPath:"LIBS:");
     AddProperty(env, props, "java.io.tmpdir", "T:");
     AddProperty(env, props, "java.compiler", "JAmiga JIT");
     AddProperty(env, props, "java.ext.dirs", "");

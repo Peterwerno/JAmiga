@@ -48,7 +48,8 @@ public class RastPort {
      * @param g (int) the green component (0-255)
      * @param b (int) the blue component (0-255)
      */
-    public void setColor(int r, int g, int b) {
+    public synchronized void setColor(int r, int g, int b) {
+        if(rastPortPtr == 0) return;
         Pen pen = viewPort.getPen(r, g, b);
         nativeSetColor(rastPortPtr, pen.getPenNumber());
     }
@@ -60,7 +61,8 @@ public class RastPort {
      * @param g (float) the green component (0.0F - 1.0F)
      * @param b (float) the blue component (0.0F - 1.0F)
      */
-    public void setColor(float r, float g, float b) {
+    public synchronized void setColor(float r, float g, float b) {
+        if(rastPortPtr == 0) return;
         Pen pen = viewPort.getPen((int)(r * 255.0F), (int)(g * 255.0F), (int)(b * 255.0F));
         nativeSetColor(rastPortPtr, pen.getPenNumber());
     }
@@ -72,7 +74,8 @@ public class RastPort {
      * @param g (double) the green component (0.0 - 1.0)
      * @param b (double) the blue component (0.0 - 1.0)
      */
-    public void setColor(double r, double g, double b) {
+    public synchronized void setColor(double r, double g, double b) {
+        if(rastPortPtr == 0) return;
         Pen pen = viewPort.getPen((int)(r * 255.0), (int)(g * 255.0), (int)(b * 255.0));
         nativeSetColor(rastPortPtr, pen.getPenNumber());
     }
@@ -82,7 +85,8 @@ public class RastPort {
      *
      * @param pen (Pen) the new pen
      */
-    public void setColor(Pen pen) {
+    public synchronized void setColor(Pen pen) {
+        if(rastPortPtr == 0) return;
         nativeSetColor(rastPortPtr, pen.getPenNumber());
     }
     
@@ -92,7 +96,8 @@ public class RastPort {
      * @param x (int) the new x coordinate
      * @param y (int) the new y coordinate
      */
-    public void move(int x, int y) {
+    public synchronized void move(int x, int y) {
+        if(rastPortPtr == 0) return;
         nativeMove(rastPortPtr, x, y);
     }
     
@@ -102,7 +107,8 @@ public class RastPort {
      * @param x (int)
      * @param y (int)
      */
-    public void draw(int x, int y) {
+    public synchronized void draw(int x, int y) {
+        if(rastPortPtr == 0) return;
         nativeDraw(rastPortPtr, x, y);
     }
     
@@ -114,7 +120,8 @@ public class RastPort {
      * @param x2 (int)
      * @param y2 (int)
      */
-    public void line(int x1, int y1, int x2, int y2) {
+    public synchronized void line(int x1, int y1, int x2, int y2) {
+        if(rastPortPtr == 0) return;
         nativeMove(rastPortPtr, x1, y1);
         nativeDraw(rastPortPtr, x2, y2);
     }
@@ -127,7 +134,8 @@ public class RastPort {
      * @param xmax (int) 
      * @param ymax (int)
      */
-    public void eraseRect(int xmin, int ymin, int xmax, int ymax) {
+    public synchronized void eraseRect(int xmin, int ymin, int xmax, int ymax) {
+        if(rastPortPtr == 0) return;
         if(xmin > xmax) {
             int help = xmin;
             xmin = xmax;
@@ -151,7 +159,8 @@ public class RastPort {
      * @param xmax (int)
      * @param ymax (int)
      */
-    public void rectFill(int xmin, int ymin, int xmax, int ymax) {
+    public synchronized void rectFill(int xmin, int ymin, int xmax, int ymax) {
+        if(rastPortPtr == 0) return;
         if(xmin > xmax) {
             int help = xmin;
             xmin = xmax;
@@ -175,7 +184,8 @@ public class RastPort {
      * @param radx (int)
      * @param rady (int)
      */
-    public void drawEllipse(int cx, int cy, int radx, int rady) {
+    public synchronized void drawEllipse(int cx, int cy, int radx, int rady) {
+        if(rastPortPtr == 0) return;
         nativeDrawEllipse(rastPortPtr, cx, cy, radx, rady);
     }
     
@@ -186,7 +196,8 @@ public class RastPort {
      * @param yPoints (int[]) the y Coordinates
      * @param nPoints (int) the number of points to draw
      */
-    public void drawPolygon(int[] xPoints, int[] yPoints, int nPoints) {
+    public synchronized void drawPolygon(int[] xPoints, int[] yPoints, int nPoints) {
+        if(rastPortPtr == 0) return;
         nativeMove(rastPortPtr, xPoints[0], yPoints[0]);
         for(int i=1; i<nPoints; i++) {
             nativeDraw(rastPortPtr, xPoints[i], yPoints[i]);
@@ -201,7 +212,8 @@ public class RastPort {
      * @param x (int) the x coordinate
      * @param y (int) the y coordinate
      */
-    public void drawString(String text, int x, int y) {
+    public synchronized void drawString(String text, int x, int y) {
+        if(rastPortPtr == 0) return;
         nativeDrawString(rastPortPtr, text, x, y);
     }
     
@@ -210,7 +222,8 @@ public class RastPort {
      *
      * @param font (Font) the font object
      */
-    public void setFont(Font font) throws IntuitionException {
+    public synchronized void setFont(Font font) throws IntuitionException {
+        if(rastPortPtr == 0) return;
         nativeSetFont(rastPortPtr, font.getTextFontPtr());
     }
     
@@ -219,7 +232,8 @@ public class RastPort {
      *
      * @return the font object
      */
-    public Font getFont() {
+    public synchronized Font getFont() {
+        if(rastPortPtr == 0) return null;
         return nativeGetFont(rastPortPtr);
     }
     
@@ -228,7 +242,7 @@ public class RastPort {
      * Closes the rastport to make sure that nothing gets drawn to a
      * window that has been closed
      */
-    public void close() {
+    public synchronized void close() {
         this.rastPortPtr = 0;
     }
     
@@ -238,7 +252,8 @@ public class RastPort {
      *
      * @param size (int)
      */
-    public void areaInit(int size) throws AreaException {
+    public synchronized void areaInit(int size) throws AreaException {
+        if(rastPortPtr == 0) return;
         if(areaBuffer != 0) nativeReleaseAreaBuffer(areaBuffer);
         this.areaSize = size;
         areaBuffer = nativeAreaInit(this.rastPortPtr, size);
@@ -252,7 +267,8 @@ public class RastPort {
      * @param x (int) the x coordinate
      * @param y (int) the y coordinate
      */
-    public void areaMove(int x, int y) throws AreaException {
+    public synchronized void areaMove(int x, int y) throws AreaException {
+        if(rastPortPtr == 0) return;
         if(areaBuffer == 0) throw new AreaException("No buffer defined");
         nativeAreaMove(rastPortPtr, x, y);
     }
@@ -263,7 +279,8 @@ public class RastPort {
      * @param x (int) the x coordinate
      * @param y (int) the y coordinate
      */
-    public void areaDraw(int x, int y) throws AreaException {
+    public synchronized void areaDraw(int x, int y) throws AreaException {
+        if(rastPortPtr == 0) return;
         if(areaBuffer == 0) throw new AreaException("No buffer defined");
         nativeAreaDraw(rastPortPtr, x, y);
     }
@@ -276,7 +293,8 @@ public class RastPort {
      * @param radX (int) the x radius
      * @param radY (int) the y radius
      */
-    public void areaEllipse(int x, int y, int radX, int radY) throws AreaException {
+    public synchronized void areaEllipse(int x, int y, int radX, int radY) throws AreaException {
+        if(rastPortPtr == 0) return;
         if(areaBuffer == 0) throw new AreaException("No buffer defined");
         nativeAreaEllipse(rastPortPtr, x, y, radX, radY);
     }
@@ -284,7 +302,8 @@ public class RastPort {
     /**
      * This method initiates the rendering of an area buffer.
      */
-    public void areaEnd() throws AreaException {
+    public synchronized void areaEnd() throws AreaException {
+        if(rastPortPtr == 0) return;
         if(areaBuffer == 0) throw new AreaException("No buffer defined");
         nativeAreaEnd(rastPortPtr);
     }
