@@ -37,6 +37,7 @@
 #include "locking.h"
 #include "gc.h"
 #include "jnienv.h"
+#include "runtime.h"
 
 jobject nextThread = NULL;
 JavaVM *nextThreadVM = NULL;
@@ -93,6 +94,7 @@ startThread(void) {
     thrd->interrupted = JNI_FALSE;
     thrd->next = NULL;
     thrd->currentLock = NULL;
+    thrd->frameCacheCount = 0;
 
     (*env)->reserved1 = (void *)thrd;
     vmThrdCl = (*env)->FindClass(env, "java/lang/VMThread");
@@ -109,6 +111,7 @@ startThread(void) {
     (*env)->CallVoidMethod(env, vmThread, methodID);
 
     // Finally, thread has finished, so remove thread from list
+    FreeFrameCache(env);
     ReleaseHeapMem(*vm, h);
     ReleaseHeapMem(*vm, (HEAPHANDLE)env);
 

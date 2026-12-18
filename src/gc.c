@@ -745,6 +745,7 @@ JNIEnv *CreateEnvironment(JavaVM *vm) {
     thrd->internalStackBottom = NULL;
     thrd->interrupted = JNI_FALSE;
     thrd->next = NULL;
+    thrd->frameCacheCount = 0;
 
     (*retVal)->reserved1 = (void *)thrd;
 

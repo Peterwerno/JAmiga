@@ -979,6 +979,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
         thrd->interrupted = JNI_FALSE;
         thrd->next = NULL;
         thrd->currentLock = NULL;
+        thrd->frameCacheCount = 0;
 
 	(*env)->reserved1 = (void *)thrd;
 

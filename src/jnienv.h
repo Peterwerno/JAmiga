@@ -63,6 +63,8 @@ struct VMInfo {
 // Structure(s) that handle thread-related stuff
 struct MethodFrame;
 
+#define VMTHREAD_FRAME_CACHE 8
+
 struct VMThread {
 	HEAPHANDLE javaThread;	// A pointer to the JAVA Thread
 
@@ -87,6 +89,11 @@ struct VMThread {
         struct VMThread *next;  // To allow a chained list of threads
 
         HEAPHANDLE currentLock;
+
+        // Released method frames kept for reuse (see CreateNewFrame), so
+        // a method call needs no heap allocation in the common case
+        struct MethodFrame *frameCache[VMTHREAD_FRAME_CACHE];
+        int frameCacheCount;
 };
 
 // structures required by the JNI Environment
