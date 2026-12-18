@@ -263,6 +263,8 @@ public class Window implements Drawable {
         screen.removeWindow(this);
         openWindows.remove(new Integer(windowPtr));
         this.windowPtr = 0;
+        // the IDCMP port is gone with the window
+        this.messagePort = null;
     }
     
     /**
@@ -282,7 +284,7 @@ public class Window implements Drawable {
     /**
      * This method starts a refresh run on the window
      */
-    public void beginRefresh() throws IntuitionException {
+    public synchronized void beginRefresh() throws IntuitionException {
         if(this.windowPtr != 0)
             nativeBeginRefresh(this.windowPtr);
         else
@@ -292,7 +294,7 @@ public class Window implements Drawable {
     /**
      * This method ends a refresh cycle on the window
      */
-    public void endRefresh() throws IntuitionException {
+    public synchronized void endRefresh() throws IntuitionException {
         if(this.windowPtr != 0)
             nativeEndRefresh(this.windowPtr);
         else
@@ -302,7 +304,7 @@ public class Window implements Drawable {
     /**
      * This method brings the window to the front
      */
-    public void toFront() throws IntuitionException {
+    public synchronized void toFront() throws IntuitionException {
         if(this.windowPtr != 0)
             nativeToFront(this.windowPtr);
         else
@@ -312,7 +314,7 @@ public class Window implements Drawable {
     /**
      * This method brings a window to the background
      */
-    public void toBack() throws IntuitionException {
+    public synchronized void toBack() throws IntuitionException {
         if(this.windowPtr != 0)
             nativeToBack(this.windowPtr);
         else
@@ -325,7 +327,7 @@ public class Window implements Drawable {
      *
      * @return the message port (MessagePort)
      */
-    public MessagePort getMessagePort() throws IntuitionException {
+    public synchronized MessagePort getMessagePort() throws IntuitionException {
         if(this.windowPtr == 0) throw new IntuitionException("Window not open");
         if(messagePort == null) messagePort = getMessagePort(this.windowPtr);
         return messagePort;
@@ -338,7 +340,7 @@ public class Window implements Drawable {
      *
      * @param port (MessagePort) the new port
      */
-    public void setMessagePort(MessagePort port) throws IntuitionException {
+    public synchronized void setMessagePort(MessagePort port) throws IntuitionException {
         if(this.windowPtr == 0) throw new IntuitionException("Window not open");
         this.messagePort = port;
         nativeSetMessagePort(this.windowPtr, port);
@@ -349,7 +351,7 @@ public class Window implements Drawable {
      *
      * @return the rastport (RastPort)
      */
-    public RastPort getRastPort() throws IntuitionException {
+    public synchronized RastPort getRastPort() throws IntuitionException {
         if(this.windowPtr == 0) throw new IntuitionException("Window not open");
         if(rastPort == null) rastPort = nativeGetRastPort(this.windowPtr);
         return rastPort;
@@ -360,7 +362,7 @@ public class Window implements Drawable {
      *
      * @return the viewport (ViewPort)
      */
-    public ViewPort getViewPort() throws IntuitionException {
+    public synchronized ViewPort getViewPort() throws IntuitionException {
         if(this.windowPtr == 0) throw new IntuitionException("Window not open");
         if(viewPort == null) viewPort = nativeGetViewPort(this.windowPtr);
         return viewPort;
@@ -372,7 +374,7 @@ public class Window implements Drawable {
      *
      * @param events (int) the event bitmap
      */
-    public void setEvents(int events) {
+    public synchronized void setEvents(int events) {
         this.eventFlags = events;
         if(this.windowPtr != 0) nativeSetEvents(this.windowPtr, events);
     }
@@ -436,7 +438,7 @@ public class Window implements Drawable {
      *
      * @param x (int) the new x coordinate
      */
-    public void setX(int x) {
+    public synchronized void setX(int x) {
         this.x = x;
         if(this.windowPtr != 0) nativeSetWindowSize(windowPtr, x, y, width, height);
     }
@@ -455,7 +457,7 @@ public class Window implements Drawable {
      *
      * @param y (int) the new y coordinate
      */
-    public void setY(int y) {
+    public synchronized void setY(int y) {
         this.y = y;
         if(this.windowPtr != 0) nativeSetWindowSize(this.windowPtr, x, y, width, height);
     }
@@ -474,7 +476,7 @@ public class Window implements Drawable {
      *
      * @param width (int) the new width
      */
-    public void setWidth(int width) {
+    public synchronized void setWidth(int width) {
         this.width = width;
         if(this.windowPtr != 0) nativeSetWindowSize(this.windowPtr, x, y, width, height);
     }
@@ -493,7 +495,7 @@ public class Window implements Drawable {
      *
      * @param height (int) the new height
      */
-    public void setHeight(int height) {
+    public synchronized void setHeight(int height) {
         this.height = height;
         if(this.windowPtr != 0) nativeSetWindowSize(this.windowPtr, x, y, width, height);
     }
@@ -512,7 +514,7 @@ public class Window implements Drawable {
      *
      * @param minWidth (int)
      */
-    public void setMinWidth(int minWidth) {
+    public synchronized void setMinWidth(int minWidth) {
         this.minWidth = minWidth;
         if(this.windowPtr != 0) nativeSetWindowLimits(this.windowPtr, minWidth, minHeight, maxWidth, maxHeight);
     }
@@ -531,7 +533,7 @@ public class Window implements Drawable {
      *
      * @param minHeight (int)
      */
-    public void setMinHeight(int minHeight) {
+    public synchronized void setMinHeight(int minHeight) {
         this.minHeight = minHeight;
         if(this.windowPtr != 0) nativeSetWindowLimits(this.windowPtr, minWidth, minHeight, maxWidth, maxHeight);
     }
@@ -550,7 +552,7 @@ public class Window implements Drawable {
      *
      * @param maxWidth (int) the new max width
      */
-    public void setMaxWidth(int maxWidth) {
+    public synchronized void setMaxWidth(int maxWidth) {
         this.maxWidth = maxWidth;
         if(this.windowPtr != 0) nativeSetWindowLimits(this.windowPtr, minWidth, minHeight, maxWidth, maxHeight);
     }
@@ -569,7 +571,7 @@ public class Window implements Drawable {
      *
      * @param maxHeight (int)
      */
-    public void setMaxHeight(int maxHeight) {
+    public synchronized void setMaxHeight(int maxHeight) {
         this.maxHeight = maxHeight;
         if(this.windowPtr != 0) nativeSetWindowLimits(this.windowPtr, minWidth, minHeight, maxWidth, maxHeight);
     }
@@ -577,8 +579,8 @@ public class Window implements Drawable {
     /**
      * Updates x, y, widht & height from the window pointer
      */
-    public void updateCoordinates() {
-        nativeUpdateCoordinates(this.windowPtr);
+    public synchronized void updateCoordinates() {
+        if(this.windowPtr != 0) nativeUpdateCoordinates(this.windowPtr);
     }
     
     /**
@@ -638,7 +640,7 @@ public class Window implements Drawable {
      *
      * @param title (String) the new title
      */
-    public void setTitle(String title) {
+    public synchronized void setTitle(String title) {
         if(title == null) title = "";
         this.title = title;
         

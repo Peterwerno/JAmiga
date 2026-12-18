@@ -159,7 +159,9 @@ JNIEXPORT void JNICALL Java_org_jamiga_msg_MessagePort_nativeWaitPort(JNIEnv *en
     jmethodID method;
     jobject obj;
 
-    SetSignal(0L, SIGBREAKF_CTRL_E);
+    // Do not clear CTRL-E first: an interrupt that arrived just before
+    // must still end the wait (see VMThread.interrupt)
+    if(port->mp_MsgList.lh_Head->ln_Succ) return;
     sig = Wait(portSig | SIGBREAKF_CTRL_E);
 
     if(sig & SIGBREAKF_CTRL_E) {

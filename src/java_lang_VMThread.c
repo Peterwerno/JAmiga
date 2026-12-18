@@ -182,7 +182,6 @@ void JAmiga_java_lang_VMThread_interrupt(JNIEnv *env, struct MethodFrame *frame)
     jclass vmtCls;
     jfieldID fieldID;
 
-    Printf("Interrupting a Thread\n");
 
     // Find underlying thread object first
     vmtCls = (*env)->GetObjectClass(env, vmThread);
@@ -193,6 +192,9 @@ void JAmiga_java_lang_VMThread_interrupt(JNIEnv *env, struct MethodFrame *frame)
     thrd = FindThreadMem(*vm, thread);
     if(thrd) {
         thrd->interrupted = 1;
+        // Wake the thread if it waits on a lock or a message port:
+        // CTRL-E is JAmiga's interrupt signal
+        if(thrd->systemTask) Signal(thrd->systemTask, SIGBREAKF_CTRL_E);
     }
 }
 

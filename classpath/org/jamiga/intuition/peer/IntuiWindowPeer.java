@@ -30,38 +30,53 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
     
     /** Stores the related intuition Window */
     protected org.jamiga.intuition.Window win;
-    /** Caches a Graphics object for this window */
-    Graphics graphics;
     /** Stores an associated listener */
     WindowPortListener listener;
     /** Stores the window's menu bar */
     protected MenuBar menu;
     
     /**
-     * This inner class implements a thread that listens for events from the
-     * related window. It will transform them to awt events and
-     * forwards them to the event queue
+     * One listener process per window.
+     *
+     * On the Amiga a Java thread is an exec process, and the IDCMP port of a
+     * window signals the task that opened the window. So the listener opens
+     * the window itself, is the only one that waits on and reads its port,
+     * and closes the window again when it is stopped. Other threads (the
+     * event dispatch thread, application threads) only draw into the window
+     * or change its size and title; org.jamiga.intuition.Window and RastPort
+     * serialize those calls with the window's monitor, so nothing is drawn
+     * into a window that is being closed.
      */
     class WindowPortListener extends Thread {
-        /** Stores the port */
+        /** The window's IDCMP port (owned by this process) */
         MessagePort port;
-        /** Stores the new port */
-        MessagePort myPort;
         /** Stores the system's event queue */
         EventQueue queue;
-        /** Stores a "running" flag */
-        boolean running;
+        /** Set once the window was opened (or opening failed) */
+        boolean started;
+        /** Set when the window could be opened */
+        boolean opened;
+        /** Set by stopListener() */
+        boolean stopping;
         
         /**
-         * Create a new instance of WindowPortListener
+         * Creates the listener, starts its process and waits until the
+         * window is open.
          *
-         * @param port (MessagePort) the port
          * @param queue (EventQueue) the system event queue
          */
         public WindowPortListener(EventQueue queue) {
+            super("Intuition window listener");
             this.queue = queue;
-            this.start();
-            while(!running);
+            synchronized(this) {
+                this.start();
+                while(!started) {
+                    try {
+                        this.wait();
+                    }
+                    catch (InterruptedException ie) {}
+                }
+            }
         }
         
         /**
@@ -71,122 +86,123 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             try {
                 win.open();
                 this.port = win.getMessagePort();
+                opened = true;
             }
             catch (Exception e) {
-                running = true;
-                return;
+                System.out.println("JAmiga: cannot open window: " + e);
             }
-/*            try {
-                System.out.println("SUB: Create new port");
-                myPort = new WindowMessagePort();
-                System.out.println("SUB: Success");
-                System.out.println("SUB: Assigning port to window");
-                win.setMessagePort(myPort);
-                System.out.println("SUB: Success");
+            synchronized(this) {
+                started = true;
+                this.notifyAll();
             }
-            catch (Exception e) {}*/
-            running = true;
-            while(running) {
+            if(!opened) return;
+            
+            while(!stopping) {
                 try {
-//                    System.out.println("Waiting on window port");
                     port.waitPort();
-                    IntuiMessage msg = (IntuiMessage)port.getMsg();
-                    if(msg != null) {
-//                        System.out.println("Message arrived for window!!");
-                        
-                        int type = msg.getMessageType();
-                        
-                        if((type & org.jamiga.intuition.Window.WINDOW_EVENT_ACTIVEWINDOW) != 0) {
-                        }
-                        
-                        if((type & org.jamiga.intuition.Window.WINDOW_EVENT_CHANGEWINDOW) != 0) {
-                        }
-                        
-                        if((type & org.jamiga.intuition.Window.WINDOW_EVENT_CLOSE) != 0) {
-                            queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_CLOSING));
-                        }
-                        
-                        if((type & org.jamiga.intuition.Window.WINDOW_EVENT_GADGETDOWN) != 0) {
-                        }
-                        
-                        if((type & org.jamiga.intuition.Window.WINDOW_EVENT_GADGETUP) != 0) {
-                        }
-                        
-                        if((type & org.jamiga.intuition.Window.WINDOW_EVENT_INACTIVEWINDOW) != 0) {
-                            queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_DEACTIVATED));
-                        }
-                        
-                        if(((type & org.jamiga.intuition.Window.WINDOW_EVENT_MENUHELP) != 0) ||
-                           ((type & org.jamiga.intuition.Window.WINDOW_EVENT_MENUVERIFY) != 0) || 
-                           ((type & org.jamiga.intuition.Window.WINDOW_EVENT_MENUPICK) != 0)) {
-                            int code = msg.getCode();
-                            int menuID = (code & 0x07E0) >> 5;
-                            int titleID= code & 0x001F;
-                            
-//                            if (code != 0xFFFF) {
-                                System.out.println("Menu Pick: " + code + ", hex: " + Integer.toHexString(code));
-                                System.out.println("menu: " + menuID + ", title: " + titleID);
-                                
-                                if(titleID != 0x1F) {
-                                    java.awt.Menu clkMenu = menu.getMenu(titleID);
-                                    
-                                    if(menuID != 0x3F) {
-                                        java.awt.MenuItem clkItem = clkMenu.getItem(menuID);
-                                        java.awt.event.ActionEvent evt = new java.awt.event.ActionEvent(clkItem, ActionEvent.ACTION_PERFORMED, clkItem.getActionCommand(), 0);
-                                        
-                                        queue.postEvent(evt);
-//                                        clkItem.dispatchEvent(evt);
-                                    }
-                                }
-//                            }
-                        }
-                        
-                        if((type & org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS) != 0) {
-                        }
-                        
-                        if((type & org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE) != 0) {
-                        }
-                        
-                        if((type & org.jamiga.intuition.Window.WINDOW_EVENT_NEWSIZE) != 0) {
-                            queue.postEvent(new ComponentEvent(component, ComponentEvent.COMPONENT_RESIZED));
-                        }
-                        
-                        if((type & org.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY) != 0) {
-                            queue.postEvent(new KeyEvent(component, KeyEvent.KEY_TYPED, System.currentTimeMillis(), 0, (int)msg.getCode()));
-                        }
-                        
-                        msg.reply();
-                    }
                 }
                 catch (Exception e) {
-                    if(e instanceof InterruptedException) running = false;
+                    // The native wait throws InterruptedException when
+                    // stopListener() interrupts us; the loop checks stopping
+                    if(!(e instanceof InterruptedException)) break;
+                    continue;
+                }
+                
+                // One signal can stand for several messages: read them all
+                IntuiMessage msg;
+                while(!stopping) {
+                    try {
+                        msg = (IntuiMessage)port.getMsg();
+                    }
+                    catch (Exception e) {
+                        break;
+                    }
+                    if(msg == null) break;
+                    
+                    int type = msg.getMessageType();
+                    int code = msg.getCode();
+                    
+                    // Reply first, the event is handled by the dispatch thread
+                    try {
+                        msg.reply();
+                    }
+                    catch (Exception e) {}
+                    
+                    try {
+                        handleMessage(type, code);
+                    }
+                    catch (Exception e) {
+                        System.out.println("JAmiga: window event failed: " + e);
+                    }
                 }
             }
+            
+            // Drop pending messages and close the window in this process,
+            // which owns the port and its signal
             try {
-//                win.setMessagePort(port);
+                IntuiMessage msg;
+                while((msg = (IntuiMessage)port.getMsg()) != null) msg.reply();
+            }
+            catch (Exception e) {}
+            try {
                 win.close();
-                
-                myPort.close();
             }
             catch (Exception e) {}
         }
         
         /**
-         * This method can be called to stop the listener
+         * Turns an IDCMP message into AWT events
+         *
+         * @param type (int) the IDCMP class
+         * @param code (int) the IDCMP code
+         */
+        void handleMessage(int type, int code) {
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_ACTIVEWINDOW) != 0) {
+                queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_ACTIVATED));
+            }
+            
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_CLOSE) != 0) {
+                queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_CLOSING));
+            }
+            
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_INACTIVEWINDOW) != 0) {
+                queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_DEACTIVATED));
+            }
+            
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_MENUPICK) != 0) {
+                // A menu number holds title (5 bits) and item (6 bits)
+                int menuID = (code & 0x07E0) >> 5;
+                int titleID= code & 0x001F;
+                
+                if((code & 0xFFFF) != 0xFFFF && titleID != 0x1F && menuID != 0x3F && menu != null) {
+                    java.awt.Menu clkMenu = menu.getMenu(titleID);
+                    java.awt.MenuItem clkItem = clkMenu.getItem(menuID);
+                    queue.postEvent(new ActionEvent(clkItem, ActionEvent.ACTION_PERFORMED, clkItem.getActionCommand()));
+                }
+            }
+            
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_NEWSIZE) != 0) {
+                win.updateCoordinates();
+                queue.postEvent(new ComponentEvent(component, ComponentEvent.COMPONENT_RESIZED));
+            }
+            
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY) != 0) {
+                queue.postEvent(new KeyEvent(component, KeyEvent.KEY_TYPED, System.currentTimeMillis(), 0, KeyEvent.VK_UNDEFINED, (char)code));
+            }
+        }
+        
+        /**
+         * Stops the listener: it closes the window in its own process and
+         * ends. Waits for that unless called from the listener itself.
          */
         public void stopListener() {
-            if(running) {
-                running = false;
-                
+            stopping = true;
+            this.interrupt();
+            if(Thread.currentThread() != this) {
                 try {
-                    byte[] stopContent = new byte[0];
-//                    MessagePort replyPort = new MessagePort();
-                    Message stopMessage = new Message(stopContent, null);
-                    
-                    port.putMsg(stopMessage);
-//                    replyPort.waitPort();
+                    this.join();
                 }
-                catch (Exception e) {}
+                catch (InterruptedException ie) {}
             }
         }
     }
@@ -223,20 +239,18 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
      * @param visible (boolean)
      */
     public void setVisible(boolean visible) {
-        System.out.println("WindowPeer.visible");
         super.setVisible(visible);
         if(visible) {
-            if(win == null) {
-                win = createWindow();
-                listener = new WindowPortListener(IntuiToolkit.getDefaultToolkit().getSystemEventQueue());
+            if(win == null) win = createWindow();
+            if(listener == null) {
+                WindowPortListener l = new WindowPortListener(IntuiToolkit.getDefaultToolkit().getSystemEventQueue());
+                if(l.opened) listener = l;
             }
         }
         else {
-            if(win != null) {
-                if(listener != null) {
-                    listener.stopListener();
-                    listener = null;
-                }
+            if(listener != null) {
+                listener.stopListener();
+                listener = null;
             }
         }
     }
@@ -296,8 +310,9 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
      * @return the graphics object for the window
      */
     public Graphics getGraphics() {
-        System.out.println("Getting this window's graphics object");
-        if(this.graphics == null) this.graphics = new IntuiWindowGfx(this.win);
-        return this.graphics;
+        // A new object each time: after the window was closed and opened
+        // again, it has a new RastPort
+        if(this.win == null) return null;
+        return new IntuiWindowGfx(this.win);
     }
 }
