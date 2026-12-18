@@ -123,9 +123,8 @@ int JAmigaLock(JAMIGALOCK *lock) {
         }
 */
 	ObtainSemaphore(&(lock->semaphore));
-        Forbid();
+        // Only for the debug trace; no Forbid()/Permit() pair per lock
         lockCount++;
-        Permit();
 //        Printf(">>Lock Count is: %ld\n", lockCount);
 #endif
 	return LOCK_OK;
@@ -142,9 +141,7 @@ int JAmigaUnlock(JAMIGALOCK *lock) {
 	if(retVal) return LOCK_NOLOCKERROR;
 #else
 	ReleaseSemaphore(&(lock->semaphore));
-        Forbid();
         lockCount--;
-        Permit();
 //        Printf(">>lock Count is: %ld\n", lockCount);
 #endif
 	return LOCK_OK;

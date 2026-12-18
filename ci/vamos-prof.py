@@ -64,11 +64,30 @@ def read_syms(path):
     return syms
 
 
+def read_dis(path):
+    """objdump -d output -> {offset: instruction text}"""
+    res = {}
+    try:
+        with open(path) as f:
+            for line in f:
+                parts = line.split(":", 1)
+                if len(parts) == 2:
+                    try:
+                        off = int(parts[0].strip(), 16)
+                    except ValueError:
+                        continue
+                    res[off] = " ".join(parts[1].split("\t")[1:]).strip()[:60] if "\t" in parts[1] else parts[1].strip()[:60]
+    except OSError:
+        pass
+    return res
+
+
 def report(syms_path, out_path):
     syms = read_syms(syms_path)
     sym_addrs = [a for a, _ in syms]
     total = sum(samples.values()) or 1
     by_func = collections.Counter()
+    by_pc = collections.Counter()  # (function, offset) -> cycles, VM only
     by_bin = collections.Counter()
     for pc, cyc in samples.items():
         where = None
@@ -99,6 +118,16 @@ def report(syms_path, out_path):
         f.write("\nby function (top 60):\n")
         for name, cyc in by_func.most_common(60):
             f.write("%6.2f%%  %12d  %s\n" % (100.0 * cyc / total, cyc, name))
+        # Hottest instructions of the top VM functions, with the disassembly
+        # (objdump -d next to the symbol file, e.g. out/java.dis)
+        dis = read_dis(syms_path.rsplit(".", 1)[0] + ".dis")
+        top = [n for n, _ in by_func.most_common(60) if n.startswith("java:")][:3]
+        for fn in top:
+            f.write("\nhot spots in %s (sample = instruction after the slice end):\n" % fn)
+            pcs = [(off, cyc) for (w, off), cyc in by_pc.items() if w == fn]
+            pcs.sort(key=lambda x: -x[1])
+            for off, cyc in pcs[:30]:
+                f.write("%6.2f%%  %06x  %s\n" % (100.0 * cyc / total, off, dis.get(off, "")))
 
 
 def main():
