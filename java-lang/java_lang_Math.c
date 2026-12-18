@@ -37,21 +37,71 @@
 extern struct MathIeeeDoubBasBase *MathIeeeDoubBasBase;
 extern struct MathIeeeDoubTransBase *MathIeeeDoubTransBase;
 
+/*
+ * Reduces x to r in [-pi/4, pi/4] with x = k * pi/2 + r and returns k mod 4.
+ * The library sin/cos/tan are only called with small arguments, so a
+ * library with a weak range reduction (e.g. AROS) still gives right results.
+ * Plain C arithmetic here goes through the compiler's soft-float or FPU code.
+ */
+#define JA_PIO2_HI 1.57079632673412561417e+00
+#define JA_PIO2_LO 6.07710050650619224932e-11
+#define JA_TWO_OVER_PI 6.36619772367581382433e-01
+
+static int ReduceAngle(double x, double *r) {
+	double fk;
+	long k;
+	if((x != x) || (x > 1.0e9) || (x < -1.0e9)) {	// NaN, infinite or huge: leave to the library
+		*r = x;
+		return 0;
+	}
+	fk = x * JA_TWO_OVER_PI;
+	k = (long)(fk < 0.0 ? fk - 0.5 : fk + 0.5);
+	fk = (double)k;
+	*r = (x - fk * JA_PIO2_HI) - fk * JA_PIO2_LO;
+	return (int)(k & 3);
+}
+
+static double ReducedSin(double x) {
+	double r;
+	switch(ReduceAngle(x, &r)) {
+		case 0: return IEEEDPSin(r);
+		case 1: return IEEEDPCos(r);
+		case 2: return -IEEEDPSin(r);
+		default: return -IEEEDPCos(r);
+	}
+}
+
+static double ReducedCos(double x) {
+	double r;
+	switch(ReduceAngle(x, &r)) {
+		case 0: return IEEEDPCos(r);
+		case 1: return -IEEEDPSin(r);
+		case 2: return -IEEEDPCos(r);
+		default: return IEEEDPSin(r);
+	}
+}
+
+static double ReducedTan(double x) {
+	double r;
+	if(ReduceAngle(x, &r) & 1) return -1.0 / IEEEDPTan(r);
+	return IEEEDPTan(r);
+}
+
 void JAmiga_java_lang_Math_sin (JNIEnv *env, struct MethodFrame *frame) {
 	double val = ((double *)&frame->locals[0])[0];
-	((double *)&frame->stack[frame->stackPointer])[0] = IEEEDPSin(val);
+	((double *)&frame->stack[frame->stackPointer])[0] = ReducedSin(val);
 	frame->stackPointer += 2;
 }
 
 void JAmiga_java_lang_Math_cos (JNIEnv *env, struct MethodFrame *frame) {
 	double val = ((double *)&frame->locals[0])[0];
-	((double *)&frame->stack[frame->stackPointer])[0] = IEEEDPCos(val);
+	((double *)&frame->stack[frame->stackPointer])[0] = ReducedCos(val);
 	frame->stackPointer += 2;
 }
 
 void JAmiga_java_lang_Math_tan (JNIEnv *env, struct MethodFrame *frame) {
 	double val = ((double *)&frame->locals[0])[0];
-	((double *)&frame->stack[frame->stackPointer])[0] = IEEEDPTan(val);
+	((double *)&frame->stack[frame->stackPointer])[0] = ReducedTan(val);
 	frame->stackPointer += 2;
 }
 
