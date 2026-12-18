@@ -111,15 +111,16 @@ jobs:
         run: AROS_FILES=/tmp/aros-files GUI_TIMEOUT=300 ci/gui-test.sh
       - name: Check results
         run: |
-          grep -q 'Hallo Peter' gui-out/hello.txt
-          test "$(grep -c '^Sub-Thread' gui-out/threads.txt)" -eq 50
-          grep -q '^done' gui-out/frame.txt
           # The window must have been on screen: read its title from the
           # screenshots
           for f in gui-out/shot-*.png; do
             convert "$f" -resize 300% -colorspace Gray -normalize /tmp/ocr.png
             tesseract /tmp/ocr.png - 2>/dev/null
           done > gui-out/ocr.txt
+          grep -v '^\s*$' gui-out/ocr.txt | uniq | head -60
+          grep -q 'Hallo Peter' gui-out/hello.txt
+          test "$(grep -c '^Sub-Thread' gui-out/threads.txt)" -eq 50
+          grep -q '^done' gui-out/frame.txt
           grep -Eqi 'AWT World|Please wait' gui-out/ocr.txt
       - uses: actions/upload-artifact@v5
         if: always()
