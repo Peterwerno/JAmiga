@@ -15,6 +15,10 @@ uses the prebuilt toolchain images from
 | `m68k-amigaos` | bebbo's amiga-gcc (`m68k-amigaos-gcc`) | AmigaOS 3.x, 68000-68060 |
 | `ppc-amigaos` | adtools (`ppc-amigaos-gcc`) with the OS4 SDK | AmigaOS 4 |
 
+The OS4 sources are not ported yet, so pushes and pull requests build only
+`m68k-amigaos`. To try the OS4 build, start the workflow by hand (Actions >
+Cross build > Run workflow) and tick "os4".
+
 `ci/build.sh <target>` runs the original Makefiles. They call plain `gcc`,
 so the script puts a `gcc` wrapper for the cross compiler first on `PATH`.
 Each part (`src`, `java-lang`, `java-io`, `java-nio`, `java-util`,

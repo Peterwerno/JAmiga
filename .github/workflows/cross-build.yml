@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      os4:
+        description: Also build for AmigaOS 4 (ppc-amigaos, not ported yet)
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -12,10 +17,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [m68k-amigaos, ppc-amigaos]
+        # The OS4 port is not done yet (old interface style), so the OS4
+        # build runs only when started by hand with "os4" ticked (Actions >
+        # Cross build > Run workflow). Add it back here once it builds.
+        target: ${{ fromJSON((github.event_name == 'workflow_dispatch' && inputs.os4) && '["m68k-amigaos","ppc-amigaos"]' || '["m68k-amigaos"]') }}
     container: sacredbanana/amiga-compiler:${{ matrix.target }}
-    # The OS4 port is not done yet (old interface style); its result is
-    # shown but does not fail the workflow. Remove this once it builds.
+    # When it runs, the OS4 result is shown but does not fail the workflow.
     continue-on-error: ${{ matrix.target == 'ppc-amigaos' }}
     steps:
       - uses: actions/checkout@v5
