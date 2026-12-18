@@ -31,4 +31,10 @@ JAmiga 0.0.5 needs GNU Classpath 0.12.
 
 ## License
 
-GNU General Public License, version 2. See `LICENSE`.
+GNU Lesser General Public License, version 2.1 or (at your option) any
+later version. See `LICENSE`.
+
+Releases up to and including 0.0.5, and the history in this repository up
+to that point, were published under the GNU General Public License,
+version 2 or later. The bundled SDI headers in `include/SDI/` keep their
+own license terms.
