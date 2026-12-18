@@ -57,7 +57,7 @@ extern struct GadToolsBase *GadToolsBase;
  * @return the new gadget
  */
 JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Gadget_nativeCreateGadget(JNIEnv *env, jobject obj, jint prevGadPtr, jint vi) {
-    jclass clazz = (*env)->FindClass(env, "org/jamiga/intuition/Gadget");
+    jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/Gadget");
     jfieldID field;
     int kind;
     char *textContent;
@@ -134,7 +134,7 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Gadget_nativeCreateGadget(JNIEn
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Gadget_nativeDeleteGadget(JNIEnv *env, jobject obj, jint gadgetPtr) {
     struct Gadget *gadget = (struct Gadget *)gadgetPtr;
-    jclass clazz = (*env)->FindClass(env, "org/jamiga/intuition/Gadget");
+    jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/Gadget");
     jfieldID field;
     char *text;
 

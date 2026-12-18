@@ -30,6 +30,7 @@
  * This file implements the Java Bytecode interpreter
  */
 
+#include <string.h>
 #include "config.h"
 #include "interpreter.h"
 #include "class.h"
@@ -356,7 +357,7 @@ void Jop_GetStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
 
         case 'J':
         case 'D':
-            (unsigned long long *)(&frame->stack[frame->stackPointer])[0] = fieldRef->value.j;
+            ((unsigned long long *)&frame->stack[frame->stackPointer])[0] = fieldRef->value.j;
             frame->stackPointer+=2;
             break;
     }

@@ -30,6 +30,7 @@
  * implementation of native methods of the java.lang.VMClass class
  */
 
+#include <string.h>
 #include "config.h"
 #include "natives.h"
 #include "jnienv.h"
@@ -282,7 +283,7 @@ void JAmiga_java_lang_VMClass_getModifiers(JNIEnv *env, struct MethodFrame *fram
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMClass_getDeclaringClass(JNIEnv *env, struct MethodFrame *frame) {
-    frame->stack[frame->stackPointer++] = NULL;
+    frame->stack[frame->stackPointer++] = 0;
     // COME BACK !!!!
 }
 

@@ -30,6 +30,7 @@
  * This file implements the memory management and garbage collection
  */
 
+#include <string.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 

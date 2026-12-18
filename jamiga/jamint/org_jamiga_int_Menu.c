@@ -48,7 +48,7 @@ extern struct GadToolsBase *GadToolsBase;
 
 
 char *getMenuLabel(JNIEnv *env, jobject menuItem) {
-    jclass clazz = (*env)->FindClass(env, "org/jamiga/intuition/MenuItem");
+    jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/MenuItem");
     jfieldID field = (*env)->GetFieldID(env, clazz, "label", "Ljava/lang/String;");
     jstring str = (*env)->GetObjectField(env, menuItem, field);
 
@@ -70,7 +70,7 @@ char *getMenuLabel(JNIEnv *env, jobject menuItem) {
 }
 
 char *getMenuKey(JNIEnv *env, jobject menuItem) {
-    jclass clazz = (*env)->FindClass(env, "org/jamiga/intuition/MenuItem");
+    jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/MenuItem");
     jfieldID field = (*env)->GetFieldID(env, clazz, "key", "Ljava/lang/String;");
     jstring str = (*env)->GetObjectField(env, menuItem, field);
 
@@ -92,14 +92,14 @@ char *getMenuKey(JNIEnv *env, jobject menuItem) {
 }
 
 int getMenuExclude(JNIEnv *env, jobject menuItem) {
-    jclass clazz = (*env)->FindClass(env, "org/jamiga/intuition/MenuItem");
+    jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/MenuItem");
     jfieldID field = (*env)->GetFieldID(env, clazz, "mutualExclude", "I");
 
     return (*env)->GetIntField(env, menuItem, field);
 }
 
 int FillChildren(JNIEnv *env, struct NewMenu *newMenu, int count, jobject item, int level) {
-    jclass clazz = (*env)->FindClass(env, "org/jamiga/intuition/MenuItem");
+    jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/MenuItem");
     jmethodID method = (*env)->GetMethodID(env, clazz, "getMenuItems", "()[Lorg/jamiga/intuition/MenuItem;");
 
     jobjectArray arr = (*env)->CallObjectMethod(env, item, method);
@@ -142,7 +142,7 @@ int FillChildren(JNIEnv *env, struct NewMenu *newMenu, int count, jobject item, 
 JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Menu_nativeShowMenu(JNIEnv *env, jobject obj, jint windowPtr, jint vi) {
     struct Window *win = (struct Window *)windowPtr;
     int i, count = 0;
-    jclass clazz = (*env)->FindClass(env, "org/jamiga/intuition/Menu");
+    jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/Menu");
     jmethodID method = (*env)->GetMethodID(env, clazz, "countMenuItems", "()I");
     struct NewMenu *newMenu, *help;
     jobjectArray menuItems;
@@ -151,7 +151,7 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Menu_nativeShowMenu(JNIEnv *env
     struct Menu *menu;
     jfieldID field;
 
-    if(!method || !clazz || !win) return NULL;
+    if(!method || !clazz || !win) return 0;
 
     count = (*env)->CallIntMethod(env, obj, method);
 
@@ -159,7 +159,7 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Menu_nativeShowMenu(JNIEnv *env
 
     // Now create and fill the newmenu array
     newMenu = AllocVec(sizeof(struct NewMenu) * (count + 1), MEMF_PUBLIC);
-    if(!newMenu) return NULL;
+    if(!newMenu) return 0;
     Printf("First alloc went OK: %lx\n", (int)newMenu);
 
     help = newMenu;
@@ -168,7 +168,7 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Menu_nativeShowMenu(JNIEnv *env
     method = (*env)->GetMethodID(env, clazz, "getMenuItems", "()[Lorg/jamiga/intuition/MenuItem;");
     if(!method) {
         FreeVec(newMenu);
-        return NULL;
+        return 0;
     }
     menuItems = (*env)->CallObjectMethod(env, obj, method);
     arrayLength = (*env)->GetArrayLength(env, menuItems);
@@ -218,7 +218,7 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Menu_nativeShowMenu(JNIEnv *env
  * @param windowPtr (jint)
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Menu_nativeRemoveMenu(JNIEnv *env, jobject obj, jint menuPtr, jint windowPtr) {
-    jclass clazz = (*env)->FindClass(env, "org/jamiga/intuition/Menu");
+    jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/Menu");
     jfieldID field;
     struct NewMenu *newMenu;
     int i, count;

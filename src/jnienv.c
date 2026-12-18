@@ -31,6 +31,7 @@
  * structure.
  */
 
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include "jnienv.h"
@@ -260,22 +261,22 @@ void InitializeNativeInterface(JavaVM *vm, struct JNINativeInterface *env) {
     env->NewLongArray = &J_NewLongArray;
     env->NewFloatArray = &J_NewFloatArray;
     env->NewDoubleArray = &J_NewDoubleArray;
-    (void *)(env->GetBooleanArrayElements) = &J_GetPrimitiveArrayElements;
-    (void *)(env->GetByteArrayElements) = &J_GetPrimitiveArrayElements;
-    (void *)(env->GetCharArrayElements) = &J_GetPrimitiveArrayElements;
-    (void *)(env->GetShortArrayElements) = &J_GetPrimitiveArrayElements;
-    (void *)(env->GetIntArrayElements) = &J_GetPrimitiveArrayElements;
-    (void *)(env->GetLongArrayElements) = &J_GetPrimitiveArrayElements;
-    (void *)(env->GetFloatArrayElements) = &J_GetPrimitiveArrayElements;
-    (void *)(env->GetDoubleArrayElements) = &J_GetPrimitiveArrayElements;
-    (void *)(env->ReleaseBooleanArrayElements) = &J_ReleasePrimitiveArrayElements;
-    (void *)(env->ReleaseByteArrayElements) = &J_ReleasePrimitiveArrayElements;
-    (void *)(env->ReleaseCharArrayElements) = &J_ReleasePrimitiveArrayElements;
-    (void *)(env->ReleaseShortArrayElements) = &J_ReleasePrimitiveArrayElements;
-    (void *)(env->ReleaseIntArrayElements) = &J_ReleasePrimitiveArrayElements;
-    (void *)(env->ReleaseLongArrayElements) = &J_ReleasePrimitiveArrayElements;
-    (void *)(env->ReleaseFloatArrayElements) = &J_ReleasePrimitiveArrayElements;
-    (void *)(env->ReleaseDoubleArrayElements) = &J_ReleasePrimitiveArrayElements;
+    *(void **)&env->GetBooleanArrayElements = (void *)&J_GetPrimitiveArrayElements;
+    *(void **)&env->GetByteArrayElements = (void *)&J_GetPrimitiveArrayElements;
+    *(void **)&env->GetCharArrayElements = (void *)&J_GetPrimitiveArrayElements;
+    *(void **)&env->GetShortArrayElements = (void *)&J_GetPrimitiveArrayElements;
+    *(void **)&env->GetIntArrayElements = (void *)&J_GetPrimitiveArrayElements;
+    *(void **)&env->GetLongArrayElements = (void *)&J_GetPrimitiveArrayElements;
+    *(void **)&env->GetFloatArrayElements = (void *)&J_GetPrimitiveArrayElements;
+    *(void **)&env->GetDoubleArrayElements = (void *)&J_GetPrimitiveArrayElements;
+    *(void **)&env->ReleaseBooleanArrayElements = (void *)&J_ReleasePrimitiveArrayElements;
+    *(void **)&env->ReleaseByteArrayElements = (void *)&J_ReleasePrimitiveArrayElements;
+    *(void **)&env->ReleaseCharArrayElements = (void *)&J_ReleasePrimitiveArrayElements;
+    *(void **)&env->ReleaseShortArrayElements = (void *)&J_ReleasePrimitiveArrayElements;
+    *(void **)&env->ReleaseIntArrayElements = (void *)&J_ReleasePrimitiveArrayElements;
+    *(void **)&env->ReleaseLongArrayElements = (void *)&J_ReleasePrimitiveArrayElements;
+    *(void **)&env->ReleaseFloatArrayElements = (void *)&J_ReleasePrimitiveArrayElements;
+    *(void **)&env->ReleaseDoubleArrayElements = (void *)&J_ReleasePrimitiveArrayElements;
     env->GetBooleanArrayRegion = &J_GetBooleanArrayRegion;
     env->GetByteArrayRegion = &J_GetByteArrayRegion;
     env->GetCharArrayRegion = &J_GetCharArrayRegion;
@@ -934,7 +935,7 @@ jfieldID J_GetFieldID(JNIEnv *env, jclass clazz, const char *name, const char *s
 	}
 
 	if(clInfo->superClass) return (*env)->GetFieldID(env, (jclass)clInfo->superClass, (const char *)name, (const char *)sig);
-	return NULL;
+	return 0;
 }
 
 /**
@@ -3396,7 +3397,7 @@ jfieldID J_GetStaticFieldID(JNIEnv *env, jclass clazz, const char *name, const c
 		if(!strcmp(clInfo->classVars[i].name, name) && !strcmp(clInfo->classVars[i].type, sig)) return (i+1);
 	}
 
-	return NULL;
+	return 0;
 }
 
 /**
@@ -3558,7 +3559,7 @@ jlong J_GetStaticLongField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
 Printf("jnienv.exception.87\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
-		return NULL;
+		return 0;
 	}
 
         // Check if class needs to be initialized
@@ -3582,7 +3583,7 @@ jfloat J_GetStaticFloatField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
 Printf("jnienv.exception.88\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
-		return NULL;
+		return 0;
 	}
 
         // Check if class needs to be initialized
@@ -3606,7 +3607,7 @@ jdouble J_GetStaticDoubleField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
 Printf("jnienv.exception.89\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
-		return NULL;
+		return 0;
 	}
 
         // Check if class needs to be initialized

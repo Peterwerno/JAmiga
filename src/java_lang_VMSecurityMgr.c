@@ -114,6 +114,6 @@ void JAmiga_java_lang_VMSecurityManager_currentClassLoader(JNIEnv *env, struct M
     }
 
     // If execution gets here, there is no real classloader
-    frame->stack[frame->stackPointer++] = NULL;
+    frame->stack[frame->stackPointer++] = 0;
 }
 

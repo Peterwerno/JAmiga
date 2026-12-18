@@ -56,7 +56,7 @@ extern struct GadToolsBase *GadToolsBase;
  * @param obj (jobject) the method class (static method)
  */
 JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_openWindow(JNIEnv *env, jobject obj) {
-    jclass winCl = (*env)->FindClass(env, "org/jamiga/intuition/Window");
+    jclass winCl = ((*env)->FindClass)(env, "org/jamiga/intuition/Window");
     jfieldID ttlPtr = (*env)->GetFieldID(env, winCl, "titlePtr", "I");
     jfieldID field;
     struct NewWindow newWin;
@@ -152,7 +152,7 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_openWindow(JNIEnv *env, 
  * @param obj (jobject) the "this" object
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_closeWindow(JNIEnv *env, jobject obj, jint windowPtr) {
-    jclass winCl = (*env)->FindClass(env, "org/jamiga/intuition/Window");
+    jclass winCl = ((*env)->FindClass)(env, "org/jamiga/intuition/Window");
     jfieldID ttlPtr = (*env)->GetFieldID(env, winCl, "titlePtr", "I");
     jfieldID field;
     char *title;
@@ -188,7 +188,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_closeWindow(JNIEnv *env,
  */
 JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Window_getMessagePort(JNIEnv *env, jobject obj, jint windowPtr) {
     struct Window *win = (struct Window *)windowPtr;
-    jclass msgCl = (*env)->FindClass(env, "org/jamiga/intuition/WindowMessagePort");
+    jclass msgCl = ((*env)->FindClass)(env, "org/jamiga/intuition/WindowMessagePort");
     jmethodID method = (*env)->GetMethodID(env, msgCl, "<init>", "(I)V");
     jobject retVal = NULL;
 
@@ -215,7 +215,7 @@ JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Window_getMessagePort(JNIEnv
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSetMessagePort(JNIEnv *env, jobject obj, jint windowPtr, jobject port) {
     struct Window *win = (struct Window *)windowPtr;
-    jclass msgCl = (*env)->FindClass(env, "org/jamiga/msg/MessagePort");
+    jclass msgCl = ((*env)->FindClass)(env, "org/jamiga/msg/MessagePort");
     jmethodID method = (*env)->GetMethodID(env, msgCl, "getPortPtr", "()I");
     struct MsgPort *msgPort;
 
@@ -243,7 +243,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSetMessagePort(JNI
  */
 JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Window_nativeGetRastPort(JNIEnv *env, jobject obj, jint windowPtr) {
     struct Window *win = (struct Window *)windowPtr;
-    jclass rpCl = (*env)->FindClass(env, "org/jamiga/intuition/RastPort");
+    jclass rpCl = ((*env)->FindClass)(env, "org/jamiga/intuition/RastPort");
     jmethodID method = (*env)->GetMethodID(env, rpCl, "<init>", "(ILorg/jamiga/intuition/Drawable;)V");
     jobject retVal = NULL;
 
@@ -267,7 +267,7 @@ JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Window_nativeGetRastPort(JNI
  */
 JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Window_nativeGetViewPort(JNIEnv *env, jobject obj, jint windowPtr) {
     struct Window *win = (struct Window *)windowPtr;
-    jclass vpCl = (*env)->FindClass(env, "org/jamiga/intuition/ViewPort");
+    jclass vpCl = ((*env)->FindClass)(env, "org/jamiga/intuition/ViewPort");
     jmethodID method;
     jobject retVal = NULL;
     struct ViewPort *vp = ViewPortAddress(win);
@@ -312,7 +312,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSetEvents(JNIEnv *
  * @param windowPtr (jint) a pointer to the window structure
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeUpdateCoordinates(JNIEnv *env, jobject obj, jint windowPtr) {
-    jclass winCl = (*env)->FindClass(env, "org/jamiga/intuition/Window");
+    jclass winCl = ((*env)->FindClass)(env, "org/jamiga/intuition/Window");
     jfieldID field;
     struct Window *win = (struct Window *)windowPtr;
 

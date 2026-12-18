@@ -56,7 +56,7 @@ extern struct GadToolsBase *GadToolsBase;
  * @param obj (jobject) the method class (static method)
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_obtainWorkbenchScreen(JNIEnv *env, jobject obj) {
-    jclass scrCl = (*env)->FindClass(env, "org/jamiga/intuition/Screen");
+    jclass scrCl = ((*env)->FindClass)(env, "org/jamiga/intuition/Screen");
     jfieldID field;
     jstring title;
     struct Screen *scr = LockPubScreen(NULL);
@@ -90,7 +90,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_obtainWorkbenchScreen(JN
  * @return the screen structure pointer (jint)
  */
 JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Screen_openScreen(JNIEnv *env, jobject obj) {
-    jclass scrCl = (*env)->FindClass(env, "org/jamiga/intuition/Screen");
+    jclass scrCl = ((*env)->FindClass)(env, "org/jamiga/intuition/Screen");
     jfieldID field;
     struct NewScreen newScr;
     char *title;
@@ -158,7 +158,7 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Screen_openScreen(JNIEnv *env, 
  * @param screenPtr (jint)
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_closeScreen(JNIEnv *env, jobject obj, jint screenPtr) {
-    jclass scrCl = (*env)->FindClass(env, "org/jamiga/intuition/Screen");
+    jclass scrCl = ((*env)->FindClass)(env, "org/jamiga/intuition/Screen");
     jfieldID field;
     char *title;
 
@@ -185,7 +185,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_closeScreen(JNIEnv *env,
  */
 JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Screen_nativeGetRastPort(JNIEnv *env, jobject obj, jint screenPtr) {
     struct Screen *scr = (struct Screen *)screenPtr;
-    jclass rpCl = (*env)->FindClass(env, "org/jamiga/intuition/RastPort");
+    jclass rpCl = ((*env)->FindClass)(env, "org/jamiga/intuition/RastPort");
     jmethodID method;
     jobject retVal = NULL;
 
@@ -211,7 +211,7 @@ JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Screen_nativeGetRastPort(JNI
  */
 JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Screen_nativeGetViewPort(JNIEnv *env, jobject obj, jint screenPtr) {
     struct Screen *scr = (struct Screen *)screenPtr;
-    jclass vpCl = (*env)->FindClass(env, "org/jamiga/intuition/ViewPort");
+    jclass vpCl = ((*env)->FindClass)(env, "org/jamiga/intuition/ViewPort");
     jmethodID method;
     jobject retVal = NULL;
 

@@ -93,7 +93,7 @@ JNIEXPORT jobjectArray JNICALL Java_org_jamiga_intuition_Font_nativeGetAvailable
     for(i=0; i<afh->afh_NumEntries; i++) {
         type = af[i].af_Type;
         jName = (*env)->NewStringUTF(env, af[i].af_Attr.ta_Name);
-        obj = (*env)->NewObject(env, clazz, method, jName, af[i].af_Attr.ta_YSize, af[i].af_Attr.ta_Style, af[i].af_Attr.ta_Flags, type);
+        obj = ((*env)->NewObject)(env, clazz, method, jName, af[i].af_Attr.ta_YSize, af[i].af_Attr.ta_Style, af[i].af_Attr.ta_Flags, type);
 
         (*env)->SetObjectArrayElement(env, retVal, i, obj);
     }

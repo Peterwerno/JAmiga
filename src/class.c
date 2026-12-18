@@ -31,6 +31,7 @@
  * JAmiga classes
  */
 
+#include <string.h>
 #include "config.h"
 #include "jni.h"
 #include "class.h"

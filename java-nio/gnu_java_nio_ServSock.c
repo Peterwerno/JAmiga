@@ -35,6 +35,9 @@
 #include "gnu_java_nio_channels_FCI.h"
 #include "jni.h"
 
+/* used by the debug Printf() calls; defined in the library's main file */
+extern struct DOSBase *DOSBase;
+
 /**
  * This method should return a plain socket implementation
  *

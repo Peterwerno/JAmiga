@@ -39,6 +39,9 @@
 #include <proto/dos.h>
 #include <proto/exec.h>
 
+/* used by the debug Printf() calls; defined in the library's main file */
+extern struct DOSBase *DOSBase;
+
 static jmethodID isNaNID;
 static jdouble NEGATIVE_INFINITY;
 static jdouble POSITIVE_INFINITY;
@@ -85,14 +88,14 @@ Printf("java.lang.Double.exception.1\n");
 void JAmiga_java_lang_Double_toString(JNIEnv *env, struct MethodFrame *frame) {
 	jclass clazz = (*env)->FindClass(env, "java/lang/Double");
 	jdouble dbl;
-	jboolean bool;
+	jboolean isFloat;
 	jstring retVal;
 	char buffer[128];
 	int count=0;
 	int i, neg=0;
 
 	dbl = ((jdouble *)&frame->locals[0])[0];
-	bool = (jboolean)frame->locals[2];
+	isFloat = (jboolean)frame->locals[2];
 	buffer[0] = 0;
 
 	isNaNID = (*env)->GetStaticMethodID(env, clazz, "isNaN", "(D)Z");
