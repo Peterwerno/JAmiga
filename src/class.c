@@ -323,7 +323,8 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			retVal->constPool[i].content = ClassMemAlloc(len+1);
 			if(!retVal->constPool[i].content) break;
 
-			for(j=0; j<len; ((char *)retVal->constPool[i].content)[j++] = readByteFromClass(&bufReader));
+			memcpy(retVal->constPool[i].content, bufReader, len);
+			bufReader += len;
 			((char *)retVal->constPool[i].content)[len] = 0;
 			len = 1;
 			break;
@@ -547,7 +548,8 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			// Read java bytecode
 			retVal->methods[i].code = ClassMemAlloc(retVal->methods[i].codeLength);
 			if(!retVal->methods[i].code) break;
-			for(attr=0; attr<retVal->methods[i].codeLength; retVal->methods[i].code[attr++] = *bufReader++);
+			memcpy(retVal->methods[i].code, bufReader, retVal->methods[i].codeLength);
+			bufReader += retVal->methods[i].codeLength;
 
 			// Exception table
 			retVal->methods[i].exceptionTableLength = readWordFromClass(&bufReader);

@@ -32,12 +32,43 @@
 
 #include "config.h"
 
-unsigned char readByteFromClass(unsigned char **bufPtr);
-unsigned short readWordFromClass(unsigned char **bufPtr);
-unsigned long readLongFromClass(unsigned char **bufPtr);
-unsigned long long readLongLongFromClass(unsigned char **bufPtr);
+/*
+ * Inline: loading a class calls these for every item of the class file,
+ * and on a 68000 the function calls cost more than the reads. Each byte
+ * is read in its own statement, so the order is defined.
+ */
+static __inline__ unsigned char readByteFromClass(unsigned char **bufPtr) {
+	return *((*bufPtr)++);
+}
 
-float readFloatFromClass(unsigned char **bufPtr);
-double readDoubleFromClass(unsigned char **bufPtr);
+static __inline__ unsigned short readWordFromClass(unsigned char **bufPtr) {
+	unsigned char *p = *bufPtr;
+	*bufPtr = p + 2;
+	return (unsigned short)((p[0] << 8) | p[1]);
+}
+
+static __inline__ unsigned long readLongFromClass(unsigned char **bufPtr) {
+	unsigned char *p = *bufPtr;
+	*bufPtr = p + 4;
+	return ((unsigned long)p[0] << 24) | ((unsigned long)p[1] << 16) | ((unsigned long)p[2] << 8) | (unsigned long)p[3];
+}
+
+static __inline__ unsigned long long readLongLongFromClass(unsigned char **bufPtr) {
+	unsigned long long hi = readLongFromClass(bufPtr);
+	unsigned long long lo = readLongFromClass(bufPtr);
+	return (hi << 32) | lo;
+}
+
+static __inline__ float readFloatFromClass(unsigned char **bufPtr) {
+	union { unsigned long l; float f; } u;
+	u.l = readLongFromClass(bufPtr);
+	return u.f;
+}
+
+static __inline__ double readDoubleFromClass(unsigned char **bufPtr) {
+	union { unsigned long long l; double d; } u;
+	u.l = readLongLongFromClass(bufPtr);
+	return u.d;
+}
 
 #endif
