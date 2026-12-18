@@ -12,6 +12,12 @@ printf '#!/bin/sh\nexec %s "$@"\n' "$CC" > "$WRAP/gcc"
 chmod +x "$WRAP/gcc"
 PATH="$WRAP:$PATH"; export PATH
 
+# Per-target overrides for the original (OS4-oriented) Makefiles.
+case "$TARGET" in
+  m68k-*) MAKEVARS="LIBS=-lm" ;;
+  *)      MAKEVARS="" ;;
+esac
+
 mkdir -p "$ROOT/build/libs" "$ROOT/out"
 LOG="$ROOT/out/build-$TARGET.log"
 : > "$LOG"
@@ -19,11 +25,11 @@ status=0
 # Parts in build order: the VM executable first, then the native libraries.
 for part in src java-lang java-io java-nio java-util jamiga/jamint jamiga/jammsg; do
   echo "===== $part" | tee -a "$LOG"
-  make -k -C "$ROOT/$part" > "$LOG.part" 2>&1
+  make -k -C "$ROOT/$part" $MAKEVARS > "$LOG.part" 2>&1
   rc=$?
   cat "$LOG.part" >> "$LOG"
   # Show errors and the make failures in the CI log, not every warning.
-  grep -E ' error: |\*\*\*|undefined reference|No such file' "$LOG.part" | head -80
+  grep -E ' error: |\*\*\*|undefined reference|No such file|ld: ' "$LOG.part" | head -80
   if [ $rc -eq 0 ]; then
     echo "OK   $part" | tee -a "$ROOT/out/summary-$TARGET.txt"
   else
