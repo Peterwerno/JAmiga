@@ -34,7 +34,7 @@
 #ifndef JAMIGA_JAVA_LANG_VMTHREAD_H
 #define JAMIGA_JAVA_LANG_VMTHREAD_H
 
-#define NATIVESTACKSIZE 32768
+#define NATIVESTACKSIZE 65536
 
 #include "config.h"
 #include "natives.h"

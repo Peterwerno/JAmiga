@@ -178,7 +178,12 @@ void NumberClass(JNIEnv *env, struct ClassInfo *clazz) {
         }
 
 
+	// status is also changed by InitializeClass in other tasks: keep the
+	// read-modify-write atomic, or a lost update can leave a class
+	// "in initializer" forever
+	Forbid();
 	clazz->status |= CLASS_STATUS_NUMBERED;
+	Permit();
 }
 
 /**
@@ -626,8 +631,9 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
         }
 
         // Otherwise, wait for other task to finish!
+        // (timed, so a missed notification cannot block forever)
         while(clazz->status & CLASS_STATUS_ININITIALIZER) {
-            JAmigaWait(&(clazz->object.lock));
+            JAmigaWaitTime(&(clazz->object.lock), 1000, 0);
         }
 
 	// First check, if class is already initialized
@@ -635,7 +641,9 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
             JAmigaUnlock(&(clazz->object.lock));
             return;
         }
+        Forbid();
 	clazz->status |= CLASS_STATUS_ININITIALIZER;
+        Permit();
         clazz->initializerTask = myTask;
         JAmigaUnlock(&(clazz->object.lock));
 
@@ -693,8 +701,9 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 	}
 
         JAmigaLock(&(clazz->object.lock));
-        clazz->status &= ~CLASS_STATUS_ININITIALIZER;
-        clazz->status |= CLASS_STATUS_INITIALIZED;
+        Forbid();
+        clazz->status = (clazz->status & ~CLASS_STATUS_ININITIALIZER) | CLASS_STATUS_INITIALIZED;
+        Permit();
         clazz->initializerTask = NULL;
         JAmigaNotifyAll(&(clazz->object.lock));
         JAmigaUnlock(&(clazz->object.lock));
