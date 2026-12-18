@@ -505,6 +505,41 @@ int IsValidHeap(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
  * @param size (int)
  * @return a pointer to the requested memory (void *) or NULL if error
  */
+#if !((JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX))
+/*
+ * Classic AmigaOS: thousands of small AllocVec() calls make the system's
+ * free list long and every allocation slow on a 68000. Small blocks come
+ * from an exec memory pool (V39+) instead; each block keeps its size in
+ * front for FreePooled().
+ */
+static APTR memPool = NULL;
+static struct SignalSemaphore memPoolSem;
+static int memPoolReady = 0;
+
+static void *PoolAllocMemory(int size) {
+	ULONG *p;
+	Forbid();
+	if(!memPoolReady) { InitSemaphore(&memPoolSem); memPoolReady = 1; }
+	Permit();
+	ObtainSemaphore(&memPoolSem);
+	if(!memPool) memPool = CreatePool(MEMF_PUBLIC | MEMF_CLEAR, 32768, 4096);
+	p = memPool ? (ULONG *)AllocPooled(memPool, size + 8) : NULL;
+	ReleaseSemaphore(&memPoolSem);
+	if(!p) return NULL;
+	p[0] = size + 8;
+	return (void *)(p + 2);		// keep 8 byte alignment
+}
+
+static void PoolFreeMemory(void *mem) {
+	ULONG *p;
+	if(!mem) return;
+	p = ((ULONG *)mem) - 2;
+	ObtainSemaphore(&memPoolSem);
+	FreePooled(memPool, p, p[0]);
+	ReleaseSemaphore(&memPoolSem);
+}
+#endif
+
 void *OSAllocMemory(int size) {
 	void *retVal = NULL;
 #if JA_TARGETOS == JA_AMIGAOS4
@@ -512,7 +547,7 @@ void *OSAllocMemory(int size) {
 #elif (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
 	retVal = calloc(1, size);	// cleared like MEMF_CLEAR
 #else
-	retVal = AllocVec(size, MEMF_PUBLIC | MEMF_CLEAR);
+	retVal = PoolAllocMemory(size);
 #endif
 	return retVal;
 }
@@ -526,7 +561,7 @@ void OSFreeMemory(void *mem) {
 #if (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
 	free(mem);
 #else
-	FreeVec(mem);
+	PoolFreeMemory(mem);
 #endif
 }
 
