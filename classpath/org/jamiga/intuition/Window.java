@@ -227,6 +227,10 @@ public class Window implements Drawable {
         if(this.windowPtr != 0) throw new IntuitionException("Window already open");
         screen.addWindow(this);
         this.windowPtr = openWindow();
+        if(this.windowPtr == 0) {
+            screen.removeWindow(this);
+            throw new IntuitionException("OpenWindow failed: " + x + "," + y + " " + width + "x" + height);
+        }
         openWindows.put(new Integer(this.windowPtr), this);
         
         if(this.menu != null) menu.setWindow(this);
