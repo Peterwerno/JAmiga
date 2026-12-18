@@ -22,10 +22,7 @@
  * License along with this library; if not, see
  * <https://www.gnu.org/licenses/>.
  *
- * Peter Werno
- * Alpenroderstr. 26
- * 65936 Frankfurt
- * Germany
+ * Peter Werno <pwerno@gmx.de>
  *
  * info -at- jamiga -dot- org
  */
