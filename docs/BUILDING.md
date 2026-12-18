@@ -106,11 +106,10 @@ hosts.
 - **AWT (68k, AROS kickstart in FS-UAE):** `TestFrame` opens a window,
   changes its title ten times and closes it. Every window has its own
   listener process that opens, reads and closes it; other threads only
-  draw, under the window's lock. Not yet reliable: in about one of three
-  or four runs a race between the main thread and the AWT event thread
-  at startup still breaks the test (wrong constant pool access in a
-  static initializer), and the VM sometimes does not stop the event
-  thread at exit. So the CI job does not fail the workflow yet.
+  draw, under the window's lock. In the last nine CI runs it passed every
+  time; once a method lookup in the event thread still failed without
+  breaking the test. The CI job does not fail the workflow until it has
+  been green for a while.
 - **AmigaOS 4:** does not build yet. The library code uses the early OS4
   interface style (`IDOS` in the library manager, one-argument `Open`,
   `mathieeedoub*` libraries that OS4 no longer has). The CI job runs but

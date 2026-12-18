@@ -83,8 +83,8 @@ jobs:
   gui:
     name: AWT in FS-UAE (AROS kickstart)
     needs: build
-    # Informational until the remaining thread race at AWT startup is
-    # fixed (see docs/BUILDING.md), so it does not fail the workflow
+    # Informational until it has been green for a while (see
+    # docs/BUILDING.md), so it does not fail the workflow
     continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
