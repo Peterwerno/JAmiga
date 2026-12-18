@@ -101,6 +101,7 @@ def report(syms_path, out_path):
                     if i == 0 and syms and bname == "java":
                         k = bisect.bisect_right(sym_addrs, off) - 1
                         where = "java:" + (syms[k][1] if k >= 0 else "?")
+                        by_pc[(where, off)] += cyc
                     else:
                         where = "%s:hunk%d" % (bname, i)
                     break
