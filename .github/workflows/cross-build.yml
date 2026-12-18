@@ -15,7 +15,7 @@ jobs:
         target: [m68k-amigaos, ppc-amigaos]
     container: sacredbanana/amiga-compiler:${{ matrix.target }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build
         id: build
         continue-on-error: true
@@ -29,7 +29,7 @@ jobs:
           grep -E '^[^ ]+:[0-9]+:[0-9]+: error: ' out/build-${{ matrix.target }}.log | head -50 |
             sed -E 's#^(\.\./)*##' |
             sed -E 's#^([^:]+):([0-9]+):[0-9]+: error: (.*)#::error file=\1,line=\2::\3#' || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: jamiga-${{ matrix.target }}
@@ -47,11 +47,11 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
           name: jamiga-m68k-amigaos
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install amitools
