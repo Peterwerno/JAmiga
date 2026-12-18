@@ -25,7 +25,10 @@ status=0
 # Parts in build order: the VM executable first, then the native libraries.
 for part in src java-lang java-io java-nio java-util jamiga/jamint jamiga/jammsg; do
   echo "===== $part" | tee -a "$LOG"
-  make -k -C "$ROOT/$part" $MAKEVARS > "$LOG.part" 2>&1
+  extra="DUMMY_UNUSED=1"
+  # SRC_LFLAGS (optional) overrides the link flags of the VM, e.g. to keep symbols
+  if [ "$part" = src ] && [ -n "${SRC_LFLAGS:-}" ]; then extra="LFLAGS=$SRC_LFLAGS"; fi
+  make -k -C "$ROOT/$part" $MAKEVARS "$extra" > "$LOG.part" 2>&1
   rc=$?
   cat "$LOG.part" >> "$LOG"
   # Show errors and the make failures in the CI log, not every warning.

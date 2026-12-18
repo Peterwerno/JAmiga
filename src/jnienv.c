@@ -926,6 +926,8 @@ jboolean J_IsSameObject(JNIEnv *env, jobject ref1, jobject ref2) {
  * @return the field ID (jfieldID)
  */
 jfieldID J_GetFieldID(JNIEnv *env, jclass clazz, const char *name, const char *sig) {
+	/* a failed FindClass gives NULL; do not dereference it */
+	if(!clazz || !IsValidHeap(*(JavaVM *)(*env)->reserved0, (HEAPHANDLE)clazz)) return 0;
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	int i;
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
@@ -1265,6 +1267,8 @@ void J_SetDoubleField(JNIEnv *env, jobject obj, jfieldID fieldID, jdouble value)
  * @return the method reference (jmethodID)
  */
 jmethodID J_GetMethodID(JNIEnv *env, jclass clazz, const char *name, const char *sig) {
+	/* a failed FindClass gives NULL; do not dereference it */
+	if(!clazz || !IsValidHeap(*(JavaVM *)(*env)->reserved0, (HEAPHANDLE)clazz)) return 0;
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	int i;
@@ -3389,6 +3393,8 @@ Printf("jnienv.exception.80\n");
  * @return the field identifier (jfieldID)
  */
 jfieldID J_GetStaticFieldID(JNIEnv *env, jclass clazz, const char *name, const char *sig) {
+	/* a failed FindClass gives NULL; do not dereference it */
+	if(!clazz || !IsValidHeap(*(JavaVM *)(*env)->reserved0, (HEAPHANDLE)clazz)) return 0;
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	int i;
@@ -3852,6 +3858,8 @@ Printf("jnienv.exception.98\n");
  * @return a method identifier (jmethodID)
  */
 jmethodID J_GetStaticMethodID(JNIEnv *env, jclass clazz, const char *name, const char *sig) {
+	/* a failed FindClass gives NULL; do not dereference it */
+	if(!clazz || !IsValidHeap(*(JavaVM *)(*env)->reserved0, (HEAPHANDLE)clazz)) return 0;
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	int i;

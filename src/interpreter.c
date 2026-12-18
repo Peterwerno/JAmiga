@@ -310,10 +310,10 @@ void Jop_GetStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
         }
 
         clazz = (*env)->FindClass(env, (char *)clInfo->constPool[classCP->nameIndex].content);
-        if(!classCP->clInfo) {
-            classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-            if(!(classCP->clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clazz);
-        }
+        if(!classCP->clInfo) classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+        // The class entry may have been resolved by an instruction that
+        // does not initialize (getfield, checkcast, ...), so check here.
+        if(!(classCP->clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clazz);
         clInf = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         while(!refCP->reference) {
             for(i=0; i<clInf->classVarCount; i++) {
@@ -410,10 +410,10 @@ void Jop_PutStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
         }
 
         clazz = (*env)->FindClass(env, (char *)clInfo->constPool[classCP->nameIndex].content);
-        if(!classCP->clInfo) {
-            classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-            if(!(classCP->clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clazz);
-        }
+        if(!classCP->clInfo) classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+        // The class entry may have been resolved by an instruction that
+        // does not initialize (getfield, checkcast, ...), so check here.
+        if(!(classCP->clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clazz);
         clInf = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         while(!refCP->reference) {
             for(i=0; i<clInf->classVarCount; i++) {
@@ -1169,8 +1169,8 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
 
         clazz = (*env)->FindClass(env, (char *)mthClass->constPool[classCP->nameIndex].content);
         clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clazz);
         if(!classCP->clInfo) {
-            if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clazz);
             classCP->clInfo = clInfo;
         }
         findID = NumberEntity(vm, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
