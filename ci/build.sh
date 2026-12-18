@@ -29,7 +29,7 @@ for part in src java-lang java-io java-nio java-util jamiga/jamint jamiga/jammsg
   rc=$?
   cat "$LOG.part" >> "$LOG"
   # Show errors and the make failures in the CI log, not every warning.
-  grep -E ' error: |\*\*\*|undefined reference|No such file|ld: ' "$LOG.part" | head -80
+  grep -E " error: |\*\*\*|undefined reference|multiple definition|No such file|ld: " "$LOG.part" | head -60
   if [ $rc -eq 0 ]; then
     echo "OK   $part" | tee -a "$ROOT/out/summary-$TARGET.txt"
   else

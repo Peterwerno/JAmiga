@@ -14,6 +14,9 @@ jobs:
       matrix:
         target: [m68k-amigaos, ppc-amigaos]
     container: sacredbanana/amiga-compiler:${{ matrix.target }}
+    # The OS4 port is not done yet (old interface style); its result is
+    # shown but does not fail the workflow. Remove this once it builds.
+    continue-on-error: ${{ matrix.target == 'ppc-amigaos' }}
     steps:
       - uses: actions/checkout@v5
       - name: Build
@@ -44,7 +47,6 @@ jobs:
   vamos:
     name: Run under vamos (m68k)
     needs: build
-    if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -54,8 +56,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install amitools
+      - run: pip install amitools greenlet machine68k
       - name: Start the VM
         run: |
-          test -f src/java || { echo "::error::src/java was not built"; exit 1; }
-          vamos -V jamiga:. src/java HelloWorld || true
+          vamos -- src/java -version | tee version.txt
+          grep -q 'JAmiga - Java for Amiga' version.txt

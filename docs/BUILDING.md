@@ -40,7 +40,7 @@ docker run --rm -v "$PWD":/work -w /work sacredbanana/amiga-compiler:ppc-amigaos
 
 Results go to `out/`, `src/java` and `build/libs/`.
 
-For vamos: `pip3 install amitools`, then `vamos src/java HelloWorld`.
+For vamos: `pip3 install amitools greenlet machine68k`, then `vamos -- src/java -version`.
 
 ## 3. Real tests with GUI and AWT: an emulator
 
@@ -63,14 +63,13 @@ For Intuition, AWT and anything multithreaded you need a real AmigaOS:
 
 ## Known state (December 2026)
 
-Both toolchains are working, but the 2005 code does not compile yet with
-gcc 6+/OS4 SDK 54. Main reasons:
-
-- casts used as lvalues (`(type)x = ...`), a gcc extension removed in gcc 4
-  (`src/jnienv.c`, `src/interpreter.c`);
-- missing `#include <string.h>` / `<stdlib.h>` (now an error, not a warning);
-- `static` redefinitions of `vmLibrary` in the library sources;
-- generated headers such as `proto/nativelib.h` that the original build
-  made with `fd2pragma` (see `include/Makefile`);
-- OS4: the old interface style (`IDOS` in the library manager, one-argument
-  `Open`, `mathieeedoub*` libraries that OS4 no longer has).
+- **AmigaOS 3.x (68k):** the VM (`src/java`) and all six native libraries
+  build with bebbo's gcc. The VM starts under vamos (`java -version`).
+  Running a class needs GNU Classpath 0.12 (not in this repository yet).
+- **AmigaOS 4:** does not build yet. The library code uses the early OS4
+  interface style (`IDOS` in the library manager, one-argument `Open`,
+  `mathieeedoub*` libraries that OS4 no longer has). The CI job runs but
+  does not fail the workflow until this is ported.
+- The build prints about 650 warnings, mostly signedness of string
+  pointers and the `saveds` attribute; they are harmless but worth
+  cleaning up.

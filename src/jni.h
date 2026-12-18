@@ -113,7 +113,7 @@ typedef union jvalue {
 
 // The VM Init arguments:
 
-struct JDK1_1InitArgs {
+typedef struct JDK1_1InitArgs {
 	jint version;
 	char **properties;
 	jint checkSource;
