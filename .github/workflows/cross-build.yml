@@ -190,3 +190,14 @@ jobs:
         with:
           name: bench-${{ matrix.machine }}
           path: bench-out/
+      - name: Build the hard disk image for emulators
+        if: matrix.machine == 'a1200'
+        run: ci/make-hdf.sh jamiga.hdf /tmp/aros-files
+      - uses: actions/upload-artifact@v5
+        if: matrix.machine == 'a1200'
+        with:
+          # Bootable FFS image (AROS ROM files in aros-rom/), see ci/make-hdf.sh
+          name: jamiga-hdf
+          path: |
+            jamiga.hdf
+            /tmp/aros-rom/
