@@ -20,7 +20,6 @@
 #
 # Peter Werno <pwerno@gmx.de>
 #
-# info -at- jamiga -dot- org
 #
 
 # This makefile generates the jamiga.library which contains the main VM
