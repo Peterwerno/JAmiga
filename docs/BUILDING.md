@@ -70,6 +70,30 @@ For Intuition, AWT and anything multithreaded you need a real AmigaOS:
 - JAmiga needs **GNU Classpath 0.12** compiled to `.class` files, see
   `README` section 1.2.
 
+### The same in CI: FS-UAE with the AROS kickstart
+
+The job "AWT in FS-UAE" in `.github/workflows/cross-build.yml` does this
+without a screen and without Amiga Forever files:
+
+- `ci/fetch-aros-libs.sh` takes the free AROS m68k kickstart
+  (`aros-rom.bin`, `aros-ext.bin`), the IEEE math and diskfont libraries,
+  fonts and a few C: commands from the newest AROS nightly boot ISO.
+- `ci/classpath.sh` with `WITH_AWT=1` also builds `java.awt` and the
+  Intuition peers (about 1500 classes, 7.5 MB).
+- `ci/gui-test.sh` builds a DH0: folder (VM, libraries, classes,
+  `ci/fs-uae/Startup-Sequence`), boots an emulated A1200 with 8 MB fast
+  RAM in FS-UAE under Xvfb, runs `HelloWorld`, `TestThreads` and
+  `TestFrame` and takes a screenshot every 5 seconds. The job checks the
+  program output and reads the window title from the screenshots with
+  tesseract; screenshots and outputs are in the `gui-screenshots`
+  artifact.
+
+You can run `ci/gui-test.sh` on Linux the same way; on a Mac use FS-UAE
+with `ci/fs-uae/jamiga.fs-uae` and your own kickstart. `accuracy = -1`
+in that file makes the emulation fast enough (HelloWorld in about 2
+seconds instead of 2 minutes); FS-UAE's JIT does not work on 64-bit
+hosts.
+
 ## Known state (December 2026)
 
 - **AmigaOS 3.x (68k):** the VM (`src/java`) and all six native libraries
@@ -77,7 +101,16 @@ For Intuition, AWT and anything multithreaded you need a real AmigaOS:
   `classpath/HelloWorld.java` (reads a name from stdin, prints it).
 - **Class library:** `ci/classpath.sh` builds a reduced GNU Classpath 0.12
   (java.lang, java.io, java.util and what they need: 772 classes, 4 MB)
-  with JDK 8 for Java 1.4. AWT and the Intuition peers are not built yet.
+  with JDK 8 for Java 1.4. With `WITH_AWT=1` it adds AWT and the
+  Intuition peers.
+- **AWT (68k, AROS kickstart in FS-UAE):** `TestFrame` opens a window,
+  changes its title ten times and closes it. Every window has its own
+  listener process that opens, reads and closes it; other threads only
+  draw, under the window's lock. Not yet reliable: in about one of three
+  or four runs a race between the main thread and the AWT event thread
+  at startup still breaks the test (wrong constant pool access in a
+  static initializer), and the VM sometimes does not stop the event
+  thread at exit. So the CI job does not fail the workflow yet.
 - **AmigaOS 4:** does not build yet. The library code uses the early OS4
   interface style (`IDOS` in the library manager, one-argument `Open`,
   `mathieeedoub*` libraries that OS4 no longer has). The CI job runs but
