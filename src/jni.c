@@ -1060,7 +1060,7 @@ int JNI_DestroyJavaVM(JavaVM *vm) {
         ClassMemFreeAll();
 	//OSFreeMemory(invVM->reserved0);
 	OSFreeMemory(invVM);
-
+	OSFreeAllMemory();
 
 	return JNI_OK;
 }

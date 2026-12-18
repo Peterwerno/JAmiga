@@ -3,3 +3,6 @@ gui-out/
 out/
 classes.zip
 *.hdf
+*.o
+build/
+src/java
