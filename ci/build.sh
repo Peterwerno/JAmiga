@@ -19,7 +19,12 @@ status=0
 # Parts in build order: the VM executable first, then the native libraries.
 for part in src java-lang java-io java-nio java-util jamiga/jamint jamiga/jammsg; do
   echo "===== $part" | tee -a "$LOG"
-  if make -k -C "$ROOT/$part" >>"$LOG" 2>&1; then
+  make -k -C "$ROOT/$part" > "$LOG.part" 2>&1
+  rc=$?
+  cat "$LOG.part" >> "$LOG"
+  # Show errors and the make failures in the CI log, not every warning.
+  grep -E ' error: |\*\*\*|undefined reference|No such file' "$LOG.part" | head -80
+  if [ $rc -eq 0 ]; then
     echo "OK   $part" | tee -a "$ROOT/out/summary-$TARGET.txt"
   else
     echo "FAIL $part" | tee -a "$ROOT/out/summary-$TARGET.txt"
