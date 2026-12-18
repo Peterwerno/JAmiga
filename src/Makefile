@@ -35,9 +35,11 @@ VERSION=1
 CFLAGS = -g -O2 -c -Wall -D__USE_INLINE__ -I. -I../ -I ../include/
 #CFLAGS = -O2 -c -Wall -D__USE_INLINE__ -D__NOLIBBASE__ -I. -I../ -I ../include/
 LFLAGS = -noixemul -s
+# libauto opens libraries automatically on OS4; on 68k libnix does that
+LIBS = -lauto -lm
 
 java: main.o jni.o gc.o locking.o jnienv.o bufread.o class.o fileio.o runtime.o interpreter.o mnemonics.o libs.o reflectlib
-	gcc -g -o $@ $(LFLAGS) *.o -lauto -lm
+	gcc -g -o $@ $(LFLAGS) *.o $(LIBS)
 
 main.o: main.c
 	gcc $(CFLAGS) -o $@ main.c

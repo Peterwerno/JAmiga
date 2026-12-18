@@ -121,8 +121,8 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_init(JNIEnv *e
     jobject obj;
 
     // Obtaining stream
-    BPTR outStream = NULL;
-    BPTR inStream = NULL;
+    BPTR outStream = 0;
+    BPTR inStream = 0;
 
     clazz_fc = (*env)->FindClass(env, "org/jamiga/io/IOInfo");
     field = (*env)->GetStaticFieldID(env, clazz_fc, "STDOUT", "I");
@@ -183,7 +183,7 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_write__I(JNIEn
     char test[2];
 
     // Obtaining stream
-    BPTR myStream = NULL;
+    BPTR myStream = 0;
 
     clazz_fc = (*env)->GetObjectClass(env, obj);
     field = (*env)->GetFieldID(env, clazz_fc, "fd", "I");
@@ -223,7 +223,7 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_write___3BII(J
     jfieldID field;
 
     // Obtaining stream
-    BPTR myStream = NULL;
+    BPTR myStream = 0;
 
     clazz_fc = (*env)->GetObjectClass(env, obj);
     field = (*env)->GetFieldID(env, clazz_fc, "fd", "I");
@@ -264,7 +264,7 @@ Printf("java.nio.channels.FileChannelImpl.exception.5\n");
 JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_open(JNIEnv *env, jobject obj, jstring name, jint mode) {
     char *fileName = (char *)((*env)->GetStringUTFChars(env, name, NULL));
 
-    BPTR file = NULL;
+    BPTR file = 0;
 
     switch(mode)
     {

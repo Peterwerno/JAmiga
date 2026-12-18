@@ -43,6 +43,14 @@
 
 #define JAMIGA_INITIAL_ENTITY_SIZE      2048
 
+// Number of heap handles (one per object, class, string, ...). Each costs
+// 16 bytes up front, so 65536 handles take 1 MB. The original value was
+// 1000000 (16 MB), too much for a classic Amiga. Override with -D.
+#ifndef JAMIGA_HEAP_ENTRIES
+#define JAMIGA_HEAP_ENTRIES             65536
+#endif
+#define JAMIGA_HEAP_GC_THRESHOLD        (JAMIGA_HEAP_ENTRIES / 4 * 3)
+
 #define MEM_OK		0
 #define MEM_ERR	-1		// General error code
 #define MEM_LOCKERR	-2	// Error when locking/unlocking memory slices

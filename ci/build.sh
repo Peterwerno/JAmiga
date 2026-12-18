@@ -1,0 +1,44 @@
+#!/bin/sh
+# Cross-compiles JAmiga with an Amiga gcc toolchain.
+# Usage: ci/build.sh <target>   e.g. m68k-amigaos, ppc-amigaos
+# The original Makefiles call plain "gcc", so we put a "gcc" wrapper for the
+# cross compiler first on PATH instead of editing every Makefile.
+set -u
+TARGET=${1:-m68k-amigaos}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+WRAP=$(mktemp -d)
+CC=$(command -v "$TARGET-gcc") || { echo "$TARGET-gcc not found" >&2; exit 2; }
+printf '#!/bin/sh\nexec %s "$@"\n' "$CC" > "$WRAP/gcc"
+chmod +x "$WRAP/gcc"
+PATH="$WRAP:$PATH"; export PATH
+
+# Per-target overrides for the original (OS4-oriented) Makefiles.
+case "$TARGET" in
+  m68k-*) MAKEVARS="LIBS=-lm" ;;
+  *)      MAKEVARS="" ;;
+esac
+
+mkdir -p "$ROOT/build/libs" "$ROOT/out"
+LOG="$ROOT/out/build-$TARGET.log"
+: > "$LOG"
+status=0
+# Parts in build order: the VM executable first, then the native libraries.
+for part in src java-lang java-io java-nio java-util jamiga/jamint jamiga/jammsg; do
+  echo "===== $part" | tee -a "$LOG"
+  extra="DUMMY_UNUSED=1"
+  # SRC_LFLAGS (optional) overrides the link flags of the VM, e.g. to keep symbols
+  if [ "$part" = src ] && [ -n "${SRC_LFLAGS:-}" ]; then extra="LFLAGS=$SRC_LFLAGS"; fi
+  make -k -C "$ROOT/$part" $MAKEVARS "$extra" > "$LOG.part" 2>&1
+  rc=$?
+  cat "$LOG.part" >> "$LOG"
+  # Show errors and the make failures in the CI log, not every warning.
+  grep -E " error: |\*\*\*|undefined reference|multiple definition|No such file|ld: " "$LOG.part" | head -60
+  if [ $rc -eq 0 ]; then
+    echo "OK   $part" | tee -a "$ROOT/out/summary-$TARGET.txt"
+  else
+    echo "FAIL $part" | tee -a "$ROOT/out/summary-$TARGET.txt"
+    status=1
+  fi
+done
+echo "errors: $(grep -c ' error: ' "$LOG")  warnings: $(grep -c ' warning: ' "$LOG")" | tee -a "$ROOT/out/summary-$TARGET.txt"
+exit $status

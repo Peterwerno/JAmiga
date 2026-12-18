@@ -628,7 +628,7 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 	},
 };
 
-static struct JNINativeLibrary vmLibrary = {
+struct JNINativeLibrary vmLibrary = {
 	"javaio",
 	1,
 	sizeof(vmNativeMethodList) / sizeof(struct JNINativeMethod),

@@ -55,7 +55,7 @@ extern struct GfxBase *GfxBase;
  */
 JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_ViewPort_nativeGetPen(JNIEnv *env, jclass clazz, jint viewPortPtr, jint r, jint g, jint b) {
     struct ViewPort *vp = (struct ViewPort *)viewPortPtr;
-    jclass penCl = (*env)->FindClass(env, "org/jamiga/intuition/Pen");
+    jclass penCl = ((*env)->FindClass)(env, "org/jamiga/intuition/Pen");
     jmethodID method;
     jobject retVal = NULL;
     int penNumber = 0;

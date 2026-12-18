@@ -1,0 +1,85 @@
+name: Cross build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [m68k-amigaos, ppc-amigaos]
+    container: sacredbanana/amiga-compiler:${{ matrix.target }}
+    # The OS4 port is not done yet (old interface style); its result is
+    # shown but does not fail the workflow. Remove this once it builds.
+    continue-on-error: ${{ matrix.target == 'ppc-amigaos' }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        id: build
+        continue-on-error: true
+        run: ci/build.sh ${{ matrix.target }}
+      - name: Report compiler errors
+        if: always()
+        shell: bash
+        run: |
+          cat out/summary-${{ matrix.target }}.txt >> "$GITHUB_STEP_SUMMARY" || true
+          # Turn the first gcc errors into annotations on the source lines.
+          grep -E '^[^ ]+:[0-9]+:[0-9]+: error: ' out/build-${{ matrix.target }}.log | head -50 |
+            sed -E 's#^(\.\./)*##' |
+            sed -E 's#^([^:]+):([0-9]+):[0-9]+: error: (.*)#::error file=\1,line=\2::\3#' || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: jamiga-${{ matrix.target }}
+          path: |
+            out/
+            src/java
+            build/libs/
+      - name: Fail if the build failed
+        if: steps.build.outcome == 'failure'
+        run: exit 1
+
+  vamos:
+    name: Run under vamos (m68k)
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      CLASSPATH_URL: https://ftp.gnu.org/gnu/classpath/classpath-0.12.tar.gz
+      CLASSPATH_SHA256: 582420469f983cd024682dd6fd7af64a1f0c8d92a213fc6e1bbe034b22ec811f
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: jamiga-m68k-amigaos
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "8"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install amitools greenlet machine68k
+      - name: Build GNU Classpath 0.12
+        run: |
+          curl -fsSL -o /tmp/classpath-0.12.tar.gz "$CLASSPATH_URL"
+          echo "$CLASSPATH_SHA256  /tmp/classpath-0.12.tar.gz" | sha256sum -c -
+          ci/classpath.sh /tmp/classpath-0.12.tar.gz
+      - name: Start the VM
+        run: |
+          vamos -- src/java -version | tee version.txt
+          grep -q 'JAmiga - Java for Amiga' version.txt
+      - name: Run HelloWorld
+        run: |
+          # The VM looks for classes in ./classpath/ and for its libraries
+          # in JAMIGALIBPATH. 8 MB RAM, like an Amiga with fast RAM.
+          # (CI only: the compiled classes replace the class sources here.)
+          rm -rf classpath && mv classpath-build classpath
+          echo "Peter" | timeout 300 vamos -m 8192 -s 64 -V jam:$PWD \
+            -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+            -- src/java HelloWorld 2>&1 | grep -v mem_alloc | tee hello.txt
+          grep -q 'Hallo Peter' hello.txt

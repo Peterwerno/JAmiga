@@ -31,6 +31,7 @@
  * java.lang.VMClassLoader
  */
 
+#include <string.h>
 #include "config.h"
 #include "java_lang_VMClassLoader.h"
 #include "natives.h"

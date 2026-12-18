@@ -30,6 +30,7 @@
  * This file implements the memory management and garbage collection
  */
 
+#include <string.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 
@@ -57,9 +58,9 @@
  * @return a flag indicating the success of the heap operation
  */
 int InitializeHeap(struct JNIInvokeInterface *vm, int minHeap, int maxHeap) {
-    // Get enough mem for 100000 entries:
+    // The handle table has a fixed size, because handles point into it.
     struct JavaHeapDescriptor *heap = NULL;
-    int size = sizeof(struct JavaHeapDescriptor) + 1000000 * sizeof(struct JavaHeapEntry) + 4;
+    int size = sizeof(struct JavaHeapDescriptor) + JAMIGA_HEAP_ENTRIES * sizeof(struct JavaHeapEntry) + 4;
 
     heap = OSAllocMemory(size);
     if(!heap) return JNI_ERR;
@@ -174,10 +175,12 @@ HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attribute
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
     void **retVal = NULL;
     int i,j;
+    int gcDone = 0;
 
     if(!size) return NULL;
     if(!(attributes & MEM_STATUS_DONOTLOCK)) JAmigaLock(&(heap->lock));
 
+retry:
     // First, try to find something before the entryCount
     while(!retVal && (heap->lastEntry < heap->entryCount)) {
         i = heap->lastEntry++;
@@ -196,11 +199,14 @@ HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attribute
         }
     }
 
-    if(!retVal && (heap->usedEntries > 400000)) {
+    // Running out of handles: collect garbage once, then look again
+    if(!retVal && !gcDone && (heap->usedEntries > JAMIGA_HEAP_GC_THRESHOLD)) {
         RunVMGC(&vm);
+        gcDone = 1;
+        goto retry;
     }
 
-    if(!retVal) {
+    if(!retVal && (heap->entryCount < JAMIGA_HEAP_ENTRIES)) {
         heap->entryList[heap->entryCount].address = OSAllocMemory(size);
         if(heap->entryList[heap->entryCount].address) {
             heap->entryList[heap->entryCount].status = attributes;
@@ -210,9 +216,6 @@ HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attribute
             heap->entryCount++;
             heap->usedEntries++;
             heap->lastEntry = heap->entryCount;
-            if(heap->entryCount >= 100000) {
-                printf(">>>>> EntryCount > 100000 <<<<<\n");
-            }
 
             for(i=0; i<size; i++) {
                 ((unsigned char *)(*retVal))[i] = 0;

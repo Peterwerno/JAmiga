@@ -934,6 +934,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 	vm->DetachCurrentThread = &JNI_DetachCurrentThread;
 
 	if(InitializeHeap(vm, myArgs->minHeapSize, myArgs->maxHeapSize) < 0) {
+		Printf("JAmiga: not enough memory for the heap handle table\n");
 		OSFreeMemory(vm);
 		return JNI_ERR;
 	}

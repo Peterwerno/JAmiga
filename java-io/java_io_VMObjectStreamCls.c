@@ -76,32 +76,32 @@ jfieldID getFieldReference(JNIEnv *env, jobject field, const char *type) {
     jstring typeStr;
     char *fieldName = NULL;
     char *typeName = NULL;
-    jfieldID retVal = NULL;
+    jfieldID retVal = 0;
 
     // first, get the name of the field
     fieldClass = (*env)->GetObjectClass(env, field);
     mid = (*env)->GetMethodID(env, fieldClass, "getName", "()Ljava/lang/String;");
-    if(!mid) return NULL;
+    if(!mid) return 0;
 
     name = (*env)->CallObjectMethod(env, field, mid);
     fieldName = (char *)((*env)->GetStringUTFChars(env, name, NULL));
 
     // now get the class in which it is defined
     mid = (*env)->GetMethodID(env, fieldClass, "getDeclaringClass", "()Ljava/lang/Class;");
-    if(!mid) return NULL;
+    if(!mid) return 0;
 
     declaringClass = (*env)->CallObjectMethod(env, field, mid);
 
     // if necessary, obtain "type"
     if(!type) {
         mid = (*env)->GetMethodID(env, fieldClass, "getType", "()Ljava/lang/Class;");
-        if(!mid) return NULL;
+        if(!mid) return 0;
 
         typeClass = (*env)->CallObjectMethod(env, field, mid);
         classClass = (*env)->FindClass(env, "java/lang/Class");
 
         mid = (*env)->GetMethodID(env, classClass, "getName", "()Ljava/lang/String;");
-        if(!mid) return NULL;
+        if(!mid) return 0;
 
         typeStr = (*env)->CallObjectMethod(env, typeClass, mid);
         typeName = (char *)((*env)->GetStringUTFChars(env, typeStr, NULL));
