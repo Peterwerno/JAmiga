@@ -597,7 +597,27 @@ int CountAllTasks(struct JNIInvokeInterface *vm) {
  * @param vm (struct JNIInvokeInterface *)
  */
 void WaitForAllTasks(struct JNIInvokeInterface *vm) {
-    while(CountAllTasks(vm) > 1) Delay(5);
+    struct JavaHeapDescriptor *heap = vm->reserved0;
+    struct Task *current = FindTask(NULL);
+    struct VMThread *thrd;
+    int i, ticks = 0;
+
+    while(CountAllTasks(vm) > 1) {
+        Delay(5);
+        // A thread that was busy when StopAllTasks() signalled it clears
+        // CTRL-E before its next wait, so repeat the signal every second
+        if(++ticks % 10 == 0) {
+            JAmigaLock(&(heap->lock));
+            for(i=0; i<heap->entryCount; i++) {
+                if(heap->entryList[i].status & MEM_STATUS_THREAD) {
+                    thrd = (struct VMThread *)heap->entryList[i].address;
+                    if(thrd && thrd->systemTask && thrd->systemTask != current)
+                        Signal(thrd->systemTask, SIGBREAKF_CTRL_E);
+                }
+            }
+            JAmigaUnlock(&(heap->lock));
+        }
+    }
 }
 
 /**
