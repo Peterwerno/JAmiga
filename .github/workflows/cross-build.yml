@@ -155,6 +155,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "8"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install amitools
       - name: Install FS-UAE and Xvfb
         run: |
           sudo apt-get update -qq
