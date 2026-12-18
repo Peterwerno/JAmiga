@@ -35,6 +35,7 @@
 #include "class.h"
 #include "gc.h"
 #include "fileio.h"
+#include "zipfile.h"
 #include "locking.h"
 #include "runtime.h"
 #include "interpreter.h"
@@ -347,6 +348,10 @@ void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs) {
 		else buf++;
 	}
 
+	// ZIP/JAR indexes are read on first use (plain memory, freed at exit)
+	vmInfo->zips = calloc(pathCnt, sizeof(struct ZipIndex *));
+	vmInfo->zipState = calloc(pathCnt, 1);
+
 	// Register with VM
 	(*vm)->reserved2 = vmInfo;
 }
@@ -537,7 +542,41 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 	// Okay, not loaded yet, so load class
 	for(i=0; i<vmInfo->classPathCount; i++) {
 		if(strstr(vmInfo->classPaths[i], ".jar") || strstr(vmInfo->classPaths[i], ".zip")) {
-			// In zipped file
+			// In zipped file (stored entries only, see zipfile.h)
+			if(!vmInfo->zips || !vmInfo->zipState) continue;
+			if(vmInfo->zipState[i] == 0) {
+				vmInfo->zips[i] = ZipOpenIndex(vmInfo->classPaths[i]);
+				vmInfo->zipState[i] = vmInfo->zips[i] ? 1 : -1;
+			}
+			if(vmInfo->zipState[i] != 1) continue;
+
+			h = RequestHeapMem(*vm, strlen(name) + 8, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+			if(!h) break;
+			myPath = GetHeapAddress(*vm, h);
+			if(!myPath) break;
+			strcpy(myPath, name);
+			strcat(myPath, ".class");
+
+			fileSize = ZipEntrySize(vmInfo->zips[i], myPath);
+			if(fileSize == -2) {
+				printf("JAmiga: %s in %s is compressed, only stored entries are supported (zip -0)\n", myPath, vmInfo->classPaths[i]);
+			}
+			if(fileSize > 0) {
+				hf = RequestHeapMem(*vm, fileSize, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+				if(!hf) break;
+				buffer = GetHeapAddress(*vm, hf);
+				if(!buffer) break;
+
+				fileRead = ZipReadEntry(vmInfo->zips[i], myPath, buffer, fileSize);
+				if(fileRead != fileSize) break;
+
+				retVal = J_DefineClass(env, name, NULL, (jbyte *)buffer, fileSize);
+				ReleaseHeapMem(*vm, hf);
+				ReleaseHeapMem(*vm, h);
+				return retVal;
+			}
+
+			ReleaseHeapMem(*vm, h);
 		}
 		else {
 			// Normal Folder

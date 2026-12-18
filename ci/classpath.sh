@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds a reduced GNU Classpath 0.12 plus JAmiga's own classes into
 # ./classpath-build, compiled for Java 1.4. Copy that folder to where the
-# VM looks for classes (CLASSPATH, default "classpath/").
+# VM looks for classes (CLASSPATH, default "classes.zip,classpath/"), or
+# use ./classes.zip, which is built as well.
 # Only java.lang, java.io, java.util and what they reference are built,
 # plus the charset coders that are loaded by name; AWT is not included yet.
 # Usage: ci/classpath.sh <classpath-0.12.tar.gz>
@@ -44,3 +45,9 @@ ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/io" "$ROOT/classpath/org/jamiga
 javac -nowarn -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS 2>&1 | grep -v '^Note:' | tail -40
 echo "classes: $(find "$OUT" -name '*.class' | wc -l), size: $(du -sh "$OUT" | cut -f1)"
+# The same classes in one uncompressed ZIP for the VM's default classpath
+# (classes.zip): needs no inflater, and the classic FFS allows only 30
+# characters per file name, which many class files exceed.
+rm -f "$ROOT/classes.zip"
+(cd "$OUT" && jar cf0M "$ROOT/classes.zip" .)
+echo "classes.zip: $(du -h "$ROOT/classes.zip" | cut -f1)"

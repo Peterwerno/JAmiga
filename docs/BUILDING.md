@@ -43,8 +43,13 @@ Results go to `out/`, `src/java` and `build/libs/`.
 For vamos: `pip3 install amitools greenlet machine68k`, then
 `vamos -- src/java -version`. To run HelloWorld, build the class library
 with `ci/classpath.sh classpath-0.12.tar.gz` (needs JDK 8, tarball from
-<https://ftp.gnu.org/gnu/classpath/>), put `classpath-build` where the VM
-looks for classes (`classpath/`), and run:
+<https://ftp.gnu.org/gnu/classpath/>). It writes the classes to
+`classpath-build/` and, as one uncompressed ZIP, to `classes.zip`. The VM's
+default classpath is `classes.zip,classpath/` (relative to the current
+directory, or set the `CLASSPATH` variable). Use `classes.zip` on a real
+Amiga: the classic FFS allows only 30 characters per file name, and about
+230 class files have longer names. ZIP/JAR entries must be stored, not
+compressed (`zip -0`, `jar cf0M`). Then run:
 
 ```sh
 vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs \
@@ -52,6 +57,14 @@ vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs \
 ```
 
 ## 3. Real tests with GUI and AWT: an emulator
+
+**Ready-made hard disk:** `ci/make-hdf.sh jamiga.hdf /tmp/aros-files` builds a
+bootable FFS hard disk image (no RDB) with the VM, its libraries,
+`classes.zip` and the AROS disk libraries from `ci/fetch-aros-libs.sh`
+(needs `pip3 install amitools`). Boot it with the free AROS kickstart
+(`aros-rom.bin` plus extension ROM `aros-ext.bin`), e.g. in vAmiga: ROMs under
+Virtual Machine > Roms, the image as hard drive under Peripherals, at least
+1 MB chip and 4 MB fast RAM. JAmiga is built for the plain 68000.
 
 For Intuition, AWT and anything multithreaded you need a real AmigaOS:
 
