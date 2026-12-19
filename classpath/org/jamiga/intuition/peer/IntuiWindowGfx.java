@@ -87,7 +87,6 @@ public class IntuiWindowGfx extends Graphics {
      * @param arcAngle (int)
      */
     public void drawArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
-        System.out.println("WindowGfx.drawArc");
         int[] xy = arcPoints(x, y, width, height, startAngle, arcAngle, false);
         rastPort.polyDraw(xy, xy.length / 2);
     }
@@ -241,7 +240,6 @@ public class IntuiWindowGfx extends Graphics {
      * @param nPoints (int) the number of points to use
      */
     public void drawPolyline(int[] xPoints, int[] yPoints, int npoints) {
-        System.out.println("WindowGfx,drawPolyline");
         if(npoints > 0) {
             rastPort.move(xPoints[0], yPoints[0]);
             for(int i=1; i<npoints; i++) {
@@ -261,7 +259,6 @@ public class IntuiWindowGfx extends Graphics {
      * @param arcHeight (int) the height of the arc of the edges
      */
     public void drawRoundRect(int x, int y, int width, int height, int arcWidth, int arcHeight) {
-        System.out.println("WindowGfx.drawRoundRect");
         
         rastPort.line(x + arcWidth / 2, y, x + width - 1 - arcWidth / 2, y);
         rastPort.line(x + arcWidth / 2, y + height - 1, x + width - 1 - arcWidth / 2, y + height - 1);
@@ -312,7 +309,6 @@ public class IntuiWindowGfx extends Graphics {
      * @param arcAngle (int)
      */
     public void fillArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
-        System.out.println("WindowGfx.fillArc");
         
         try {
             int[] xy = arcPoints(x, y, width, height, startAngle, arcAngle, true);
@@ -334,7 +330,6 @@ public class IntuiWindowGfx extends Graphics {
      * @param height (int) the height of the oval
      */
     public void fillOval(int x, int y, int width, int height) {
-        System.out.println("WindowGfx.fillOval");
         try {
             rastPort.areaInit(10);
             rastPort.areaEllipse(x + width/2, y + height/2, width/2, height/2);
@@ -353,7 +348,6 @@ public class IntuiWindowGfx extends Graphics {
      * @param npoints (int) the number of points to draw
      */
     public void fillPolygon(int[] xPoints, int[] yPoints, int npoints) {
-        System.out.println("WindowGfx.fillPolygon");
         
         try {
             if(npoints > 1) {
@@ -395,7 +389,6 @@ public class IntuiWindowGfx extends Graphics {
      * @param arcHeight (int) the height of the "theoretical" ellipse
      */
     public void fillRoundRect(int x, int y, int width, int height, int arcWidth, int arcHeight) {
-        System.out.println("WindowGfx.fillRoundRect");
         
         fillOval(x, y, arcWidth, arcHeight);
         fillOval(x + width - arcWidth, y, arcWidth, arcHeight);

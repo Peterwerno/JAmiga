@@ -29,6 +29,94 @@ set_cfg default_awt_peer_toolkit '"org.jamiga.intuition.peer.IntuiToolkit"'
 set_cfg JAVA_LANG_SYSTEM_EXPLICIT_INITIALIZATION false
 grep -nE "^ *[A-Za-z]+ [A-Za-z_]+ *=" "$CFG"
 
+# java.io.PrintStream: every print() went PrintWriter -> encoder ->
+# ForwardStream -> PrintStream.write(), which flushed the whole chain before
+# and after each piece, so a println() made two console writes and about
+# ten flush calls (~116 ms per line on a 14 MHz 68020). Bytes forwarded
+# from the PrintWriter now only fill the buffer; print() and println()
+# flush once at the end, as before when auto-flush is on.
+python3 - "$CP/java/io/PrintStream.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+def rep(old, new):
+    global s
+    assert old in s, old
+    s = s.replace(old, new, 1)
+rep("  private boolean closed;\n", "  private boolean closed;\n\n  /** true while the PrintWriter hands bytes to write() (see ForwardStream) */\n  private boolean forwarding;\n")
+for sig, call in (("write (byte[] b) throws IOException", "PrintStream.this.write (b);"),
+                  ("write (byte[] b, int off, int len) throws IOException", "PrintStream.this.write (b, off, len);"),
+                  ("write (int b) throws IOException", "PrintStream.this.write (b);")):
+    rep("    public void " + sig + "\n    {\n\t" + call + "\n    }",
+        "    public void " + sig + "\n    {\n\tforwarding = true;\n\ttry\n\t  {\n\t    " + call + "\n\t  }\n\tfinally\n\t  {\n\t    forwarding = false;\n\t  }\n    }")
+rep("    // things get written in the right order.\n    flush();\n\n    try\n      {\n        out.write (oneByte & 0xff);\n        \n        if (auto_flush && (oneByte == '\\n'))",
+    "    // things get written in the right order.\n    if (!forwarding)\n      flush();\n\n    try\n      {\n        out.write (oneByte & 0xff);\n        \n        if (auto_flush && !forwarding && (oneByte == '\\n'))")
+rep("    // things get written in the right order.\n    flush();\n\n    try\n      {\n        out.write (buffer, offset, len);\n        \n        if (auto_flush)",
+    "    // things get written in the right order.\n    if (!forwarding)\n      flush();\n\n    try\n      {\n        out.write (buffer, offset, len);\n        \n        if (auto_flush && !forwarding)")
+rep("  public void print (char[] charArray)\n  {\n    pw.print (charArray);\n  }",
+    "  public void print (char[] charArray)\n  {\n    pw.print (charArray);\n\n    if (auto_flush)\n      flush ();\n  }")
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
+# java.awt.KeyboardFocusManager: getCurrentKeyboardFocusManager() created
+# the manager unsynchronized, so when the window's event thread and main
+# asked at the same time each got its own one, and the loser threw
+# "SecurityException: ... isn't associated with the current thread group"
+# (TestGraphics start in vAmiga, about every second run). The map is now
+# only touched under its own lock, and the first manager stored wins.
+# (A synchronized static method deadlocked against the AWT start-up.)
+python3 - "$CP/java/awt/KeyboardFocusManager.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+def rep(old, new):
+    global s
+    assert old in s, old
+    s = s.replace(old, new, 1)
+rep("""    ThreadGroup currentGroup = Thread.currentThread ().getThreadGroup ();
+
+    if (currentKeyboardFocusManagers.get (currentGroup) == null)
+      setCurrentKeyboardFocusManager (null);
+
+    return (KeyboardFocusManager) currentKeyboardFocusManagers.get (currentGroup);""",
+"""    ThreadGroup currentGroup = Thread.currentThread ().getThreadGroup ();
+    Object manager;
+
+    synchronized (currentKeyboardFocusManagers)
+      {
+        manager = currentKeyboardFocusManagers.get (currentGroup);
+      }
+    if (manager != null)
+      return (KeyboardFocusManager) manager;
+
+    KeyboardFocusManager created = new DefaultKeyboardFocusManager ();
+    synchronized (currentKeyboardFocusManagers)
+      {
+        manager = currentKeyboardFocusManagers.get (currentGroup);
+        if (manager == null)
+          {
+            currentKeyboardFocusManagers.put (currentGroup, created);
+            manager = created;
+          }
+      }
+    return (KeyboardFocusManager) manager;""")
+rep("""    currentKeyboardFocusManagers.put (currentGroup, manager);
+  }""", """    synchronized (currentKeyboardFocusManagers)
+      {
+        currentKeyboardFocusManagers.put (currentGroup, manager);
+      }
+  }""")
+rep("""    KeyboardFocusManager managerForCallingThread
+      = (KeyboardFocusManager) currentKeyboardFocusManagers.get (currentGroup);""",
+"""    KeyboardFocusManager managerForCallingThread;
+    synchronized (currentKeyboardFocusManagers)
+      {
+        managerForCallingThread
+          = (KeyboardFocusManager) currentKeyboardFocusManagers.get (currentGroup);
+      }""")
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 # Source roots: Classpath library, reference VM classes, JAmiga classes.
 SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
 OUT=$ROOT/classpath-build

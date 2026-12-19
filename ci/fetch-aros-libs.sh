@@ -7,11 +7,14 @@
 set -eu
 DEST=$1
 TMP=$(mktemp -d)
-URL=$(curl -fsSL "https://sourceforge.net/projects/aros/rss?path=/nightly2" |
+# SourceForge mirrors sometimes answer 503 or cut the download short:
+# retry (and resume) instead of failing the CI job
+CURL="curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors"
+URL=$($CURL "https://sourceforge.net/projects/aros/rss?path=/nightly2" |
   grep -oE 'https://sourceforge.net/projects/aros/files/nightly2/[0-9]+/Binaries/AROS-[0-9]+-amiga-m68k-boot-iso\.zip/download' |
   sort -r | head -1)
 echo "AROS: $URL"
-curl -fsSL -o "$TMP/aros.zip" "$URL"
+$CURL -C - -o "$TMP/aros.zip" "$URL"
 (cd "$TMP" && unzip -q aros.zip)
 ISO=$(ls "$TMP"/*/aros-amiga-m68k.iso)
 mkdir -p "$DEST/Libs" "$DEST/Fonts" "$DEST/C"
@@ -20,7 +23,11 @@ bsdtar -xf "$ISO" -C "$TMP" 'Libs/mathieee*' Libs/diskfont.library Fonts C/AddBu
 mkdir -p "$DEST/../aros-rom"
 cp "$TMP"/boot/amiga/aros-rom.bin "$TMP"/boot/amiga/aros-ext.bin "$DEST/../aros-rom/"
 cp "$TMP"/Libs/*.library "$DEST/Libs/"
-cp -r "$TMP"/Fonts/. "$DEST/Fonts/"
+# Bitmap fonts only (one drawer per font): the outline and TrueType fonts
+# (.otag, TrueType/) are 46 MB that nothing in JAmiga needs
+for f in "$TMP"/Fonts/*; do
+  if [ -d "$f" ] && [ "$(basename "$f")" != TrueType ]; then cp -r "$f" "$DEST/Fonts/"; fi
+done
 cp "$TMP"/C/* "$DEST/C/"
 # Files from the ISO are read-only; FS-UAE would map that to write-
 # protected Amiga files that cannot be loaded or run, so make them normal.

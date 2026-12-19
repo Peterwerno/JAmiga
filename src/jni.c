@@ -33,6 +33,7 @@
 #include "jit.h"
 #include "jni.h"
 #include "jnienv.h"
+#include "vmprof.h"
 #include "gc.h"
 #include "libs.h"
 
@@ -935,6 +936,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 #ifdef JAMIGA_JIT
 	JitInit();
 #endif
+	VmProfInit();
 
 	if(InitializeHeap(vm, myArgs->minHeapSize, myArgs->maxHeapSize) < 0) {
 		Printf("JAmiga: not enough memory for the heap handle table\n");
@@ -1057,6 +1059,8 @@ int JNI_DestroyJavaVM(JavaVM *vm) {
 
         // Make sure to stop all other tasks
         StopAllTasks(invVM);
+        VmProfReport();
+        VmProfReportMethods(*vm);
 
         // Call Finalizers
         CallFinalizersForExitVM(vm);

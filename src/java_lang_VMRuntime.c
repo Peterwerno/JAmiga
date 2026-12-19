@@ -31,6 +31,7 @@
 #include "natives.h"
 #include "gc.h"
 #include "libs.h"
+#include "vmprof.h"
 #include <stdlib.h>
 
 /**
@@ -216,12 +217,20 @@ void JAmiga_java_lang_VMRuntime_exit(JNIEnv *env, struct MethodFrame *frame) {
     Printf("Now stopping all tasks\n");
     // Now browse all objects for more threads and (if not this thread)
     StopAllTasks(*vm);
+    VmProfReport();
+    VmProfReportMethods(*vm);
 
     // Release memory
     Printf("Now calling finalizers\n");
     CallFinalizersForExit(env);
     Printf("Finished Finalizers!!!\n");
+    // Same clean-up as JNI_DestroyJavaVM: without it every System.exit()
+    // left the native libraries open and the class arena and the memory
+    // pool allocated until the next reboot.
+    DestroyLibraries(vm);
     DestructHeap(*vm);
+    ClassMemFreeAll();
+    OSFreeAllMemory();
 
     // Finally, stop own thread
     Printf("DONE!!!\n");

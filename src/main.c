@@ -134,7 +134,17 @@ int main(int argc, char *argv[]) {
             if((*env)->ExceptionOccurred(env)) {
                 jthrowable exc = (*env)->ExceptionOccurred(env);
                 struct ClassInfo *excInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)(*env)->GetObjectClass(env, exc));
-                Printf("Exception in thread \"main\": %s\n", excInfo ? (char *)excInfo->className : "(unknown)");
+                jmethodID getMsg;
+                jstring msg = NULL;
+                const char *msgUtf = NULL;
+                (*env)->ExceptionClear(env);
+                getMsg = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, exc), "getMessage", "()Ljava/lang/String;");
+                if(getMsg) msg = (jstring)(*env)->CallObjectMethod(env, exc, getMsg);
+                (*env)->ExceptionClear(env);
+                if(msg) msgUtf = (*env)->GetStringUTFChars(env, msg, NULL);
+                Printf("Exception in thread \"main\": %s%s%s\n", excInfo ? (char *)excInfo->className : "(unknown)",
+                       msgUtf ? ": " : "", msgUtf ? msgUtf : "");
+                if(msgUtf) (*env)->ReleaseStringUTFChars(env, msg, msgUtf);
                 // COME BACK !!!! Have stack trace etc. be printed!
             }
 
