@@ -61,8 +61,7 @@ struct JAmigaSemaphore {
 	struct SignalSemaphore semaphore;
 	int waitCount;
 	int arraySize;
-        void **taskListHandle;
-	struct Task **taskList;
+	struct Task **taskList;	    // NULL until the first wait()
 };
 
 #endif

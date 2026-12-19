@@ -35,6 +35,7 @@
  *   off or 0   JIT disabled
  *   68000      generate 68000 code even on a 68020+ (for testing)
  *   <n>        code cache size in KB (default 128)
+ *   noinv      leave method calls to the interpreter
  *   v          print every translated method
  */
 
@@ -61,7 +62,7 @@ extern int jitEnabled;
 
 void JitInit(void);
 void JitCompile(struct MethodInfo *method);
-void JitRun(struct MethodInfo *method, struct MethodFrame *frame);
+void JitRun(void *env, struct MethodInfo *method, struct MethodFrame *frame);
 
 #endif
 

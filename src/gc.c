@@ -556,18 +556,32 @@ static int memPoolReady = 0;
 
 /*
  * Freed small blocks are kept in free lists by size (16 byte steps up to
- * 256 bytes) and handed out again: FreePooled() has to find the block's
- * puddle and its place in the puddle's free list, which cost about 1 ms
- * per object on a 14 MHz 68020 (AROS), so a System.gc() that freed a few
- * thousand objects took seconds.
+ * 512 bytes) and handed out again: FreePooled() has to find the block's
+ * puddle and its place in the puddle's free list, which cost 1-2 ms per
+ * object on a 14 MHz 68020 (AROS), so a System.gc() that freed a few
+ * thousand objects took seconds. The lists hold at most SMALL_KEEP_BYTES;
+ * when the pool runs dry they are given back to it first.
  */
 #define SMALL_STEP	16
-#define SMALL_MAX	256
+#define SMALL_MAX	512
 #define SMALL_LISTS	(SMALL_MAX / SMALL_STEP)
-#define SMALL_KEEP	4096		/* at most this many blocks per list */
+#define SMALL_KEEP_BYTES (1024L * 1024L)
 
 static ULONG *smallFree[SMALL_LISTS];
-static int smallCount[SMALL_LISTS];
+static long smallBytes = 0;
+
+/* Gives all kept blocks back to the pool; memPoolSem must be held */
+static void SmallFlush(void) {
+	int i;
+	ULONG *p;
+	for(i = 0; i < SMALL_LISTS; i++) {
+		while((p = smallFree[i]) != NULL) {
+			smallFree[i] = (ULONG *)p[1];
+			FreePooled(memPool, p, p[0]);
+		}
+	}
+	smallBytes = 0;
+}
 
 static void *PoolAllocMemory(int size) {
 	ULONG *p;
@@ -583,13 +597,17 @@ static void *PoolAllocMemory(int size) {
 	if(list >= 0 && smallFree[list]) {
 		p = smallFree[list];
 		smallFree[list] = (ULONG *)p[1];
-		smallCount[list]--;
+		smallBytes -= full;
 		ReleaseSemaphore(&memPoolSem);
 		memset(p, 0, full);		// pool memory comes cleared (MEMF_CLEAR)
 	}
 	else {
 		if(!memPool) memPool = CreatePool(MEMF_PUBLIC | MEMF_CLEAR, 32768, 4096);
 		p = memPool ? (ULONG *)AllocPooled(memPool, full) : NULL;
+		if(!p && memPool && smallBytes) {
+			SmallFlush();
+			p = (ULONG *)AllocPooled(memPool, full);
+		}
 		ReleaseSemaphore(&memPoolSem);
 		if(!p) return NULL;
 	}
@@ -607,10 +625,9 @@ void OSFreeAllMemory(void) {
         DeletePool(memPool);
         memPool = NULL;
     }
-    for(i = 0; i < SMALL_LISTS; i++) {
+    for(i = 0; i < SMALL_LISTS; i++)
         smallFree[i] = NULL;
-        smallCount[i] = 0;
-    }
+    smallBytes = 0;
 }
 
 static void PoolFreeMemory(void *mem) {
@@ -620,10 +637,10 @@ static void PoolFreeMemory(void *mem) {
 	p = ((ULONG *)mem) - 2;
 	list = (p[0] <= SMALL_MAX && !(p[0] & (SMALL_STEP - 1))) ? (int)(p[0] / SMALL_STEP) - 1 : -1;
 	ObtainSemaphore(&memPoolSem);
-	if(list >= 0 && smallCount[list] < SMALL_KEEP) {
+	if(list >= 0 && smallBytes < SMALL_KEEP_BYTES) {
 		p[1] = (ULONG)smallFree[list];
 		smallFree[list] = p;
-		smallCount[list]++;
+		smallBytes += p[0];
 	}
 	else
 		FreePooled(memPool, p, p[0]);
@@ -793,6 +810,7 @@ JNIEnv *CreateEnvironment(JavaVM *vm) {
     thrd->exception = NULL;
     thrd->currentFrame = NULL;
     thrd->internalStackBottom = NULL;
+    thrd->jitDepth = 0;
     thrd->interrupted = JNI_FALSE;
     thrd->next = NULL;
     thrd->frameCacheCount = 0;
@@ -912,26 +930,24 @@ void TagAsReached(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *entry) 
 }
 
 /*
- * Does the class override Object.finalize()? Small cache per GC run, as
- * dead objects of the same few classes come in long runs.
+ * Does the class override Object.finalize()? The answer is kept in the
+ * class (it was a GetMethodID() per dead object whenever a small cache
+ * missed).
  */
-#define FINALIZER_CACHE 16
-static jclass finCacheClass[FINALIZER_CACHE];
-static char finCacheResult[FINALIZER_CACHE];
-
 static int HasFinalizer(JNIEnv *env, jclass clazz, jmethodID objectFinalize) {
-    int slot = ((unsigned long)clazz >> 4) & (FINALIZER_CACHE - 1);
+    JavaVM *vm = (JavaVM *)((*env)->reserved0);
+    struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
     jmethodID m;
-    if(finCacheClass[slot] == clazz) return finCacheResult[slot];
+    if(clInfo && clInfo->finalizerState) return clInfo->finalizerState == 2;
     m = (*env)->GetMethodID(env, clazz, "finalize", "()V");
     (*env)->ExceptionClear(env);
-    finCacheClass[slot] = clazz;
-    finCacheResult[slot] = (m && m != objectFinalize) ? 1 : 0;
-    return finCacheResult[slot];
+    if(clInfo) clInfo->finalizerState = (m && m != objectFinalize) ? 2 : 1;
+    return (m && m != objectFinalize) ? 1 : 0;
 }
 
 int finalized = 0;
 int removed = 0;
+static int javaFinalized = 0;	/* calls of a finalize() method in Java */
 
 /**
  * This method runs a garbage collection round
@@ -973,7 +989,6 @@ static void RunGCInner(JNIEnv *env) {
         if(heap->entryList[i].status & (MEM_STATUS_OBJECT | MEM_STATUS_CLASS))
             heap->entryList[i].status &= ~MEM_STATUS_REACHED;
     }
-    for(i=0; i<FINALIZER_CACHE; i++) finCacheClass[i] = NULL;
 
     // Search through all frames
 //    Printf("Running Garbage Collection\n");
@@ -1043,7 +1058,10 @@ static void RunGCInner(JNIEnv *env) {
                 else if(!objInf->isFinalized) {
 //                    Printf("Finalizing %ld, addr: %lx, status: %ld, size: %ld, class: %s\n", i, (int)&heap->entryList[i], heap->entryList[i].status, heap->entryList[i].size, clInfo->className);
 
+                    if(vmProfOn) VmProfSwitch(PROF_GCFINAL);
                     (*env)->CallVoidMethod(env, (jobject)(&heap->entryList[i]), method);
+                    if(vmProfOn) VmProfSwitch(PROF_GCSWEEP);
+                    javaFinalized++;
 
                     (*env)->ExceptionClear(env);
                     objInf->isFinalized = 1;
@@ -1061,7 +1079,7 @@ static void RunGCInner(JNIEnv *env) {
 
     JAmigaUnlock(&(heap->lock));
     inGC = 0;
-    if(vmProfOn) Printf("GC: %ld entries, %ld used, %ld finalized, %ld freed so far\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)finalized, (LONG)removed);
+    if(vmProfOn) Printf("GC: %ld entries, %ld used, %ld finalized (%ld by finalize()), %ld freed so far\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)finalized, (LONG)javaFinalized, (LONG)removed);
 //    Printf("Finishing GC, fnlzd: %ld, rem: %ld chk: %ld, highest: %ld, ttl: %ld\n", finalized, removed, j, heap->entryCount, heap->usedEntries);
 //    Printf("Lk: %ld, Alw: %ld, Rch: %ld, DNL: %ld, Obj: %ld, Cls: %ld, Arr: %ld, Frm: %ld, Thr: %ld\n", countLocked, countAlways, countReached, countDoNotLock, countObject, countClass, countArray, countFrame, countThread);
 }

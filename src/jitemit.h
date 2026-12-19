@@ -35,7 +35,8 @@
  *
  * Code block layout:
  *   offset 0:   long jitEnter(void *code, unsigned long *locals,
- *                             unsigned long *stackTop, struct MethodFrame *frame)
+ *                             unsigned long *stackTop, struct MethodFrame *frame,
+ *                             void *env)
  *               saves registers, jumps to code; returns the pc to continue at
  *   afterwards: shared exit, then the translated byte codes
  */
@@ -82,6 +83,15 @@ struct JitTarget {
 	int (*resolveField)(void *ctx, int cpIndex, int isStatic, struct JitField *field);
 	int (*resolveConst)(void *ctx, int cpIndex, unsigned long *value);  /* ldc int/float */
 	void *ctx;
+
+	/* Method calls (invokevirtual/special/static/interface), 0 = leave them
+	   to the interpreter. Called as long f(void *env, frame, long pc) with
+	   frame->stackPointer up to date. It returns 0 when the call is done
+	   (the code reloads A3 from frame->stackPointer and goes on) or nonzero
+	   when the interpreter has to continue at frame->pc (exception, or the
+	   helper did not make the call). env is the fifth argument of jitEnter,
+	   kept in A5. */
+	unsigned long invokeHelper;
 };
 
 struct JitStats {

@@ -51,7 +51,8 @@ class JitTarget(ctypes.Structure):
     _fields_ = [("cpu020", ctypes.c_int), ("idivHelper", ctypes.c_ulong), ("iremHelper", ctypes.c_ulong),
                 ("ivarStartOffset", ctypes.c_int), ("arrayLengthOffset", ctypes.c_int),
                 ("arrayStartOffset", ctypes.c_int), ("resolveField", RESOLVE_FIELD),
-                ("resolveConst", RESOLVE_CONST), ("ctx", ctypes.c_void_p)]
+                ("resolveConst", RESOLVE_CONST), ("ctx", ctypes.c_void_p),
+                ("invokeHelper", ctypes.c_ulong)]
 
 
 # ---------------------------------------------------------------- fake heap
@@ -153,6 +154,13 @@ def jrem(a, b):
 
 def op_len(code, pc):
     op = code[pc]
+    if op in (0xAA, 0xAB):
+        b = pc + 1 + (3 - (pc & 3))
+        n = s32(int.from_bytes(bytes(code[b + 4:b + 8]), "big"))
+        if op == 0xAA:
+            hi = s32(int.from_bytes(bytes(code[b + 8:b + 12]), "big"))
+            return b + 12 + 4 * (hi - n + 1) - pc
+        return b + 8 + 8 * n - pc
     if op == 0xC4:
         return 6 if code[pc + 1] == 0x84 else 4
     if op in (0x10, 0x15, 0x16, 0x17, 0x18, 0x19, 0x36, 0x37, 0x38, 0x39, 0x3A, 0xA9, 0xBC, 0x12):
@@ -165,7 +173,7 @@ def op_len(code, pc):
 SUPPORTED = set(range(0x00, 0x12)) - {0x0E, 0x0F} | set(range(0x15, 0x2E)) | set(range(0x36, 0x4F)) | \
     set(range(0x57, 0x60)) | {0x12, 0x13, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x4F, 0x50, 0x51, 0x52,
                               0x54, 0x55, 0x56, 0xB2, 0xB3, 0xB4, 0xB5, 0xBE} | {0x60, 0x64, 0x68, 0x6C, 0x70, 0x74, 0x78, 0x7A, 0x7C, 0x7E, 0x80, 0x82, 0x84,
-                              0x85, 0x88, 0x91, 0x92, 0x93} | set(range(0x99, 0xA8)) | {0xC6, 0xC7}
+                              0x85, 0x88, 0x91, 0x92, 0x93} | set(range(0x99, 0xA8)) | {0xC6, 0xC7, 0xAA, 0xAB}
 
 
 def reference(code, locals_, stack, heap, max_steps=100000):
@@ -297,6 +305,19 @@ def reference(code, locals_, stack, heap, max_steps=100000):
                 nxt = pc + b16
         elif op == 0xA7:
             nxt = pc + b16
+        elif op in (0xAA, 0xAB):
+            b = pc + 1 + (3 - (pc & 3))
+            w = lambda i: s32(int.from_bytes(bytes(code[b + 4 * i:b + 4 * i + 4]), "big"))
+            k = s32(S.pop())
+            nxt = pc + w(0)
+            if op == 0xAA:
+                if w(1) <= k <= w(2):
+                    nxt = pc + w(3 + k - w(1))
+            else:
+                for i in range(w(1)):
+                    if w(2 + 2 * i) == k:
+                        nxt = pc + w(3 + 2 * i)
+                        break
         elif op in (0x12, 0x13):
             idx = code[pc + 1] if op == 0x12 else (code[pc + 1] << 8 | code[pc + 2])
             if idx in CONSTS:
@@ -719,6 +740,48 @@ def loop_programs():
     a.br(0x9A, "top")
     a.op(0xB1)
     progs.append(("exit-in-loop", a.done()))
+    # tableswitch / lookupswitch: sum over i = -5..44 of a value chosen by a switch
+    for kind in (0xAA, 0xAB):
+        a = Asm()
+        a.op(0x03, 0x3C, 0x10, 0xFB, 0x3D)   # sum = 0; i = -5
+        a.label("top")
+        a.op(0x1C, 0x10, 9, 0x70)             # i % 9
+        sw = len(a.code)
+        a.op(kind)
+        while len(a.code) % 4:
+            a.op(0)
+        cases = [(-3, "c0"), (0, "c1"), (1, "c2"), (2, "c3"), (5, "c1"), (7, "c4")]
+        tab = []
+        if kind == 0xAA:
+            tab.append(("def", None))
+            a.op(*[0] * 4)
+            lo, hi = -3, 7
+            a.op(*list(s32(lo).to_bytes(4, "big", signed=True)), *list(s32(hi).to_bytes(4, "big", signed=True)))
+            m = dict(cases)
+            for k in range(lo, hi + 1):
+                tab.append((len(a.code), m.get(k, "def")))
+                a.op(0, 0, 0, 0)
+            tab[0] = (sw + 1 + (3 - (sw & 3)), "def")
+        else:
+            tab.append((len(a.code), "def"))
+            a.op(0, 0, 0, 0)
+            a.op(*list(len(cases).to_bytes(4, "big")))
+            for k, l in cases:
+                a.op(*list(k.to_bytes(4, "big", signed=True)))
+                tab.append((len(a.code), l))
+                a.op(0, 0, 0, 0)
+        for i, l in enumerate(["c0", "c1", "c2", "c3", "c4", "def"]):
+            a.label(l)
+            a.op(0x1B, 0x11, *b16(3 ** i), 0x60, 0x3C)   # sum += 3^i
+            a.br(0xA7, "next")
+        a.label("next")
+        a.op(0x84, 2, 1, 0x1C, 0x10, 45)
+        a.br(0xA1, "top")
+        a.op(0x1B, 0xAC)
+        code = a.done()
+        for pos, l in tab:
+            code[pos:pos + 4] = list((a.labels[l] - sw).to_bytes(4, "big", signed=True))
+        progs.append(("tableswitch" if kind == 0xAA else "lookupswitch", code))
     # division by zero exits before the idiv
     progs.append(("div0", [0x10, 5, 0x03, 0x6C, 0xAC]))
     progs.append(("rem0", [0x10, 5, 0x03, 0x70, 0xAC]))

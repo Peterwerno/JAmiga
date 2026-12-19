@@ -158,6 +158,10 @@ struct ClassInfo {
 
 	int methodCount;
 	struct MethodInfo *methods;
+
+	// Does the class override Object.finalize()? 0 = not known yet,
+	// 1 = no, 2 = yes (the GC asks for every dead object)
+	unsigned char finalizerState;
 };
 
 // Structure(s) that store information about fields

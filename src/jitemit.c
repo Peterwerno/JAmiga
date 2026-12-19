@@ -27,7 +27,7 @@
  * becomes a fixed sequence of 68k instructions). See jitemit.h.
  *
  * Register use in generated code:
- *   A2 locals, A3 operand stack top (next free slot), A4 frame,
+ *   A2 locals, A3 operand stack top (next free slot), A4 frame, A5 env,
  *   D0-D3 scratch. All other registers are left alone.
  * Only 68000 instructions are used unless target->cpu020 is set.
  */
@@ -57,6 +57,7 @@ enum {
 	OP_IF_ICMPGE = 0xA2, OP_IF_ICMPGT = 0xA3, OP_IF_ICMPLE = 0xA4,
 	OP_IF_ACMPEQ = 0xA5, OP_IF_ACMPNE = 0xA6, OP_GOTO = 0xA7,
 	OP_TABLESWITCH = 0xAA, OP_LOOKUPSWITCH = 0xAB,
+	OP_INVOKEVIRTUAL = 0xB6, OP_INVOKESPECIAL = 0xB7, OP_INVOKESTATIC = 0xB8,
 	OP_INVOKEINTERFACE = 0xB9, OP_INVOKEDYNAMIC = 0xBA,
 	OP_WIDE = 0xC4, OP_MULTIANEWARRAY = 0xC5, OP_IFNULL = 0xC6, OP_IFNONNULL = 0xC7,
 	OP_GOTO_W = 0xC8, OP_JSR_W = 0xC9,
@@ -134,8 +135,9 @@ static unsigned int rd16u(const unsigned char *p) {
 }
 
 static long rd32s(const unsigned char *p) {
-	return (long)(((unsigned long)p[0] << 24) | ((unsigned long)p[1] << 16) |
-	              ((unsigned long)p[2] << 8) | (unsigned long)p[3]);
+	/* via int: long has 64 bits on the build host (ci/jit-test.py) */
+	return (long)(int)(((unsigned long)p[0] << 24) | ((unsigned long)p[1] << 16) |
+	                   ((unsigned long)p[2] << 8) | (unsigned long)p[3]);
 }
 
 /* Length of the byte code at pc, 0 if invalid */
@@ -278,7 +280,24 @@ static void EmitArrayAddr(struct Emit *e, struct Stub *s, const struct JitTarget
 struct Fixup {
 	int pos;      /* position of the 16 bit displacement */
 	int target;   /* byte code pc of the branch target */
+	int abs;      /* nonzero: store the target's offset in the code block
+	                 (jump table) instead of a displacement */
 };
+
+/* Adds a fixup for a 16 bit word at the current position */
+static int AddFixup(struct Emit *e, struct Fixup *fix, int *nfix, int maxfix,
+                    int target, int codeLength, int abs) {
+	if(target < 0 || target >= codeLength || *nfix >= maxfix) {
+		e->err = 1;
+		return 0;
+	}
+	fix[*nfix].pos = e->pos;
+	fix[*nfix].target = target;
+	fix[*nfix].abs = abs;
+	(*nfix)++;
+	w16(e, 0);
+	return 1;
+}
 
 int JitCodeEstimate(int codeLength) {
 	/* longest template per byte code byte is lastore (58 bytes) */
@@ -297,7 +316,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 	struct Emit em, *e = &em;
 	struct Fixup *fix;
 	int nfix = 0, maxfix;
-	int exitPos, pc, len, op, n, i, wide;
+	int exitPos, rawExitPos, pc, len, op, n, i, wide;
 	int nativeCount = 0, exitCount = 0;
 	unsigned char *native;     /* per pc: 0 = no code, 1 = exit, 2 = native, 3 = branch */
 	unsigned char *run;
@@ -322,7 +341,8 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 
 	/*
 	 * Entry: long jitEnter(void *code, unsigned long *locals,
-	 *                      unsigned long *stackTop, struct MethodFrame *frame)
+	 *                      unsigned long *stackTop, struct MethodFrame *frame,
+	 *                      void *env)
 	 * 11 registers saved (44 bytes) + return address: arguments at 48(sp)
 	 */
 	w16(e, 0x48E7); w16(e, 0x3F3E);   /* movem.l d2-d7/a2-a6,-(sp) */
@@ -330,6 +350,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 	w16(e, 0x246F); w16(e, 0x0034);   /* move.l 52(sp),a2 */
 	w16(e, 0x266F); w16(e, 0x0038);   /* move.l 56(sp),a3 */
 	w16(e, 0x286F); w16(e, 0x003C);   /* move.l 60(sp),a4 */
+	w16(e, 0x2A6F); w16(e, 0x0040);   /* move.l 64(sp),a5 */
 	w16(e, 0x4ED0);                   /* jmp (a0) */
 
 	/* Exit: d0 = pc. Store pc and stack pointer in the frame, return pc. */
@@ -339,6 +360,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 	w16(e, 0xE481);                   /* asr.l #2,d1 */
 	w16(e, 0x2941); w16(e, JIT_FRAME_STACKPTR); /* move.l d1,stackPointer(a4) */
 	w16(e, 0x2940); w16(e, JIT_FRAME_PC);       /* move.l d0,pc(a4) */
+	rawExitPos = e->pos;              /* frame already up to date */
 	w16(e, 0x4CDF); w16(e, 0x7CFC);   /* movem.l (sp)+,d2-d7/a2-a6 */
 	w16(e, 0x4E75);                   /* rts */
 
@@ -666,10 +688,44 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 					break;
 				}
 				w16(e, 0x6000 | (cc << 8));       /* bcc.w / bra.w */
-				fix[nfix].pos = e->pos;
-				fix[nfix].target = t;
-				nfix++;
-				w16(e, 0);
+				AddFixup(e, fix, &nfix, maxfix, t, codeLength, 0);
+				native[pc] = 3;
+				break;
+			}
+
+			case OP_TABLESWITCH: {
+				const unsigned char *b = p + 1 + (3 - (pc & 3));
+				long lo = rd32s(b + 4), hi = rd32s(b + 8);
+				int k, cnt = (int)(hi - lo + 1);
+				int lpos;
+				w16(e, I_POP_D(0));
+				w16(e, 0x0480); w32(e, (unsigned long)lo);       /* subi.l #lo,d0 */
+				w16(e, 0x0C80); w32(e, (unsigned long)(cnt - 1)); /* cmpi.l #n-1,d0 */
+				w16(e, 0x6200);                                  /* bhi.w default */
+				AddFixup(e, fix, &nfix, maxfix, pc + (int)rd32s(b), codeLength, 0);
+				w16(e, 0xD080);                                  /* add.l d0,d0 */
+				w16(e, 0x41FA); w16(e, 14);                      /* lea table(pc),a0 */
+				w16(e, 0x3030); w16(e, 0x0800);                  /* move.w 0(a0,d0.l),d0 */
+				lpos = e->pos;
+				w16(e, 0x41FA); w16(e, (-(lpos + 2)) & 0xFFFF);  /* lea codeblock(pc),a0 */
+				w16(e, 0x4EF0); w16(e, 0x0000);                  /* jmp 0(a0,d0.w) */
+				for(k = 0; k < cnt && !e->err; k++)              /* table: code offsets */
+					AddFixup(e, fix, &nfix, maxfix, pc + (int)rd32s(b + 12 + 4 * k), codeLength, 1);
+				native[pc] = 3;
+				break;
+			}
+
+			case OP_LOOKUPSWITCH: {
+				const unsigned char *b = p + 1 + (3 - (pc & 3));
+				int k, cnt = (int)rd32s(b + 4);
+				w16(e, I_POP_D(0));
+				for(k = 0; k < cnt && !e->err; k++) {
+					w16(e, 0x0C80); w32(e, (unsigned long)rd32s(b + 8 + 8 * k)); /* cmpi.l #key,d0 */
+					w16(e, 0x6700);                                              /* beq.w target */
+					AddFixup(e, fix, &nfix, maxfix, pc + (int)rd32s(b + 12 + 8 * k), codeLength, 0);
+				}
+				w16(e, 0x6000);                                  /* bra.w default */
+				AddFixup(e, fix, &nfix, maxfix, pc + (int)rd32s(b), codeLength, 0);
 				native[pc] = 3;
 				break;
 			}
@@ -893,6 +949,33 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 				break;
 			}
 
+			case OP_INVOKEVIRTUAL:
+			case OP_INVOKESPECIAL:
+			case OP_INVOKESTATIC:
+			case OP_INVOKEINTERFACE:
+				if(!target->invokeHelper) {
+					handled = 0;
+					break;
+				}
+				w16(e, 0x220B);                               /* move.l a3,d1 */
+				w16(e, 0x92AC); w16(e, JIT_FRAME_STACK);      /* sub.l stack(a4),d1 */
+				w16(e, 0xE481);                               /* asr.l #2,d1 */
+				w16(e, 0x2941); w16(e, JIT_FRAME_STACKPTR);   /* move.l d1,stackPointer(a4) */
+				w16(e, 0x2F3C); w32(e, (unsigned long)pc);    /* move.l #pc,-(sp) */
+				w16(e, 0x2F0C);                               /* move.l a4,-(sp) */
+				w16(e, 0x2F0D);                               /* move.l a5,-(sp) */
+				w16(e, 0x4EB9); w32(e, target->invokeHelper); /* jsr helper */
+				w16(e, 0x4FEF); w16(e, 0x000C);               /* lea 12(sp),sp */
+				w16(e, 0x4A80);                               /* tst.l d0 */
+				w16(e, 0x6704);                               /* beq.s continue */
+				w16(e, 0x6000);                               /* bra.w raw exit */
+				w16(e, (rawExitPos - e->pos) & 0xFFFF);
+				w16(e, 0x266C); w16(e, JIT_FRAME_STACK);      /* continue: movea.l stack(a4),a3 */
+				w16(e, 0x202C); w16(e, JIT_FRAME_STACKPTR);   /* move.l stackPointer(a4),d0 */
+				w16(e, 0xE588);                               /* lsl.l #2,d0 */
+				w16(e, 0xD7C0);                               /* adda.l d0,a3 */
+				break;
+
 			default:
 				handled = 0;
 				break;
@@ -917,7 +1000,8 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 		unsigned short t = entry[fix[i].target];
 		long d;
 		if(t == JIT_NOENTRY) goto done;
-		d = (long)t - (long)fix[i].pos;
+		t = JIT_OFFSET(t);
+		d = fix[i].abs ? (long)t : (long)t - (long)fix[i].pos;
 		if(d < -32768 || d > 32767) goto done;
 		out[fix[i].pos] = (unsigned char)((d >> 8) & 0xFF);
 		out[fix[i].pos + 1] = (unsigned char)(d & 0xFF);
@@ -940,8 +1024,12 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 			/* pcs after a wide prefix have no entry; the wide pc does */
 			next = pc;
 		}
+		/* pc 0 is entered on a call from native code (invokeHelper),
+		   where the alternative is starting an interpreter: worth it
+		   for short methods such as getters as well */
 		for(pc = 0; pc < codeLength; pc++)
-			if(entry[pc] != JIT_NOENTRY && run[pc] < 3)
+			if(entry[pc] != JIT_NOENTRY && run[pc] < 3 &&
+			   !(pc == 0 && run[0] > 0 && target->invokeHelper))
 				entry[pc] |= JIT_NOENTER;
 	}
 

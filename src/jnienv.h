@@ -94,6 +94,9 @@ struct VMThread {
         // a method call needs no heap allocation in the common case
         struct MethodFrame *frameCache[VMTHREAD_FRAME_CACHE];
         int frameCacheCount;
+
+        // Calls the JIT code made through nested interpreters (jit68k.c)
+        int jitDepth;
 };
 
 // structures required by the JNI Environment

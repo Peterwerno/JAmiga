@@ -39,7 +39,8 @@
 #define PROF_NUMBER	3	/* numbering fields and methods */
 #define PROF_GC		4	/* garbage collection: marking */
 #define PROF_GCSWEEP	5	/* garbage collection: finalizing and freeing */
-#define PROF_COUNT	6
+#define PROF_GCFINAL	6	/* garbage collection: Java finalize() calls */
+#define PROF_COUNT	7
 
 extern int vmProfOn;
 extern int vmProfClasses;

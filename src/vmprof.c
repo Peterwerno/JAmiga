@@ -52,7 +52,7 @@ static ULONG profSwitches[PROF_COUNT];
 static struct Task *profTask = NULL;
 static const char *profNames[PROF_COUNT] = {
 	"run (interpreter, JIT, natives)", "read class files", "define classes",
-	"number classes", "GC: mark", "GC: finalize + free"
+	"number classes", "GC: mark", "GC: free", "GC: finalize() calls"
 };
 
 void VmProfInit(void) {
