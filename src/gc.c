@@ -67,6 +67,7 @@ int InitializeHeap(struct JNIInvokeInterface *vm, int minHeap, int maxHeap) {
     heap->entryCount = 0;
     heap->lastEntry = 0;
     heap->usedEntries = 0;
+    heap->freeHead = -1;
     heap->entryList = (struct JavaHeapEntry *)(((int)heap + sizeof(struct JavaHeapDescriptor) + 4) & ~3);
 
     vm->reserved0 = heap;
@@ -178,18 +179,19 @@ HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attribute
     JAmigaLock(&(heap->lock));
 
 retry:
-    // First, try to find something before the entryCount
-    while(!retVal && (heap->lastEntry < heap->entryCount)) {
-        i = heap->lastEntry++;
-        if(!(heap->entryList[i].address)) {
-            heap->entryList[i].address = OSAllocMemory(size);
-            if(heap->entryList[i].address) {
-                heap->entryList[i].status = attributes;
-                heap->entryList[i].size = size;
-                heap->entryList[i].lockCount = (attributes & MEM_STATUS_LOCKED)?1:0;
-                retVal = (void **)(&(heap->entryList[i]));
-                heap->usedEntries++;
-            }
+    // First reuse a released handle. (Searching upwards from the lowest
+    // released one went over every used handle again after each release:
+    // ~400,000 cycles per println with 19,000 handles in use.)
+    if(heap->freeHead >= 0) {
+        i = heap->freeHead;
+        heap->entryList[i].address = OSAllocMemory(size);
+        if(heap->entryList[i].address) {
+            heap->freeHead = heap->entryList[i].size;
+            heap->entryList[i].status = attributes;
+            heap->entryList[i].size = size;
+            heap->entryList[i].lockCount = (attributes & MEM_STATUS_LOCKED)?1:0;
+            retVal = (void **)(&(heap->entryList[i]));
+            heap->usedEntries++;
         }
     }
 
@@ -246,14 +248,19 @@ void ReleaseHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
     JAmigaLock(&(heap->lock));
 
     position = ((int)address - (int)heap->entryList) / sizeof(struct JavaHeapEntry);
+    if(!entry->address) {
+        // released twice: must not go onto the free list again
+        JAmigaUnlock(&(heap->lock));
+        return;
+    }
 
     OSFreeMemory(entry->address);
     entry->address = NULL;
-    entry->size = 0;
     entry->lockCount = 0;
     entry->status = 0;
-
-    if(heap->lastEntry > position) heap->lastEntry = position;
+    // onto the list of free handles
+    entry->size = heap->freeHead;
+    heap->freeHead = position;
     heap->usedEntries--;
 
     JAmigaUnlock(&(heap->lock));
@@ -1276,4 +1283,32 @@ void RunGC(JNIEnv *env) {
 	PROF_ENTER(PROF_GC, profSave);
 	RunGCInner(env);
 	PROF_LEAVE(profSave);
+}
+
+/**
+ * JAMIGAPROF=methods: prints the 40 most called methods
+ */
+void VmProfReportMethods(void *javaVM) {
+    struct JNIInvokeInterface *vm = (struct JNIInvokeInterface *)javaVM;
+    struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
+    struct MethodInfo *top[40];
+    struct ClassInfo *top_cl[40];
+    int n = 0, i, j, k;
+    if(!vmProfMethods || !heap) return;
+    for(i = 0; i < heap->entryCount; i++) {
+        struct ClassInfo *cl;
+        if(!(heap->entryList[i].status & MEM_STATUS_CLASS) || !heap->entryList[i].address) continue;
+        cl = (struct ClassInfo *)heap->entryList[i].address;
+        for(j = 0; j < cl->methodCount; j++) {
+            struct MethodInfo *m = &cl->methods[j];
+            if(!m->profCalls) continue;
+            if(n == 40 && m->profCalls <= top[39]->profCalls) continue;
+            k = (n < 40) ? n++ : 39;
+            while(k > 0 && top[k-1]->profCalls < m->profCalls) { top[k] = top[k-1]; top_cl[k] = top_cl[k-1]; k--; }
+            top[k] = m; top_cl[k] = cl;
+        }
+    }
+    Printf("Most called methods:\n");
+    for(i = 0; i < n; i++)
+        Printf("  %8ld  %s.%s%s\n", (LONG)top[i]->profCalls, (LONG)top_cl[i]->className, (LONG)top[i]->name, (LONG)top[i]->type);
 }

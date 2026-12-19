@@ -1060,6 +1060,7 @@ int JNI_DestroyJavaVM(JavaVM *vm) {
         // Make sure to stop all other tasks
         StopAllTasks(invVM);
         VmProfReport();
+        VmProfReportMethods(*vm);
 
         // Call Finalizers
         CallFinalizersForExitVM(vm);

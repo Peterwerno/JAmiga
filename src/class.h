@@ -209,6 +209,7 @@ struct MethodInfo {
 	unsigned short *jitEntry;		// native code offset per byte code pc
 	short jitState;					// 0 not tried, 1 translated, -1 not translatable
 	unsigned short jitCount;		// calls + backward branches
+	unsigned long profCalls;		// calls, counted with JAMIGAPROF=methods
 };
 
 // Methods

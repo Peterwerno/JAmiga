@@ -32,6 +32,7 @@
 
 int vmProfOn = 0;
 int vmProfClasses = 0;
+int vmProfMethods = 0;
 
 #if (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
 void VmProfInit(void) {}
@@ -59,6 +60,7 @@ void VmProfInit(void) {
 	char *var = getenv("JAMIGAPROF");
 	if(!var) return;
 	vmProfClasses = (var[0] == 'c');	// JAMIGAPROF=classes: list loaded classes
+	vmProfMethods = (var[0] == 'm');
 	if(OpenDevice(TIMERNAME, UNIT_ECLOCK, (struct IORequest *)&profReq, 0)) return;
 	TimerBase = profReq.tr_node.io_Device;
 	profFreq = ReadEClock(&ev);

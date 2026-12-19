@@ -42,7 +42,9 @@
 #define PROF_COUNT	6
 
 extern int vmProfOn;
-extern int vmProfClasses;	/* JAMIGAPROF=classes: print each class read */
+extern int vmProfClasses;
+extern int vmProfMethods;	/* JAMIGAPROF=methods: count calls per method */
+void VmProfReportMethods(void *javaVM);	/* in gc.c */	/* JAMIGAPROF=classes: print each class read */
 
 void VmProfInit(void);
 int VmProfSwitch(int category);		/* returns the previous category */

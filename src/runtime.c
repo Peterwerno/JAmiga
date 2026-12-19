@@ -35,6 +35,7 @@
 #include <string.h>
 #include "config.h"
 #include "runtime.h"
+#include "vmprof.h"
 #include "jnienv.h"
 #include "class.h"
 #include "gc.h"
@@ -204,6 +205,8 @@ struct MethodFrame *CreateNewFrame(JNIEnv *env, struct MethodInfo *methodInfo) {
     HEAPHANDLE h = NULL;
     struct MethodFrame *retVal;
     int i;
+
+    if(vmProfMethods) methodInfo->profCalls++;
 
     // Reuse a released frame of this thread if one is big enough
     for(i = thrd->frameCacheCount - 1; i >= 0; i--) {

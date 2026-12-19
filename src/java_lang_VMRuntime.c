@@ -218,6 +218,7 @@ void JAmiga_java_lang_VMRuntime_exit(JNIEnv *env, struct MethodFrame *frame) {
     // Now browse all objects for more threads and (if not this thread)
     StopAllTasks(*vm);
     VmProfReport();
+    VmProfReportMethods(*vm);
 
     // Release memory
     Printf("Now calling finalizers\n");

@@ -93,6 +93,7 @@ struct JavaHeapDescriptor {
 	int entryCount;
         int lastEntry;
         int usedEntries;
+        int freeHead;       // first free handle (-1: none); a free entry keeps the next in its size field
         JNIEnv *env;
 	JAMIGALOCK lock;
         struct JavaEntity *entitiesByID;
