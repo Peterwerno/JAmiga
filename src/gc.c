@@ -138,6 +138,10 @@ int InitializeHeap(struct JNIInvokeInterface *vm, int minHeap, int maxHeap) {
  *
  * @param vm (struct JNIInvokeInterface *)
  */
+/* GC mark stack, see TagAsReached */
+static struct JavaHeapEntry **markStack = NULL;
+static int markSize = 0, markTop = 0;
+
 void DestructHeap(struct JNIInvokeInterface *vm) {
     struct JavaHeapDescriptor *jhd = (struct JavaHeapDescriptor *)vm->reserved0;
     int i;
@@ -149,6 +153,9 @@ void DestructHeap(struct JNIInvokeInterface *vm) {
         }
     }
     OSFreeMemory(jhd);
+    if(markStack) OSFreeMemory(markStack);
+    markStack = NULL;
+    markSize = markTop = 0;
 }
 
 /*void DestructHeap(struct JNIInvokeInterface *vm) {
@@ -901,21 +908,48 @@ int IsHeapEntry(struct JavaHeapDescriptor *heap, unsigned long pointer) {
  * @param heap (struct JavaHeapDescriptor *)
  * @param entry (struct JavaHeapEntry *)
  */
-void TagAsReached(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *entry) {
+/*
+ * Marking used to recurse into every reference: a linked list of a few
+ * thousand objects overflowed the 64 KB stack of a thread. Entries to
+ * scan now go onto a mark stack in memory; only if that cannot grow does
+ * marking recurse as before.
+ */
+static void ScanEntry(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *entry);
+
+static void MarkChild(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *child) {
+    if(child->status & MEM_STATUS_REACHED) return;
+    child->status |= MEM_STATUS_REACHED;
+    if(!(child->status & (MEM_STATUS_OBJECT | MEM_STATUS_CLASS | MEM_STATUS_ARRAY))) return;
+    if(markTop >= markSize) {
+        int newSize = markSize ? markSize * 2 : 1024;
+        struct JavaHeapEntry **newStack = OSAllocMemory(newSize * sizeof(struct JavaHeapEntry *));
+        if(!newStack) {
+            ScanEntry(heap, child);         // no memory: recurse
+            return;
+        }
+        if(markStack) {
+            CopyMem(markStack, newStack, markTop * sizeof(struct JavaHeapEntry *));
+            OSFreeMemory(markStack);
+        }
+        markStack = newStack;
+        markSize = newSize;
+    }
+    markStack[markTop++] = child;
+}
+
+/* Marks the references of an entry that is already marked */
+static void ScanEntry(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *entry) {
     int i;
     struct ObjectInfo *objInf;
     struct ArrayObjectInfo *arrInf;
     unsigned long *instanceVars;
-
-    if(entry->status & MEM_STATUS_REACHED) return;
-    entry->status |= MEM_STATUS_REACHED;
 
     if((entry->status & MEM_STATUS_OBJECT) || (entry->status & MEM_STATUS_CLASS)) {
         objInf = (struct ObjectInfo *)entry->address;
         instanceVars = (unsigned long *)((int)objInf + objInf->instanceVarStart);
         for(i=0; i<objInf->instanceVarCount; i++) {
             if(IsHeapEntry(heap, instanceVars[i]))
-                TagAsReached(heap, (struct JavaHeapEntry *)instanceVars[i]);
+                MarkChild(heap, (struct JavaHeapEntry *)instanceVars[i]);
         }
     }
     if(entry->status & MEM_STATUS_ARRAY) {
@@ -923,10 +957,18 @@ void TagAsReached(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *entry) 
         if(arrInf->flags & ARRAY_TYPE_REF) {
             instanceVars = (unsigned long *)((int)arrInf + arrInf->arrayStartOffset);
             for(i=0; i<arrInf->arrayLength; i++) {
-                if(instanceVars[i]) TagAsReached(heap, (struct JavaHeapEntry *)instanceVars[i]);
+                if(instanceVars[i]) MarkChild(heap, (struct JavaHeapEntry *)instanceVars[i]);
             }
         }
     }
+}
+
+void TagAsReached(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *entry) {
+    if(entry->status & MEM_STATUS_REACHED) return;
+    entry->status |= MEM_STATUS_REACHED;
+    ScanEntry(heap, entry);
+    while(markTop > 0)
+        ScanEntry(heap, markStack[--markTop]);
 }
 
 /*
