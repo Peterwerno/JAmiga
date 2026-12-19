@@ -34,6 +34,7 @@
 #include "jni.h"
 #include "runtime.h"
 #include "mnemonics.h"
+#include "jit.h"
 
 int debug=0;
 extern int lockCount;
@@ -1743,6 +1744,9 @@ void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame 
 	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
 	int addr, addr2;
 	int wide=0;
+#ifdef JAMIGA_JIT
+	int jitSkip = 0;
+#endif
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, method->clazz);
         struct MethodFrame *nextFrame;
         struct Task *task = FindTask(NULL);
@@ -1784,6 +1788,29 @@ void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame 
 			}
 		}
 		if(wide) wide--;
+
+#ifdef JAMIGA_JIT
+		// JIT: run native code where there is some; it returns at the first
+		// byte code it does not translate, which the interpreter then executes
+		if(jitEnabled) {
+			if(jitSkip)
+				jitSkip = 0;
+			else if(method->jitCode) {
+				if(!wide && !(method->jitEntry[frame->pc] & JIT_NOENTER)) {
+					JitRun(method, frame);
+					jitSkip = 1;
+					continue;
+				}
+			}
+			else if(method->jitState == 0) {
+				if(frame->pc == 0) method->jitCount++;
+				if(method->jitCount >= JIT_THRESHOLD) {
+					JitCompile(method);
+					if(method->jitCode) continue;
+				}
+			}
+		}
+#endif
 
 		// Trace output only when debugging: this ran before every byte code
 		if(debug) {
@@ -3121,7 +3148,10 @@ void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame 
 					break;
 				}
 
-				frame->stack[frame->stackPointer-2] -= frame->stack[frame->stackPointer-1];
+				// compare instead of subtracting: a - b overflows for large values
+				addr = (signed long)frame->stack[frame->stackPointer-2];
+				addr2 = (signed long)frame->stack[frame->stackPointer-1];
+				frame->stack[frame->stackPointer-2] = (addr < addr2) ? -1 : ((addr > addr2) ? 1 : 0);
 				frame->stackPointer--;
 
 			case JOP_IFEQ:
@@ -3167,8 +3197,12 @@ void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame 
 							if((signed long)addr2 >= 0) wide=1;
 							break;
 					}
-					if(wide)
+					if(wide) {
 						frame->pc += addr;
+#ifdef JAMIGA_JIT
+						if(addr < 0) method->jitCount++;
+#endif
+					}
 					else
 						frame->pc += 3;
 					wide = 0;
@@ -3178,6 +3212,9 @@ void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame 
 			case JOP_GOTO:
 				addr = (signed long)((signed short)((((unsigned short)method->code[frame->pc+1])<<8) | ((unsigned short)method->code[frame->pc+2])));
 				frame->pc += addr;
+#ifdef JAMIGA_JIT
+				if(addr < 0) method->jitCount++;
+#endif
 				break;
 
 			case JOP_JSR:
