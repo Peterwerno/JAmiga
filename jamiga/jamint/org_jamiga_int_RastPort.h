@@ -38,6 +38,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeSetColor(JNIEnv 
 // General drawing
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeMove(JNIEnv *env, jclass clazz, jint rastPortPtr, jint x, jint y);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDraw(JNIEnv *env, jclass clazz, jint rastPortPtr, jint x, jint y);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativePolyDraw(JNIEnv *env, jclass clazz, jint rastPortPtr, jintArray xy, jint nPoints);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeEraseRect(JNIEnv *env, jclass clazz, jint rastPortPtr, jint xmin, jint ymin, jint xmax, jint ymax);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeFlood(JNIEnv *env, jclass clazz, jint rastPortPtr, jint mode, jint x, jint y);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeRectFill(JNIEnv *env, jclass clazz, jint rastPortPtr, jint xmin, jint ymin, jint xmax, jint ymax);

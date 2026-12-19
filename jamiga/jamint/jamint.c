@@ -634,6 +634,13 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     },
     {
         "org/jamiga/intuition/RastPort",
+        "nativePolyDraw",
+        "(I[II)V",
+        &Java_org_jamiga_intuition_RastPort_nativePolyDraw,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
         "nativeEraseRect",
         "(IIIII)V",
         &Java_org_jamiga_intuition_RastPort_nativeEraseRect,

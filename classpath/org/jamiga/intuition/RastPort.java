@@ -206,6 +206,18 @@ public class RastPort {
     }
     
     /**
+     * Draws connected lines through a list of points with one native call
+     *
+     * @param xy (int[]) the points: x0, y0, x1, y1, ...
+     * @param nPoints (int) the number of points
+     */
+    public synchronized void polyDraw(int[] xy, int nPoints) {
+        if(rastPortPtr == 0 || nPoints < 1) return;
+        nativeMove(rastPortPtr, xy[0], xy[1]);
+        if(nPoints > 1) nativePolyDraw(rastPortPtr, xy, nPoints);
+    }
+    
+    /**
      * This method draws a certain String at the given position
      *
      * @param text (String) the text to print
@@ -339,6 +351,15 @@ public class RastPort {
      * @param y (int)
      */
     protected static native void nativeDraw(int rastPortPtr, int x, int y);
+    
+    /**
+     * Draws connected lines from the current position through the points
+     *
+     * @param rastPortPtr (int)
+     * @param xy (int[]) x0, y0, x1, y1, ...
+     * @param nPoints (int)
+     */
+    protected static native void nativePolyDraw(int rastPortPtr, int[] xy, int nPoints);
     
     /**
      * Erases a certain rectangle

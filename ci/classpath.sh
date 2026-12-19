@@ -49,5 +49,28 @@ echo "classes: $(find "$OUT" -name '*.class' | wc -l), size: $(du -sh "$OUT" | c
 # (classes.zip): needs no inflater, and the classic FFS allows only 30
 # characters per file name, which many class files exceed.
 rm -f "$ROOT/classes.zip"
-(cd "$OUT" && jar cf0M "$ROOT/classes.zip" .)
+# Data in start-up load order (ci/class-order.txt) so the VM reads the ZIP
+# front to back; central directory sorted by name (byte order), so the VM
+# need not sort its index.
+python3 - "$OUT" "$ROOT/classes.zip" "$ROOT/ci/class-order.txt" <<'PY'
+import os, sys, zipfile
+root, dest, order_file = sys.argv[1], sys.argv[2], sys.argv[3]
+names = []
+for d, _, files in os.walk(root):
+    for f in files:
+        names.append(os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/"))
+names.sort(key=lambda s: s.encode())
+first = []
+if os.path.exists(order_file):
+    have = set(names)
+    for line in open(order_file):
+        n = line.strip()
+        if n and not n.startswith("#") and n in have and n not in first:
+            first.append(n)
+rest = [n for n in names if n not in set(first)]
+with zipfile.ZipFile(dest, "w", zipfile.ZIP_STORED) as z:
+    for n in first + rest:
+        z.write(os.path.join(root, n), n)
+    z.filelist.sort(key=lambda i: i.filename.encode())
+PY
 echo "classes.zip: $(du -h "$ROOT/classes.zip" | cut -f1)"

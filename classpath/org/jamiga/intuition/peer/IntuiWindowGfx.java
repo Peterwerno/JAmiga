@@ -88,30 +88,76 @@ public class IntuiWindowGfx extends Graphics {
      */
     public void drawArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
         System.out.println("WindowGfx.drawArc");
-        
-        double sa = (double)startAngle * Math.PI / 180.0;
-        double angleStep = Math.PI / 180.0;
-        double radX = (double)width / 2.0;
-        double radY = (double)height / 2.0;
-        double centerX = (double)x + radX;
-        double centerY = (double)y + radY;
+        int[] xy = arcPoints(x, y, width, height, startAngle, arcAngle, false);
+        rastPort.polyDraw(xy, xy.length / 2);
+    }
 
+    /** sin(0..90 degrees) * 16384 */
+    private static final short[] SIN = {
+        0, 286, 572, 857, 1143, 1428, 1713, 1997, 2280, 2563,
+        2845, 3126, 3406, 3686, 3964, 4240, 4516, 4790, 5063, 5334,
+        5604, 5872, 6138, 6402, 6664, 6924, 7182, 7438, 7692, 7943,
+        8192, 8438, 8682, 8923, 9162, 9397, 9630, 9860, 10087, 10311,
+        10531, 10749, 10963, 11174, 11381, 11585, 11786, 11982, 12176, 12365,
+        12551, 12733, 12911, 13085, 13255, 13421, 13583, 13741, 13894, 14044,
+        14189, 14330, 14466, 14598, 14726, 14849, 14968, 15082, 15191, 15296,
+        15396, 15491, 15582, 15668, 15749, 15826, 15897, 15964, 16026, 16083,
+        16135, 16182, 16225, 16262, 16294, 16322, 16344, 16362, 16374, 16382,
+        16384
+    };
+
+    /**
+     * Points on an arc, integer arithmetic only (no floating point, which
+     * is slow on an Amiga without FPU). Points are about 2 pixels apart.
+     *
+     * @param withCenter (boolean) start and end at the centre (for fillArc)
+     * @return x0, y0, x1, y1, ... (int[])
+     */
+    private static int[] arcPoints(int x, int y, int width, int height, int startAngle, int arcAngle,
+                                   boolean withCenter) {
+        int r = Math.max(width, height) / 2;
+        int step = r > 0 ? 115 / r : 10;
+        if (step < 1) step = 1;
+        if (step > 10) step = 10;
+        int dir = 1;
         if (arcAngle < 0) {
-            angleStep = -angleStep;
+            dir = -1;
             arcAngle = -arcAngle;
         }
-        
-        // Java angles run counter-clockwise from 3 o'clock, screen y grows downwards
         if (arcAngle > 360) arcAngle = 360;
-        double dx = centerX + Math.cos(sa) * radX;
-        double dy = centerY - Math.sin(sa) * radY;
-        rastPort.move((int)dx, (int)dy);
-        for(int i=1; i<=arcAngle; i++) {
-            sa += angleStep;
-            dx = centerX + Math.cos(sa) * radX;
-            dy = centerY - Math.sin(sa) * radY;
-            rastPort.draw((int)dx, (int)dy);
+        int n = arcAngle / step + 2 + (withCenter ? 2 : 0);
+        int[] xy = new int[2 * n];
+        // centre in half pixels: centerX = x + width / 2.0
+        int cx2 = 2 * x + width;
+        int cy2 = 2 * y + height;
+        int k = 0;
+        if (withCenter) {
+            xy[k++] = cx2 >> 1;
+            xy[k++] = cy2 >> 1;
         }
+        // Java angles run counter-clockwise from 3 o'clock, screen y grows downwards
+        for (int a = 0; ; a += step) {
+            if (a > arcAngle) a = arcAngle;
+            // sin and cos from the table, written out here because a method
+            // call per point costs more than the rest of the loop
+            int d = (startAngle + dir * a) % 360;
+            if (d < 0) d += 360;
+            int s = d <= 90 ? SIN[d] : d <= 180 ? SIN[180 - d] : d <= 270 ? -SIN[d - 180] : -SIN[360 - d];
+            d += 90;
+            if (d >= 360) d -= 360;
+            int c = d <= 90 ? SIN[d] : d <= 180 ? SIN[180 - d] : d <= 270 ? -SIN[d - 180] : -SIN[360 - d];
+            xy[k++] = (cx2 * 16384 + c * width) >> 15;
+            xy[k++] = (cy2 * 16384 - s * height) >> 15;
+            if (a == arcAngle) break;
+        }
+        if (withCenter) {
+            xy[k++] = cx2 >> 1;
+            xy[k++] = cy2 >> 1;
+        }
+        if (k == xy.length) return xy;
+        int[] res = new int[k];
+        System.arraycopy(xy, 0, res, 0, k);
+        return res;
     }
     
     public boolean drawImage(Image image, int x, int y, java.awt.image.ImageObserver observer) {
@@ -269,29 +315,11 @@ public class IntuiWindowGfx extends Graphics {
         System.out.println("WindowGfx.fillArc");
         
         try {
-            double sa = (double)startAngle * Math.PI / 180.0;
-            double angleStep = Math.PI / 180.0;
-            double radX = (double)width / 2.0;
-            double radY = (double)height / 2.0;
-            double centerX = (double)x + radX;
-            double centerY = (double)y + radY;
-            
-            if (arcAngle < 0) {
-                angleStep = -angleStep;
-                arcAngle = -arcAngle;
-            }
-            if (arcAngle > 360) arcAngle = 360;
-            rastPort.areaInit(arcAngle + 4);
-            rastPort.areaMove((int)centerX, (int)centerY);
-            
-            for(int i=0; i<=arcAngle; i++) {
-                double dx = centerX + Math.cos(sa) * radX;
-                double dy = centerY - Math.sin(sa) * radY;
-                rastPort.areaDraw((int)dx, (int)dy);
-                sa += angleStep;
-            }
-            rastPort.areaDraw((int)centerX, (int)centerY);
-            
+            int[] xy = arcPoints(x, y, width, height, startAngle, arcAngle, true);
+            int n = xy.length / 2;
+            rastPort.areaInit(n + 4);
+            rastPort.areaMove(xy[0], xy[1]);
+            for (int i = 1; i < n; i++) rastPort.areaDraw(xy[2 * i], xy[2 * i + 1]);
             rastPort.areaEnd();
         }
         catch (IntuitionException ie) {}

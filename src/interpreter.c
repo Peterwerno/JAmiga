@@ -876,8 +876,11 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
     objClInfo = GetHeapAddress(*vm, objInf->clazz);
     newMethod = NULL;
 
+    // Inline cache: most call sites always see the same receiver class
+    if(cpRef->cacheClass == (void *)objInf->clazz) newMethod = (struct MethodInfo *)cpRef->cacheMethod;
+
     // Find Virtual Method
-    do {
+    if(!newMethod) do {
 //        Printf("Class object at: %lx (%s)\n", (int)objClInfo, objClInfo->className);
         min = 0;
         max = objClInfo->methodCount;
@@ -914,6 +917,15 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
         }
 
     } while(!newMethod);
+
+    if(!cpRef->cacheClass) {
+        Forbid();
+        if(!cpRef->cacheClass) {
+            cpRef->cacheMethod = newMethod;
+            cpRef->cacheClass = (void *)objInf->clazz;
+        }
+        Permit();
+    }
 
     // Create new method frame
     newFrame = CreateNewFrame(env, newMethod);
@@ -1767,6 +1779,8 @@ void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame 
 					(frame->pc <=method->exceptionTable[addr].endPC) &&
 					(IsExceptionHandler(env, method, method->exceptionTable[addr].catchType))) {
 					frame->pc = method->exceptionTable[addr].handlerPC;
+					// a handler starts with an empty operand stack
+					frame->stackPointer = 0;
 					frame->stack[frame->stackPointer++] = (unsigned long)thrd->exception;
 					thrd->exception = NULL;
 					break;

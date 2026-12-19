@@ -1037,13 +1037,14 @@ void SetGCEnvironment(JavaVM *vm, JNIEnv *env) {
  * sorted by name; adding one moved and compared every larger entry, which
  * made strcmp() the top item of the start-up profile. Now a hash table.
  */
-#define ENTITY_HASH_SIZE 2048
+#define ENTITY_HASH_SIZE 4096
 
 struct EntityHashEntry {
     struct EntityHashEntry *next;
     char *name;
     char *type;
     int id;
+    unsigned int hash;      // full hash: compared before the strings
 };
 
 static struct EntityHashEntry *entityHash[ENTITY_HASH_SIZE];
@@ -1053,7 +1054,30 @@ static unsigned int entityHashOf(const char *name, const char *type) {
     while(*name) h = h * 31 + (unsigned char)*name++;
     h = h * 31 + ':';
     while(*type) h = h * 31 + (unsigned char)*type++;
-    return h & (ENTITY_HASH_SIZE - 1);
+    return h;
+}
+
+/**
+ * Returns the ID of an entity that is already numbered, or -1 (unlike
+ * NumberEntity it never adds one, so name and type may be temporary)
+ */
+int FindEntityID(JavaVM *vm, const char *name, const char *type) {
+    struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)((*vm)->reserved0);
+    struct EntityHashEntry *e;
+    unsigned int hash;
+    int id = -1;
+
+    if(!name || !type) return -1;
+    hash = entityHashOf(name, type);
+    JAmigaLock(&(heap->lock));
+    for(e = entityHash[hash & (ENTITY_HASH_SIZE - 1)]; e; e = e->next) {
+        if(e->hash == hash && !strcmp(name, e->name) && !strcmp(type, e->type)) {
+            id = e->id;
+            break;
+        }
+    }
+    JAmigaUnlock(&(heap->lock));
+    return id;
 }
 
 int NumberEntity(JavaVM *vm, char *name, char *type) {
@@ -1070,8 +1094,8 @@ int NumberEntity(JavaVM *vm, char *name, char *type) {
     hash = entityHashOf(name, type);
 
     JAmigaLock(&(heap->lock));
-    for(e = entityHash[hash]; e; e = e->next) {
-        if(!strcmp(name, e->name) && !strcmp(type, e->type)) {
+    for(e = entityHash[hash & (ENTITY_HASH_SIZE - 1)]; e; e = e->next) {
+        if(e->hash == hash && !strcmp(name, e->name) && !strcmp(type, e->type)) {
             JAmigaUnlock(&(heap->lock));
             return e->id;
         }
@@ -1087,8 +1111,9 @@ int NumberEntity(JavaVM *vm, char *name, char *type) {
     e->name = name;
     e->type = type;
     e->id = id;
-    e->next = entityHash[hash];
-    entityHash[hash] = e;
+    e->hash = hash;
+    e->next = entityHash[hash & (ENTITY_HASH_SIZE - 1)];
+    entityHash[hash & (ENTITY_HASH_SIZE - 1)] = e;
 
     JAmigaUnlock(&(heap->lock));
     return id;
