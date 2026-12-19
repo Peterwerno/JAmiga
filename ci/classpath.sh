@@ -58,6 +58,65 @@ rep("  public void print (char[] charArray)\n  {\n    pw.print (charArray);\n  }
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# java.awt.KeyboardFocusManager: getCurrentKeyboardFocusManager() created
+# the manager unsynchronized, so when the window's event thread and main
+# asked at the same time each got its own one, and the loser threw
+# "SecurityException: ... isn't associated with the current thread group"
+# (TestGraphics start in vAmiga, about every second run). The map is now
+# only touched under its own lock, and the first manager stored wins.
+# (A synchronized static method deadlocked against the AWT start-up.)
+python3 - "$CP/java/awt/KeyboardFocusManager.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+def rep(old, new):
+    global s
+    assert old in s, old
+    s = s.replace(old, new, 1)
+rep("""    ThreadGroup currentGroup = Thread.currentThread ().getThreadGroup ();
+
+    if (currentKeyboardFocusManagers.get (currentGroup) == null)
+      setCurrentKeyboardFocusManager (null);
+
+    return (KeyboardFocusManager) currentKeyboardFocusManagers.get (currentGroup);""",
+"""    ThreadGroup currentGroup = Thread.currentThread ().getThreadGroup ();
+    Object manager;
+
+    synchronized (currentKeyboardFocusManagers)
+      {
+        manager = currentKeyboardFocusManagers.get (currentGroup);
+      }
+    if (manager != null)
+      return (KeyboardFocusManager) manager;
+
+    KeyboardFocusManager created = new DefaultKeyboardFocusManager ();
+    synchronized (currentKeyboardFocusManagers)
+      {
+        manager = currentKeyboardFocusManagers.get (currentGroup);
+        if (manager == null)
+          {
+            currentKeyboardFocusManagers.put (currentGroup, created);
+            manager = created;
+          }
+      }
+    return (KeyboardFocusManager) manager;""")
+rep("""    currentKeyboardFocusManagers.put (currentGroup, manager);
+  }""", """    synchronized (currentKeyboardFocusManagers)
+      {
+        currentKeyboardFocusManagers.put (currentGroup, manager);
+      }
+  }""")
+rep("""    KeyboardFocusManager managerForCallingThread
+      = (KeyboardFocusManager) currentKeyboardFocusManagers.get (currentGroup);""",
+"""    KeyboardFocusManager managerForCallingThread;
+    synchronized (currentKeyboardFocusManagers)
+      {
+        managerForCallingThread
+          = (KeyboardFocusManager) currentKeyboardFocusManagers.get (currentGroup);
+      }""")
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 # Source roots: Classpath library, reference VM classes, JAmiga classes.
 SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
 OUT=$ROOT/classpath-build

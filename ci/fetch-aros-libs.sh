@@ -23,7 +23,11 @@ bsdtar -xf "$ISO" -C "$TMP" 'Libs/mathieee*' Libs/diskfont.library Fonts C/AddBu
 mkdir -p "$DEST/../aros-rom"
 cp "$TMP"/boot/amiga/aros-rom.bin "$TMP"/boot/amiga/aros-ext.bin "$DEST/../aros-rom/"
 cp "$TMP"/Libs/*.library "$DEST/Libs/"
-cp -r "$TMP"/Fonts/. "$DEST/Fonts/"
+# Bitmap fonts only (one drawer per font): the outline and TrueType fonts
+# (.otag, TrueType/) are 46 MB that nothing in JAmiga needs
+for f in "$TMP"/Fonts/*; do
+  if [ -d "$f" ] && [ "$(basename "$f")" != TrueType ]; then cp -r "$f" "$DEST/Fonts/"; fi
+done
 cp "$TMP"/C/* "$DEST/C/"
 # Files from the ISO are read-only; FS-UAE would map that to write-
 # protected Amiga files that cannot be loaded or run, so make them normal.
