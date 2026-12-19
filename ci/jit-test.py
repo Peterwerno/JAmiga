@@ -52,7 +52,7 @@ class JitTarget(ctypes.Structure):
                 ("ivarStartOffset", ctypes.c_int), ("arrayLengthOffset", ctypes.c_int),
                 ("arrayStartOffset", ctypes.c_int), ("resolveField", RESOLVE_FIELD),
                 ("resolveConst", RESOLVE_CONST), ("ctx", ctypes.c_void_p),
-                ("invokeHelper", ctypes.c_ulong)]
+                ("invokeHelper", ctypes.c_ulong), ("opHelper", ctypes.c_ulong)]
 
 
 # ---------------------------------------------------------------- fake heap
@@ -173,7 +173,8 @@ def op_len(code, pc):
 SUPPORTED = set(range(0x00, 0x12)) - {0x0E, 0x0F} | set(range(0x15, 0x2E)) | set(range(0x36, 0x4F)) | \
     set(range(0x57, 0x60)) | {0x12, 0x13, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x4F, 0x50, 0x51, 0x52,
                               0x54, 0x55, 0x56, 0xB2, 0xB3, 0xB4, 0xB5, 0xBE} | {0x60, 0x64, 0x68, 0x6C, 0x70, 0x74, 0x78, 0x7A, 0x7C, 0x7E, 0x80, 0x82, 0x84,
-                              0x85, 0x88, 0x91, 0x92, 0x93} | set(range(0x99, 0xA8)) | {0xC6, 0xC7, 0xAA, 0xAB}
+                              0x85, 0x88, 0x91, 0x92, 0x93} | set(range(0x99, 0xA8)) | {0xC6, 0xC7, 0xAA, 0xAB} | \
+    {0x53, 0x61, 0x65, 0x75, 0x7F, 0x81, 0x83, 0x94}
 
 
 def reference(code, locals_, stack, heap, max_steps=100000):
@@ -278,6 +279,21 @@ def reference(code, locals_, stack, heap, max_steps=100000):
             S.append(s32(r))
         elif op == 0x74:
             S.append(s32(-s32(S.pop())))
+        elif op in (0x61, 0x65, 0x7F, 0x81, 0x83, 0x94):
+            bl = S.pop(); bh = S.pop(); al = S.pop(); ah = S.pop()
+            a = (ah << 32) | al
+            b = (bh << 32) | bl
+            if op == 0x94:
+                sa = a - (1 << 64) if a >> 63 else a
+                sb = b - (1 << 64) if b >> 63 else b
+                S.append(1 if sa > sb else (M32 if sa < sb else 0))
+            else:
+                r = {0x61: a + b, 0x65: a - b, 0x7F: a & b, 0x81: a | b, 0x83: a ^ b}[op] & ((1 << 64) - 1)
+                S += [r >> 32, r & M32]
+        elif op == 0x75:
+            l = S.pop(); h = S.pop()
+            r = (-((h << 32) | l)) & ((1 << 64) - 1)
+            S += [r >> 32, r & M32]
         elif op == 0x84:
             d = struct.unpack(">h", bytes(code[p + 3:p + 5]))[0] if wide else struct.unpack("b", bytes([code[p + 2]]))[0]
             L[n] = s32(s32(L[n]) + d)
@@ -593,7 +609,7 @@ def heap_op(r, a):
         handle(kind)
         index(lens[kind])
         value(kind == 4)
-        a.op([r.choice([0x4F, 0x51]), 0x54, 0x55, 0x56, r.choice([0x50, 0x52])][kind])
+        a.op([r.choice([0x4F, 0x51, 0x53]), 0x54, 0x55, 0x56, r.choice([0x50, 0x52])][kind])
         return 0
     if k < 0.5:
         handle(kind)
@@ -672,8 +688,26 @@ def rnd_program(r, length):
             a.op(k)
             depth += {0x57: -1, 0x58: -2, 0x59: 1, 0x5A: 1, 0x5B: 1, 0x5C: 2, 0x5D: 2, 0x5E: 2, 0x5F: 0}[k]
         elif c < 0.84:
-            # long round trip: i2l, l2i, lstore/lload
-            if r.random() < 0.5:
+            # long round trip: i2l, l2i, lstore/lload, long arithmetic
+            k = r.random()
+            if k < 0.4:
+                lop = r.choice([0x61, 0x65, 0x7F, 0x81, 0x83, 0x94])
+                hi = r.random() < 0.5
+                if r.random() < 0.5:
+                    a.op(0x57, 0x16, r.randrange(NLOCALS - 1))   # pop, lload
+                else:
+                    a.op(0x85)
+                if hi:   # dup2, ladd: doubles the value, with a carry into the high word
+                    a.op(0x5C, 0x61)
+                if r.random() < 0.5:
+                    a.op(0x16, r.randrange(NLOCALS - 1), lop)   # lload: any 64 bit value
+                else:
+                    a.op(0x15, r.randrange(NLOCALS), 0x85, lop)
+                if lop != 0x94:
+                    a.op(0x88)
+            elif k < 0.5:
+                a.op(0x85, 0x75, 0x88)
+            elif r.random() < 0.5:
                 a.op(0x85, 0x88)
             else:
                 n = r.randrange(NLOCALS - 1)

@@ -87,6 +87,8 @@
 struct ConstPoolClassContent {	// Structure for constPool "CLASS" entries
 	unsigned short nameIndex;
         struct ClassInfo *clInfo;
+        // new: the class (jclass) once it is completely loaded
+        void * volatile classHandle;
 };
 
 struct ConstPoolRefContent {		// Structure for constPool Reference entries
@@ -97,6 +99,8 @@ struct ConstPoolRefContent {		// Structure for constPool Reference entries
         // (written once: method first, then class)
         void * volatile cacheClass;
         void * volatile cacheMethod;
+        // invokespecial: the method it calls (the same for every call)
+        void * volatile specialMethod;
 };
 
 struct ConstPoolStringContent {

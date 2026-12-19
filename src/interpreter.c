@@ -1056,7 +1056,10 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
     objClInfo = GetHeapAddress(*vm, method->clazz);
     objClInfo = GetHeapAddress(*vm, objClInfo->superClass);
 
-    if((mthClass->accessFlags & CLASS_FLAG_SUPER) && IsSuperclass(env, method->clazz, clazz) && (strcmp((char *)searchMethod->name, "<init>") !=0)) {
+    // The method only depends on this constant pool entry: look it up once
+    if(cpRef->specialMethod)
+        newMethod = (struct MethodInfo *)cpRef->specialMethod;
+    else if((mthClass->accessFlags & CLASS_FLAG_SUPER) && IsSuperclass(env, method->clazz, clazz) && (strcmp((char *)searchMethod->name, "<init>") !=0)) {
         newMethod = NULL;
         // Find Virtual Method
         do {
@@ -1098,6 +1101,7 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
     }
     else
         newMethod = searchMethod;
+    cpRef->specialMethod = newMethod;
 
     // Create new method frame
     newFrame = CreateNewFrame(env, newMethod);
@@ -1507,11 +1511,18 @@ jobject Jop_New(JNIEnv *env, struct MethodInfo *method, int index) {
 		return retVal;
 	}
 
-	clazz = (*env)->FindClass(env, (char *)clInf->constPool[classCP->nameIndex].content);
+	// FindClass by name cost about 1,200 cycles on every "new"
+	clazz = (jclass)classCP->classHandle;
 	if(!clazz) {
+		struct ClassInfo *newInf;
+		clazz = (*env)->FindClass(env, (char *)clInf->constPool[classCP->nameIndex].content);
+		if(!clazz) {
         Printf("Interpreter.exception.67\n");
-		RaiseException(env, "java/lang/ClassNotFoundException", NULL);
-		return retVal;
+			RaiseException(env, "java/lang/ClassNotFoundException", NULL);
+			return retVal;
+		}
+		newInf = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+		if(newInf && (newInf->status & CLASS_STATUS_NUMBERED)) classCP->classHandle = clazz;
 	}
 
 	retVal = (*env)->AllocObject(env, clazz);
@@ -3151,7 +3162,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					else if(((double *)&frame->stack[frame->stackPointer-4])[0] == ((double *)&frame->stack[frame->stackPointer-2])[0])
 						frame->stack[frame->stackPointer-4] = 0;
 					else
-						frame->stack[frame->stackPointer-4] = (method->code[frame->pc] == JOP_FCMPL)?0xFFFFFFFF:1;
+						frame->stack[frame->stackPointer-4] = (method->code[frame->pc] == JOP_DCMPL)?0xFFFFFFFF:1;
 					frame->stackPointer-=3;
 				}
 				frame->pc++;

@@ -92,6 +92,11 @@ struct JitTarget {
 	   helper did not make the call). env is the fifth argument of jitEnter,
 	   kept in A5. */
 	unsigned long invokeHelper;
+
+	/* Other byte codes that need the VM (see IsHelperOp in jitemit.c),
+	   0 = leave them to the interpreter. Same calling convention as
+	   invokeHelper; the helper also sets frame->pc behind the byte code. */
+	unsigned long opHelper;
 };
 
 struct JitStats {

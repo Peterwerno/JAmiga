@@ -65,10 +65,13 @@ enum {
 	OP_IALOAD = 0x2E, OP_LALOAD = 0x2F, OP_FALOAD = 0x30, OP_DALOAD = 0x31, OP_AALOAD = 0x32,
 	OP_BALOAD = 0x33, OP_CALOAD = 0x34, OP_SALOAD = 0x35,
 	OP_IASTORE = 0x4F, OP_LASTORE = 0x50, OP_FASTORE = 0x51, OP_DASTORE = 0x52,
-	OP_BASTORE = 0x54, OP_CASTORE = 0x55, OP_SASTORE = 0x56,
+	OP_AASTORE = 0x53, OP_BASTORE = 0x54, OP_CASTORE = 0x55, OP_SASTORE = 0x56,
 	OP_GETSTATIC = 0xB2, OP_PUTSTATIC = 0xB3, OP_GETFIELD = 0xB4, OP_PUTFIELD = 0xB5,
-	OP_ARRAYLENGTH = 0xBE
+	OP_ARRAYLENGTH = 0xBE,
+	OP_LADD = 0x61, OP_LSUB = 0x65, OP_LNEG = 0x75, OP_LAND = 0x7F, OP_LOR = 0x81,
+	OP_LXOR = 0x83, OP_LCMP = 0x94
 };
+
 
 /* 68k condition codes */
 #define CC_HS 0x4
@@ -275,6 +278,57 @@ static void EmitArrayAddr(struct Emit *e, struct Stub *s, const struct JitTarget
 	StubBranch(e, s, CC_HS);                      /* bhs.s stub (also index < 0) */
 	w16(e, 0xD1E8); w16(e, t->arrayStartOffset);  /* adda.l start(a0),a0 */
 	while(shift-- > 0) w16(e, 0xD281);            /* add.l d1,d1 */
+}
+
+/*
+ * Byte codes that native code hands to target->opHelper (long multiply,
+ * divide and shifts, float and double, object creation, type checks,
+ * monitors, athrow, ldc of strings and ldc2_w).
+ */
+static int IsHelperOp(int op) {
+	switch(op) {
+		case 0x12: case 0x13: case 0x14:             /* ldc, ldc_w, ldc2_w */
+		case 0x62: case 0x63: case 0x66: case 0x67:  /* fadd dadd fsub dsub */
+		case 0x69: case 0x6A: case 0x6B:             /* lmul fmul dmul */
+		case 0x6D: case 0x6E: case 0x6F:             /* ldiv fdiv ddiv */
+		case 0x71: case 0x72: case 0x73:             /* lrem frem drem */
+		case 0x76: case 0x77:                        /* fneg dneg */
+		case 0x79: case 0x7B: case 0x7D:             /* lshl lshr lushr */
+		case 0x86: case 0x87: case 0x89: case 0x8A:  /* i2f i2d l2f l2d */
+		case 0x8B: case 0x8C: case 0x8D: case 0x8E:  /* f2i f2l f2d d2i */
+		case 0x8F: case 0x90:                        /* d2l d2f */
+		case 0x95: case 0x96: case 0x97: case 0x98:  /* fcmpl fcmpg dcmpl dcmpg */
+		case 0xBB: case 0xBC: case 0xBD:             /* new newarray anewarray */
+		case 0xBF: case 0xC0: case 0xC1:             /* athrow checkcast instanceof */
+		case 0xC2: case 0xC3:                        /* monitorenter monitorexit */
+			return 1;
+	}
+	return 0;
+}
+
+/*
+ * Call of a C helper long f(void *env, frame, long pc) with the frame's
+ * stack pointer up to date; 0: go on (A3 reloaded from the frame),
+ * otherwise leave through the raw exit (the helper set the frame).
+ */
+static void EmitHelperCall(struct Emit *e, unsigned long helper, int pc, int rawExitPos) {
+	w16(e, 0x220B);                               /* move.l a3,d1 */
+	w16(e, 0x92AC); w16(e, JIT_FRAME_STACK);      /* sub.l stack(a4),d1 */
+	w16(e, 0xE481);                               /* asr.l #2,d1 */
+	w16(e, 0x2941); w16(e, JIT_FRAME_STACKPTR);   /* move.l d1,stackPointer(a4) */
+	w16(e, 0x2F3C); w32(e, (unsigned long)pc);    /* move.l #pc,-(sp) */
+	w16(e, 0x2F0C);                               /* move.l a4,-(sp) */
+	w16(e, 0x2F0D);                               /* move.l a5,-(sp) */
+	w16(e, 0x4EB9); w32(e, helper);               /* jsr helper */
+	w16(e, 0x4FEF); w16(e, 0x000C);               /* lea 12(sp),sp */
+	w16(e, 0x4A80);                               /* tst.l d0 */
+	w16(e, 0x6704);                               /* beq.s continue */
+	w16(e, 0x6000);                               /* bra.w raw exit */
+	w16(e, (rawExitPos - e->pos) & 0xFFFF);
+	w16(e, 0x266C); w16(e, JIT_FRAME_STACK);      /* continue: movea.l stack(a4),a3 */
+	w16(e, 0x202C); w16(e, JIT_FRAME_STACKPTR);   /* move.l stackPointer(a4),d0 */
+	w16(e, 0xE588);                               /* lsl.l #2,d0 */
+	w16(e, 0xD7C0);                               /* adda.l d0,a3 */
 }
 
 struct Fixup {
@@ -735,7 +789,10 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 				unsigned long v;
 				int idx = (op == OP_LDC) ? p[1] : (int)rd16u(p + 1);
 				if(!target->resolveConst || !target->resolveConst(target->ctx, idx, &v)) {
-					handled = 0;
+					if(target->opHelper)               /* strings, classes */
+						EmitHelperCall(e, target->opHelper, pc, rawExitPos);
+					else
+						handled = 0;
 					break;
 				}
 				EmitPushConst(e, (long)v);
@@ -779,12 +836,13 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 				break;
 			}
 
-			case OP_IASTORE: case OP_FASTORE:
+			case OP_IASTORE: case OP_FASTORE: case OP_AASTORE:
 			case OP_BASTORE: case OP_CASTORE: case OP_SASTORE: {
 				struct Stub st;
 				st.n = 0;
+				/* aastore: the interpreter does not check the element type either */
 				EmitArrayAddr(e, &st, target, -12,
-				              (op == OP_BASTORE) ? 0 : (op == OP_IASTORE || op == OP_FASTORE) ? 2 : 1);
+				              (op == OP_BASTORE) ? 0 : (op == OP_CASTORE || op == OP_SASTORE) ? 1 : 2);
 				if(op == OP_BASTORE) {
 					w16(e, 0x11AB); w16(e, 0xFFFF); w16(e, 0x1800);  /* move.b -1(a3),0(a0,d1.l) */
 				}
@@ -949,6 +1007,48 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 				break;
 			}
 
+			case OP_LADD: case OP_LSUB: case OP_LAND: case OP_LOR: case OP_LXOR:
+				w16(e, I_POP_D(1));                           /* low b */
+				w16(e, I_POP_D(0));                           /* high b */
+				w16(e, I_POP_D(3));                           /* low a */
+				w16(e, I_POP_D(2));                           /* high a */
+				switch(op) {
+					case OP_LADD: w16(e, 0xD681); w16(e, 0xD580); break;  /* add.l d1,d3; addx.l d0,d2 */
+					case OP_LSUB: w16(e, 0x9681); w16(e, 0x9580); break;  /* sub.l d1,d3; subx.l d0,d2 */
+					case OP_LAND: w16(e, 0xC681); w16(e, 0xC480); break;  /* and.l */
+					case OP_LOR:  w16(e, 0x8681); w16(e, 0x8480); break;  /* or.l */
+					default:      w16(e, 0xB383); w16(e, 0xB182); break;  /* eor.l */
+				}
+				w16(e, I_PUSH_D(2));
+				w16(e, I_PUSH_D(3));
+				break;
+
+			case OP_LNEG:
+				w16(e, I_POP_D(1));                           /* low */
+				w16(e, I_POP_D(0));                           /* high */
+				w16(e, 0x4481);                               /* neg.l d1 */
+				w16(e, 0x4080);                               /* negx.l d0 */
+				w16(e, I_PUSH_D(0));
+				w16(e, I_PUSH_D(1));
+				break;
+
+			case OP_LCMP:
+				w16(e, I_POP_D(1)); w16(e, I_POP_D(0));       /* b: d0:d1 */
+				w16(e, I_POP_D(3)); w16(e, I_POP_D(2));       /* a: d2:d3 */
+				w16(e, 0xB480);                               /* cmp.l d0,d2 (signed high) */
+				w16(e, 0x6D0C);                               /* blt.s less */
+				w16(e, 0x6E0E);                               /* bgt.s greater */
+				w16(e, 0xB681);                               /* cmp.l d1,d3 (unsigned low) */
+				w16(e, 0x6506);                               /* bcs.s less */
+				w16(e, 0x6208);                               /* bhi.s greater */
+				w16(e, I_MOVEQ(0, 0));
+				w16(e, 0x6006);                               /* bra.s done */
+				w16(e, I_MOVEQ(0, -1));                       /* less */
+				w16(e, 0x6002);                               /* bra.s done */
+				w16(e, I_MOVEQ(0, 1));                        /* greater */
+				w16(e, I_PUSH_D(0));                          /* done */
+				break;
+
 			case OP_INVOKEVIRTUAL:
 			case OP_INVOKESPECIAL:
 			case OP_INVOKESTATIC:
@@ -957,26 +1057,14 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 					handled = 0;
 					break;
 				}
-				w16(e, 0x220B);                               /* move.l a3,d1 */
-				w16(e, 0x92AC); w16(e, JIT_FRAME_STACK);      /* sub.l stack(a4),d1 */
-				w16(e, 0xE481);                               /* asr.l #2,d1 */
-				w16(e, 0x2941); w16(e, JIT_FRAME_STACKPTR);   /* move.l d1,stackPointer(a4) */
-				w16(e, 0x2F3C); w32(e, (unsigned long)pc);    /* move.l #pc,-(sp) */
-				w16(e, 0x2F0C);                               /* move.l a4,-(sp) */
-				w16(e, 0x2F0D);                               /* move.l a5,-(sp) */
-				w16(e, 0x4EB9); w32(e, target->invokeHelper); /* jsr helper */
-				w16(e, 0x4FEF); w16(e, 0x000C);               /* lea 12(sp),sp */
-				w16(e, 0x4A80);                               /* tst.l d0 */
-				w16(e, 0x6704);                               /* beq.s continue */
-				w16(e, 0x6000);                               /* bra.w raw exit */
-				w16(e, (rawExitPos - e->pos) & 0xFFFF);
-				w16(e, 0x266C); w16(e, JIT_FRAME_STACK);      /* continue: movea.l stack(a4),a3 */
-				w16(e, 0x202C); w16(e, JIT_FRAME_STACKPTR);   /* move.l stackPointer(a4),d0 */
-				w16(e, 0xE588);                               /* lsl.l #2,d0 */
-				w16(e, 0xD7C0);                               /* adda.l d0,a3 */
+				EmitHelperCall(e, target->invokeHelper, pc, rawExitPos);
 				break;
 
 			default:
+				if(target->opHelper && !wide && IsHelperOp(op)) {
+					EmitHelperCall(e, target->opHelper, pc, rawExitPos);
+					break;
+				}
 				handled = 0;
 				break;
 		}
