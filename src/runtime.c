@@ -159,12 +159,22 @@ struct MethodInfo *FindVirtualMethod(JNIEnv *env, struct MethodInfo *nameAndType
 	if(ntClass && (ntClass->status & CLASS_STATUS_NUMBERED)) id = nameAndType->entityID;
 	clInfo = (struct ClassInfo *)GetHeapAddress(*vm, objInf->clazz);
 	while(clInfo) {
-		for(i=0; i<clInfo->methodCount; i++) {
-			if((id >= 0) && (clInfo->status & CLASS_STATUS_NUMBERED)) {
-				if(clInfo->methods[i].entityID == id) return &(clInfo->methods[i]);
+		if((id >= 0) && (clInfo->status & CLASS_STATUS_NUMBERED)) {
+			// numbered classes keep their methods sorted by entity ID
+			int lo = 0, hi = clInfo->methodCount - 1;
+			while(lo <= hi) {
+				int mid = (lo + hi) >> 1;
+				int mid_id = clInfo->methods[mid].entityID;
+				if(mid_id == id) return &(clInfo->methods[mid]);
+				if(mid_id < id) lo = mid + 1;
+				else hi = mid - 1;
 			}
-			else if(!strcmp(clInfo->methods[i].name, nameAndType->name) && !strcmp(clInfo->methods[i].type, nameAndType->type)) {
-				return &(clInfo->methods[i]);
+		}
+		else {
+			for(i=0; i<clInfo->methodCount; i++) {
+				if(!strcmp(clInfo->methods[i].name, nameAndType->name) && !strcmp(clInfo->methods[i].type, nameAndType->type)) {
+					return &(clInfo->methods[i]);
+				}
 			}
 		}
 		if(clInfo->superClass)
@@ -186,7 +196,11 @@ struct MethodInfo *FindVirtualMethod(JNIEnv *env, struct MethodInfo *nameAndType
 struct MethodFrame *CreateNewFrame(JNIEnv *env, struct MethodInfo *methodInfo) {
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
     struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
-    int size = sizeof(struct MethodFrame) + (methodInfo->maxStack + methodInfo->maxLocals + 20) * 4;
+    // Native methods have no maxLocals/maxStack: their arguments and result
+    // use the 10 spare slots. Byte code needs only a small reserve (the
+    // interpreter's overflow check runs after a push).
+    int pad = (methodInfo->flags & METHOD_FLAG_NATIVE) ? 10 : 2;
+    int size = sizeof(struct MethodFrame) + (methodInfo->maxStack + methodInfo->maxLocals + 2 * pad) * 4;
     HEAPHANDLE h = NULL;
     struct MethodFrame *retVal;
     int i;
@@ -213,14 +227,14 @@ struct MethodFrame *CreateNewFrame(JNIEnv *env, struct MethodInfo *methodInfo) {
     retVal->pc = 0;
     retVal->stackPointer = 0;
     retVal->locals = (unsigned long *)((int)retVal + sizeof(struct MethodFrame));
-    retVal->stack = (unsigned long *)((int)retVal + sizeof(struct MethodFrame) + 4 * (methodInfo->maxLocals + 10));
+    retVal->stack = (unsigned long *)((int)retVal + sizeof(struct MethodFrame) + 4 * (methodInfo->maxLocals + pad));
 
-    for(i=0; i<methodInfo->maxLocals + 10; retVal->locals[i++] = 0);
-    for(i=0; i<methodInfo->maxStack + 10; retVal->stack[i++] = 0);
+    // locals and stack are contiguous
+    for(i=0; i<methodInfo->maxLocals + methodInfo->maxStack + 2 * pad; retVal->locals[i++] = 0);
 
     // Sizes last: the GC scans locals and stack of every frame
-    retVal->localSize = methodInfo->maxLocals + 10;
-    retVal->stackSize = methodInfo->maxStack + 10;
+    retVal->localSize = methodInfo->maxLocals + pad;
+    retVal->stackSize = methodInfo->maxStack + pad;
 
     return retVal;
 }

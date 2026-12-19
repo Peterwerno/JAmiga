@@ -93,6 +93,10 @@ struct ConstPoolRefContent {		// Structure for constPool Reference entries
 	unsigned short classIndex;
 	unsigned short nameAndTypeIndex;
         void *reference;                // A pointer to the resolved method, or field
+        // invokevirtual: the method found for the first receiver class
+        // (written once: method first, then class)
+        void * volatile cacheClass;
+        void * volatile cacheMethod;
 };
 
 struct ConstPoolStringContent {

@@ -190,8 +190,9 @@ void *FindNativeMethod(JavaVM *vm, char *className, char *methodName, char *type
 
 	for(i=0; i<libs->openLibraries; i++) {
 		for(j=0; j<libs->libraries[i].nativeInfo->numberOfMethods; j++) {
-			if(!strcmp(className, libs->libraries[i].nativeInfo->methods[j].className) &&
-				!strcmp(methodName, libs->libraries[i].nativeInfo->methods[j].methodName) &&
+			// method name first: class names share long prefixes
+			if(!strcmp(methodName, libs->libraries[i].nativeInfo->methods[j].methodName) &&
+				!strcmp(className, libs->libraries[i].nativeInfo->methods[j].className) &&
 				!strcmp(type, libs->libraries[i].nativeInfo->methods[j].methodDescriptor)) {
 				if(flags) *flags = libs->libraries[i].nativeInfo->methods[j].flags;
 //                                printf("Native method %s %s found\n", methodName, type);

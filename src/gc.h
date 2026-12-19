@@ -149,6 +149,7 @@ void RunVMGC(JavaVM *vm);
 
 // Methods that handle the class's methods and variables into numbers
 int NumberEntity(JavaVM *vm, char *name, char *type);
+int FindEntityID(JavaVM *vm, const char *name, const char *type);
 
 #endif
 

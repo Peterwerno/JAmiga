@@ -28,6 +28,7 @@
  */
 
 #include <string.h>
+#include <stdlib.h>
 #include "config.h"
 #include "jni.h"
 #include "class.h"
@@ -68,6 +69,16 @@ int CountStaticFields(unsigned char *buf, int fieldCount) {
 	}
 
 	return retVal;
+}
+
+static int CompareFieldIDs(const void *a, const void *b) {
+    int x = ((const struct FieldInfo *)a)->entityID, y = ((const struct FieldInfo *)b)->entityID;
+    return (x > y) - (x < y);
+}
+
+static int CompareMethodIDs(const void *a, const void *b) {
+    int x = ((const struct MethodInfo *)a)->entityID, y = ((const struct MethodInfo *)b)->entityID;
+    return (x > y) - (x < y);
 }
 
 /**
@@ -129,34 +140,15 @@ void NumberClass(JNIEnv *env, struct ClassInfo *clazz) {
             clazz->classVars[i].entityID = NumberEntity(vm, clazz->classVars[i].name, clazz->classVars[i].type);
         }
 
-        // Finally, sort by ID (COME BACK !!!!)
-        for(i=0; i<clazz->instanceVarCount-1; i++) {
-            for(j=i+1; j<clazz->instanceVarCount; j++) {
-                if(clazz->instanceVars[i].entityID > clazz->instanceVars[j].entityID) {
-                    struct FieldInfo copy = clazz->instanceVars[i];
-                    clazz->instanceVars[i] = clazz->instanceVars[j];
-                    clazz->instanceVars[j] = copy;
-                }
-            }
-        }
-        for(i=0; i<clazz->classVarCount-1; i++) {
-            for(j=i+1; j<clazz->classVarCount; j++) {
-                if(clazz->classVars[i].entityID > clazz->classVars[j].entityID) {
-                    struct FieldInfo copy = clazz->classVars[i];
-                    clazz->classVars[i] = clazz->classVars[j];
-                    clazz->classVars[j] = copy;
-                }
-            }
-        }
-        for(i=0; i<clazz->methodCount-1; i++) {
-            for(j=i+1; j<clazz->methodCount; j++) {
-                if(clazz->methods[i].entityID > clazz->methods[j].entityID) {
-                    struct MethodInfo copy = clazz->methods[i];
-                    clazz->methods[i] = clazz->methods[j];
-                    clazz->methods[j] = copy;
-                }
-            }
-        }
+        // Finally, sort by ID (the interpreter looks methods up by binary
+        // search). qsort instead of an exchange sort: classes have up to
+        // a few hundred methods.
+        if(clazz->instanceVarCount > 1)
+            qsort(clazz->instanceVars, clazz->instanceVarCount, sizeof(struct FieldInfo), CompareFieldIDs);
+        if(clazz->classVarCount > 1)
+            qsort(clazz->classVars, clazz->classVarCount, sizeof(struct FieldInfo), CompareFieldIDs);
+        if(clazz->methodCount > 1)
+            qsort(clazz->methods, clazz->methodCount, sizeof(struct MethodInfo), CompareMethodIDs);
 
         // Now number the const pool array
         for(i=1; i<clazz->constPoolCount; i++) {
@@ -369,6 +361,8 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			((struct ConstPoolRefContent *)retVal->constPool[i].content)->classIndex = readWordFromClass(&bufReader);
 			((struct ConstPoolRefContent *)retVal->constPool[i].content)->nameAndTypeIndex = readWordFromClass(&bufReader);
                         ((struct ConstPoolRefContent *)retVal->constPool[i].content)->reference = NULL;
+                        ((struct ConstPoolRefContent *)retVal->constPool[i].content)->cacheClass = NULL;
+                        ((struct ConstPoolRefContent *)retVal->constPool[i].content)->cacheMethod = NULL;
 			len = 1;
 			break;
 

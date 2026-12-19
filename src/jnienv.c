@@ -1346,12 +1346,16 @@ jmethodID J_GetMethodID(JNIEnv *env, jclass clazz, const char *name, const char 
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	int i;
+	// numbered classes: compare entity IDs instead of two strcmp per method
+	int id = FindEntityID(vm, name, sig);
 
 	// Find method in the selected class:
 	while(clInfo) {
+		int numbered = (clInfo->status & CLASS_STATUS_NUMBERED) != 0;
 		for(i=0; i<clInfo->methodCount; i++) {
 			if((clInfo->methods[i].flags & METHOD_FLAG_STATIC) == 0) {
-				if(!strcmp(clInfo->methods[i].name, name) && !strcmp(clInfo->methods[i].type, sig)) return (jmethodID)&(clInfo->methods[i]);
+				if(numbered ? (id >= 0 && clInfo->methods[i].entityID == id) :
+				   (!strcmp(clInfo->methods[i].name, name) && !strcmp(clInfo->methods[i].type, sig))) return (jmethodID)&(clInfo->methods[i]);
 			}
 		}
 		if(clInfo->superClass)
@@ -3937,10 +3941,13 @@ jmethodID J_GetStaticMethodID(JNIEnv *env, jclass clazz, const char *name, const
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	int i;
+	int id = FindEntityID(vm, name, sig);
+	int numbered = (clInfo->status & CLASS_STATUS_NUMBERED) != 0;
 
 	for(i=0; i<clInfo->methodCount; i++) {
 		if(clInfo->methods[i].flags & METHOD_FLAG_STATIC) {
-			if(!strcmp(clInfo->methods[i].name, name) && !strcmp(clInfo->methods[i].type, sig)) return (jmethodID)(&clInfo->methods[i]);
+			if(numbered ? (id >= 0 && clInfo->methods[i].entityID == id) :
+			   (!strcmp(clInfo->methods[i].name, name) && !strcmp(clInfo->methods[i].type, sig))) return (jmethodID)(&clInfo->methods[i]);
 		}
 	}
         // Check superclasses
