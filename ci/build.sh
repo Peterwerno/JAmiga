@@ -45,6 +45,7 @@ case "$TARGET" in
   m68k-*)
     if (cd "$ROOT/src" && gcc -noixemul -o "$ROOT/out/java.sym" *.o -lm) >/dev/null 2>&1; then
       "$TARGET-nm" -n "$ROOT/out/java.sym" > "$ROOT/out/java.syms" 2>/dev/null
+      "$TARGET-objdump" -d "$ROOT/out/java.sym" > "$ROOT/out/java.dis" 2>/dev/null
       "$TARGET-objdump" -h "$ROOT/out/java.sym" 2>/dev/null | head -12
     fi ;;
 esac

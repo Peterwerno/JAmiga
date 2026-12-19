@@ -1,0 +1,68 @@
+/*
+ * File:    src/jit.h
+ * Project: JAmiga
+ *
+ * Copyright (C) 2026 Peter Werno
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, see
+ * <https://www.gnu.org/licenses/>.
+ *
+ * Peter Werno <pwerno@gmx.de>
+ *
+ */
+
+/*
+ * JIT compiler for 68k (classic AmigaOS, 68000 and 68020+ in one binary).
+ *
+ * The interpreter counts method calls and backward branches per method.
+ * At JIT_THRESHOLD the method is translated (jitemit.c); afterwards the
+ * interpreter enters the native code wherever it is about to execute a
+ * byte code that has native code, and the native code returns to the
+ * interpreter at the first byte code it does not translate.
+ *
+ * Environment variable JAMIGAJIT, comma separated options:
+ *   off or 0   JIT disabled
+ *   68000      generate 68000 code even on a 68020+ (for testing)
+ *   <n>        code cache size in KB (default 128)
+ *   v          print every translated method
+ */
+
+#ifndef JAMIGA_JIT_H
+#define JAMIGA_JIT_H
+
+#include "config.h"
+
+#if (JA_TARGETOS == JA_CLASSIC) && defined(JA_USE_JIT) && defined(__mc68000__)
+#define JAMIGA_JIT 1
+#endif
+
+#ifdef JAMIGA_JIT
+
+#include "jitemit.h"
+
+struct MethodInfo;
+struct MethodFrame;
+
+/* calls + backward branches before a method is translated */
+#define JIT_THRESHOLD 40
+
+extern int jitEnabled;
+
+void JitInit(void);
+void JitCompile(struct MethodInfo *method);
+void JitRun(struct MethodInfo *method, struct MethodFrame *frame);
+
+#endif
+
+#endif

@@ -68,6 +68,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install amitools greenlet machine68k
+      - name: Test the JIT code generator (68000 and 68020 in machine68k)
+        run: python3 ci/jit-test.py --random 400
       - name: Build GNU Classpath 0.12
         run: |
           ci/fetch-classpath.sh /tmp/classpath-0.12.tar.gz
@@ -86,6 +88,20 @@ jobs:
             -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java HelloWorld 2>&1 | grep -v mem_alloc | tee hello.txt
           grep -q 'Hallo Peter' hello.txt
+      - name: Bench gives the same results with and without the JIT
+        run: |
+          for cpu in 68000 68020; do
+            for jit in off 68000 on; do
+              [ $cpu = 68000 ] && [ $jit = 68000 ] && continue
+              timeout 900 vamos -C $cpu -m 8192 -s 64 -V jam:$PWD \
+                -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+                --set-var JAMIGAJIT=$jit -- src/java Bench 50 2>&1 \
+                | grep '^bench' | grep -v total | awk '{print $2, $6}' > bench-$cpu-$jit.txt
+              echo "== $cpu JIT $jit: $(tr '\n' ' ' < bench-$cpu-$jit.txt)"
+              test $(wc -l < bench-$cpu-$jit.txt) -ge 10
+              diff bench-68000-off.txt bench-$cpu-$jit.txt
+            done
+          done
       - name: Profile the VM (sampling, informational)
         continue-on-error: true
         run: |

@@ -147,15 +147,23 @@ Printf("runtime.exception.1\n");
 extern int debug;
 struct MethodInfo *FindVirtualMethod(JNIEnv *env, struct MethodInfo *nameAndType, HEAPHANDLE obj) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, obj);
-	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, objInf->clazz);
-	int i;
-//        if (debug) Printf("In FindVirtualMethod\n");
+	struct ObjectInfo *objInf = (struct ObjectInfo *)GetHeapAddress(*vm, obj);
+	struct ClassInfo *clInfo;
+	struct ClassInfo *ntClass = (struct ClassInfo *)GetHeapAddress(*vm, nameAndType->clazz);
+	int i, id = -1;
 
+	if(!objInf) return NULL;
+	// Same entity ID = same name and type (see NumberEntity). Only classes
+	// that are completely loaded have their methods numbered; for the
+	// others compare the strings.
+	if(ntClass && (ntClass->status & CLASS_STATUS_NUMBERED)) id = nameAndType->entityID;
+	clInfo = (struct ClassInfo *)GetHeapAddress(*vm, objInf->clazz);
 	while(clInfo) {
 		for(i=0; i<clInfo->methodCount; i++) {
-			if(!strcmp(clInfo->methods[i].name, nameAndType->name) && !strcmp(clInfo->methods[i].type, nameAndType->type)) {
-				UnlockHeapMem(*vm, obj);
+			if((id >= 0) && (clInfo->status & CLASS_STATUS_NUMBERED)) {
+				if(clInfo->methods[i].entityID == id) return &(clInfo->methods[i]);
+			}
+			else if(!strcmp(clInfo->methods[i].name, nameAndType->name) && !strcmp(clInfo->methods[i].type, nameAndType->type)) {
 				return &(clInfo->methods[i]);
 			}
 		}
@@ -165,7 +173,6 @@ struct MethodInfo *FindVirtualMethod(JNIEnv *env, struct MethodInfo *nameAndType
 			clInfo = NULL;
 	}
 
-	UnlockHeapMem(*vm, obj);
 	return NULL;
 }
 

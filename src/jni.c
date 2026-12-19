@@ -30,6 +30,7 @@
 #include <proto/dos.h>
 
 #include <stdlib.h>
+#include "jit.h"
 #include "jni.h"
 #include "jnienv.h"
 #include "gc.h"
@@ -930,6 +931,10 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 	vm->DestroyJavaVM = &JNI_DestroyJavaVM;
 	vm->AttachCurrentThread = &JNI_AttachCurrentThread;
 	vm->DetachCurrentThread = &JNI_DetachCurrentThread;
+
+#ifdef JAMIGA_JIT
+	JitInit();
+#endif
 
 	if(InitializeHeap(vm, myArgs->minHeapSize, myArgs->maxHeapSize) < 0) {
 		Printf("JAmiga: not enough memory for the heap handle table\n");

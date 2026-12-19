@@ -199,6 +199,12 @@ struct MethodInfo {
 	struct ExceptionTableInfo *exceptionTable;
 
 	void *address;					// Pointer to the code OR to a native method!
+
+	// JIT compiler (jit.h); zero until the method gets translated
+	void *jitCode;					// native code block
+	unsigned short *jitEntry;		// native code offset per byte code pc
+	short jitState;					// 0 not tried, 1 translated, -1 not translatable
+	unsigned short jitCount;		// calls + backward branches
 };
 
 // Methods

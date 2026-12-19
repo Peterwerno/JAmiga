@@ -1,0 +1,773 @@
+#!/usr/bin/env python3
+#
+# Tests the 68k code generator of the JIT (src/jitemit.c) on the build host:
+# the generator is built as a host shared library, its output runs in the
+# machine68k emulator (from amitools) as 68000 and as 68020, and the result
+# is compared with a small reference interpreter written in Python.
+#
+# usage: ci/jit-test.py [--seed N] [--random N] [-v]
+#
+# Needs: gcc, pip install amitools machine68k (capstone optional, -v disassembles)
+
+import argparse
+import ctypes
+import os
+import random
+import struct
+import subprocess
+import sys
+import tempfile
+
+from amitools.vamos.machine import Machine
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "..", "src", "jitemit.c")
+
+CODE = 0x10000
+LOCALS = 0x20000
+STACK = 0x30000
+FRAME = 0x40000
+SP = 0x80000
+NLOCALS = 8
+STACKSIZE = 64
+
+M32 = 0xFFFFFFFF
+
+
+def s32(v):
+    v &= M32
+    return v - (1 << 32) if v & 0x80000000 else v
+
+
+class JitField(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_int), ("addr", ctypes.c_ulong)]
+
+
+RESOLVE_FIELD = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(JitField))
+RESOLVE_CONST = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_ulong))
+
+
+class JitTarget(ctypes.Structure):
+    _fields_ = [("cpu020", ctypes.c_int), ("idivHelper", ctypes.c_ulong), ("iremHelper", ctypes.c_ulong),
+                ("ivarStartOffset", ctypes.c_int), ("arrayLengthOffset", ctypes.c_int),
+                ("arrayStartOffset", ctypes.c_int), ("resolveField", RESOLVE_FIELD),
+                ("resolveConst", RESOLVE_CONST), ("ctx", ctypes.c_void_p)]
+
+
+# ---------------------------------------------------------------- fake heap
+# A reference is a handle: pointer to a heap entry whose first long is the
+# object address. Layout offsets as passed to the generator:
+HEAP = 0x50000
+HEAPSIZE = 0x1000
+IVAR_OFF, ALEN_OFF, ASTART_OFF = 12, 28, 32
+OBJ = HEAP + 0x100              # object with 9 instance slots at OBJ + 24
+ARRAYS = {}                     # handle -> (address, element size, length)
+HANDLES = {}                    # ldc cp index -> handle (test only)
+STATICS = HEAP + 0x800
+FTYPES = "IZBCSFJL"
+IFIELDS = {}                    # cp -> (type, pos)
+SFIELDS = {}                    # cp -> (type, address)
+pos = 0
+for k, ty in enumerate(FTYPES):
+    IFIELDS[1 + k] = (ty, pos)
+    pos += 8 if ty == "J" else 4
+    SFIELDS[20 + k] = (ty, STATICS + 8 * k)
+CONSTS = {40: 0x12345678, 41: 0xFFFF8000, 42: 0x3F800000}
+UNRESOLVED = (30, 31, 49)
+
+
+def heap_init(r):
+    """Returns the initial heap bytes (random contents, valid headers)."""
+    h = bytearray(r.getrandbits(8) for _ in range(HEAPSIZE))
+
+    def w32(a, v):
+        h[a - HEAP:a - HEAP + 4] = struct.pack(">I", v & M32)
+    ARRAYS.clear()
+    HANDLES.clear()
+    w32(HEAP + 0x00, OBJ)
+    w32(OBJ + IVAR_OFF, 24)
+    HANDLES[50] = HEAP + 0x00
+    for i, (esize, n) in enumerate(((4, 6), (1, 10), (2, 5), (2, 5), (8, 4))):
+        hdl = HEAP + 0x10 + 0x10 * i
+        addr = HEAP + 0x200 + 0x100 * i
+        w32(hdl, addr)
+        w32(addr + ALEN_OFF, n)
+        w32(addr + ASTART_OFF, 40)
+        ARRAYS[hdl] = (addr + 40, esize, n)
+        HANDLES[51 + i] = hdl
+    HANDLES[58] = 0          # null
+    return h
+
+
+def resolve_field(ctx, cp, static, f):
+    tab = SFIELDS if static else IFIELDS
+    if cp not in tab:
+        return 0
+    f[0].type = ord(tab[cp][0])
+    f[0].addr = tab[cp][1]
+    return 1
+
+
+def resolve_const(ctx, cp, v):
+    if cp in CONSTS:
+        v[0] = CONSTS[cp]
+        return 1
+    if cp in HANDLES:
+        v[0] = HANDLES[cp]
+        return 1
+    return 0
+
+
+RF = RESOLVE_FIELD(resolve_field)
+RC = RESOLVE_CONST(resolve_const)
+
+
+class JitStats(ctypes.Structure):
+    _fields_ = [("nativeOps", ctypes.c_int), ("exitOps", ctypes.c_int)]
+
+
+def build_lib():
+    d = tempfile.mkdtemp()
+    so = os.path.join(d, "libjitemit.so")
+    subprocess.check_call(["gcc", "-O2", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", "-o", so, SRC])
+    lib = ctypes.CDLL(so)
+    lib.JitEmit.restype = ctypes.c_int
+    lib.JitEmit.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.POINTER(JitTarget), ctypes.c_char_p,
+                            ctypes.c_int, ctypes.POINTER(ctypes.c_ushort), ctypes.c_char_p, ctypes.POINTER(JitStats)]
+    lib.JitCodeEstimate.restype = ctypes.c_int
+    return lib
+
+
+# ---------------------------------------------------------------- reference
+
+def jdiv(a, b):
+    q = abs(a) // abs(b)
+    if (a < 0) != (b < 0):
+        q = -q
+    return s32(q)
+
+
+def jrem(a, b):
+    return s32(a - jdiv(a, b) * b) if not (a == -(1 << 31) and b == -1) else 0
+
+
+def op_len(code, pc):
+    op = code[pc]
+    if op == 0xC4:
+        return 6 if code[pc + 1] == 0x84 else 4
+    if op in (0x10, 0x15, 0x16, 0x17, 0x18, 0x19, 0x36, 0x37, 0x38, 0x39, 0x3A, 0xA9, 0xBC, 0x12):
+        return 2
+    if op in (0x11, 0x84, 0x13, 0x14) or 0x99 <= op <= 0xA8 or op in (0xC6, 0xC7) or 0xB2 <= op <= 0xB8:
+        return 3
+    return 1
+
+
+SUPPORTED = set(range(0x00, 0x12)) - {0x0E, 0x0F} | set(range(0x15, 0x2E)) | set(range(0x36, 0x4F)) | \
+    set(range(0x57, 0x60)) | {0x12, 0x13, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x4F, 0x50, 0x51, 0x52,
+                              0x54, 0x55, 0x56, 0xB2, 0xB3, 0xB4, 0xB5, 0xBE} | {0x60, 0x64, 0x68, 0x6C, 0x70, 0x74, 0x78, 0x7A, 0x7C, 0x7E, 0x80, 0x82, 0x84,
+                              0x85, 0x88, 0x91, 0x92, 0x93} | set(range(0x99, 0xA8)) | {0xC6, 0xC7}
+
+
+def reference(code, locals_, stack, heap, max_steps=100000):
+    """Runs code until an op the JIT does not translate. Returns (pc, locals, stack, heap)."""
+    L = list(locals_)
+    S = list(stack)
+    H = bytearray(heap)
+
+    def rd(a, n):
+        return int.from_bytes(H[a - HEAP:a - HEAP + n], "big")
+
+    def wr(a, n, v):
+        H[a - HEAP:a - HEAP + n] = (v & ((1 << (8 * n)) - 1)).to_bytes(n, "big")
+
+    def sx(v, bits):
+        return v - (1 << bits) if v & (1 << (bits - 1)) else v
+
+    pc = 0
+    steps = 0
+    while steps < max_steps:
+        steps += 1
+        op = code[pc]
+        wide = False
+        p = pc
+        if op == 0xC4:
+            wide = True
+            op = code[pc + 1]
+            p = pc + 1
+        if op not in SUPPORTED or (wide and op not in (0x15, 0x16, 0x17, 0x18, 0x19, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x84)):
+            return pc, L, S, H
+        n = (code[p + 1] << 8 | code[p + 2]) if wide else (code[p + 1] if p + 1 < len(code) else 0)
+        nxt = pc + op_len(code, pc)
+        b16 = struct.unpack(">h", bytes(code[pc + 1:pc + 3]))[0] if pc + 2 < len(code) else 0
+        if op == 0x00:
+            pass
+        elif op == 0x01:
+            S.append(0)
+        elif 0x02 <= op <= 0x08:
+            S.append(s32(op - 3))
+        elif op in (0x09, 0x0A):
+            S += [0, op - 0x09]
+        elif op == 0x0B:
+            S.append(0)
+        elif op == 0x0C:
+            S.append(0x3F800000)
+        elif op == 0x0D:
+            S.append(0x40000000)
+        elif op == 0x10:
+            S.append(struct.unpack("b", bytes([code[pc + 1]]))[0])
+        elif op == 0x11:
+            S.append(b16)
+        elif op in (0x15, 0x17, 0x19):
+            S.append(L[n])
+        elif op in (0x16, 0x18):
+            S += [L[n], L[n + 1]]
+        elif 0x1A <= op <= 0x2D:
+            k = (op - 0x1A) % 4
+            if op in range(0x1E, 0x22) or op in range(0x26, 0x2A):
+                S += [L[k], L[k + 1]]
+            else:
+                S.append(L[k])
+        elif op in (0x36, 0x38, 0x3A):
+            L[n] = S.pop()
+        elif op in (0x37, 0x39):
+            L[n + 1] = S.pop()
+            L[n] = S.pop()
+        elif 0x3B <= op <= 0x4E:
+            k = (op - 0x3B) % 4
+            if op in range(0x3F, 0x43) or op in range(0x47, 0x4B):
+                L[k + 1] = S.pop()
+                L[k] = S.pop()
+            else:
+                L[k] = S.pop()
+        elif op == 0x57:
+            S.pop()
+        elif op == 0x58:
+            S.pop(); S.pop()
+        elif op == 0x59:
+            S.append(S[-1])
+        elif op == 0x5A:
+            b = S.pop(); a = S.pop(); S += [b, a, b]
+        elif op == 0x5B:
+            c = S.pop(); b = S.pop(); a = S.pop(); S += [c, a, b, c]
+        elif op == 0x5C:
+            S += S[-2:]
+        elif op == 0x5D:
+            c = S.pop(); b = S.pop(); a = S.pop(); S += [b, c, a, b, c]
+        elif op == 0x5E:
+            d = S.pop(); c = S.pop(); b = S.pop(); a = S.pop(); S += [c, d, a, b, c, d]
+        elif op == 0x5F:
+            b = S.pop(); a = S.pop(); S += [b, a]
+        elif op in (0x60, 0x64, 0x68, 0x6C, 0x70, 0x78, 0x7A, 0x7C, 0x7E, 0x80, 0x82):
+            b = s32(S[-1]); a = s32(S[-2])
+            if op in (0x6C, 0x70) and b == 0:
+                return pc, L, S, H
+            S.pop(); S.pop()
+            r = {0x60: lambda: a + b, 0x64: lambda: a - b, 0x68: lambda: a * b,
+                 0x6C: lambda: jdiv(a, b), 0x70: lambda: jrem(a, b),
+                 0x78: lambda: a << (b & 31), 0x7A: lambda: a >> (b & 31),
+                 0x7C: lambda: (a & M32) >> (b & 31),
+                 0x7E: lambda: a & b, 0x80: lambda: a | b, 0x82: lambda: a ^ b}[op]()
+            S.append(s32(r))
+        elif op == 0x74:
+            S.append(s32(-s32(S.pop())))
+        elif op == 0x84:
+            d = struct.unpack(">h", bytes(code[p + 3:p + 5]))[0] if wide else struct.unpack("b", bytes([code[p + 2]]))[0]
+            L[n] = s32(s32(L[n]) + d)
+        elif op == 0x85:
+            a = s32(S.pop()); S += [-1 if a < 0 else 0, a]
+        elif op == 0x88:
+            lo = S.pop(); S.pop(); S.append(lo)
+        elif op == 0x91:
+            v = S.pop() & 0xFF; S.append(v - 256 if v & 0x80 else v)
+        elif op == 0x92:
+            S.append(S.pop() & 0xFFFF)
+        elif op == 0x93:
+            v = S.pop() & 0xFFFF; S.append(v - 65536 if v & 0x8000 else v)
+        elif 0x99 <= op <= 0x9E or op in (0xC6, 0xC7):
+            a = s32(S.pop())
+            t = {0x99: a == 0, 0x9A: a != 0, 0x9B: a < 0, 0x9C: a >= 0, 0x9D: a > 0, 0x9E: a <= 0,
+                 0xC6: a == 0, 0xC7: a != 0}[op]
+            if t:
+                nxt = pc + b16
+        elif 0x9F <= op <= 0xA6:
+            b = s32(S.pop()); a = s32(S.pop())
+            t = {0x9F: a == b, 0xA0: a != b, 0xA1: a < b, 0xA2: a >= b, 0xA3: a > b, 0xA4: a <= b,
+                 0xA5: a == b, 0xA6: a != b}[op]
+            if t:
+                nxt = pc + b16
+        elif op == 0xA7:
+            nxt = pc + b16
+        elif op in (0x12, 0x13):
+            idx = code[pc + 1] if op == 0x12 else (code[pc + 1] << 8 | code[pc + 2])
+            if idx in CONSTS:
+                S.append(CONSTS[idx])
+            elif idx in HANDLES:
+                S.append(HANDLES[idx])
+            else:
+                return pc, L, S, H
+        elif 0x2E <= op <= 0x35 or 0x4F <= op <= 0x56:
+            store = op >= 0x4F
+            two = op in (0x2F, 0x31, 0x50, 0x52)
+            k = (2 if two else 1) if store else 0
+            arr = S[-2 - k]
+            idx = s32(S[-1 - k])
+            if arr == 0 or idx < 0 or idx >= ARRAYS[arr][2]:
+                return pc, L, S, H
+            base, esize, _ = ARRAYS[arr]
+            a = base + idx * esize
+            if store:
+                if two:
+                    wr(a, 4, S[-2]); wr(a + 4, 4, S[-1])
+                else:
+                    wr(a, esize, S[-1])
+                del S[-2 - k:]
+            else:
+                del S[-2:]
+                if two:
+                    S += [rd(a, 4), rd(a + 4, 4)]
+                elif op == 0x33:
+                    S.append(sx(rd(a, 1), 8))
+                elif op == 0x34:
+                    S.append(rd(a, 2))
+                elif op == 0x35:
+                    S.append(sx(rd(a, 2), 16))
+                else:
+                    S.append(rd(a, 4))
+        elif op == 0xBE:
+            arr = S[-1]
+            if arr == 0:
+                return pc, L, S, H
+            S[-1] = ARRAYS[arr][2]
+        elif op in (0xB4, 0xB5):
+            idx = code[pc + 1] << 8 | code[pc + 2]
+            if idx not in IFIELDS:
+                return pc, L, S, H
+            ty, fpos = IFIELDS[idx]
+            two = ty in "JD"
+            obj = S[-1] if op == 0xB4 else S[-(3 if two else 2)]
+            if obj == 0:
+                return pc, L, S, H
+            a = rd(obj, 4)
+            a = a + rd(a + IVAR_OFF, 4) + fpos
+            if op == 0xB4:
+                S.pop()
+                v = rd(a, 4)
+                if ty == "Z":
+                    S.append(1 if v == 1 else 0)
+                elif ty == "B":
+                    S.append(sx(v & 0xFF, 8))
+                elif ty == "C":
+                    S.append(v & 0xFFFF)
+                elif ty == "S":
+                    S.append(sx(v & 0xFFFF, 16))
+                elif two:
+                    S += [v, rd(a + 4, 4)]
+                else:
+                    S.append(v)
+            else:
+                if two:
+                    wr(a, 4, S[-2]); wr(a + 4, 4, S[-1]); del S[-3:]
+                else:
+                    wr(a, 4, S[-1]); del S[-2:]
+        elif op in (0xB2, 0xB3):
+            idx = code[pc + 1] << 8 | code[pc + 2]
+            if idx not in SFIELDS:
+                return pc, L, S, H
+            ty, a = SFIELDS[idx]
+            if op == 0xB2:
+                if ty == "Z":
+                    S.append(rd(a, 1))
+                elif ty == "B":
+                    S.append(sx(rd(a, 1), 8))
+                elif ty == "C":
+                    S.append(rd(a, 2))
+                elif ty == "S":
+                    S.append(sx(rd(a, 2), 16))
+                elif ty in "JD":
+                    S += [rd(a, 4), rd(a + 4, 4)]
+                else:
+                    S.append(rd(a, 4))
+            else:
+                if ty == "Z":
+                    wr(a, 1, 1 if S.pop() else 0)
+                elif ty == "B":
+                    wr(a, 1, S.pop())
+                elif ty in "CS":
+                    wr(a, 2, S.pop())
+                elif ty in "JD":
+                    lo = S.pop(); hi = S.pop(); wr(a, 4, hi); wr(a + 4, 4, lo)
+                else:
+                    wr(a, 4, S.pop())
+        else:
+            raise Exception("reference: op %02x" % op)
+        S = [v & M32 for v in S]
+        L = [v & M32 for v in L]
+        pc = nxt
+    raise Exception("reference: too many steps")
+
+
+# ---------------------------------------------------------------- emulator
+
+class Runner:
+    def __init__(self, lib, cpu):
+        self.lib = lib
+        self.cpu = cpu
+        self.m = Machine.from_name(cpu, 1024)
+        self.mem = self.m.get_mem()
+        self.traps = self.m.get_traps()
+        self.helpers = {}
+        if cpu == "68000":
+            for name, fn in (("idiv", jdiv), ("irem", jrem)):
+                tid = self.traps.alloc(self._helper(fn))
+                addr = 0x3000 + len(self.helpers) * 16
+                self.mem.w16(addr, 0xA000 | tid)
+                self.mem.w16(addr + 2, 0x4E75)
+                self.helpers[name] = addr
+
+    def _helper(self, fn):
+        def handler(opcode, pc):
+            sp = self.m.get_cpu().r_sp()
+            a = s32(self.mem.r32(sp + 4))
+            b = s32(self.mem.r32(sp + 8))
+            self.m.get_cpu().w_reg(0, fn(a, b) & M32)
+        return handler
+
+    def run(self, code, locals_, stack, heap, verbose=False):
+        lib = self.lib
+        t = JitTarget(1 if self.cpu == "68020" else 0, self.helpers.get("idiv", 0), self.helpers.get("irem", 0),
+                      IVAR_OFF, ALEN_OFF, ASTART_OFF, RF, RC, None)
+        size = lib.JitCodeEstimate(len(code))
+        out = ctypes.create_string_buffer(size)
+        entry = (ctypes.c_ushort * len(code))()
+        st = JitStats()
+        scratch = ctypes.create_string_buffer(lib.JitScratchSize(len(code)))
+        n = lib.JitEmit(bytes(code), len(code), ctypes.byref(t), out, size, entry, scratch, ctypes.byref(st))
+        if n < 0:
+            raise Exception("JitEmit failed")
+        blob = out.raw[:n]
+        if verbose:
+            disasm(blob, entry, code, self.cpu)
+        mem = self.mem
+        mem.w_block(CODE, blob)
+        for i in range(NLOCALS):
+            mem.w32(LOCALS + 4 * i, locals_[i] & M32)
+        for i in range(STACKSIZE):
+            mem.w32(STACK + 4 * i, (stack[i] & M32) if i < len(stack) else 0xDEADBEEF)
+        mem.w32(FRAME + 16, 0x12345)
+        mem.w32(FRAME + 28, 0x5555)
+        mem.w32(FRAME + 36, STACK)
+        mem.w_block(HEAP, bytes(heap))
+        e = entry[0]
+        assert e != 0xFFFF
+        sp = SP - 16
+        mem.w32(sp, CODE + (e & 0x7FFF))
+        mem.w32(sp + 4, LOCALS)
+        mem.w32(sp + 8, STACK + 4 * len(stack))
+        mem.w32(sp + 12, FRAME)
+        cpu = self.m.get_cpu()
+        for r in range(2, 7):
+            cpu.w_reg(r, 0x1110 * r)
+        for r in range(2, 7):
+            cpu.w_reg(8 + r, 0x2220 * r)
+        self.m.prepare(CODE, sp)
+        er = self.m.execute(2000000)
+        if not self.m.was_exit(er):
+            raise Exception("did not return: %r pc=%x" % (er, cpu.r_pc()))
+        for r in range(2, 7):
+            assert cpu.r_reg(r) == 0x1110 * r, "d%d clobbered" % r
+            assert cpu.r_reg(8 + r) == 0x2220 * r, "a%d clobbered" % r
+        assert cpu.r_sp() == SP - 16, "sp %x" % cpu.r_sp()
+        pc = cpu.r_reg(0)
+        assert mem.r32(FRAME + 16) == pc
+        sptr = mem.r32(FRAME + 28)
+        L = [mem.r32(LOCALS + 4 * i) for i in range(NLOCALS)]
+        S = [mem.r32(STACK + 4 * i) for i in range(sptr)]
+        H = bytearray(mem.r_block(HEAP, HEAPSIZE))
+        return pc, L, S, H, st, entry
+
+
+def disasm(blob, entry, code, cpu):
+    try:
+        import capstone
+    except ImportError:
+        print("(capstone missing)")
+        return
+    md = capstone.Cs(capstone.CS_ARCH_M68K, capstone.CS_MODE_M68K_020 if cpu == "68020" else capstone.CS_MODE_M68K_000)
+    rev = {}
+    for pc, e in enumerate(entry):
+        if e != 0xFFFF:
+            rev.setdefault(e & 0x7FFF, []).append((pc, e))
+    for ins in md.disasm(blob, 0):
+        for pc, e in rev.get(ins.address, []):
+            print("  ; pc %d op %02x%s" % (pc, code[pc], " (noenter)" if e & 0x8000 else ""))
+        print("    %04x: %-8s %s" % (ins.address, ins.mnemonic, ins.op_str))
+
+
+# ---------------------------------------------------------------- programs
+
+def b16(v):
+    return [(v >> 8) & 0xFF, v & 0xFF]
+
+
+class Asm:
+    def __init__(self):
+        self.code = []
+        self.labels = {}
+        self.fix = []
+
+    def op(self, *b):
+        self.code += list(b)
+        return self
+
+    def br(self, op, label):
+        self.fix.append((len(self.code), label))
+        self.code += [op, 0, 0]
+        return self
+
+    def label(self, name):
+        self.labels[name] = len(self.code)
+        return self
+
+    def done(self):
+        for pos, l in self.fix:
+            d = self.labels[l] - pos
+            self.code[pos + 1:pos + 3] = b16(d & 0xFFFF)
+        return self.code
+
+
+EDGE = [0, 1, -1, 2, 7, -7, 31, 32, 33, 127, -128, 255, 32767, -32768, 65535, 65536, 0x7FFFFFFF, -0x80000000,
+        0x12345678, -0x12345678, 1000003]
+
+
+def rnd_val(r):
+    return r.choice(EDGE) if r.random() < 0.6 else r.randint(-(1 << 31), (1 << 31) - 1)
+
+
+BIN = [0x60, 0x64, 0x68, 0x6C, 0x70, 0x78, 0x7A, 0x7C, 0x7E, 0x80, 0x82]
+
+
+def heap_op(r, a):
+    """Emits a field/array/ldc op with its inputs; returns the stack depth change."""
+    def handle(kind):
+        a.op(0x12, 58 if r.random() < 0.05 else (50 if kind < 0 else 51 + kind))
+
+    def index(n):
+        a.op(0x10, r.choice([0, 1, n - 1, n, 0xFF, r.randrange(n), r.randrange(n)]))
+
+    def value(two):
+        for _ in range(2 if two else 1):
+            if r.random() < 0.5:
+                a.op(0x15, r.randrange(NLOCALS))
+            else:
+                a.op(0x11, *b16(r.randrange(65536)))
+    lens = [6, 10, 5, 5, 4]
+    k = r.random()
+    kind = r.randrange(5)
+    if k < 0.25:
+        handle(kind)
+        index(lens[kind])
+        a.op([r.choice([0x2E, 0x30, 0x32]), 0x33, 0x34, 0x35, r.choice([0x2F, 0x31])][kind])
+        return 2 if kind == 4 else 1
+    if k < 0.45:
+        handle(kind)
+        index(lens[kind])
+        value(kind == 4)
+        a.op([r.choice([0x4F, 0x51]), 0x54, 0x55, 0x56, r.choice([0x50, 0x52])][kind])
+        return 0
+    if k < 0.5:
+        handle(kind)
+        a.op(0xBE)
+        return 1
+    if k < 0.65:
+        cp = r.choice(list(IFIELDS) + [30])
+        handle(-1)
+        a.op(0xB4, 0, cp)
+        return 2 if cp in IFIELDS and IFIELDS[cp][0] in "JD" else 1
+    if k < 0.75:
+        cp = r.choice(list(IFIELDS) + [30])
+        handle(-1)
+        two = cp in IFIELDS and IFIELDS[cp][0] in "JD"
+        value(two)
+        a.op(0xB5, 0, cp)
+        return 0
+    if k < 0.85:
+        cp = r.choice(list(SFIELDS) + [31])
+        a.op(0xB2, 0, cp)
+        return 2 if cp in SFIELDS and SFIELDS[cp][0] in "JD" else 1
+    if k < 0.93:
+        cp = r.choice(list(SFIELDS) + [31])
+        value(cp in SFIELDS and SFIELDS[cp][0] in "JD")
+        a.op(0xB3, 0, cp)
+        return 0
+    cp = r.choice(list(CONSTS) + [49])
+    if r.random() < 0.5:
+        a.op(0x12, cp)
+    else:
+        a.op(0x13, 0, cp)
+    return 1
+
+
+def rnd_program(r, length):
+    """Random stack-consistent int code with forward branches; ends with an unsupported op (ireturn)."""
+    a = Asm()
+    depth = 0
+    lab = 0
+    pending = []  # (label, depth at target)
+    for _ in range(length):
+        # close pending branches whose depth matches
+        for p in list(pending):
+            if p[1] == depth and r.random() < 0.5:
+                a.label(p[0])
+                pending.remove(p)
+        c = r.random()
+        if depth < 2 or c < 0.25:
+            k = r.random()
+            if k < 0.4:
+                a.op(0x15, r.randrange(NLOCALS)) if r.random() < 0.5 else a.op(0x1A + r.randrange(4))
+            elif k < 0.6:
+                a.op(0x10, r.randrange(256))
+            elif k < 0.7:
+                a.op(0x11, *b16(r.randrange(65536)))
+            elif k < 0.8:
+                a.op(0x02 + r.randrange(7))
+            else:
+                a.op(0xC4, 0x15, *b16(r.randrange(NLOCALS)))
+            depth += 1
+        elif c < 0.55:
+            a.op(r.choice(BIN))
+            depth -= 1
+        elif c < 0.62:
+            a.op(r.choice([0x74, 0x91, 0x92, 0x93]))
+        elif c < 0.68:
+            a.op(0x36, r.randrange(NLOCALS)) if r.random() < 0.5 else a.op(0x3B + r.randrange(4))
+            depth -= 1
+        elif c < 0.72:
+            if r.random() < 0.5:
+                a.op(0x84, r.randrange(NLOCALS), r.randrange(256))
+            else:
+                a.op(0xC4, 0x84, *b16(r.randrange(NLOCALS)), *b16(r.randrange(65536)))
+        elif c < 0.80:
+            k = r.choice([0x57, 0x58, 0x59, 0x5A, 0x5C, 0x5F] + ([0x5B, 0x5D] if depth >= 3 else []) + ([0x5E] if depth >= 4 else []))
+            a.op(k)
+            depth += {0x57: -1, 0x58: -2, 0x59: 1, 0x5A: 1, 0x5B: 1, 0x5C: 2, 0x5D: 2, 0x5E: 2, 0x5F: 0}[k]
+        elif c < 0.84:
+            # long round trip: i2l, l2i, lstore/lload
+            if r.random() < 0.5:
+                a.op(0x85, 0x88)
+            else:
+                n = r.randrange(NLOCALS - 1)
+                a.op(0x85, 0x37, n, 0x16, n, 0x88)
+        elif c < 0.93:
+            depth += heap_op(r, a)
+        elif c < 0.97:
+            l = "L%d" % lab
+            lab += 1
+            if r.random() < 0.5:
+                a.br(r.choice(list(range(0x99, 0x9F)) + [0xC6, 0xC7]), l)
+                depth -= 1
+            else:
+                a.br(r.choice(range(0x9F, 0xA7)), l)
+                depth -= 2
+            pending.append((l, depth))
+        else:
+            # leave unsupported op in the middle sometimes: getstatic
+            if r.random() < 0.2:
+                a.op(0xB2, 0, 1)
+                break
+    for p in pending:
+        a.label(p[0])
+    a.op(0xAC)  # ireturn: not translated, exit
+    return a.done(), depth
+
+
+def loop_programs():
+    progs = []
+    # sum = 0; for(i = 0; i < 1000; i++) sum += i * 3 / 2 % 7;
+    a = Asm()
+    a.op(0x03, 0x3C, 0x03, 0x3D)          # iconst_0 istore_1 iconst_0 istore_2
+    a.br(0xA7, "cond")
+    a.label("body")
+    a.op(0x1B, 0x1C, 0x06, 0x68, 0x05, 0x6C, 0x10, 7, 0x70, 0x60, 0x3C)
+    a.op(0x84, 2, 1)
+    a.label("cond")
+    a.op(0x1C, 0x11, *b16(1000))
+    a.br(0xA1, "body")
+    a.op(0x1B, 0xAC)
+    progs.append(("sumloop", a.done()))
+    # nested loops with shifts and xor
+    a = Asm()
+    a.op(0x03, 0x3C, 0x03, 0x3D)
+    a.label("outer")
+    a.op(0x03, 0x3E)
+    a.label("inner")
+    a.op(0x1B, 0x1C, 0x1D, 0x60, 0x05, 0x78, 0x82, 0x3C)
+    a.op(0x84, 3, 1, 0x1D, 0x10, 20)
+    a.br(0xA1, "inner")
+    a.op(0x84, 2, 1, 0x1C, 0x10, 30)
+    a.br(0xA1, "outer")
+    a.op(0x1B, 0xAC)
+    progs.append(("nested", a.done()))
+    # count down with ifne, exit through an unsupported op in the loop every 10th round
+    a = Asm()
+    a.op(0x10, 50, 0x3C)
+    a.label("top")
+    a.op(0x84, 1, 0xFF, 0x1B, 0x10, 10, 0x70)
+    a.br(0x9A, "skip")
+    a.op(0xB2, 0, 1)            # getstatic -> exit
+    a.label("skip")
+    a.op(0x1B)
+    a.br(0x9A, "top")
+    a.op(0xB1)
+    progs.append(("exit-in-loop", a.done()))
+    # division by zero exits before the idiv
+    progs.append(("div0", [0x10, 5, 0x03, 0x6C, 0xAC]))
+    progs.append(("rem0", [0x10, 5, 0x03, 0x70, 0xAC]))
+    progs.append(("minover", [0x12 - 0x12 + 0x11, 0x80, 0x00, 0x10, 16, 0x78, 0x02, 0x6C,
+                              0x11, 0x80, 0x00, 0x10, 16, 0x78, 0x02, 0x70, 0xAC]))
+    return progs
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--random", type=int, default=300)
+    ap.add_argument("-v", action="store_true")
+    args = ap.parse_args()
+    lib = build_lib()
+    r = random.Random(args.seed)
+    fails = 0
+    total = 0
+    for cpu in ("68000", "68020"):
+        run = Runner(lib, cpu)
+        cases = [(name, c, None) for name, c in loop_programs()]
+        for i in range(args.random):
+            c, _ = rnd_program(r, r.randrange(3, 60))
+            cases.append(("random%d" % i, c, None))
+        for name, code, _ in cases:
+            L0 = [rnd_val(r) & M32 for _ in range(NLOCALS)]
+            S0 = [rnd_val(r) & M32 for _ in range(r.randrange(0, 3))]
+            total += 1
+            try:
+                H0 = heap_init(r)
+                want = reference(code, L0, S0, H0)
+                pc, L, S, H, st, entry = run.run(code, L0, S0, H0, verbose=args.v and name in ("sumloop",))
+                got = (pc, L, S, H)
+                if got != want:
+                    fails += 1
+                    print("FAIL %s %s: code %s" % (cpu, name, " ".join("%02x" % b for b in code)))
+                    print("   want pc=%d L=%s S=%s" % (want[0], [hex(x) for x in want[1]], [hex(x) for x in want[2]]))
+                    print("   got  pc=%d L=%s S=%s" % (pc, [hex(x) for x in L], [hex(x) for x in S]))
+                    if fails < 3:
+                        run.run(code, L0, S0, H0, verbose=True)
+                    if want[3] != H:
+                        diff = [hex(HEAP + i) for i in range(HEAPSIZE) if want[3][i] != H[i]]
+                        print("   heap differs at", diff[:8])
+            except Exception as ex:
+                fails += 1
+                print("ERROR %s %s: %s; code %s" % (cpu, name, ex, " ".join("%02x" % b for b in code)))
+    print("jit-test: %d cases, %d failed" % (total, fails))
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
