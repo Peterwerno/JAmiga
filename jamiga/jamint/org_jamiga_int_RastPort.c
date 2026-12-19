@@ -99,6 +99,37 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDraw(JNIEnv *env
 }
 
 /**
+ * This method draws connected lines from the current pen position through
+ * a list of points (one call instead of one Draw per point)
+ *
+ * Class:   org_jamiga_int_RastPort
+ * Method:  nativePolyDraw
+ * Type:    (I[II)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the RastPort class
+ * @param rastPortPtr (jint) a pointer to the rastport
+ * @param xy (jintArray) x0, y0, x1, y1, ...
+ * @param nPoints (jint) the number of points
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativePolyDraw(JNIEnv *env, jclass clazz, jint rastPortPtr, jintArray xy, jint nPoints) {
+    struct RastPort *rp = (struct RastPort *)rastPortPtr;
+    jint buf[64];
+    WORD words[64];
+    int done, n, i;
+
+    if(!rp || !xy) return;
+    for(done = 0; done < nPoints; done += n) {
+        n = nPoints - done;
+        if(n > 32) n = 32;
+        (*env)->GetIntArrayRegion(env, xy, done * 2, n * 2, buf);
+        if((*env)->ExceptionOccurred(env)) return;
+        for(i = 0; i < n * 2; i++) words[i] = (WORD)buf[i];
+        PolyDraw(rp, n, words);
+    }
+}
+
+/**
  * This method erases a rectangle
  *
  * Class:   org_jamiga_int_RastPort

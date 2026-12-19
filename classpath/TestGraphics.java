@@ -32,6 +32,7 @@ public class TestGraphics {
             }
         });
         
+        lap(null);
         System.out.println("Now drawing 100 lines!");
         for(int i=0; i<100; i++) {
             int x1 = (int)(Math.random() * 500.0);
@@ -45,6 +46,7 @@ public class TestGraphics {
         }
         System.gc();
         
+        lap("lines");
         System.out.println("Now drawing 100 texts");
         for(int i=0; i<100; i++) {
             int x1 = (int)(Math.random() * 400.0);
@@ -57,6 +59,7 @@ public class TestGraphics {
         
         System.gc();
         
+        lap("texts");
         System.out.println("Now drawing 100 boxes");
         for(int i=0; i<100; i++) {
             int x1 = (int)(Math.random() * 500.0);
@@ -69,6 +72,7 @@ public class TestGraphics {
             g.fillRect(x1, y1, x2, y2);
         }
         
+        lap("boxes");
         System.out.println("Now drawing 100 arcs");
         for(int i=0; i<100; i++) {
             int x = (int)(Math.random() * 500.0);
@@ -84,6 +88,7 @@ public class TestGraphics {
             g.drawArc(x, y, width, height, sa, aa);
         }
         
+        lap("arcs");
         // Waiting a few seconds
         try { Thread.sleep(5000); } catch (Exception e) {}
         
@@ -91,4 +96,12 @@ public class TestGraphics {
         System.exit(0);
     }
     
+    private static long lapStart;
+
+    /** Prints how long the previous step took (in ms) */
+    private static void lap(String step) {
+        long now = System.currentTimeMillis();
+        if (step != null) System.out.println("Time for " + step + ": " + (now - lapStart) + " ms");
+        lapStart = now;
+    }
 }
