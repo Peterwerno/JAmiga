@@ -142,7 +142,11 @@ struct ZipIndex *ZipOpenIndex(const char *zipName) {
 		p += 46 + nameLen + le16(p + 30) + le16(p + 32);
 	}
 	zip->count = count;
-	qsort(zip->entries, count, sizeof(struct ZipEntry), compareEntries);
+	/* ci/classpath.sh writes the entries sorted; only sort other ZIPs */
+	for(i = 1; i < count; i++)
+		if(strcmp(zip->entries[i - 1].name, zip->entries[i].name) > 0) break;
+	if(i < count)
+		qsort(zip->entries, count, sizeof(struct ZipEntry), compareEntries);
 
 	free(cd);
 	zip->file = f;
@@ -173,6 +177,7 @@ int ZipEntrySize(struct ZipIndex *zip, const char *entryName) {
 int ZipReadEntry(struct ZipIndex *zip, const char *entryName, unsigned char *buf, int bufLen) {
 	struct ZipEntry *e = findEntry(zip, entryName);
 	unsigned char lh[30];
+	unsigned char skipBuf[256];
 	ZFILE f;
 	int retVal = 0;
 
@@ -182,7 +187,11 @@ int ZipReadEntry(struct ZipIndex *zip, const char *entryName, unsigned char *buf
 	if(!f) return 0;
 	/* The local header can have a different extra field than the central one */
 	if(zSeek(f, e->localOffset) && zRead(f, lh, 30) == 30 && le32(lh) == 0x04034b50) {
-		if(zSeek(f, e->localOffset + 30 + le16(lh + 26) + le16(lh + 28)))
+		int skip = (int)(le16(lh + 26) + le16(lh + 28));
+		/* Read over name and extra field instead of a second Seek():
+		   on FFS a Seek() can walk the file's block list */
+		if(skip <= (int)sizeof(skipBuf) ? zRead(f, skipBuf, skip) == skip :
+		   zSeek(f, e->localOffset + 30 + skip))
 			retVal = zRead(f, buf, bufLen);
 	}
 	return retVal;
