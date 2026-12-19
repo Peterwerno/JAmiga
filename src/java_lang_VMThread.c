@@ -90,6 +90,7 @@ startThread(void) {
     thrd->exception = NULL;
     thrd->currentFrame = NULL;
     thrd->internalStackBottom = NULL;
+    thrd->jitDepth = 0;
     thrd->interrupted = JNI_FALSE;
     thrd->next = NULL;
     thrd->currentLock = NULL;

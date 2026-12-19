@@ -1755,18 +1755,25 @@ int IsExceptionHandler(JNIEnv *env, struct MethodInfo *method, int index) {
  * @param frame (struct MethodFrame *) the frame
  */
 void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame) {
+	frame->pc = 0;
+	InterpretMethodAt(env, method, frame, 0);
+}
+
+/**
+ * Like InterpretMethod, but starts at frame->pc. With skipJit set, the
+ * first byte code runs in the interpreter even where there is native code
+ * (the native code just returned there).
+ */
+void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int skipJit) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
 	int addr, addr2;
 	int wide=0;
 #ifdef JAMIGA_JIT
-	int jitSkip = 0;
+	int jitSkip = skipJit;
 #endif
-	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, method->clazz);
+	struct ClassInfo *clInfo;
         struct MethodFrame *nextFrame;
-        struct Task *task = FindTask(NULL);
-
-	frame->pc = 0;
 
 	// Check for stack overflow:
 	if((int)&addr < (int)thrd->internalStackBottom) {
@@ -1814,7 +1821,7 @@ void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame 
 				jitSkip = 0;
 			else if(method->jitCode) {
 				if(!wide && !(method->jitEntry[frame->pc] & JIT_NOENTER)) {
-					JitRun(method, frame);
+					JitRun(env, method, frame);
 					jitSkip = 1;
 					continue;
 				}
@@ -1835,7 +1842,7 @@ void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame 
 			addr = 0;
 			if(frame->stackPointer>0) addr = frame->stack[frame->stackPointer-1];
 			Forbid();
-			printf("%x: %s.%s%s ->%3x %s, Stack: %x, stackpointer: %i, locks: %i\n", (int)task, clInfo ? (char *)clInfo->className : "?", method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer, lockCount);
+			printf("%x: %s.%s%s ->%3x %s, Stack: %x, stackpointer: %i, locks: %i\n", (int)thrd->systemTask, clInfo ? (char *)clInfo->className : "?", method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer, lockCount);
 			Permit();
 		}
 

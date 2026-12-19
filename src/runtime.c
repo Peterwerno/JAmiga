@@ -232,8 +232,17 @@ struct MethodFrame *CreateNewFrame(JNIEnv *env, struct MethodInfo *methodInfo) {
     retVal->locals = (unsigned long *)((int)retVal + sizeof(struct MethodFrame));
     retVal->stack = (unsigned long *)((int)retVal + sizeof(struct MethodFrame) + 4 * (methodInfo->maxLocals + pad));
 
-    // locals and stack are contiguous
-    for(i=0; i<methodInfo->maxLocals + methodInfo->maxStack + 2 * pad; retVal->locals[i++] = 0);
+    // locals and stack are contiguous. A plain loop: gcc would turn
+    // "for(...) p[i] = 0" into a memset call, which costs more than the
+    // clearing itself for the few longs of a frame
+    {
+        unsigned long *p = retVal->locals;
+        i = methodInfo->maxLocals + methodInfo->maxStack + 2 * pad;
+        while(i-- > 0) {
+            *p++ = 0;
+            __asm__ __volatile__("" : "+a"(p));
+        }
+    }
 
     // Sizes last: the GC scans locals and stack of every frame
     retVal->localSize = methodInfo->maxLocals + pad;

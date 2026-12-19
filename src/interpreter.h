@@ -299,6 +299,7 @@
 
 void RaiseException(JNIEnv *env, const char *clName, const char *info);
 void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame);
+void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int skipJit);
 
 #endif
 

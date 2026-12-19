@@ -49,9 +49,6 @@ int InitializeLock(JavaVM *vm, JAMIGALOCK *lock) {
 	pthread_mutex_init(&(lock->mutex), NULL);
 	pthread_cond_init(&(lock->cond_var), NULL);
 #else
-	int i;
-	HEAPHANDLE h;
-	//lock->semaphore = {0};
 
         if(init) {
             init = 0;
@@ -59,25 +56,13 @@ int InitializeLock(JavaVM *vm, JAMIGALOCK *lock) {
         }
 
 
+	// The list of waiting tasks is only allocated by the first wait():
+	// most objects are never waited on, and a heap block per object
+	// doubled the work of allocating and freeing objects
 	lock->waitCount = 0;
-	lock->arraySize = JAMIGA_INITIAL_WAITING_SIZE;
+	lock->arraySize = 0;
+	lock->taskList = NULL;
 	InitSemaphore(&(lock->semaphore));
-	h = RequestHeapMem(*vm, sizeof(struct Task *) * JAMIGA_INITIAL_WAITING_SIZE, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED | MEM_STATUS_DONOTLOCK);
-
-	if(h)
-		lock->taskList = GetHeapAddress(*vm, h);
-	else
-		lock->taskList = NULL;
-
-        lock->taskListHandle = h;
-
-
-	if(lock->taskList)
-		for(i=0; i<JAMIGA_INITIAL_WAITING_SIZE; lock->taskList[i++] = NULL);
-	else
-		lock->arraySize = 0;
-
-	if(!lock->taskList) return LOCK_INITERROR;
 #endif
 	return LOCK_OK;
 }
@@ -101,7 +86,9 @@ int ReleaseLock(JavaVM *vm, JAMIGALOCK *lock) {
                 if(task) Signal(task, SIGBREAKF_CTRL_F);
             }
         }
-        ReleaseHeapMem(*vm, lock->taskListHandle);
+        if(lock->taskList) OSFreeMemory(lock->taskList);
+        lock->taskList = NULL;
+        lock->arraySize = 0;
 #endif
 	return LOCK_OK;
 }
@@ -183,10 +170,7 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 			newArray[i] = lock->taskList[i];
 		help = lock->taskList;
 		lock->taskList = newArray;
-		// The first list is a Java heap block that ReleaseLock() frees
-		// through its handle; it must not be freed here. (Larger lists
-		// are rare and are not freed: better a small leak than a crash.)
-		(void)help;
+		if(help) OSFreeMemory(help);
 		lock->arraySize += JAMIGA_INITIAL_WAITING_SIZE;
 	}
 
