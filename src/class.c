@@ -32,6 +32,7 @@
 #include "config.h"
 #include "jni.h"
 #include "class.h"
+#include "vmprof.h"
 #include "bufread.h"
 #include "gc.h"
 #include "locking.h"
@@ -92,7 +93,7 @@ static int CompareMethodIDs(const void *a, const void *b) {
  *
  * @param clazz (struct ClassInfo *)
  */
-void NumberClass(JNIEnv *env, struct ClassInfo *clazz) {
+static void NumberClassInner(JNIEnv *env, struct ClassInfo *clazz) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	int i,j, pos=4;	  // Making sure that 0 is reserved for "error"
 	struct ClassInfo *superClass;
@@ -742,3 +743,9 @@ void CalcExtraArgs(struct MethodInfo *method) {
 
 
 
+
+void NumberClass(JNIEnv *env, struct ClassInfo *clazz) {
+	PROF_ENTER(PROF_NUMBER, profSave);
+	NumberClassInner(env, clazz);
+	PROF_LEAVE(profSave);
+}

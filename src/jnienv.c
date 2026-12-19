@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "jnienv.h"
+#include "vmprof.h"
 #include "jni.h"
 #include "class.h"
 #include "gc.h"
@@ -469,7 +470,11 @@ jint J_GetVersion(JNIEnv *env) {
  * @return a java class object
  */
 jclass J_DefineClass(JNIEnv *env, const char *name, jobject loader, const jbyte *buf, jsize bufLen) {
-	return loadClass(env, name, loader, buf, bufLen);
+	jclass retVal;
+	PROF_ENTER(PROF_DEFINE, profSave);
+	retVal = loadClass(env, name, loader, buf, bufLen);
+	PROF_LEAVE(profSave);
+	return retVal;
 }
 
 /**
@@ -546,7 +551,9 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 			// In zipped file (stored entries only, see zipfile.h)
 			if(!vmInfo->zips || !vmInfo->zipState) continue;
 			if(vmInfo->zipState[i] == 0) {
+				PROF_ENTER(PROF_READ, profSave);
 				vmInfo->zips[i] = ZipOpenIndex(vmInfo->classPaths[i]);
+				PROF_LEAVE(profSave);
 				vmInfo->zipState[i] = vmInfo->zips[i] ? 1 : -1;
 			}
 			if(vmInfo->zipState[i] != 1) continue;
@@ -568,7 +575,12 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 				buffer = GetHeapAddress(*vm, hf);
 				if(!buffer) break;
 
-				fileRead = ZipReadEntry(vmInfo->zips[i], myPath, buffer, fileSize);
+				{
+					PROF_ENTER(PROF_READ, profSave);
+					fileRead = ZipReadEntry(vmInfo->zips[i], myPath, buffer, fileSize);
+					PROF_LEAVE(profSave);
+				}
+				if(vmProfClasses) Printf("class %s\n", myPath);
 				if(fileRead != fileSize) break;
 
 				retVal = J_DefineClass(env, name, NULL, (jbyte *)buffer, fileSize);
@@ -5049,46 +5061,54 @@ jstring J_NewString(JNIEnv *env, const jchar *unicodeChars, jsize len) {
 	return retVal;
 }
 
+/*
+ * java.lang.String (GNU Classpath) keeps its characters in the fields
+ * value (char[]), offset and count. The string functions read them
+ * directly: calling toCharArray() made a new array for every call, cost a
+ * Java call each time and left the array locked (ReleaseStringChars got a
+ * different copy), so every drawString() leaked two arrays.
+ */
+static jfieldID strValueID = 0, strOffsetID = 0, strCountID = 0;
+
+static int StringFieldIDs(JNIEnv *env, jstring string) {
+	jclass clazz;
+	if(strCountID) return 1;
+	clazz = (*env)->GetObjectClass(env, string);
+	if(!clazz) return 0;
+	strValueID = (*env)->GetFieldID(env, clazz, "value", "[C");
+	strOffsetID = (*env)->GetFieldID(env, clazz, "offset", "I");
+	strCountID = (*env)->GetFieldID(env, clazz, "count", "I");
+	if(!strValueID || !strOffsetID || !strCountID) {
+		Printf("JAmiga: java.lang.String has no value/offset/count fields\n");
+		strValueID = strOffsetID = strCountID = 0;
+		return 0;
+	}
+	return 1;
+}
+
 /**
  * This method returns the length of a string
  *
  * @param env (JNIEnv *) the environment
- * @param string (jstring) the string object
- * @return the length of the string
+ * @param string (jstring) the string
+ * @return the number of characters (jsize)
  */
 jsize J_GetStringLength(JNIEnv *env, jstring string) {
-    // Alternative: Use "count" variable
-    jclass clazz = (*env)->GetObjectClass(env, string);
-    jfieldID fieldID = (*env)->GetFieldID(env, clazz, "count", "I");
-    int retVal = 0;
-    if (!clazz || !fieldID) {
-        printf("Error, string class: %x, field id: %x\n", (int)clazz, (int)fieldID);
-        return 0;
-    }
-
-    retVal = (*env)->GetIntField(env, string, fieldID);
-    return retVal;
-
-/*	  jclass clazz = (*env)->GetObjectClass(env, string);
-	jmethodID method;
-	jint retVal = 0;
-	
-	if(!clazz) {
+	if(!string) {
+Printf("jnienv.exception.140\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
-		return retVal;
+		return 0;
 	}
-	method = (*env)->GetMethodID(env, clazz, "length", "()I");
-	if(!method) {
-		RaiseException(env, "java/lang/ClassCastException", NULL);
-		return retVal;
-	}
-
-	retVal = (*env)->CallIntMethod(env, string, method);
-	return retVal;*/
+	if(!StringFieldIDs(env, string)) return 0;
+	return (*env)->GetIntField(env, string, strCountID);
 }
+
+static const jchar emptyChars[1] = { 0 };
 
 /**
  * This method returns the content of the string as an array of chars
+ * (not copied: the string's own array is locked until
+ * ReleaseStringChars).
  *
  * @param env (JNIEnv *) the environment
  * @param string (jstring) the string object
@@ -5097,40 +5117,27 @@ jsize J_GetStringLength(JNIEnv *env, jstring string) {
  */
 const jchar *J_GetStringChars(JNIEnv *env, jstring string, jboolean *isCopy) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	jclass clazz = (*env)->GetObjectClass(env, string);
-	jmethodID method;
-	jobject obj = NULL;
+	jobject arr;
 	struct ArrayObjectInfo *arrObjInf = NULL;
 
 	if(isCopy) *isCopy = JNI_FALSE;
-	if(!clazz) {
-Printf("jnienv.exception.140\n");
-		RaiseException(env, "java/lang/NullPointerException", NULL);
-		return NULL;
-	}
-	method = (*env)->GetMethodID(env, clazz, "toCharArray", "()[C");
-	if(!method) {
+	if(!string) {
 Printf("jnienv.exception.141\n");
-		RaiseException(env, "java/lang/ClassCastException", NULL);
-		return NULL;
-	}
-
-	// Run "toCharArray()" to get the array
-	obj = (*env)->CallObjectMethodA(env, string, method, NULL);
-	if(!obj) {
-Printf("jnienv.exception.142\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return NULL;
 	}
+	if(!StringFieldIDs(env, string)) return NULL;
+	arr = (*env)->GetObjectField(env, string, strValueID);
+	if(!arr) return emptyChars;
 
-	arrObjInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	arrObjInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)arr);
 	if(!arrObjInf) {
 Printf("jnienv.exception.143\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return NULL;
 	}
 
-	return (jchar *)((int)arrObjInf + arrObjInf->arrayStartOffset);
+	return ((jchar *)((int)arrObjInf + arrObjInf->arrayStartOffset)) + (*env)->GetIntField(env, string, strOffsetID);
 }
 
 /**
@@ -5142,38 +5149,11 @@ Printf("jnienv.exception.143\n");
  */
 void J_ReleaseStringChars(JNIEnv *env, jstring string, const jchar *chars) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	jclass clazz = (*env)->GetObjectClass(env, string);
-	jmethodID method;
-	jobject obj = NULL;
-	struct ArrayObjectInfo *arrObjInf = NULL;
+	jobject arr;
 
-	if(!clazz) {
-Printf("jnienv.exception.144\n");
-		RaiseException(env, "java/lang/NullPointerException", NULL);
-		return;
-	}
-	method = (*env)->GetMethodID(env, clazz, "toCharArray", "()[C");
-	if(!method) {
-Printf("jnienv.exception.145\n");
-		RaiseException(env, "java/lang/ClassCastException", NULL);
-		return;
-	}
-
-	// Run "toCharArray()" to get the array
-	obj = (*env)->CallObjectMethodA(env, string, method, NULL);
-	if(!obj) {
-Printf("jnienv.exception.146\n");
-		RaiseException(env, "java/lang/NullPointerException", NULL);
-		return;
-	}
-	arrObjInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)obj);
-	if(!arrObjInf) {
-Printf("jnienv.exception.147\n");
-		RaiseException(env, "java/lang/NullPointerException", NULL);
-		return;
-	}
-	if(((jchar *)((int)arrObjInf + arrObjInf->arrayStartOffset)) == chars)
-		UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+	if(!string || !chars || chars == emptyChars || !strValueID) return;
+	arr = (*env)->GetObjectField(env, string, strValueID);
+	if(arr) UnlockHeapMem(*vm, (HEAPHANDLE)arr);
 }
 
 /**
@@ -5249,7 +5229,7 @@ jsize J_GetStringUTFLength(JNIEnv *env, jstring string) {
 	int i;
 	int counter = 0;
 
-	if(*content) {
+	if(content) {
 		for(i=0; i<javaLen; i++) {
 			if((content[i] == 0) || (((content[i] >= 0x0080) && (content[i] <= 0x07FF))))
 				counter += 2;

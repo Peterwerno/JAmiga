@@ -27,6 +27,7 @@
  */
 
 #include <string.h>
+#include <math.h>
 #include "config.h"
 #include "interpreter.h"
 #include "class.h"
@@ -745,7 +746,8 @@ float fintof(float value) {
  * @return the result (frem -> float)
  */
 float Jop_Frem(JNIEnv *env, float value1, float value2) {
-	return value1 - (fintof(value1 / value2) * value1);
+	// Java % on floats: remainder of the truncated division, like fmod()
+	return (float)fmod((double)value1, (double)value2);
 }
 
 /**
@@ -776,7 +778,8 @@ double dintof(double value) {
  * @return the result (drem -> double)
  */
 double Jop_Drem(JNIEnv *env, double value1, double value2) {
-	return value2 - (dintof(value1 / value2) *value1);
+	// Java % on doubles: remainder of the truncated division, like fmod()
+	return fmod(value1, value2);
 }
 
 /**

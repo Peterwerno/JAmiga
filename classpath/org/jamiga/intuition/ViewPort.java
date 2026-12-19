@@ -43,8 +43,24 @@ public class ViewPort {
      * @return the pen (Pen)
      */
     public Pen getPen(int r, int g, int b) {
-        return nativeGetPen(viewPortPtr, r, g, b);
+        // FindColor() searches the whole colour map and the native call
+        // creates a new Pen object, so remember the last 64 colours
+        int rgb = ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+        int slot = (rgb * 0x9E3779B1) >>> 26;
+        synchronized (penCache) {
+            if (penRGB[slot] == rgb && penCache[slot] != null) return penCache[slot];
+        }
+        Pen pen = nativeGetPen(viewPortPtr, r, g, b);
+        synchronized (penCache) {
+            penRGB[slot] = rgb;
+            penCache[slot] = pen;
+        }
+        return pen;
     }
+
+    /** Pens for recently used colours (see getPen) */
+    private final Pen[] penCache = new Pen[64];
+    private final int[] penRGB = new int[64];
     
     /**
      * Closes the viewport to make sure that nothing accesses this object
