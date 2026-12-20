@@ -41,6 +41,7 @@
 
 #include "class.h"
 #include "runtime.h"
+#include "jconv.h"
 #include "gc.h"
 #include "jnienv.h"
 #include "interpreter.h"
@@ -282,11 +283,11 @@ static long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			SD(1) = (double)((signed long)S(1));
 			frame->stackPointer++;
 			break;
-		case 0x89: SF(2) = (float)SL(2); frame->stackPointer--; break;
-		case 0x8A: SD(2) = (double)SL(2); break;
+		case 0x89: SF(2) = JaL2F(SL(2)); frame->stackPointer--; break;
+		case 0x8A: SD(2) = JaL2D(SL(2)); break;
 		case 0x8B: S(1) = (signed long)SF(1); break;
 		case 0x8C:	/* f2l */
-			SL(1) = (signed long long)SF(1);
+			{ float f = SF(1); SL(1) = JaF2L(f); }
 			frame->stackPointer++;
 			break;
 		case 0x8D:	/* f2d */
@@ -294,7 +295,7 @@ static long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			frame->stackPointer++;
 			break;
 		case 0x8E: S(2) = (signed long)SD(2); frame->stackPointer--; break;
-		case 0x8F: SL(2) = (signed long long)SD(2); break;
+		case 0x8F: SL(2) = JaD2L(SD(2)); break;
 		case 0x90: SF(2) = (float)SD(2); frame->stackPointer--; break;
 
 		case 0x95: case 0x96:	/* fcmpl, fcmpg */

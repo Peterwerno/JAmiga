@@ -52,25 +52,25 @@ struct FieldInfo *FindFieldInfo(JNIEnv *env, jobject fieldObj, struct MethodFram
 
     ownClass = (*env)->FindClass(env, "java/lang/reflect/Field");
     if(!ownClass) {
-Printf("java.lang.reflect.Field.exception.1\n");
+JA_DEBUGTRACE("java.lang.reflect.Field.exception.1\n");
 	ThrowException(env, frame, "java/lang/ClassNotFoundException", NULL);
 	return NULL;
     }
     fieldID = (*env)->GetFieldID(env, ownClass, "declaringClass", "Ljava/lang/Class;");
     if(!fieldID) {
-Printf("java.lang.reflect.Field.exception.2\n");
+JA_DEBUGTRACE("java.lang.reflect.Field.exception.2\n");
 	ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
 	return NULL;
     }
     repClass = (jclass)(*env)->GetObjectField(env, fieldObj, fieldID);
     if(!repClass) {
-Printf("java.lang.reflect.Field.exception.3\n");
+JA_DEBUGTRACE("java.lang.reflect.Field.exception.3\n");
 	ThrowException(env, frame, "java/lang/NullPointerException", NULL);
 	return NULL;
     }
     fieldID = (*env)->GetFieldID(env, ownClass, "slot", "I");
     if(!fieldID) {
-Printf("java.lang.reflect.Field.exception.4\n");
+JA_DEBUGTRACE("java.lang.reflect.Field.exception.4\n");
 	ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
 	return NULL;
     }

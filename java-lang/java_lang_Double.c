@@ -31,6 +31,7 @@
 #include "config.h"
 #include "natives.h"
 #include "java_lang_Double.h"
+#include "jdouble.h"
 
 #include <proto/dos.h>
 #include <proto/exec.h>
@@ -55,7 +56,7 @@ void JAmiga_java_lang_Double_initIDs(JNIEnv *env, struct MethodFrame *frame) {
 	jfieldID posInfID;
 	
 	if(!clazz) {
-Printf("java.lang.Double.exception.1\n");
+JA_DEBUGTRACE("java.lang.Double.exception.1\n");
 		clazz = (*env)->FindClass(env, "java/lang/NullPointerException");
 		if(!clazz) return;
 		(*env)->ThrowNew(env, clazz, "cannot find java.lang.Double");
@@ -82,82 +83,48 @@ Printf("java.lang.Double.exception.1\n");
  * Native wrappers for JAmiga
  */
 void JAmiga_java_lang_Double_toString(JNIEnv *env, struct MethodFrame *frame) {
-	jclass clazz = (*env)->FindClass(env, "java/lang/Double");
-	jdouble dbl;
-	jboolean isFloat;
-	jstring retVal;
-	char buffer[128];
-	int count=0;
-	int i, neg=0;
+	union { jdouble d; unsigned int w[2]; } v;	/* big-endian: w[0] = high word */
+	char buffer[40];
 
-	dbl = ((jdouble *)&frame->locals[0])[0];
-	isFloat = (jboolean)frame->locals[2];
-	buffer[0] = 0;
-
-	isNaNID = (*env)->GetStaticMethodID(env, clazz, "isNaN", "(D)Z");
-
-	if ((*env)->CallStaticBooleanMethod(env, clazz, isNaNID, dbl))
-		retVal = (*env)->NewStringUTF(env, "NaN");
-	else if (dbl == POSITIVE_INFINITY)
-		retVal = (*env)->NewStringUTF(env, "Infinity");
-	else if (dbl == NEGATIVE_INFINITY)
-		retVal = (*env)->NewStringUTF(env, "-Infinity");
-	else {
-		if(dbl < 0) {
-			dbl = -dbl;
-			neg=1;
-			buffer[0]='-';
-		}
-		while(dbl > 10) {
-			dbl /= 10.0;
-			count++;
-		}
-
-		for(i=0; i<count; i++) {
-			buffer[i+neg] = ((int)dbl) + '0';
-			dbl -= (double)((int)dbl);
-		}
-
-		if(dbl > 0.0) {
-			buffer[(i++)+neg] = '.';
-			while((dbl > 0.00001) && (i<50)) {
-				dbl *= 10.0;
-				buffer[(i++) + neg] = ((int)dbl) + '0';
-				dbl -= (double)((int)dbl);
-			}
-		}
-		buffer[i+neg] = 0;
-
-		retVal = (*env)->NewStringUTF(env, buffer);
-	}
-	
-	frame->stack[frame->stackPointer++] = (unsigned long)retVal;
+	v.d = ((jdouble *)&frame->locals[0])[0];
+	jd_tostring(v.w[0], v.w[1], frame->locals[2] != 0, buffer);
+	frame->stack[frame->stackPointer++] = (unsigned long)(*env)->NewStringUTF(env, buffer);
 }
 
 /**
  * This method parses a string and returns a double value
  */
 void JAmiga_java_lang_Double_parseDouble(JNIEnv *env, struct MethodFrame *frame) {
-	jclass clazz = (*env)->FindClass(env, "java/lang/Double");
-	jdouble retVal;
-	jstring str;
+	union { jdouble d; unsigned int w[2]; } v;
+	jstring str = (jstring)frame->locals[0];
 	const char *ascii;
+	jclass clazz;
+	int bad;
 
-	str = (jstring)frame->locals[0];
-	if(!str || !clazz) {
-Printf("java.lang.Double.exception.2\n");
+	if(!str) {
 		clazz = (*env)->FindClass(env, "java/lang/NullPointerException");
-		if(!clazz) return;
-		(*env)->ThrowNew(env, clazz, "Null Pointer in parsing double");
+		if(clazz) (*env)->ThrowNew(env, clazz, NULL);
 		return;
 	}
-
 	ascii = (*env)->GetStringUTFChars(env, str, NULL);
-	retVal = 0.0;
-//	  retVal = atof(ascii);
+	if(!ascii) return;
+	bad = jd_parse(ascii, &v.w[0], &v.w[1]);
+	if(bad) {
+		/* message as in the JDK: For input string: "..." */
+		char msg[80];
+		int i = 0, j = 0;
+		const char *pre = "For input string: \"";
+		while(pre[j]) msg[i++] = pre[j++];
+		for(j = 0; ascii[j] && i < 76; j++) msg[i++] = ascii[j];
+		msg[i++] = '"'; msg[i] = 0;
+		(*env)->ReleaseStringUTFChars(env, str, ascii);
+		clazz = (*env)->FindClass(env, "java/lang/NumberFormatException");
+		if(clazz) (*env)->ThrowNew(env, clazz, msg);
+		return;
+	}
 	(*env)->ReleaseStringUTFChars(env, str, ascii);
 
-	((jdouble *)&frame->stack[frame->stackPointer])[0] = retVal;
+	((jdouble *)&frame->stack[frame->stackPointer])[0] = v.d;
 	frame->stackPointer += 2;
 }
 

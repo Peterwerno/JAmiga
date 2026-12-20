@@ -190,5 +190,15 @@
 
 #endif /* JA_AUTOCONFIG */
 
+
+/* Developer traces at the places where the VM raises a Java exception
+   (e.g. "Interpreter.exception.27"). Off by default: programs that catch
+   exceptions printed them. Build with -DJAMIGA_DEBUG to see them. */
+#ifdef JAMIGA_DEBUG
+#define JA_DEBUGTRACE(s) Printf(s)
+#else
+#define JA_DEBUGTRACE(s) ((void)0)
+#endif
+
 #endif /* JAMIGA_CONFIG_H */
 

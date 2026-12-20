@@ -47,6 +47,7 @@ struct MethodFrame {
 	int stackPointer;
 	unsigned long *locals;
 	unsigned long *stack;
+	struct MethodFrame *caller;	/* like prev, but RunMethod() does not clear it (stack traces) */
 };
 
 // Also needed by natives (thread end), so outside the guard below

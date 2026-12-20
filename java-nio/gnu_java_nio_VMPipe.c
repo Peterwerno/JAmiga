@@ -47,7 +47,7 @@ extern struct DOSBase *DOSBase;
  * @param provider (jobject)
  */
 JNIEXPORT void JNICALL Java_gnu_java_nio_VMPipe_init(JNIEnv *env, jclass cls, jobject self, jobject provider) {
-Printf("java.nio.VMPipe.exception.1\n");
+JA_DEBUGTRACE("java.nio.VMPipe.exception.1\n");
     ThrowException(env, "java/io/IOException", "gnu.java.nio.VMPipe.init not implemented!");
 }
 

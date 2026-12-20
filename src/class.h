@@ -105,6 +105,7 @@ struct ConstPoolRefContent {		// Structure for constPool Reference entries
 
 struct ConstPoolStringContent {
 	unsigned short stringIndex;
+	void *string;	/* the interned String (jstring), once ldc made it */
 };
 
 struct ConstPoolIntegerContent {

@@ -90,7 +90,7 @@ void RunMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame
 
 			// If still null, raise exception here
 			if(!method->address) {
-Printf("runtime.exception.1\n");
+JA_DEBUGTRACE("runtime.exception.1\n");
 				RaiseException(env, "java/lang/UnsatisfiedLinkError", NULL);
 //                                printf("Native method not found: %s %s%s\n", clInfo->className, method->name, method->type);
                                 frame->prev = prev;
@@ -226,6 +226,7 @@ struct MethodFrame *CreateNewFrame(JNIEnv *env, struct MethodInfo *methodInfo) {
     retVal->ownHandle = h;
     retVal->runningMethod = methodInfo;
     retVal->prev = thrd->currentFrame;
+    retVal->caller = retVal->prev;
     retVal->flags = 0;
     retVal->pc = 0;
     retVal->stackPointer = 0;

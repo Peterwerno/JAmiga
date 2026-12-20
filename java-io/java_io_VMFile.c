@@ -62,7 +62,7 @@ JNIEXPORT jboolean JNICALL Java_java_io_VMFile_create(JNIEnv *env, jclass clazz 
     file = Open(filename, MODE_NEWFILE);
     (*env)->ReleaseStringUTFChaes(env, path, filename);
     if(!file) {
-Printf("java.io.VMFile.exception.1\n");
+JA_DEBUGTRACE("java.io.VMFile.exception.1\n");
         ThrowException(env, "java/io/IOException", "Cannot create file");
         return JNI_FALSE;
     }

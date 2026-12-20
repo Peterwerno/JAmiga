@@ -200,7 +200,7 @@ void JAmiga_java_lang_VMObject_notify(JNIEnv *env, struct MethodFrame *frame) {
     }
 
     if(result != LOCK_OK) {
-Printf("java.lang.VMObject.exception.1\n");
+JA_DEBUGTRACE("java.lang.VMObject.exception.1\n");
         excCl = (*env)->FindClass(env, "java/lang/IllegalMonitorStateException");
         methodID = (*env)->GetMethodID(env, excCl, "<init>", "()V");
         obj = (*env)->NewObject(env, excCl, methodID);
@@ -234,7 +234,7 @@ void JAmiga_java_lang_VMObject_notifyAll(JNIEnv *env, struct MethodFrame *frame)
     }
 
     if(result != LOCK_OK) {
-Printf("java.lang.VMObject.exception.2\n");
+JA_DEBUGTRACE("java.lang.VMObject.exception.2\n");
         excCl = (*env)->FindClass(env, "java/lang/IllegalMonitorStateException");
         methodID = (*env)->GetMethodID(env, excCl, "<init>", "()V");
         obj = (*env)->NewObject(env, excCl, methodID);
@@ -280,7 +280,7 @@ void JAmiga_java_lang_VMObject_wait(JNIEnv *env, struct MethodFrame *frame) {
 //    Printf(">>>>>Leaving wait on %lx process: %lx<<<<<\n", (int)obj, FindTask(NULL));
 
     if(result == LOCK_INTERRUPTED) {
-Printf("java.lang.VMObject.exception.3\n");
+JA_DEBUGTRACE("java.lang.VMObject.exception.3\n");
         excCl = (*env)->FindClass(env, "java/lang/InterruptedException");
         methodID = (*env)->GetMethodID(env, excCl, "<init>", "()V");
         obj = (*env)->NewObject(env, excCl, methodID);
@@ -288,7 +288,7 @@ Printf("java.lang.VMObject.exception.3\n");
         return;
     }
     if(result != LOCK_OK) {
-Printf("java.lang.VMObject.exception.4\n");
+JA_DEBUGTRACE("java.lang.VMObject.exception.4\n");
         excCl = (*env)->FindClass(env, "java/lang/IllegalMonitorStateException");
         methodID = (*env)->GetMethodID(env, excCl, "<init>", "()V");
         obj = (*env)->NewObject(env, excCl, methodID);

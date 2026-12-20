@@ -79,25 +79,25 @@ void JAmiga_java_lang_reflect_Constructor_getModifiers(JNIEnv *env, struct Metho
 
 	ownClass = (*env)->FindClass(env, "java/lang/reflect/Constructor");
 	if(!ownClass) {
-Printf("java.lang.reflect.Constructor.exception.1\n");
+JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.1\n");
 		ThrowException(env, frame, "java/lang/ClassNotFoundException", NULL);
 		return;
 	}
 	fieldID = (*env)->GetFieldID(env, ownClass, "clazz", "Ljava/lang/Class;");
 	if(!fieldID) {
-Printf("java.lang.reflect.Constructor.exception.2\n");
+JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.2\n");
 		ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
 		return;
 	}
 	repClass = (jclass)(*env)->GetObjectField(env, constObj, fieldID);
 	if(!repClass) {
-Printf("java.lang.reflect.Constructor.exception.3\n");
+JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.3\n");
 		ThrowException(env, frame, "java/lang/NullPointerException", NULL);
 		return;
 	}
 	fieldID = (*env)->GetFieldID(env, ownClass, "slot", "I");
 	if(!fieldID) {
-Printf("java.lang.reflect.Constructor.exception.4\n");
+JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.4\n");
 		ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
 		return;
 	}
@@ -213,19 +213,19 @@ void JAmiga_java_lang_reflect_Constructor_constructNative(JNIEnv *env, struct Me
 	// Obtain method typedef:
 	ownClass = (*env)->FindClass(env, "java/lang/reflect/Constructor");
 	if(!ownClass) {
-Printf("java.lang.reflect.Constructor.exception.5\n");
+JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.5\n");
 		ThrowException(env, frame, "java/lang/ClassNotFoundException", NULL);
 		return;
 	}
 	fieldID = (*env)->GetFieldID(env, ownClass, "clazz", "Ljava/lang/Class;");
 	if(!fieldID) {
-Printf("java.lang.reflect.Constructor.exception.6\n");
+JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.6\n");
 		ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
 		return;
 	}
 	repClass = (jclass)(*env)->GetObjectField(env, ownObj, fieldID);
 	if(!repClass) {
-Printf("java.lang.reflect.Constructor.exception.7\n");
+JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.7\n");
 		ThrowException(env, frame, "java/lang/NullPointerException", NULL);
 		return;
 	}

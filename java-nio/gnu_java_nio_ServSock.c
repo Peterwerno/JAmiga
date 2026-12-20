@@ -46,7 +46,7 @@ extern struct DOSBase *DOSBase;
  * @return the socket implementation
  */
 JNIEXPORT jobject JNICALL Java_gnu_java_nio_NIOServerSocket_getPlainSocketImpl(JNIEnv *env, jobject obj) {
-Printf("java.nio.ServerSocket.exception.1\n");
+JA_DEBUGTRACE("java.nio.ServerSocket.exception.1\n");
     ThrowException(env, "java/io/IOException", "gnu.java.nio.NIOServerSocket.getPlainSocketImpl not implemented!");
     return NULL;
 }

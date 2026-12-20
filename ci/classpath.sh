@@ -150,6 +150,69 @@ rep("Integer code = (Integer) vktable.get(token);", "Integer code = (Integer) ge
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# java.lang.VMString: intern() is native. The VM keeps one table for string
+# literals (ldc) and String.intern(), so "a" + "b" interned is the literal
+# "ab", as the JLS wants. (The reference version kept its own WeakHashMap
+# that the literals never got into.)
+python3 - "$CP/vm/reference/java/lang/VMString.java" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+new, n = re.subn(r"  static String intern\(String str\)\n  \{.*?\n    return str;\n  \}",
+                 "  static native String intern(String str);", s, flags=re.S)
+assert n == 1
+new = new.replace("  private static final WeakHashMap internTable = new WeakHashMap();\n", "")
+open(p, 'w', encoding='latin-1').write(new)
+PY
+
+# java.lang.VMThrowable: stack traces. The VM gives the frames as text
+# (nativeTrace(), "class method pc" per line); printStackTrace() shows them
+# as "at Class.method(pc 12)" (JAmiga keeps no line numbers). The reference
+# version had none at all.
+cat > "$CP/vm/reference/java/lang/VMThrowable.java" <<'JAVA'
+package java.lang;
+
+/** Stack traces for JAmiga, see ci/classpath.sh */
+final class VMThrowable
+{
+  private final String trace;
+
+  private VMThrowable(String trace)
+  {
+    this.trace = trace;
+  }
+
+  private static native String nativeTrace();
+
+  static VMThrowable fillInStackTrace(Throwable t)
+  {
+    String s = nativeTrace();
+    return s == null ? null : new VMThrowable(s);
+  }
+
+  StackTraceElement[] getStackTrace(Throwable t)
+  {
+    int n = 0;
+    for (int i = trace.indexOf('\n'); i >= 0; i = trace.indexOf('\n', i + 1))
+      n++;
+    StackTraceElement[] result = new StackTraceElement[n];
+    int start = 0;
+    for (int k = 0; k < n; k++)
+      {
+        int end = trace.indexOf('\n', start);
+        int a = trace.indexOf(' ', start);
+        int b = trace.indexOf(' ', a + 1);
+        String cls = trace.substring(start, a).replace('/', '.');
+        String method = trace.substring(a + 1, b);
+        result[k] = new StackTraceElement("pc " + trace.substring(b + 1, end), -1,
+                                          cls, method, false);
+        start = end + 1;
+      }
+    return result;
+  }
+}
+JAVA
+
 # Source roots: Classpath library, reference VM classes, JAmiga classes.
 SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
 OUT=$ROOT/classpath-build

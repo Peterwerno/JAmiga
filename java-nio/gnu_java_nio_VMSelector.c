@@ -50,7 +50,7 @@ extern struct DOSBase *DOSBase;
  * @return some value (jint)
  */
 JNIEXPORT jint JNICALL Java_gnu_java_nio_VMSelector_select(JNIEnv *env, jclass cls, jintArray read, jintArray write, jintArray except, jlong timeout) {
-Printf("java.nio.VMSelector.exception.1\n");
+JA_DEBUGTRACE("java.nio.VMSelector.exception.1\n");
     ThrowException(env, "java/io/IOException", "gnu.java.nio.VMPipe.init not implemented!");
     return 0;
 }

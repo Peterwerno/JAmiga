@@ -711,7 +711,9 @@ void StopAllTasks(struct JNIInvokeInterface *vm) {
             thrd = (struct VMThread *)heap->entryList[i].address;
 
 //            if(thrd->systemTask != current) {
+#ifdef JAMIGA_DEBUG
                 Printf("Need to stop task: %lx\n", (int)thrd->systemTask);
+#endif
 /*                env = thrd->env;
                 excCl = (*env)->FindClass(env, "java/lang/Error");
                 method = (*env)->GetMethodID(env, excCl, "<init>", "()V");
@@ -863,7 +865,9 @@ void CallFinalizersForExit(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "java/lang/Object");
     jmethodID method = (*env)->GetMethodID(env, cls, "finalize", "()V");
 
+#ifdef JAMIGA_DEBUG
     Printf("In Final GC\n");
+#endif
     inGC = 1;
 
     for (i=0; i<heap->entryCount; i++) {
@@ -1068,6 +1072,9 @@ static void RunGCInner(JNIEnv *env) {
                     TagAsReached(heap, (struct JavaHeapEntry *)frame->stack[j]);
             }
         }
+        // Objects that always stay (interned strings) keep what they refer to
+        if((heap->entryList[i].status & (MEM_STATUS_ALWAYSREACHED | MEM_STATUS_OBJECT)) == (MEM_STATUS_ALWAYSREACHED | MEM_STATUS_OBJECT))
+            TagAsReached(heap, &heap->entryList[i]);
         if(heap->entryList[i].status & MEM_STATUS_THREAD) {
             thrd = (struct VMThread *)heap->entryList[i].address;
             if(IsHeapEntry(heap, (int)thrd->javaThread)) {

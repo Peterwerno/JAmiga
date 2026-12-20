@@ -638,6 +638,21 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 		&JAmiga_java_lang_VMSecurityManager_currentClassLoader,
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
+/* Native methods of java.lang.VMString */
+	{
+		"java/lang/VMString",
+		"intern",
+		"(Ljava/lang/String;)Ljava/lang/String;",
+		&JAmiga_java_lang_VMString_intern,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
+		"java/lang/VMThrowable",
+		"nativeTrace",
+		"()Ljava/lang/String;",
+		&JAmiga_java_lang_VMThrowable_nativeTrace,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
 /* Native methods of java.lang.VMSystem */
         {
 		"java/lang/VMSystem",
@@ -868,8 +883,10 @@ int JNI_GetDefaultJavaVMInitArgs(struct JDK1_1InitArgs *vm_args) {
         vm_args->stdErr = NULL;
 
 	// classes.zip: classes in one stored ZIP (no 30 character name limit
-	// on FFS), classpath/: single class files (handy for development)
-	if(!vm_args->classpath) vm_args->classpath = "classes.zip,classpath/";
+	// on FFS), classpath/: single class files (handy for development),
+	// ".": the current directory. InitializeVMArgs() puts
+	// PROGDIR:classes.zip in front.
+	if(!vm_args->classpath || !vm_args->classpath[0]) vm_args->classpath = "classpath/,.";
 
         vm_args->stdIn = (void *)Input();
         vm_args->stdOut = (void *)Output();
@@ -1069,6 +1086,7 @@ int JNI_DestroyJavaVM(JavaVM *vm) {
 	DestroyLibraries(vm);
         DestructHeap(*vm);
         ClassMemFreeAll();
+        InternFreeAll();
 	//OSFreeMemory(invVM->reserved0);
 	OSFreeMemory(invVM);
 	OSFreeAllMemory();

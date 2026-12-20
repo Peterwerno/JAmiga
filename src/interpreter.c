@@ -36,6 +36,8 @@
 #include "runtime.h"
 #include "mnemonics.h"
 #include "jit.h"
+#include "jconv.h"
+#include "java_lang_VMSystem.h"
 
 int debug=0;
 extern int lockCount;
@@ -77,7 +79,7 @@ void Jop_GetField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
 
     if((fieldDesc <= 0) || (fieldDesc >= clInfo->constPoolCount) ||
        (clInfo->constPool[fieldDesc].type != CONSTPOOL_TYPE_FIELDREF)) {
-        Printf("Interpreter.exception.1\n");
+        JA_DEBUGTRACE("Interpreter.exception.1\n");
         RaiseException(env, "java/lang/ClassFormatError", "Constant Pool Access out of range");
         return;
     }
@@ -89,7 +91,7 @@ void Jop_GetField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
         // Obtain reference if it wasn't there before!
         if((refCP->classIndex <= 0) || (refCP->classIndex >= clInfo->constPoolCount) || (clInfo->constPool[refCP->classIndex].type != CONSTPOOL_TYPE_CLASS) ||
            (refCP->nameAndTypeIndex <= 0) || (refCP->nameAndTypeIndex >= clInfo->constPoolCount) || (clInfo->constPool[refCP->nameAndTypeIndex].type != CONSTPOOL_TYPE_NAMEANDTYPE)) {
-        Printf("Interpreter.exception.2\n");
+        JA_DEBUGTRACE("Interpreter.exception.2\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return;
         }
@@ -98,7 +100,7 @@ void Jop_GetField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
         if(!classCP || (classCP->nameIndex <= 0) || (classCP->nameIndex >= clInfo->constPoolCount) || (clInfo->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) ||
            !nameAndTypeCP || (nameAndTypeCP->nameIndex <= 0) || (nameAndTypeCP->nameIndex >= clInfo->constPoolCount) || (clInfo->constPool[nameAndTypeCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) ||
            (nameAndTypeCP->descriptorIndex <= 0) || (nameAndTypeCP->descriptorIndex >= clInfo->constPoolCount) || (clInfo->constPool[nameAndTypeCP->descriptorIndex].type != CONSTPOOL_TYPE_UTF8)) {
-        Printf("Interpreter.exception.3\n");
+        JA_DEBUGTRACE("Interpreter.exception.3\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return;
         }
@@ -183,7 +185,7 @@ void Jop_PutField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
 
     if((fieldDesc <= 0) || (fieldDesc >= clInfo->constPoolCount) ||
        (clInfo->constPool[fieldDesc].type != CONSTPOOL_TYPE_FIELDREF)) {
-        Printf("Interpreter.exception.4\n");
+        JA_DEBUGTRACE("Interpreter.exception.4\n");
         RaiseException(env, "java/lang/VirtualMachineError", "Constant Pool Access out of range");
         return;
     }
@@ -195,7 +197,7 @@ void Jop_PutField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
         // Obtain reference if it wasn't there before!
         if((refCP->classIndex <= 0) || (refCP->classIndex >= clInfo->constPoolCount) || (clInfo->constPool[refCP->classIndex].type != CONSTPOOL_TYPE_CLASS) ||
            (refCP->nameAndTypeIndex <= 0) || (refCP->nameAndTypeIndex >= clInfo->constPoolCount) || (clInfo->constPool[refCP->nameAndTypeIndex].type != CONSTPOOL_TYPE_NAMEANDTYPE)) {
-        Printf("Interpreter.exception.5\n");
+        JA_DEBUGTRACE("Interpreter.exception.5\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return;
         }
@@ -204,7 +206,7 @@ void Jop_PutField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
         if(!classCP || (classCP->nameIndex <= 0) || (classCP->nameIndex >= clInfo->constPoolCount) || (clInfo->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) ||
            !nameAndTypeCP || (nameAndTypeCP->nameIndex <= 0) || (nameAndTypeCP->nameIndex >= clInfo->constPoolCount) || (clInfo->constPool[nameAndTypeCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) ||
            (nameAndTypeCP->descriptorIndex <= 0) || (nameAndTypeCP->descriptorIndex >= clInfo->constPoolCount) || (clInfo->constPool[nameAndTypeCP->descriptorIndex].type != CONSTPOOL_TYPE_UTF8)) {
-        Printf("Interpreter.exception.6\n");
+        JA_DEBUGTRACE("Interpreter.exception.6\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return;
         }
@@ -280,7 +282,7 @@ void Jop_GetStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
     int i;
 
     if((fieldDesc <= 0) || (fieldDesc >= clInfo->constPoolCount) || (clInfo->constPool[fieldDesc].type != CONSTPOOL_TYPE_FIELDREF)) {
-        Printf("Interpreter.exception.7\n");
+        JA_DEBUGTRACE("Interpreter.exception.7\n");
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return;
     }
@@ -291,7 +293,7 @@ void Jop_GetStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
 
         if((refCP->classIndex <= 0) || (refCP->classIndex >= clInfo->constPoolCount) || (clInfo->constPool[refCP->classIndex].type != CONSTPOOL_TYPE_CLASS) || !clInfo->constPool[refCP->classIndex].content ||
            (refCP->nameAndTypeIndex <= 0) || (refCP->nameAndTypeIndex >= clInfo->constPoolCount) || (clInfo->constPool[refCP->nameAndTypeIndex].type != CONSTPOOL_TYPE_NAMEANDTYPE) || !clInfo->constPool[refCP->nameAndTypeIndex].content) {
-        Printf("Interpreter.exception.8\n");
+        JA_DEBUGTRACE("Interpreter.exception.8\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return;
         }
@@ -302,7 +304,7 @@ void Jop_GetStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
         if((classCP->nameIndex <= 0) || (classCP->nameIndex >= clInfo->constPoolCount) || (clInfo->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) || !clInfo->constPool[classCP->nameIndex].content ||
            (nameAndTypeCP->nameIndex <= 0) || (nameAndTypeCP->nameIndex >= clInfo->constPoolCount) || (clInfo->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) || !clInfo->constPool[nameAndTypeCP->nameIndex].content ||
            (nameAndTypeCP->descriptorIndex <= 0) || (nameAndTypeCP->descriptorIndex >= clInfo->constPoolCount) || (clInfo->constPool[nameAndTypeCP->descriptorIndex].type != CONSTPOOL_TYPE_UTF8) || !clInfo->constPool[nameAndTypeCP->descriptorIndex].content) {
-        Printf("Interpreter.exception.9\n");
+        JA_DEBUGTRACE("Interpreter.exception.9\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return;
         }
@@ -380,7 +382,7 @@ void Jop_PutStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
     int i;
 
     if((fieldDesc <= 0) || (fieldDesc >= clInfo->constPoolCount) || (clInfo->constPool[fieldDesc].type != CONSTPOOL_TYPE_FIELDREF)) {
-        Printf("Interpreter.exception.10\n");
+        JA_DEBUGTRACE("Interpreter.exception.10\n");
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return;
     }
@@ -391,7 +393,7 @@ void Jop_PutStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
 
         if((refCP->classIndex <= 0) || (refCP->classIndex >= clInfo->constPoolCount) || (clInfo->constPool[refCP->classIndex].type != CONSTPOOL_TYPE_CLASS) || !clInfo->constPool[refCP->classIndex].content ||
            (refCP->nameAndTypeIndex <= 0) || (refCP->nameAndTypeIndex >= clInfo->constPoolCount) || (clInfo->constPool[refCP->nameAndTypeIndex].type != CONSTPOOL_TYPE_NAMEANDTYPE) || !clInfo->constPool[refCP->nameAndTypeIndex].content) {
-        Printf("Interpreter.exception.11\n");
+        JA_DEBUGTRACE("Interpreter.exception.11\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return;
         }
@@ -402,7 +404,7 @@ void Jop_PutStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
         if((classCP->nameIndex <= 0) || (classCP->nameIndex >= clInfo->constPoolCount) || (clInfo->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) || !clInfo->constPool[classCP->nameIndex].content ||
            (nameAndTypeCP->nameIndex <= 0) || (nameAndTypeCP->nameIndex >= clInfo->constPoolCount) || (clInfo->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) || !clInfo->constPool[nameAndTypeCP->nameIndex].content ||
            (nameAndTypeCP->descriptorIndex <= 0) || (nameAndTypeCP->descriptorIndex >= clInfo->constPoolCount) || (clInfo->constPool[nameAndTypeCP->descriptorIndex].type != CONSTPOOL_TYPE_UTF8) || !clInfo->constPool[nameAndTypeCP->descriptorIndex].content) {
-        Printf("Interpreter.exception.12\n");
+        JA_DEBUGTRACE("Interpreter.exception.12\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return;
         }
@@ -480,7 +482,7 @@ void LoadDataFromConstPool(JNIEnv *env, struct MethodInfo *method, struct Method
 
 	// First, check if index is consistent
 	if((index <= 0) || (index >= clazz->constPoolCount)) {
-        Printf("Interpreter.exception.13\n");
+        JA_DEBUGTRACE("Interpreter.exception.13\n");
 		RaiseException(env, "java/lang/VirtualMachineError", "Constant Pool Access out of range");
 		return;
 	}
@@ -489,14 +491,14 @@ void LoadDataFromConstPool(JNIEnv *env, struct MethodInfo *method, struct Method
 		case CONSTPOOL_TYPE_INTEGER:
 		case CONSTPOOL_TYPE_FLOAT:
 			if(type != 1) {
-        Printf("Interpreter.exception.14\n");
+        JA_DEBUGTRACE("Interpreter.exception.14\n");
 				RaiseException(env, "java/lang/ClassFormatError", NULL);
 				return;
 			}
 			intCP = (struct ConstPoolIntegerContent *)clazz->constPool[index].content;
 			frame->stack[frame->stackPointer++] = intCP->intValue;
 			if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.15\n");
+        JA_DEBUGTRACE("Interpreter.exception.15\n");
                             RaiseException(env, "java/lang/StackOverflowError", NULL);
                         }
 			return;
@@ -504,13 +506,13 @@ void LoadDataFromConstPool(JNIEnv *env, struct MethodInfo *method, struct Method
 		case CONSTPOOL_TYPE_LONG:
 		case CONSTPOOL_TYPE_DOUBLE:
 			if(type != 2) {
-        Printf("Interpreter.exception.16\n");
+        JA_DEBUGTRACE("Interpreter.exception.16\n");
 				RaiseException(env, "java/lang/ClassFormatError", NULL);
 				return;
 			}
 			longCP = (struct ConstPoolLongContent *)clazz->constPool[index].content;
 			if(frame->stackPointer+2 >= frame->stackSize) {
-        Printf("Interpreter.exception.17\n");
+        JA_DEBUGTRACE("Interpreter.exception.17\n");
 				RaiseException(env, "java/lang/StackOverflowError", NULL);
                         }
 			else {
@@ -521,32 +523,35 @@ void LoadDataFromConstPool(JNIEnv *env, struct MethodInfo *method, struct Method
 
 		case CONSTPOOL_TYPE_STRING:
 			if(type != 1) {
-        Printf("Interpreter.exception.18\n");
+        JA_DEBUGTRACE("Interpreter.exception.18\n");
 				RaiseException(env, "java/lang/StackOverflowError", NULL);
 				return;
 			}
 			strCP = (struct ConstPoolStringContent *)clazz->constPool[index].content;
 			index = strCP->stringIndex;
 			if((index <= 0) || (index >= clazz->constPoolCount)) {
-        Printf("Interpreter.exception.19\n");
+        JA_DEBUGTRACE("Interpreter.exception.19\n");
 				RaiseException(env, "java/lang/ClassFormatError", NULL);
 				return;
 			}
 			if(clazz->constPool[index].type != CONSTPOOL_TYPE_UTF8) {
-        Printf("Interpreter.exception.20\n");
+        JA_DEBUGTRACE("Interpreter.exception.20\n");
 				RaiseException(env, "java/lang/ClassFormatError", NULL);
 				return;
 			}
-			string = (*env)->NewStringUTF(env, (char *)clazz->constPool[index].content);
+			// Literals are interned (the same String object each time)
+			if(!strCP->string)
+				strCP->string = InternString(env, (char *)clazz->constPool[index].content, NULL);
+			string = (jstring)strCP->string;
 			if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.21\n");
+        JA_DEBUGTRACE("Interpreter.exception.21\n");
 				RaiseException(env, "java/lang/StackOverflowError", NULL);
                         }
 			else
 				frame->stack[frame->stackPointer++] = (unsigned long)string;
 			return;
 	}
-        Printf("Interpreter.exception.22\n");
+        JA_DEBUGTRACE("Interpreter.exception.22\n");
 	RaiseException(env, "java/lang/ClassFormatException", NULL);
 }
 
@@ -564,7 +569,7 @@ unsigned long Jop_ArrayLoad(JNIEnv *env, jarray array, int index) {
 	unsigned long retVal = 0;
 
 	if((index < 0) || (index >= arrInf->arrayLength)) {
-        Printf("Interpreter.exception.23\n");
+        JA_DEBUGTRACE("Interpreter.exception.23\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		return retVal;
 	}
@@ -590,7 +595,7 @@ unsigned long Jop_ArrayLoad(JNIEnv *env, jarray array, int index) {
 			break;
 
 		default:
-        Printf("Interpreter.exception.24\n");
+        JA_DEBUGTRACE("Interpreter.exception.24\n");
 			RaiseException(env, "java/lang/ClassFormatException", NULL);
 			break;
 	}
@@ -613,7 +618,7 @@ unsigned long long Jop_ArrayLoad64(JNIEnv *env, jarray array, int index) {
 	unsigned long long retVal = 0;
 
 	if((index < 0) || (index >= arrInf->arrayLength)) {
-        Printf("Interpreter.exception.25\n");
+        JA_DEBUGTRACE("Interpreter.exception.25\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		return retVal;
 	}
@@ -625,7 +630,7 @@ unsigned long long Jop_ArrayLoad64(JNIEnv *env, jarray array, int index) {
 			break;
 
 		default:
-        Printf("Interpreter.exception.26\n");
+        JA_DEBUGTRACE("Interpreter.exception.26\n");
 			RaiseException(env, "java/lang/ClassFormatException", NULL);
 			break;
 	}
@@ -646,7 +651,7 @@ void Jop_ArrayStore(JNIEnv *env, jarray array, int index, unsigned long value) {
 	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)array);
 
 	if((index < 0) || (index >= arrInf->arrayLength)) {
-        Printf("Interpreter.exception.27\n");
+        JA_DEBUGTRACE("Interpreter.exception.27\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		return;
 	}
@@ -672,7 +677,7 @@ void Jop_ArrayStore(JNIEnv *env, jarray array, int index, unsigned long value) {
 			break;
 
 		default:
-        Printf("Interpreter.exception.28\n");
+        JA_DEBUGTRACE("Interpreter.exception.28\n");
 			RaiseException(env, "java/lang/ClassFormatException", NULL);
 			break;
 	}
@@ -693,7 +698,7 @@ void Jop_ArrayStore64(JNIEnv *env, jarray array, int index, unsigned long long v
 	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)array);
 
 	if((index < 0) || (index >= arrInf->arrayLength)) {
-        Printf("Interpreter.exception.29\n");
+        JA_DEBUGTRACE("Interpreter.exception.29\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		return;
 	}
@@ -705,7 +710,7 @@ void Jop_ArrayStore64(JNIEnv *env, jarray array, int index, unsigned long long v
 			break;
 
 		default:
-        Printf("Interpreter.exception.30\n");
+        JA_DEBUGTRACE("Interpreter.exception.30\n");
 			RaiseException(env, "java/lang/ClassFormatException", NULL);
 			break;
 	}
@@ -811,13 +816,13 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
     int min, pos, max;
 
     if((!mthClass) || (index <= 0) || (index >= mthClass->constPoolCount)) {
-        Printf("Interpreter.exception.31\n");
+        JA_DEBUGTRACE("Interpreter.exception.31\n");
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return NULL;
     }
     if((mthClass->constPool[index].type != CONSTPOOL_TYPE_METHODREF) &&
        (mthClass->constPool[index].type != CONSTPOOL_TYPE_INTERFACEMETHODREF)) {
-        Printf("Interpreter.exception.32\n");
+        JA_DEBUGTRACE("Interpreter.exception.32\n");
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return NULL;
     }
@@ -825,7 +830,7 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
     // Obtain ref object
     cpRef = (struct ConstPoolRefContent *)mthClass->constPool[index].content;
     if(!cpRef) {
-        Printf("Interpreter.exception.33\n");
+        JA_DEBUGTRACE("Interpreter.exception.33\n");
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return NULL;
     }
@@ -834,7 +839,7 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
     if(!cpRef->reference) {
         if((cpRef->classIndex <= 0) || (cpRef->classIndex >= mthClass->constPoolCount) || (mthClass->constPool[cpRef->classIndex].type != CONSTPOOL_TYPE_CLASS) ||
            (cpRef->nameAndTypeIndex <= 0) || (cpRef->nameAndTypeIndex >= mthClass->constPoolCount) || (mthClass->constPool[cpRef->nameAndTypeIndex].type != CONSTPOOL_TYPE_NAMEANDTYPE)) {
-        Printf("Interpreter.exception.34\n");
+        JA_DEBUGTRACE("Interpreter.exception.34\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
@@ -845,14 +850,14 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
         if((!classCP) || (classCP->nameIndex <= 0) || (classCP->nameIndex >= mthClass->constPoolCount) || (mthClass->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) ||
            (!nameAndTypeCP) || (nameAndTypeCP->nameIndex <= 0) || (nameAndTypeCP->nameIndex >= mthClass->constPoolCount) || (mthClass->constPool[nameAndTypeCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) ||
            (nameAndTypeCP->descriptorIndex <= 0) || (nameAndTypeCP->descriptorIndex >= mthClass->constPoolCount) || (mthClass->constPool[nameAndTypeCP->descriptorIndex].type != CONSTPOOL_TYPE_UTF8)) {
-        Printf("Interpreter.exception.35\n");
+        JA_DEBUGTRACE("Interpreter.exception.35\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
 
         clazz = (*env)->FindClass(env, (char *)mthClass->constPool[classCP->nameIndex].content);
         if(!clazz) {
-        Printf("Interpreter.exception.36\n");
+        JA_DEBUGTRACE("Interpreter.exception.36\n");
             RaiseException(env, "java/lang/ClassNotFoundException", NULL);
             return NULL;
         }
@@ -860,7 +865,7 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
 
         newMethod = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
         if(!newMethod) {
-        Printf("Interpreter.exception.37\n");
+        JA_DEBUGTRACE("Interpreter.exception.37\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
@@ -873,7 +878,9 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
 
     obj = (jobject)frame->stack[frame->stackPointer - searchMethod->parameterCount - 1];
     if(!IsValidHeap(*vm, obj)) {
+#ifdef JAMIGA_DEBUG
         Printf("Interpreter.exception.38 Trying to call %s%s on %lx\n", searchMethod->name, searchMethod->type, (int)obj);
+#endif
         RaiseException(env, "java/lang/NullPointerException", NULL);
         return NULL;
     }
@@ -915,7 +922,7 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
             }
             else {
                 Printf("NOT FOUND !!!!\n");
-        Printf("Interpreter.exception.39\n");
+        JA_DEBUGTRACE("Interpreter.exception.39\n");
                 RaiseException(env, "java/lang/NoSuchMethodError", NULL);
                 return NULL;
             }
@@ -935,11 +942,12 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
     // Create new method frame
     newFrame = CreateNewFrame(env, newMethod);
     if(!newFrame) {
-        Printf("Interpreter.exception.40\n");
+        JA_DEBUGTRACE("Interpreter.exception.40\n");
         RaiseException(env, "java/lang/OutOfMemoryError", NULL);
         return NULL;
     }
     newFrame->prev = frame;
+    newFrame->caller = frame;
 
     // fill call parameters
     for(min=0; min<=newMethod->parameterCount; min++) {
@@ -1001,7 +1009,7 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
     struct ClassInfo *objClInfo;
 
     if(!mthClass || (index <= 0) || (index >= mthClass->constPoolCount) || (mthClass->constPool[index].type != CONSTPOOL_TYPE_METHODREF) || !mthClass->constPool[index].content) {
-        Printf("Interpreter.exception.41\n");
+        JA_DEBUGTRACE("Interpreter.exception.41\n");
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return NULL;
     }
@@ -1009,7 +1017,7 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
     if(!cpRef->reference) {
         if((cpRef->classIndex <= 0) || (cpRef->classIndex >= mthClass->constPoolCount) || (mthClass->constPool[cpRef->classIndex].type != CONSTPOOL_TYPE_CLASS) ||
            (cpRef->nameAndTypeIndex <= 0) || (cpRef->nameAndTypeIndex >= mthClass->constPoolCount) || (mthClass->constPool[cpRef->nameAndTypeIndex].type != CONSTPOOL_TYPE_NAMEANDTYPE)) {
-        Printf("Interpreter.exception.42\n");
+        JA_DEBUGTRACE("Interpreter.exception.42\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
@@ -1020,14 +1028,14 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
         if((!classCP) || (classCP->nameIndex <= 0) || (classCP->nameIndex >= mthClass->constPoolCount) || (mthClass->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) ||
            (!nameAndTypeCP) || (nameAndTypeCP->nameIndex <= 0) || (nameAndTypeCP->nameIndex >= mthClass->constPoolCount) || (mthClass->constPool[nameAndTypeCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) ||
            (nameAndTypeCP->descriptorIndex <= 0) || (nameAndTypeCP->descriptorIndex >= mthClass->constPoolCount) || (mthClass->constPool[nameAndTypeCP->descriptorIndex].type != CONSTPOOL_TYPE_UTF8)) {
-        Printf("Interpreter.exception.43\n");
+        JA_DEBUGTRACE("Interpreter.exception.43\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
 
         clazz = (*env)->FindClass(env, (char *)mthClass->constPool[classCP->nameIndex].content);
         if(!clazz) {
-        Printf("Interpreter.exception.44\n");
+        JA_DEBUGTRACE("Interpreter.exception.44\n");
             RaiseException(env, "java/lang/ClassNotFoundException", NULL);
             return NULL;
         }
@@ -1036,7 +1044,7 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
         newMethod = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
 //        Printf("Have obtained method %s.%s%s\n", (char *)mthClass->constPool[classCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
         if(!newMethod) {
-        Printf("Interpreter.exception.45\n");
+        JA_DEBUGTRACE("Interpreter.exception.45\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
@@ -1050,7 +1058,7 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
 
     obj = (jobject)frame->stack[frame->stackPointer - searchMethod->parameterCount - 1];
     if(!IsValidHeap(*vm, obj)) {
-        Printf("Interpreter.exception.46\n");
+        JA_DEBUGTRACE("Interpreter.exception.46\n");
         RaiseException(env, "java/lang/NullPointerException", NULL);
         return NULL;
     }
@@ -1094,7 +1102,7 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
                 }
                 else {
                     Printf("NOT FOUND !!!!\n");
-        Printf("Interpreter.exception.47\n");
+        JA_DEBUGTRACE("Interpreter.exception.47\n");
                     RaiseException(env, "java/lang/NoSuchMethodError", NULL);
                     return NULL;
                 }
@@ -1108,11 +1116,12 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
     // Create new method frame
     newFrame = CreateNewFrame(env, newMethod);
     if(!newFrame) {
-        Printf("Interpreter.exception.48\n");
+        JA_DEBUGTRACE("Interpreter.exception.48\n");
         RaiseException(env, "java/lang/OutOfMemoryError", NULL);
         return NULL;
     }
     newFrame->prev = frame;
+    newFrame->caller = frame;
 
     // fill call parameters
     for(min=0; min<=newMethod->parameterCount; min++) {
@@ -1154,7 +1163,7 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
     int min, pos, max, findID;
 
     if(!mthClass || (index <= 0) || (index >= mthClass->constPoolCount) || (mthClass->constPool[index].type != CONSTPOOL_TYPE_METHODREF) || !mthClass->constPool[index].content) {
-        Printf("Interpreter.exception.49\n");
+        JA_DEBUGTRACE("Interpreter.exception.49\n");
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return NULL;
     }
@@ -1162,7 +1171,7 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
     if(!cpRef->reference) {
         if((cpRef->classIndex <= 0) || (cpRef->classIndex >= mthClass->constPoolCount) || (mthClass->constPool[cpRef->classIndex].type != CONSTPOOL_TYPE_CLASS) || !mthClass->constPool[cpRef->classIndex].content ||
            (cpRef->nameAndTypeIndex <= 0) || (cpRef->nameAndTypeIndex >= mthClass->constPoolCount) || (mthClass->constPool[cpRef->nameAndTypeIndex].type != CONSTPOOL_TYPE_NAMEANDTYPE) || !mthClass->constPool[cpRef->nameAndTypeIndex].content) {
-        Printf("Interpreter.exception.50\n");
+        JA_DEBUGTRACE("Interpreter.exception.50\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
@@ -1172,7 +1181,7 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
         if((classCP->nameIndex <= 0) || (classCP->nameIndex >= mthClass->constPoolCount) || (mthClass->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) ||
            (nameAndTypeCP->nameIndex <= 0) || (nameAndTypeCP->nameIndex >= mthClass->constPoolCount) || (mthClass->constPool[nameAndTypeCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) ||
            (nameAndTypeCP->descriptorIndex <= 0) || (nameAndTypeCP->descriptorIndex >= mthClass->constPoolCount) || (mthClass->constPool[nameAndTypeCP->descriptorIndex].type != CONSTPOOL_TYPE_UTF8)) {
-        Printf("Interpreter.exception.51\n");
+        JA_DEBUGTRACE("Interpreter.exception.51\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
@@ -1210,7 +1219,7 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
                     clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clInfo->superClass);
                 }
                 else {
-        Printf("Interpreter.exception.52\n");
+        JA_DEBUGTRACE("Interpreter.exception.52\n");
                     RaiseException(env, "java/lang/NoSuchMethodError", NULL);
                     return NULL;
                 }
@@ -1225,11 +1234,12 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
     // Create new method frame
     newFrame = CreateNewFrame(env, newMethod);
     if(!newFrame) {
-        Printf("Interpreter.exception.53\n");
+        JA_DEBUGTRACE("Interpreter.exception.53\n");
         RaiseException(env, "java/lang/OutOfMemoryError", NULL);
         return frame;
     }
     newFrame->prev = frame;
+    newFrame->caller = frame;
 
     // fill call parameters
     for(min=0; min<newMethod->parameterCount; min++) {
@@ -1312,13 +1322,13 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
     int min, pos, max;
 
     if((!mthClass) || (index <= 0) || (index >= mthClass->constPoolCount)) {
-        Printf("Interpreter.exception.55\n");
+        JA_DEBUGTRACE("Interpreter.exception.55\n");
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return NULL;
     }
     if((mthClass->constPool[index].type != CONSTPOOL_TYPE_METHODREF) &&
        (mthClass->constPool[index].type != CONSTPOOL_TYPE_INTERFACEMETHODREF)) {
-        Printf("Interpreter.exception.56\n");
+        JA_DEBUGTRACE("Interpreter.exception.56\n");
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return NULL;
     }
@@ -1326,7 +1336,7 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
     // Obtain ref object
     cpRef = (struct ConstPoolRefContent *)mthClass->constPool[index].content;
     if(!cpRef) {
-        Printf("Interpreter.exception.57\n");
+        JA_DEBUGTRACE("Interpreter.exception.57\n");
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return NULL;
     }
@@ -1335,7 +1345,7 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
     if(!cpRef->reference) {
         if((cpRef->classIndex <= 0) || (cpRef->classIndex >= mthClass->constPoolCount) || (mthClass->constPool[cpRef->classIndex].type != CONSTPOOL_TYPE_CLASS) ||
            (cpRef->nameAndTypeIndex <= 0) || (cpRef->nameAndTypeIndex >= mthClass->constPoolCount) || (mthClass->constPool[cpRef->nameAndTypeIndex].type != CONSTPOOL_TYPE_NAMEANDTYPE)) {
-        Printf("Interpreter.exception.58\n");
+        JA_DEBUGTRACE("Interpreter.exception.58\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
@@ -1346,14 +1356,14 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
         if((!classCP) || (classCP->nameIndex <= 0) || (classCP->nameIndex >= mthClass->constPoolCount) || (mthClass->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) ||
            (!nameAndTypeCP) || (nameAndTypeCP->nameIndex <= 0) || (nameAndTypeCP->nameIndex >= mthClass->constPoolCount) || (mthClass->constPool[nameAndTypeCP->nameIndex].type != CONSTPOOL_TYPE_UTF8) ||
            (nameAndTypeCP->descriptorIndex <= 0) || (nameAndTypeCP->descriptorIndex >= mthClass->constPoolCount) || (mthClass->constPool[nameAndTypeCP->descriptorIndex].type != CONSTPOOL_TYPE_UTF8)) {
-        Printf("Interpreter.exception.59\n");
+        JA_DEBUGTRACE("Interpreter.exception.59\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
 
         clazz = (*env)->FindClass(env, (char *)mthClass->constPool[classCP->nameIndex].content);
         if(!clazz) {
-        Printf("Interpreter.exception.60\n");
+        JA_DEBUGTRACE("Interpreter.exception.60\n");
             RaiseException(env, "java/lang/ClassNotFoundException", NULL);
             return NULL;
         }
@@ -1364,7 +1374,7 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
 
         if(!newMethod) {
             Printf("Method %s%s not found in class %s\n", (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content, classCP->clInfo->className);
-        Printf("Interpreter.exception.61\n");
+        JA_DEBUGTRACE("Interpreter.exception.61\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
@@ -1376,7 +1386,7 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
 
     obj = (jobject)frame->stack[frame->stackPointer - searchMethod->parameterCount - 1];
     if(!IsValidHeap(*vm, obj)) {
-        Printf("Interpreter.exception.62\n");
+        JA_DEBUGTRACE("Interpreter.exception.62\n");
         RaiseException(env, "java/lang/NullPointerException", NULL);
         return NULL;
     }
@@ -1417,7 +1427,7 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
             }
             else {
                 Printf("NOT FOUND !!!!\n");
-        Printf("Interpreter.exception.63\n");
+        JA_DEBUGTRACE("Interpreter.exception.63\n");
                 RaiseException(env, "java/lang/AbstractMethodError", NULL);
                 return NULL;
             }
@@ -1428,11 +1438,12 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
     // Create new method frame
     newFrame = CreateNewFrame(env, newMethod);
     if(!newFrame) {
-        Printf("Interpreter.exception.64\n");
+        JA_DEBUGTRACE("Interpreter.exception.64\n");
         RaiseException(env, "java/lang/OutOfMemoryError", NULL);
         return NULL;
     }
     newFrame->prev = frame;
+    newFrame->caller = frame;
 
     // fill call parameters
     for(min=0; min<=searchMethod->parameterCount; min++) {
@@ -1520,28 +1531,28 @@ jobject Jop_New(JNIEnv *env, struct MethodInfo *method, int index) {
 	jobject retVal = NULL;
 
 	if((index <= 0) || (index >= clInf->constPoolCount) || (clInf->constPool[index].type != CONSTPOOL_TYPE_CLASS)) {
-        Printf("Interpreter.exception.65\n");
+        JA_DEBUGTRACE("Interpreter.exception.65\n");
 		RaiseException(env, "java/lang/ClassFormatError", NULL);
 		return retVal;
 	}
 
 	classCP = (struct ConstPoolClassContent *)clInf->constPool[index].content;
 	if(!classCP || (classCP->nameIndex <= 0) || (classCP->nameIndex >= clInf->constPoolCount) || (clInf->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8)) {
-        Printf("Interpreter.exception.66\n");
+        JA_DEBUGTRACE("Interpreter.exception.66\n");
 		RaiseException(env, "java/lang/ClassFormatError", NULL);
 		return retVal;
 	}
 
 	clazz = CachedClass(env, clInf, classCP);
 	if(!clazz) {
-        Printf("Interpreter.exception.67\n");
+        JA_DEBUGTRACE("Interpreter.exception.67\n");
 		RaiseException(env, "java/lang/ClassNotFoundException", NULL);
 		return retVal;
 	}
 
 	retVal = (*env)->AllocObject(env, clazz);
 	if(!retVal) {
-        Printf("Interpreter.exception.68\n");
+        JA_DEBUGTRACE("Interpreter.exception.68\n");
             RaiseException(env, "java/lang/OutOfMemoryError", NULL);
         }
 	return retVal;
@@ -1563,19 +1574,19 @@ jobjectArray Jop_AnewArray(JNIEnv *env, struct MethodInfo *method, int index, in
 	jclass clazz;
 
 	if((index <= 0) || (index >= clInf->constPoolCount) || (clInf->constPool[index].type != CONSTPOOL_TYPE_CLASS)) {
-        Printf("Interpreter.exception.69\n");
+        JA_DEBUGTRACE("Interpreter.exception.69\n");
 		RaiseException(env, "java/lang/ClassFormatException", NULL);
 		return NULL;
 	}
 	classCP = (struct ConstPoolClassContent *)clInf->constPool[index].content;
 	if((classCP->nameIndex <= 0) || (classCP->nameIndex >= clInf->constPoolCount) || (clInf->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8)) {
-        Printf("Interpreter.exception.70\n");
+        JA_DEBUGTRACE("Interpreter.exception.70\n");
 		RaiseException(env, "java/lang/ClassFormatException", NULL);
 		return NULL;
 	}
 	clazz = CachedClass(env, clInf, classCP);
 	if(!clazz) {
-        Printf("Interpreter.exception.71\n");
+        JA_DEBUGTRACE("Interpreter.exception.71\n");
 		RaiseException(env, "java/lang/ClassNotFoundException", NULL);
 		return NULL;
 	}
@@ -1600,20 +1611,20 @@ int Jop_CheckCast(JNIEnv *env, struct MethodInfo *method, int classIndex, jobjec
 	jclass objClazz;
 
 	if((!clInf) || (classIndex <= 0) || (classIndex >= clInf->constPoolCount) || (clInf->constPool[classIndex].type != CONSTPOOL_TYPE_CLASS)) {
-        Printf("Interpreter.exception.72\n");
+        JA_DEBUGTRACE("Interpreter.exception.72\n");
 		RaiseException(env, "java/lang/ClassFormatError", NULL);
 		return 0;
 	}
 	classCP = (struct ConstPoolClassContent *)clInf->constPool[classIndex].content;
 	if((!classCP) || (classCP->nameIndex <= 0) || (classCP->nameIndex >= clInf->constPoolCount) || (clInf->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8)) {
-        Printf("Interpreter.exception.73\n");
+        JA_DEBUGTRACE("Interpreter.exception.73\n");
 		RaiseException(env, "java/lang/ClassFormatError", NULL);
 		return 0;
 	}
 
 	clazz = CachedClass(env, clInf, classCP);
 	if(!clazz) {
-        Printf("Interpreter.exception.74\n");
+        JA_DEBUGTRACE("Interpreter.exception.74\n");
 		RaiseException(env, "java/lang/ClassNotFoundException", NULL);
 		return 0;
 	}
@@ -1629,42 +1640,63 @@ int Jop_CheckCast(JNIEnv *env, struct MethodInfo *method, int classIndex, jobjec
 }
 
 /**
- * This method is used by the multianewarray implementation to
- * recursively fill/create the mutli-dimensional array
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *) the current frame
- * @param currDimension (int) the dimension that currenctly is filled
- * @param dimensions (int) the max number of dimensions
- * @param typeName (char *) the name of the class to fill in THIS level
- * @return the array
+ * Creates one array of the type typeName (an array descriptor such as
+ * "[I", "[[D" or "[Ljava/lang/String;") with count elements, for
+ * multianewarray.
  */
-jarray RecurseCreateMultiArray(JNIEnv *env, struct MethodFrame *frame, int currDimension, int dimensions, char *typeName) {
-    jarray retVal;
+static jarray NewArrayOfType(JNIEnv *env, const char *typeName, int count) {
+    char buf[256];
+    const char *el = typeName + 1;
     jclass clazz;
-    jobject obj;
-    int i;
+    int n;
 
-    // Get element class
-    clazz = (*env)->FindClass(env, typeName);
+    switch(*el) {
+        case 'Z': return (*env)->NewBooleanArray(env, count);
+        case 'B': return (*env)->NewByteArray(env, count);
+        case 'C': return (*env)->NewCharArray(env, count);
+        case 'S': return (*env)->NewShortArray(env, count);
+        case 'I': return (*env)->NewIntArray(env, count);
+        case 'J': return (*env)->NewLongArray(env, count);
+        case 'F': return (*env)->NewFloatArray(env, count);
+        case 'D': return (*env)->NewDoubleArray(env, count);
+        case 'L':
+            /* "Ljava/lang/String;" -> "java/lang/String" */
+            n = strlen(el + 1) - 1;
+            if(n <= 0 || n >= (int)sizeof(buf)) return NULL;
+            memcpy(buf, el + 1, n);
+            buf[n] = 0;
+            clazz = (*env)->FindClass(env, buf);
+            break;
+        default:
+            clazz = (*env)->FindClass(env, el);	/* an array class */
+            break;
+    }
     if(!clazz) {
-        RaiseException(env, "java/lang/ClassNotFoundException", NULL);
+        RaiseException(env, "java/lang/NoClassDefFoundError", NULL);
         return NULL;
     }
+    return (*env)->NewObjectArray(env, count, clazz, NULL);
+}
 
-    // Create array
-    retVal = (*env)->NewObjectArray(env, frame->stack[frame->stackPointer + currDimension], clazz, NULL);
+/**
+ * Fills the array arr (type typeName, counts[0] elements) with new arrays
+ * for the remaining dimensions. Each new array is stored in its parent
+ * before it is filled, so the garbage collector always reaches it.
+ */
+static int FillMultiArray(JNIEnv *env, jarray arr, const char *typeName, const long *counts, int dimensions) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct ArrayObjectInfo *aoi;
+    jarray sub;
+    int i;
 
-    // Fill array
-    if(currDimension < (dimensions-1)) {
-        for(i=0; i<frame->stack[frame->stackPointer + currDimension]; i++) {
-            obj = RecurseCreateMultiArray(env, frame, currDimension+1, dimensions, &typeName[1]);
-            (*env)->SetObjectArrayElement(env, retVal, i, obj);
-        }
+    for(i = 0; i < counts[0]; i++) {
+        sub = NewArrayOfType(env, typeName + 1, counts[1]);
+        if(!sub) return 0;
+        aoi = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)arr);
+        ((jobject *)((int)aoi + aoi->arrayStartOffset))[i] = sub;
+        if(dimensions > 2 && !FillMultiArray(env, sub, typeName + 1, counts + 1, dimensions - 1)) return 0;
     }
-
-    // done!
-    return retVal;
+    return 1;
 }
 
 /**
@@ -1680,10 +1712,10 @@ jarray RecurseCreateMultiArray(JNIEnv *env, struct MethodFrame *frame, int currD
 void Jop_MultiANewArray(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int index, int dimensions) {
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
     jarray retVal;
-    jclass clazz;
-    jobject obj;
     struct ClassInfo *clInfo;
     struct ConstPoolClassContent *classCP;
+    const char *typeName;
+    long counts[256];
     int i;
 
     // Resolve the class first
@@ -1696,29 +1728,24 @@ void Jop_MultiANewArray(JNIEnv *env, struct MethodInfo *method, struct MethodFra
     if(!classCP || (classCP->nameIndex <= 0) || (classCP->nameIndex >= clInfo->constPoolCount) || (clInfo->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8)) {
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return;
-    }         
-
-    clazz = (*env)->FindClass(env, (char *)clInfo->constPool[classCP->nameIndex].content);
-    if(!clazz) {
-        RaiseException(env, "java/lang/ClassNotFoundException", NULL);
-        return;
     }
+    typeName = (const char *)clInfo->constPool[classCP->nameIndex].content;
 
-    // Create first array level
-    retVal = (*env)->NewObjectArray(env, frame->stack[frame->stackPointer], clazz, NULL);
-
-    // arrang stack
+    // The counts are on the stack, outermost first
     frame->stackPointer -= dimensions;
-
-    // Recursively create next level(s)
-    if(dimensions > 1) {
-        for(i=0; i<frame->stack[frame->stackPointer]; i++) {
-            obj = RecurseCreateMultiArray(env, frame, 1, dimensions, &((char *)clInfo->constPool[classCP->nameIndex].content)[1]);
-            (*env)->SetObjectArrayElement(env, retVal, i, obj);
+    for(i = 0; i < dimensions; i++) {
+        counts[i] = (long)frame->stack[frame->stackPointer + i];
+        if(counts[i] < 0) {
+            RaiseException(env, "java/lang/NegativeArraySizeException", NULL);
+            return;
         }
     }
 
+    retVal = NewArrayOfType(env, typeName, counts[0]);
+    if(!retVal) return;
+    // On the stack while the inner arrays are created (reachable for the GC)
     frame->stack[frame->stackPointer++] = (unsigned long)retVal;
+    if(dimensions > 1) FillMultiArray(env, retVal, typeName, counts, dimensions);
 }
 
 /**
@@ -1740,26 +1767,26 @@ int IsExceptionHandler(JNIEnv *env, struct MethodInfo *method, int index) {
 
 	if(index == 0) return 1;
 	if(!clInf) {
-        Printf("Interpreter.exception.76\n");
+        JA_DEBUGTRACE("Interpreter.exception.76\n");
 		RaiseException(env, "java/lang/ClassFormatError", NULL);
 		return 0;
 	}
 
 	if((index <= 0) || (index >= clInf->constPoolCount) || (clInf->constPool[index].type != CONSTPOOL_TYPE_CLASS)) {
-        Printf("Interpreter.exception.77\n");
+        JA_DEBUGTRACE("Interpreter.exception.77\n");
 		RaiseException(env, "java/lang/ClassFormatError", NULL);
 		return 0;
 	}
 	classCP = (struct ConstPoolClassContent *)clInf->constPool[index].content;
 	if((!classCP) || (classCP->nameIndex <= 0) || (classCP->nameIndex >= clInf->constPoolCount) || (clInf->constPool[classCP->nameIndex].type != CONSTPOOL_TYPE_UTF8)) {
-        Printf("Interpreter.exception.78\n");
+        JA_DEBUGTRACE("Interpreter.exception.78\n");
 		RaiseException(env, "java/lang/ClassFormatError", NULL);
 		return 0;
 	}
 
 	clazz = CachedClass(env, clInf, classCP);
 	if(!clazz) {
-        Printf("Interpreter.exception.79\n");
+        JA_DEBUGTRACE("Interpreter.exception.79\n");
 		RaiseException(env, "java/lang/ClassNotFoundException", NULL);
 		return 0;
 	}
@@ -1802,7 +1829,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 	// Check for stack overflow:
 	if((int)&addr < (int)thrd->internalStackBottom) {
-        Printf("Interpreter.exception.80\n");
+        JA_DEBUGTRACE("Interpreter.exception.80\n");
 		RaiseException(env, "java/lang/StackOverflowError", NULL);
 	}
 
@@ -1880,7 +1907,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_ICONST_0:
 				frame->stack[frame->stackPointer++] = 0;
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.81\n");
+        JA_DEBUGTRACE("Interpreter.exception.81\n");
                                     RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				frame->pc++;
@@ -1889,7 +1916,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_ICONST_M1:
 				frame->stack[frame->stackPointer++] = -1;
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.82\n");
+        JA_DEBUGTRACE("Interpreter.exception.82\n");
                                     RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				frame->pc++;
@@ -1902,7 +1929,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_ICONST_5:
 				frame->stack[frame->stackPointer++] = method->code[frame->pc] - JOP_ICONST_1 + 1;
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.83\n");
+        JA_DEBUGTRACE("Interpreter.exception.83\n");
                                     RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				frame->pc++;
@@ -1911,7 +1938,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_LCONST_0:
 			case JOP_LCONST_1:
 				if(frame->stackPointer+2 >= frame->stackSize) {
-        Printf("Interpreter.exception.84\n");
+        JA_DEBUGTRACE("Interpreter.exception.84\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -1924,7 +1951,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_FCONST_0:
 				frame->stack[frame->stackPointer++] = JAVA_FLOAT_ZERO;
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.85\n");
+        JA_DEBUGTRACE("Interpreter.exception.85\n");
                                     RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				frame->pc++;
@@ -1933,7 +1960,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_FCONST_1:
 				frame->stack[frame->stackPointer++] = JAVA_FLOAT_ONE;
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.86\n");
+        JA_DEBUGTRACE("Interpreter.exception.86\n");
                                     RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				frame->pc++;
@@ -1942,7 +1969,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_FCONST_2:
 				frame->stack[frame->stackPointer++] = JAVA_FLOAT_TWO;
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.87\n");
+        JA_DEBUGTRACE("Interpreter.exception.87\n");
                                     RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				frame->pc++;
@@ -1950,7 +1977,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DCONST_0:
 				if(frame->stackPointer+2 >= frame->stackSize) {
-        Printf("Interpreter.exception.88\n");
+        JA_DEBUGTRACE("Interpreter.exception.88\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -1962,7 +1989,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DCONST_1:
 				if(frame->stackPointer+2 >= frame->stackSize) {
-        Printf("Interpreter.exception.89\n");
+        JA_DEBUGTRACE("Interpreter.exception.89\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -1975,7 +2002,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_BIPUSH:
 				frame->stack[frame->stackPointer++] = (signed long)((signed char)method->code[frame->pc+1]);
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.90\n");
+        JA_DEBUGTRACE("Interpreter.exception.90\n");
                                     RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				frame->pc += 2;
@@ -1985,7 +2012,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 				addr = (signed long)((signed short)((((unsigned short)method->code[frame->pc+1])<<8) | ((unsigned short)method->code[frame->pc+2])));
 				frame->stack[frame->stackPointer++] = addr;
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.91\n");
+        JA_DEBUGTRACE("Interpreter.exception.91\n");
                                     RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				frame->pc += 3;
@@ -2017,7 +2044,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					addr = ((unsigned long)method->code[frame->pc+1]);
 
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.92\n");
+        JA_DEBUGTRACE("Interpreter.exception.92\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2034,7 +2061,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					addr = ((unsigned long)method->code[frame->pc+1]);
 
 				if(frame->stackPointer+2 > frame->stackSize) {
-        Printf("Interpreter.exception.93\n");
+        JA_DEBUGTRACE("Interpreter.exception.93\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2048,7 +2075,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_FLOAD_0:
 			case JOP_ALOAD_0:
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.94\n");
+        JA_DEBUGTRACE("Interpreter.exception.94\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2060,7 +2087,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_FLOAD_1:
 			case JOP_ALOAD_1:
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.95\n");
+        JA_DEBUGTRACE("Interpreter.exception.95\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2072,7 +2099,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_FLOAD_2:
 			case JOP_ALOAD_2:
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.96\n");
+        JA_DEBUGTRACE("Interpreter.exception.96\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2084,7 +2111,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_FLOAD_3:
 			case JOP_ALOAD_3:
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.97\n");
+        JA_DEBUGTRACE("Interpreter.exception.97\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2095,7 +2122,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_LLOAD_0:
 			case JOP_DLOAD_0:
 				if(frame->stackPointer+2 > frame->stackSize) {
-        Printf("Interpreter.exception.98\n");
+        JA_DEBUGTRACE("Interpreter.exception.98\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2108,7 +2135,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_LLOAD_1:
 			case JOP_DLOAD_1:
 				if(frame->stackPointer+2 > frame->stackSize) {
-        Printf("Interpreter.exception.99\n");
+        JA_DEBUGTRACE("Interpreter.exception.99\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2121,7 +2148,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_LLOAD_2:
 			case JOP_DLOAD_2:
 				if(frame->stackPointer+2 > frame->stackSize) {
-        Printf("Interpreter.exception.100\n");
+        JA_DEBUGTRACE("Interpreter.exception.100\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2134,7 +2161,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_LLOAD_3:
 			case JOP_DLOAD_3:
 				if(frame->stackPointer+2 > frame->stackSize) {
-        Printf("Interpreter.exception.101\n");
+        JA_DEBUGTRACE("Interpreter.exception.101\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2151,7 +2178,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_CALOAD:
 			case JOP_SALOAD:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.102\n");
+        JA_DEBUGTRACE("Interpreter.exception.102\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2166,7 +2193,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_LALOAD:
 			case JOP_DALOAD:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.103\n");
+        JA_DEBUGTRACE("Interpreter.exception.103\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2188,7 +2215,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					addr = ((unsigned long)method->code[frame->pc+1]);
 
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.104\n");
+        JA_DEBUGTRACE("Interpreter.exception.104\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2205,7 +2232,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					addr = ((unsigned long)method->code[frame->pc+1]);
 
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.105\n");
+        JA_DEBUGTRACE("Interpreter.exception.105\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2220,7 +2247,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_FSTORE_0:
 			case JOP_ASTORE_0:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.106\n");
+        JA_DEBUGTRACE("Interpreter.exception.106\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2233,7 +2260,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_FSTORE_1:
 			case JOP_ASTORE_1:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.107\n");
+        JA_DEBUGTRACE("Interpreter.exception.107\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2246,7 +2273,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_FSTORE_2:
 			case JOP_ASTORE_2:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.108\n");
+        JA_DEBUGTRACE("Interpreter.exception.108\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2259,7 +2286,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_FSTORE_3:
 			case JOP_ASTORE_3:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.109\n");
+        JA_DEBUGTRACE("Interpreter.exception.109\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2271,7 +2298,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_LSTORE_0:
 			case JOP_DSTORE_0:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.110\n");
+        JA_DEBUGTRACE("Interpreter.exception.110\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2285,7 +2312,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_LSTORE_1:
 			case JOP_DSTORE_1:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.111\n");
+        JA_DEBUGTRACE("Interpreter.exception.111\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2299,7 +2326,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_LSTORE_2:
 			case JOP_DSTORE_2:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.112\n");
+        JA_DEBUGTRACE("Interpreter.exception.112\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2313,7 +2340,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_LSTORE_3:
 			case JOP_DSTORE_3:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.113\n");
+        JA_DEBUGTRACE("Interpreter.exception.113\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2331,7 +2358,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_CASTORE:
 			case JOP_SASTORE:
 				if(frame->stackPointer < 3) {
-        Printf("Interpreter.exception.114\n");
+        JA_DEBUGTRACE("Interpreter.exception.114\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2348,7 +2375,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_LASTORE:
 			case JOP_DASTORE:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.115\n");
+        JA_DEBUGTRACE("Interpreter.exception.115\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2363,7 +2390,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_POP:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.116\n");
+        JA_DEBUGTRACE("Interpreter.exception.116\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2373,7 +2400,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_POP2:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.117\n");
+        JA_DEBUGTRACE("Interpreter.exception.117\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2383,7 +2410,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DUP:
 				if((frame->stackPointer < 1) || (frame->stackPointer >= frame->stackSize)) {
-        Printf("Interpreter.exception.118\n");
+        JA_DEBUGTRACE("Interpreter.exception.118\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2395,7 +2422,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DUP_X1:
 				if((frame->stackPointer < 2) || (frame->stackPointer >= frame->stackSize)) {
-        Printf("Interpreter.exception.119\n");
+        JA_DEBUGTRACE("Interpreter.exception.119\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2409,7 +2436,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DUP_X2:
 				if((frame->stackPointer < 3) || (frame->stackPointer >= frame->stackSize)) {
-        Printf("Interpreter.exception.120\n");
+        JA_DEBUGTRACE("Interpreter.exception.120\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2424,7 +2451,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DUP2:
 				if((frame->stackPointer < 2) || (frame->stackPointer+2 > frame->stackSize)) {
-        Printf("Interpreter.exception.121\n");
+        JA_DEBUGTRACE("Interpreter.exception.121\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2437,7 +2464,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DUP2_X1:
 				if((frame->stackPointer < 3) || (frame->stackPointer+2 > frame->stackSize)) {
-        Printf("Interpreter.exception.122\n");
+        JA_DEBUGTRACE("Interpreter.exception.122\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2453,7 +2480,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DUP2_X2:
 				if((frame->stackPointer < 4) || (frame->stackPointer+2 > frame->stackSize)) {
-        Printf("Interpreter.exception.123\n");
+        JA_DEBUGTRACE("Interpreter.exception.123\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2470,7 +2497,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_SWAP:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.124\n");
+        JA_DEBUGTRACE("Interpreter.exception.124\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2483,7 +2510,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_IADD:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.125\n");
+        JA_DEBUGTRACE("Interpreter.exception.125\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2495,7 +2522,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LADD:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.126\n");
+        JA_DEBUGTRACE("Interpreter.exception.126\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2507,7 +2534,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_FADD:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.127\n");
+        JA_DEBUGTRACE("Interpreter.exception.127\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2519,7 +2546,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DADD:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.128\n");
+        JA_DEBUGTRACE("Interpreter.exception.128\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2531,7 +2558,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_ISUB:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.129\n");
+        JA_DEBUGTRACE("Interpreter.exception.129\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2543,7 +2570,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LSUB:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.130\n");
+        JA_DEBUGTRACE("Interpreter.exception.130\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2555,7 +2582,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_FSUB:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.131\n");
+        JA_DEBUGTRACE("Interpreter.exception.131\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2567,7 +2594,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DSUB:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.132\n");
+        JA_DEBUGTRACE("Interpreter.exception.132\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2579,7 +2606,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_IMUL:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.133\n");
+        JA_DEBUGTRACE("Interpreter.exception.133\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2591,7 +2618,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LMUL:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.134\n");
+        JA_DEBUGTRACE("Interpreter.exception.134\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2603,7 +2630,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_FMUL:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.135\n");
+        JA_DEBUGTRACE("Interpreter.exception.135\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2615,7 +2642,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DMUL:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.136\n");
+        JA_DEBUGTRACE("Interpreter.exception.136\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2627,15 +2654,19 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_IDIV:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.137\n");
+        JA_DEBUGTRACE("Interpreter.exception.137\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else if(!frame->stack[frame->stackPointer-1]) {
-        Printf("Interpreter.exception.138\n");
+        JA_DEBUGTRACE("Interpreter.exception.138\n");
 					RaiseException(env, "java/lang/ArithmeticException", NULL);
 				}
 				else {
-					frame->stack[frame->stackPointer-2] /= frame->stack[frame->stackPointer-1];
+					/* signed (the stack slots are unsigned); MIN_VALUE / -1 = MIN_VALUE */
+					long dividend = (long)frame->stack[frame->stackPointer-2];
+					long divisor = (long)frame->stack[frame->stackPointer-1];
+					frame->stack[frame->stackPointer-2] = divisor == -1
+						? 0UL - (unsigned long)dividend : (unsigned long)(dividend / divisor);
 					frame->stackPointer--;
 				}
 				frame->pc++;
@@ -2643,11 +2674,11 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LDIV:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.139\n");
+        JA_DEBUGTRACE("Interpreter.exception.139\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else if(!((signed long long *)&frame->stack[frame->stackPointer-2])[0]) {
-        Printf("Interpreter.exception.140\n");
+        JA_DEBUGTRACE("Interpreter.exception.140\n");
 					RaiseException(env, "java/lang/ArithmeticException", NULL);
                                 }
 				else {
@@ -2659,7 +2690,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_FDIV:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.141\n");
+        JA_DEBUGTRACE("Interpreter.exception.141\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2671,7 +2702,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DDIV:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.142\n");
+        JA_DEBUGTRACE("Interpreter.exception.142\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2683,15 +2714,18 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_IREM:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.143\n");
+        JA_DEBUGTRACE("Interpreter.exception.143\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else if(!frame->stack[frame->stackPointer-1]) {
-        Printf("Interpreter.exception.144\n");
+        JA_DEBUGTRACE("Interpreter.exception.144\n");
 					RaiseException(env, "java/lang/ArithmeticException", NULL);
                                 }
 				else {
-					frame->stack[frame->stackPointer-2] %= frame->stack[frame->stackPointer-1];
+					long dividend = (long)frame->stack[frame->stackPointer-2];
+					long divisor = (long)frame->stack[frame->stackPointer-1];
+					frame->stack[frame->stackPointer-2] = divisor == -1
+						? 0 : (unsigned long)(dividend % divisor);
 					frame->stackPointer--;
 				}
 				frame->pc++;
@@ -2699,11 +2733,11 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LREM:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.145\n");
+        JA_DEBUGTRACE("Interpreter.exception.145\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else if(!((signed long long *)&frame->stack[frame->stackPointer-2])[0]) {
-        Printf("Interpreter.exception.146\n");
+        JA_DEBUGTRACE("Interpreter.exception.146\n");
 					RaiseException(env, "java/lang/ArithmeticException", NULL);
                                 }
 				else {
@@ -2715,7 +2749,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_FREM:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.147\n");
+        JA_DEBUGTRACE("Interpreter.exception.147\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2727,7 +2761,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DREM:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.148\n");
+        JA_DEBUGTRACE("Interpreter.exception.148\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2739,7 +2773,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_INEG:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.149\n");
+        JA_DEBUGTRACE("Interpreter.exception.149\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2749,7 +2783,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LNEG:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.150\n");
+        JA_DEBUGTRACE("Interpreter.exception.150\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2759,7 +2793,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_FNEG:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.151\n");
+        JA_DEBUGTRACE("Interpreter.exception.151\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2769,7 +2803,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_DNEG:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.152\n");
+        JA_DEBUGTRACE("Interpreter.exception.152\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -2779,7 +2813,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_ISHL:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.153\n");
+        JA_DEBUGTRACE("Interpreter.exception.153\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2791,7 +2825,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LSHL:
 				if(frame->stackPointer < 3) {
-        Printf("Interpreter.exception.154\n");
+        JA_DEBUGTRACE("Interpreter.exception.154\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2803,7 +2837,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_ISHR:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.155\n");
+        JA_DEBUGTRACE("Interpreter.exception.155\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2821,7 +2855,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LSHR:
 				if(frame->stackPointer < 3) {
-        Printf("Interpreter.exception.156\n");
+        JA_DEBUGTRACE("Interpreter.exception.156\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2840,7 +2874,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_IUSHR:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.157\n");
+        JA_DEBUGTRACE("Interpreter.exception.157\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2852,7 +2886,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LUSHR:
 				if(frame->stackPointer < 3) {
-        Printf("Interpreter.exception.158\n");
+        JA_DEBUGTRACE("Interpreter.exception.158\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2864,7 +2898,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_IAND:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.159\n");
+        JA_DEBUGTRACE("Interpreter.exception.159\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2876,7 +2910,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LAND:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.160\n");
+        JA_DEBUGTRACE("Interpreter.exception.160\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2889,7 +2923,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_IOR:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.161\n");
+        JA_DEBUGTRACE("Interpreter.exception.161\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2901,7 +2935,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LOR:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.162\n");
+        JA_DEBUGTRACE("Interpreter.exception.162\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2914,7 +2948,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_IXOR:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.163\n");
+        JA_DEBUGTRACE("Interpreter.exception.163\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2926,7 +2960,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LXOR:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.164\n");
+        JA_DEBUGTRACE("Interpreter.exception.164\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2953,7 +2987,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_I2L:
 				if((frame->stackPointer < 1) || (frame->stackPointer >= frame->stackSize)) {
-        Printf("Interpreter.exception.165\n");
+        JA_DEBUGTRACE("Interpreter.exception.165\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2969,7 +3003,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_I2F:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.166\n");
+        JA_DEBUGTRACE("Interpreter.exception.166\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2980,7 +3014,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_I2D:
 				if((frame->stackPointer < 1) || (frame->stackPointer >= frame->stackSize)) {
-        Printf("Interpreter.exception.167\n");
+        JA_DEBUGTRACE("Interpreter.exception.167\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -2992,7 +3026,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_L2I:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.168\n");
+        JA_DEBUGTRACE("Interpreter.exception.168\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3004,11 +3038,11 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_L2F:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.169\n");
+        JA_DEBUGTRACE("Interpreter.exception.169\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((float *)&frame->stack[frame->stackPointer-2])[0] = (float)((signed long long *)&frame->stack[frame->stackPointer-2])[0];
+					((float *)&frame->stack[frame->stackPointer-2])[0] = JaL2F(((signed long long *)&frame->stack[frame->stackPointer-2])[0]);
 					frame->stackPointer--;
 				}
 				frame->pc++;
@@ -3016,18 +3050,18 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_L2D:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.170\n");
+        JA_DEBUGTRACE("Interpreter.exception.170\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((double *)&frame->stack[frame->stackPointer-2])[0] = (double)((signed long long *)&frame->stack[frame->stackPointer-2])[0];
+					((double *)&frame->stack[frame->stackPointer-2])[0] = JaL2D(((signed long long *)&frame->stack[frame->stackPointer-2])[0]);
 				}
 				frame->pc++;
 				break;
 
 			case JOP_F2I:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.171\n");
+        JA_DEBUGTRACE("Interpreter.exception.171\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3038,11 +3072,11 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_F2L:
 				if((frame->stackPointer < 1) || (frame->stackPointer >= frame->stackSize)) {
-        Printf("Interpreter.exception.172\n");
+        JA_DEBUGTRACE("Interpreter.exception.172\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((signed long long *)&frame->stack[frame->stackPointer-1])[0] = (signed long long)(((float *)&frame->stack[frame->stackPointer-1])[0]);
+					((signed long long *)&frame->stack[frame->stackPointer-1])[0] = JaF2L(((float *)&frame->stack[frame->stackPointer-1])[0]);
 					frame->stackPointer++;
 				}
 				frame->pc++;
@@ -3050,7 +3084,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_F2D:
 				if((frame->stackPointer < 1) || (frame->stackPointer >= frame->stackSize)) {
-        Printf("Interpreter.exception.173\n");
+        JA_DEBUGTRACE("Interpreter.exception.173\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3062,7 +3096,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_D2I:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.174\n");
+        JA_DEBUGTRACE("Interpreter.exception.174\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3074,18 +3108,18 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_D2L:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.175\n");
+        JA_DEBUGTRACE("Interpreter.exception.175\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((signed long long *)&frame->stack[frame->stackPointer-2])[0] = (signed long long)(((double *)&frame->stack[frame->stackPointer-2])[0]);
+					((signed long long *)&frame->stack[frame->stackPointer-2])[0] = JaD2L(((double *)&frame->stack[frame->stackPointer-2])[0]);
 				}
 				frame->pc++;
 				break;
 
 			case JOP_D2F:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.176\n");
+        JA_DEBUGTRACE("Interpreter.exception.176\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3097,7 +3131,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_I2B:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.177\n");
+        JA_DEBUGTRACE("Interpreter.exception.177\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -3107,7 +3141,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_I2C:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.178\n");
+        JA_DEBUGTRACE("Interpreter.exception.178\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -3117,7 +3151,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_I2S:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.179\n");
+        JA_DEBUGTRACE("Interpreter.exception.179\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else
@@ -3127,7 +3161,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LCMP:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.180\n");
+        JA_DEBUGTRACE("Interpreter.exception.180\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3145,7 +3179,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_FCMPL:
 			case JOP_FCMPG:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.181\n");
+        JA_DEBUGTRACE("Interpreter.exception.181\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3165,7 +3199,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_DCMPL:
 			case JOP_DCMPG:
 				if(frame->stackPointer < 4) {
-        Printf("Interpreter.exception.182\n");
+        JA_DEBUGTRACE("Interpreter.exception.182\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3191,7 +3225,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_IF_ACMPEQ:
 			case JOP_IF_ACMPNE:
 				if(frame->stackPointer < 2) {
-        Printf("Interpreter.exception.183\n");
+        JA_DEBUGTRACE("Interpreter.exception.183\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
 					frame->pc+=3;
 					break;
@@ -3210,7 +3244,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_IFGT:
 			case JOP_IFGE:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.184\n");
+        JA_DEBUGTRACE("Interpreter.exception.184\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3268,7 +3302,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_JSR:
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.185\n");
+        JA_DEBUGTRACE("Interpreter.exception.185\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
 					frame->pc+=3;
 				}
@@ -3290,7 +3324,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_TABLESWITCH:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.186\n");
+        JA_DEBUGTRACE("Interpreter.exception.186\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
 					frame->pc++;
 					break;
@@ -3318,7 +3352,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_LOOKUPSWITCH:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.187\n");
+        JA_DEBUGTRACE("Interpreter.exception.187\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
 					frame->pc++;
 					break;
@@ -3427,7 +3461,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 				frame->pc+=3;
 				nextFrame = Jop_InvokeVirtual(env, method, frame, addr);
 				if(!nextFrame) {
-//        Printf("Interpreter.exception.188\n");
+//        JA_DEBUGTRACE("Interpreter.exception.188\n");
 //					  RaiseException(env, "java/lang/VirtualMachineError", NULL);
 					break;
 				}
@@ -3465,7 +3499,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 				frame->pc += 3;
 				nextFrame = Jop_InvokeSpecial(env, method, frame, addr);
 				if(!nextFrame) {
-//        Printf("Interpreter.exception.189\n");
+//        JA_DEBUGTRACE("Interpreter.exception.189\n");
 //					  RaiseException(env, "java/lang/VirtualMachineError", NULL);
 					break;
 				}
@@ -3473,7 +3507,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 				method = frame->runningMethod;
                                 thrd->currentFrame = frame;
 				if(!method) {
-        Printf("Interpreter.exception.190\n");
+        JA_DEBUGTRACE("Interpreter.exception.190\n");
 					RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 					break;
 				}
@@ -3507,7 +3541,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 				frame->pc += 3;
 				nextFrame = Jop_InvokeStatic(env, method, frame, addr);
 				if(!nextFrame) {
-//        Printf("Interpreter.exception.191\n");
+//        JA_DEBUGTRACE("Interpreter.exception.191\n");
 //					   RaiseException(env, "java/lang/VirtualMachineError", NULL);
 					 break;
 				}
@@ -3544,7 +3578,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 				frame->pc += 5;
 				nextFrame = Jop_InvokeInterface(env, method, frame, addr);
 				if(!nextFrame) {
-//        Printf("Interpreter.exception.192\n");
+//        JA_DEBUGTRACE("Interpreter.exception.192\n");
 //					  RaiseException(env, "java/lang/AbstractMethodError", NULL);
 					break;
 				}
@@ -3579,7 +3613,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_NEW:
 				addr = (((unsigned int)method->code[frame->pc + 1]) << 8) | ((unsigned int)method->code[frame->pc + 2]);
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.193\n");
+        JA_DEBUGTRACE("Interpreter.exception.193\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3590,14 +3624,14 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_NEWARRAY:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.194\n");
+        JA_DEBUGTRACE("Interpreter.exception.194\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
 					addr2 = (unsigned long)method->code[frame->pc+1];
 					addr = frame->stack[--frame->stackPointer];
 					if((signed long)addr < 0) {
-        Printf("Interpreter.exception.195\n");
+        JA_DEBUGTRACE("Interpreter.exception.195\n");
 						RaiseException(env, "java/lang/NegativeArraySizeException", NULL);
                                         }
 					else {
@@ -3639,7 +3673,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_ANEWARRAY:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.196\n");
+        JA_DEBUGTRACE("Interpreter.exception.196\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3654,7 +3688,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_ARRAYLENGTH:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.197\n");
+        JA_DEBUGTRACE("Interpreter.exception.197\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3666,7 +3700,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_ATHROW:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.198\n");
+        JA_DEBUGTRACE("Interpreter.exception.198\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3678,7 +3712,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_CHECKCAST:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.199\n");
+        JA_DEBUGTRACE("Interpreter.exception.199\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3687,7 +3721,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 					if(addr2) {
 						if(!Jop_CheckCast(env, method, addr, (jobject)addr2)) {
-        Printf("Interpreter.exception.200\n");
+        JA_DEBUGTRACE("Interpreter.exception.200\n");
 							RaiseException(env, "java/lang/ClassCastException", NULL);
                                                 }
 					}
@@ -3697,7 +3731,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_INSTANCEOF:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.201\n");
+        JA_DEBUGTRACE("Interpreter.exception.201\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3714,13 +3748,13 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_MONITORENTER:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.202\n");
+        JA_DEBUGTRACE("Interpreter.exception.202\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
 					addr = frame->stack[--frame->stackPointer];
 					if(!IsValidHeap(*vm, (HEAPHANDLE)addr)) {
-        Printf("Interpreter.exception.203\n");
+        JA_DEBUGTRACE("Interpreter.exception.203\n");
 						RaiseException(env, "java/lang/NullPointerException", NULL);
                                         }
 					else
@@ -3730,18 +3764,18 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 				break;
 			case JOP_MONITOREXIT:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.204\n");
+        JA_DEBUGTRACE("Interpreter.exception.204\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
 					addr = frame->stack[--frame->stackPointer];
 					if(!IsValidHeap(*vm, (HEAPHANDLE)addr)) {
-        Printf("Interpreter.exception.205\n");
+        JA_DEBUGTRACE("Interpreter.exception.205\n");
 						RaiseException(env, "java/lang/NullPointerException", NULL);
                                         }
 					else
 						if((*env)->MonitorExit(env, (jobject)addr) != JNI_OK) {
-        Printf("Interpreter.exception.206\n");
+        JA_DEBUGTRACE("Interpreter.exception.206\n");
 							RaiseException(env, "java/lang/IllegalMonitorStateException", NULL);
                                                 }
 				}
@@ -3758,7 +3792,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 				addr2= ((unsigned long)method->code[frame->pc+3]);
 
 				if(frame->stackPointer < addr2) {
-        Printf("Interpreter.exception.207\n");
+        JA_DEBUGTRACE("Interpreter.exception.207\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
@@ -3770,7 +3804,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			case JOP_IFNULL:
 			case JOP_IFNONNULL:
 				if(frame->stackPointer < 1) {
-        Printf("Interpreter.exception.208\n");
+        JA_DEBUGTRACE("Interpreter.exception.208\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
 					frame->pc+=3;
 				}
@@ -3802,7 +3836,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			case JOP_JSR_W:
 				if(frame->stackPointer >= frame->stackSize) {
-        Printf("Interpreter.exception.209\n");
+        JA_DEBUGTRACE("Interpreter.exception.209\n");
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
 					frame->pc+=3;
 				}
@@ -3815,7 +3849,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 
 			default:	// If unknown command, raise exception
                                 printf("ClassFormatError END\n");
-        Printf("Interpreter.exception.210\n");
+        JA_DEBUGTRACE("Interpreter.exception.210\n");
 				RaiseException(env, "java/lang/ClassFormatError", "unsupported java bytecode");
 				break;
 		}

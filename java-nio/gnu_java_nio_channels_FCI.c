@@ -129,14 +129,14 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_init(JNIEnv *e
 
     clazz_fc = (*env)->FindClass(env, "gnu/java/nio/channels/FileChannelImpl");
     if(!clazz_fc) {
-Printf("java.nio.channels.FileChannelImpl.exception.1\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.1\n");
         ThrowException(env, IO_EXCEPTION, "Internal Error");
         return;
     }
 
     field = (*env)->GetFieldID(env, clazz_fc, "fd", "I");
     if(!field) {
-Printf("java.nio.channels.FileChannelImpl.exception.2\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.2\n");
         ThrowException(env, IO_EXCEPTION, "Internal Error");
         return;
     }
@@ -186,7 +186,7 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_write__I(JNIEn
     myStream = (BPTR)((*env)->GetIntField(env, obj, field));
 
     if(!myStream || ((int)myStream == -1)) {
-Printf("java.nio.channels.FileChannelImpl.exception.3\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.3\n");
         ThrowException(env, "java/io/IOException", "stream not open");
         return;
     }
@@ -226,13 +226,13 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_write___3BII(J
     myStream = (BPTR)((*env)->GetIntField(env, obj, field));
 
     if(!myStream || ((int)myStream == -1)) {
-Printf("java.nio.channels.FileChannelImpl.exception.4\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.4\n");
         ThrowException(env, "java/io/IOException", "stream not open");
         return;
     }
 
     if((offset < 0) || (length < 0) || (offset+length > arrLen)) {
-Printf("java.nio.channels.FileChannelImpl.exception.5\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.5\n");
         ThrowException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
         return;
     }
@@ -281,7 +281,7 @@ JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_open(JNIEnv *e
     (*env)->ReleaseStringUTFChars(env, name, fileName);
 
     if(!file) {
-Printf("java.nio.channels.FileChannelImpl.exception.6\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.6\n");
         ThrowException(env, "java/io/FileNotFoundException", NULL);
     }
 
@@ -307,7 +307,7 @@ JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_read(JNIEnv *e
     unsigned char result;
 
     if(!file) {
-Printf("java.nio.channels.FileChannelImpl.exception.7\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.7\n");
         ThrowException(env, "java/io/IOException", "stream not open");
         return -1;
     }
@@ -343,13 +343,13 @@ JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_read2(JNIEnv *
     int arrayLen = (*env)->GetArrayLength(env, arr);
 
     if(!field) {
-Printf("java.nio.channels.FileChannelImpl.exception.8\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.8\n");
         ThrowException(env, "java/io/IOException", "stream not open");
         return -1;
     }
 
     if((offset >= arrayLen) || ((offset + length) > arrayLen)) {
-Printf("java.nio.channels.FileChannelImpl.exception.9\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.9\n");
         ThrowException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
         return -1;
     }
@@ -381,7 +381,7 @@ JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_available(JNIE
     BPTR file = (BPTR)get_native_fd(env, obj);
 
     if(!file) {
-Printf("java.nio.channels.FileChannelImpl.exception.10\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.10\n");
         ThrowException(env, "java/io/IOException", "stream not open");
         return 0;
     }
@@ -389,7 +389,7 @@ Printf("java.nio.channels.FileChannelImpl.exception.10\n");
     // Move to EOF and find out current position by that
     current = Seek(file, 0, OFFSET_END);
     if(current < 0) {
-Printf("java.nio.channels.FileChannelImpl.exception.11\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.11\n");
         ThrowException(env, "java/io/IOException", NULL);
         return 0;
     }
@@ -397,7 +397,7 @@ Printf("java.nio.channels.FileChannelImpl.exception.11\n");
     // Now move back and find out file length
     length = Seek(file, current, OFFSET_BEGINNING);
     if(length < 0) {
-Printf("java.nio.channels.FileChannelImpl.exception.12\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.12\n");
         ThrowException(env, "java/io/IOException", NULL);
         return 0;
     }
@@ -422,7 +422,7 @@ JNIEXPORT jlong JNICALL Java_gnu_java_nio_channels_FileChannelImpl_implPosition(
     BPTR file = (BPTR)get_native_fd(env, obj);
 
     if(!file) {
-Printf("java.nio.channels.FileChannelImpl.exception.13\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.13\n");
         ThrowException(env, "java/io/IOException", "stream not open");
         return 0;
     }
@@ -430,7 +430,7 @@ Printf("java.nio.channels.FileChannelImpl.exception.13\n");
     current = Seek(file, 0, OFFSET_END);
 
     if(current < 0) {
-Printf("java.nio.channels.FileChannelImpl.exception.14\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.14\n");
         ThrowException(env, "java/io/IOException", NULL);
         return 0L;
     }
@@ -453,13 +453,13 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_seek(JNIEnv *e
     BPTR file = (BPTR)get_native_fd(env, obj);
 
     if(!file) {
-Printf("java.nio.channels.FileChannelImpl.exception.15\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.15\n");
         ThrowException(env, "java/io/IOException", "stream not open");
         return;
     }
 
     if(Seek(file, (int)newPosition, OFFSET_BEGINNING) < 0) {
-Printf("java.nio.channels.FileChannelImpl.exception.16\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.16\n");
         ThrowException(env, "java/io/IOException", NULL);
     }
 }
@@ -479,13 +479,13 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_implTruncate(J
     BPTR file = (BPTR)get_native_fd(env, obj);
 
     if(!file) {
-Printf("java.nio.channels.FileChannelImpl.exception.17\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.17\n");
         ThrowException(env, "java/io/IOException", "stream not open");
         return;
     }
 
     if(SetFileSize(file, (int)size, OFFSET_BEGINNING) < 0) {
-Printf("java.nio.channels.FileChannelImpl.exception.18\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.18\n");
         ThrowException(env, "java/io/IOException", NULL);
     }
 }
@@ -524,21 +524,21 @@ JNIEXPORT jlong JNICALL Java_gnu_java_nio_channels_FileChannelImpl_size(JNIEnv *
     int length;
 
     if(!file) {
-Printf("java.nio.channels.FileChannelImpl.exception.19\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.19\n");
         ThrowException(env, "java/io/IOException", "stream not open");
         return (jlong)0;
     }
 
     current = Seek(file, 0, OFFSET_END);
     if(current < 0) {
-Printf("java.nio.channels.FileChannelImpl.exception.20\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.20\n");
         ThrowException(env, "java/io/IOException", NULL);
         return (jlong)0;
     }
 
     length = Seek(file, current, OFFSET_BEGINNING);
     if(length < 0) {
-Printf("java.nio.channels.FileChannelImpl.exception.21\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.21\n");
         ThrowException(env, "java/io/IOException", NULL);
         return (jlong)0;
     }
@@ -569,7 +569,7 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_implCloseChann
     if(stdio == file) return;
 
     if(!file) {
-Printf("java.nio.channels.FileChannelImpl.exception.22\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.22\n");
         ThrowException(env, "java/io/IOException", "stream not open");
         return;
     }
@@ -594,7 +594,7 @@ Printf("java.nio.channels.FileChannelImpl.exception.22\n");
  */
 JNIEXPORT jobject JNICALL Java_gnu_java_nio_channels_FileChannelImpl_mapImpl(JNIEnv *env, jobject obj, jchar mode, jlong position, jint size) {
     // COME BACK !!!!
-Printf("java.nio.channels.FileChannelImpl.exception.23\n");
+JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.23\n");
     ThrowException(env, "java/io/IOException", "not implemented!");
     return NULL;
 }
