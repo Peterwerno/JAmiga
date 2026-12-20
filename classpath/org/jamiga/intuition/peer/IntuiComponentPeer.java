@@ -221,8 +221,12 @@ public class IntuiComponentPeer implements ComponentPeer {
         return null;    // COME BACK !!!!
     }
     
+    /**
+     * Component.paint() calls this for heavyweight components: the window
+     * itself has nothing to draw (calling component.paint() here recursed
+     * endlessly)
+     */
     public void paint(Graphics graphics) {
-        component.paint(graphics);
     }
     
     /**
