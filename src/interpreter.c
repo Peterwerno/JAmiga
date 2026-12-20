@@ -108,6 +108,8 @@ void Jop_GetField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
             classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         }
         clInf = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+        if(nameAndTypeCP->entityID < 0)
+            nameAndTypeCP->entityID = NumberEntity(vm, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content, (char *)clInfo->constPool[nameAndTypeCP->descriptorIndex].content);
         while(!refCP->reference) {
             for(i=0; i<clInf->instanceVarCount; i++) {
 //                if(!strcmp(clInf->instanceVars[i].name, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content) &&
@@ -1483,6 +1485,25 @@ struct MethodFrame *RemoveAndPrev(JNIEnv *env, struct MethodFrame *frame) {
     return retVal;
 }
 
+/*
+ * The class of a constant pool entry, cached in the entry once the class
+ * is completely loaded: FindClass by name (loader semaphore, hash, string
+ * compare) cost about 1,200 cycles on every new, anewarray, checkcast and
+ * instanceof.
+ */
+static jclass CachedClass(JNIEnv *env, struct ClassInfo *clInf, struct ConstPoolClassContent *classCP) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	jclass clazz = (jclass)classCP->classHandle;
+	struct ClassInfo *newInf;
+
+	if(clazz) return clazz;
+	clazz = (*env)->FindClass(env, (char *)clInf->constPool[classCP->nameIndex].content);
+	if(!clazz) return NULL;
+	newInf = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	if(newInf && (newInf->status & CLASS_STATUS_NUMBERED)) classCP->classHandle = clazz;
+	return clazz;
+}
+
 /**
  * This method returns a newly created but not constructed object
  *
@@ -1511,18 +1532,11 @@ jobject Jop_New(JNIEnv *env, struct MethodInfo *method, int index) {
 		return retVal;
 	}
 
-	// FindClass by name cost about 1,200 cycles on every "new"
-	clazz = (jclass)classCP->classHandle;
+	clazz = CachedClass(env, clInf, classCP);
 	if(!clazz) {
-		struct ClassInfo *newInf;
-		clazz = (*env)->FindClass(env, (char *)clInf->constPool[classCP->nameIndex].content);
-		if(!clazz) {
         Printf("Interpreter.exception.67\n");
-			RaiseException(env, "java/lang/ClassNotFoundException", NULL);
-			return retVal;
-		}
-		newInf = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-		if(newInf && (newInf->status & CLASS_STATUS_NUMBERED)) classCP->classHandle = clazz;
+		RaiseException(env, "java/lang/ClassNotFoundException", NULL);
+		return retVal;
 	}
 
 	retVal = (*env)->AllocObject(env, clazz);
@@ -1559,7 +1573,7 @@ jobjectArray Jop_AnewArray(JNIEnv *env, struct MethodInfo *method, int index, in
 		RaiseException(env, "java/lang/ClassFormatException", NULL);
 		return NULL;
 	}
-	clazz = (*env)->FindClass(env, (char *)clInf->constPool[classCP->nameIndex].content);
+	clazz = CachedClass(env, clInf, classCP);
 	if(!clazz) {
         Printf("Interpreter.exception.71\n");
 		RaiseException(env, "java/lang/ClassNotFoundException", NULL);
@@ -1597,7 +1611,7 @@ int Jop_CheckCast(JNIEnv *env, struct MethodInfo *method, int classIndex, jobjec
 		return 0;
 	}
 
-	clazz = (*env)->FindClass(env, (char *)clInf->constPool[classCP->nameIndex].content);
+	clazz = CachedClass(env, clInf, classCP);
 	if(!clazz) {
         Printf("Interpreter.exception.74\n");
 		RaiseException(env, "java/lang/ClassNotFoundException", NULL);
@@ -1743,7 +1757,7 @@ int IsExceptionHandler(JNIEnv *env, struct MethodInfo *method, int index) {
 		return 0;
 	}
 
-	clazz = (*env)->FindClass(env, (char *)clInf->constPool[classCP->nameIndex].content);
+	clazz = CachedClass(env, clInf, classCP);
 	if(!clazz) {
         Printf("Interpreter.exception.79\n");
 		RaiseException(env, "java/lang/ClassNotFoundException", NULL);

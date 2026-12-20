@@ -29,19 +29,33 @@
 
 #if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
 #include <stdio.h>
+#include <sys/stat.h>
 typedef FILE *ZFILE;
 static ZFILE zOpen(const char *name) { return fopen(name, "rb"); }
 static void zClose(ZFILE f) { fclose(f); }
 static int zSeek(ZFILE f, long pos) { return fseek(f, pos, SEEK_SET) == 0; }
 static long zSize(ZFILE f) { fseek(f, 0, SEEK_END); return ftell(f); }
+static long zSizeQuick(ZFILE f) { struct stat st; return fstat(fileno(f), &st) ? -1 : (long)st.st_size; }
 static int zRead(ZFILE f, void *buf, int len) { return (int)fread(buf, 1, len, f); }
 #else
 #include <proto/dos.h>
+#include <dos/dos.h>
 typedef BPTR ZFILE;
 static ZFILE zOpen(const char *name) { return Open((STRPTR)name, MODE_OLDFILE); }
 static void zClose(ZFILE f) { Close(f); }
 static int zSeek(ZFILE f, long pos) { return Seek(f, pos, OFFSET_BEGINNING) >= 0; }
 static long zSize(ZFILE f) { long s; Seek(f, 0, OFFSET_END); s = Seek(f, 0, OFFSET_CURRENT); return s; }
+/* The file size from the file header block: unlike Seek(OFFSET_END) this
+   does not walk the file's block list on FFS */
+static long zSizeQuick(ZFILE f) {
+	long size = -1;
+	struct FileInfoBlock *fib = (struct FileInfoBlock *)AllocDosObject(DOS_FIB, NULL);
+	if(fib) {
+		if(ExamineFH(f, fib)) size = fib->fib_Size;
+		FreeDosObject(DOS_FIB, fib);
+	}
+	return size;
+}
 static int zRead(ZFILE f, void *buf, int len) { return (int)Read(f, buf, len); }
 #endif
 
@@ -51,14 +65,29 @@ struct ZipEntry {
 	unsigned long size;		/* uncompressed size */
 	unsigned long compSize;
 	unsigned short method;
+	int next;			/* next entry in the same hash bucket, -1 = end */
 };
+
+/*
+ * Class files are read through a buffer: classes.zip stores the classes
+ * in the order the VM loads them at start-up, so one Read() fetches the
+ * next few classes. Before, every class cost a Seek() and three Read()
+ * calls.
+ */
+#define ZIP_READ_AHEAD 32768
 
 struct ZipIndex {
 	char *fileName;
 	ZFILE file;		/* kept open: opening a file per class is slow on FFS */
 	int count;
-	struct ZipEntry *entries;	/* sorted by name */
+	struct ZipEntry *entries;
+	int *buckets;		/* hash table: first entry per bucket, -1 = none */
+	unsigned int bucketMask;
 	char *names;
+	unsigned char *rbuf;	/* read-ahead buffer */
+	long rbufPos;		/* file offset of rbuf[0] */
+	int rbufLen;		/* valid bytes in rbuf */
+	long filePos;		/* where the file stands now, -1 = unknown */
 };
 
 /* ZIP numbers are little endian, the 68k is big endian */
@@ -67,9 +96,17 @@ static unsigned long le32(const unsigned char *p) {
 	return (unsigned long)p[0] | ((unsigned long)p[1] << 8) |
 	       ((unsigned long)p[2] << 16) | ((unsigned long)p[3] << 24);
 }
+/* The JAmiga index entry (see below) is big endian */
+static unsigned long be16(const unsigned char *p) { return (p[0] << 8) | p[1]; }
+static unsigned long be32(const unsigned char *p) {
+	return ((unsigned long)p[0] << 24) | ((unsigned long)p[1] << 16) |
+	       ((unsigned long)p[2] << 8) | (unsigned long)p[3];
+}
 
-static int compareEntries(const void *a, const void *b) {
-	return strcmp(((const struct ZipEntry *)a)->name, ((const struct ZipEntry *)b)->name);
+static unsigned int nameHash(const char *name) {
+	unsigned int h = 0;
+	while(*name) h = (h << 5) - h + (unsigned char)*name++;
+	return h;
 }
 
 void ZipFreeIndex(struct ZipIndex *zip) {
@@ -77,29 +114,151 @@ void ZipFreeIndex(struct ZipIndex *zip) {
 	if(zip->file) zClose(zip->file);
 	free(zip->fileName);
 	free(zip->entries);
+	free(zip->buckets);
 	free(zip->names);
+	free(zip->rbuf);
 	free(zip);
 }
 
-struct ZipIndex *ZipOpenIndex(const char *zipName) {
-	ZFILE f;
+/* Reads len bytes at pos, skipping the Seek() when the file is there already */
+static int readAt(struct ZipIndex *zip, long pos, void *buf, int len) {
+	int got;
+	if(zip->filePos != pos) {
+		if(!zSeek(zip->file, pos)) { zip->filePos = -1; return -1; }
+	}
+	got = zRead(zip->file, buf, len);
+	zip->filePos = got >= 0 ? pos + got : -1;
+	return got;
+}
+
+/* Allocates entries and hash table for count entries */
+static int allocEntries(struct ZipIndex *zip, int count) {
+	unsigned int n = 16;
+	while(n < (unsigned int)count) n <<= 1;
+	zip->entries = malloc(sizeof(struct ZipEntry) * (count ? count : 1));
+	zip->buckets = malloc(sizeof(int) * n);
+	if(!zip->entries || !zip->buckets) return 0;
+	memset(zip->buckets, 0xff, sizeof(int) * n);
+	zip->bucketMask = n - 1;
+	return 1;
+}
+
+static void hashEntries(struct ZipIndex *zip) {
+	int i;
+	for(i = 0; i < zip->count; i++) {
+		unsigned int b = nameHash(zip->entries[i].name) & zip->bucketMask;
+		zip->entries[i].next = zip->buckets[b];
+		zip->buckets[b] = i;
+	}
+}
+
+/*
+ * The JAmiga index: ci/classpath.sh writes a stored entry named
+ * JAMIGA.IDX as the very first entry of classes.zip, so the VM finds all
+ * names and offsets with one read at the front of the file instead of
+ * seeking to the central directory at the end (on FFS a Seek() to the
+ * end of a 3 MB file walks its whole block list; with the 64 KB tail
+ * search and the 120 KB central directory this took 2 s on an A1200).
+ * Layout, big endian:
+ *   "JIDX", version (4) = 1, ZIP file size (4), entry count (4), then per
+ *   entry (sorted by name): local header offset (4), size (4), shared
+ *   prefix length with the previous name (1), suffix length (1), suffix.
+ * The index is used only if the ZIP still has the size it was made for;
+ * each read also checks the local header, so a changed ZIP falls back to
+ * the central directory.
+ */
+#define ZIP_INDEX_NAME "JAMIGA.IDX"
+
+static int openFrontIndex(struct ZipIndex *zip) {
+	unsigned char *lh, *idx = NULL, *p, *end;
+	int nameLen, extraLen, count, i, got;
+	unsigned long idxSize, namesLen = 0;
+	long fileSize;
+	char *namePtr, *prev = NULL;
+	int prevLen = 0;
+
+	got = readAt(zip, 0, zip->rbuf, ZIP_READ_AHEAD);
+	if(got < 30) return 0;
+	zip->rbufPos = 0;
+	zip->rbufLen = got;
+	lh = zip->rbuf;
+	if(le32(lh) != 0x04034b50 || le16(lh + 8) != 0) return 0;
+	nameLen = (int)le16(lh + 26);
+	extraLen = (int)le16(lh + 28);
+	if(nameLen != (int)strlen(ZIP_INDEX_NAME) || 30 + nameLen > got || memcmp(lh + 30, ZIP_INDEX_NAME, nameLen)) return 0;
+	idxSize = le32(lh + 18);
+	if(idxSize < 16) return 0;
+	idx = malloc(idxSize);
+	if(!idx) return 0;
+	{
+		long start = 30 + nameLen + extraLen;
+		long inBuf = got - start;
+		if(inBuf < 0) inBuf = 0;
+		if(inBuf > (long)idxSize) inBuf = (long)idxSize;
+		memcpy(idx, zip->rbuf + start, inBuf);
+		if(inBuf < (long)idxSize &&
+		   readAt(zip, start + inBuf, idx + inBuf, (int)(idxSize - inBuf)) != (int)(idxSize - inBuf)) goto fail;
+	}
+	if(memcmp(idx, "JIDX", 4) || be32(idx + 4) != 1) goto fail;
+	fileSize = zSizeQuick(zip->file);
+	if(fileSize < 0 || (unsigned long)fileSize != be32(idx + 8)) goto fail;
+	count = (int)be32(idx + 12);
+	end = idx + idxSize;
+
+	/* First pass: check the entries, size of all names */
+	for(i = 0, p = idx + 16; i < count; i++) {
+		if(p + 10 > end || p + 10 + p[9] > end) goto fail;
+		namesLen += p[8] + p[9] + 1;
+		p += 10 + p[9];
+	}
+	zip->names = malloc(namesLen ? namesLen : 1);
+	if(!zip->names || !allocEntries(zip, count)) goto fail;
+	namePtr = zip->names;
+	for(i = 0, p = idx + 16; i < count; i++) {
+		struct ZipEntry *e = &zip->entries[i];
+		int shared = p[8], suffix = p[9];
+		if(shared > prevLen) goto fail;
+		if(shared) memcpy(namePtr, prev, shared);
+		memcpy(namePtr + shared, p + 10, suffix);
+		namePtr[shared + suffix] = 0;
+		e->name = prev = namePtr;
+		prevLen = shared + suffix;
+		e->localOffset = be32(p);
+		e->size = e->compSize = be32(p + 4);
+		e->method = 0;
+		namePtr += shared + suffix + 1;
+		p += 10 + suffix;
+	}
+	zip->count = count;
+	hashEntries(zip);
+	free(idx);
+	return 1;
+
+fail:
+	free(idx);
+	free(zip->names); zip->names = NULL;
+	free(zip->entries); zip->entries = NULL;
+	free(zip->buckets); zip->buckets = NULL;
+	return 0;
+}
+
+/* Reads the index from the central directory at the end of the file */
+static int openCentralDirectory(struct ZipIndex *zip) {
+	ZFILE f = zip->file;
 	long fileSize, tailPos;
 	int tailLen, i, count;
 	unsigned char *tail = NULL, *cd = NULL, *p, *eocd = NULL;
 	unsigned long cdSize, cdOffset, namesLen = 0;
-	struct ZipIndex *zip = NULL;
 	char *namePtr;
-
-	f = zOpen(zipName);
-	if(!f) return NULL;
 
 	/* The end of central directory record is in the last 22+65535 bytes */
 	fileSize = zSize(f);
+	zip->filePos = -1;
 	if(fileSize < 22) goto fail;
 	tailLen = fileSize < 22 + 65535 ? (int)fileSize : 22 + 65535;
 	tailPos = fileSize - tailLen;
 	tail = malloc(tailLen);
-	if(!tail || !zSeek(f, tailPos) || zRead(f, tail, tailLen) != tailLen) goto fail;
+	if(!tail || readAt(zip, tailPos, tail, tailLen) != tailLen) goto fail;
 	for(p = tail + tailLen - 22; p >= tail; p--) {
 		if(p[0] == 'P' && p[1] == 'K' && p[2] == 5 && p[3] == 6) { eocd = p; break; }
 	}
@@ -110,7 +269,7 @@ struct ZipIndex *ZipOpenIndex(const char *zipName) {
 	free(tail); tail = NULL;
 
 	cd = malloc(cdSize);
-	if(!cd || !zSeek(f, cdOffset) || zRead(f, cd, (int)cdSize) != (int)cdSize) goto fail;
+	if(!cd || readAt(zip, cdOffset, cd, (int)cdSize) != (int)cdSize) goto fail;
 
 	/* First pass: size of all names */
 	for(i = 0, p = cd; i < count; i++) {
@@ -119,13 +278,8 @@ struct ZipIndex *ZipOpenIndex(const char *zipName) {
 		p += 46 + le16(p + 28) + le16(p + 30) + le16(p + 32);
 	}
 
-	zip = calloc(1, sizeof(struct ZipIndex));
-	if(!zip) goto fail;
-	zip->entries = malloc(sizeof(struct ZipEntry) * (count ? count : 1));
 	zip->names = malloc(namesLen ? namesLen : 1);
-	zip->fileName = malloc(strlen(zipName) + 1);
-	if(!zip->entries || !zip->names || !zip->fileName) goto fail;
-	strcpy(zip->fileName, zipName);
+	if(!zip->names || !allocEntries(zip, count)) goto fail;
 
 	namePtr = zip->names;
 	for(i = 0, p = cd; i < count; i++) {
@@ -142,29 +296,44 @@ struct ZipIndex *ZipOpenIndex(const char *zipName) {
 		p += 46 + nameLen + le16(p + 30) + le16(p + 32);
 	}
 	zip->count = count;
-	/* ci/classpath.sh writes the entries sorted; only sort other ZIPs */
-	for(i = 1; i < count; i++)
-		if(strcmp(zip->entries[i - 1].name, zip->entries[i].name) > 0) break;
-	if(i < count)
-		qsort(zip->entries, count, sizeof(struct ZipEntry), compareEntries);
-
+	hashEntries(zip);
 	free(cd);
-	zip->file = f;
-	return zip;
+	return 1;
 
 fail:
 	free(tail);
 	free(cd);
+	free(zip->names); zip->names = NULL;
+	free(zip->entries); zip->entries = NULL;
+	free(zip->buckets); zip->buckets = NULL;
+	return 0;
+}
+
+struct ZipIndex *ZipOpenIndex(const char *zipName) {
+	struct ZipIndex *zip = calloc(1, sizeof(struct ZipIndex));
+
+	if(!zip) return NULL;
+	zip->fileName = malloc(strlen(zipName) + 1);
+	zip->rbuf = malloc(ZIP_READ_AHEAD);
+	if(!zip->fileName || !zip->rbuf) goto fail;
+	strcpy(zip->fileName, zipName);
+	zip->file = zOpen(zipName);
+	if(!zip->file) goto fail;
+	zip->filePos = 0;
+	if(!openFrontIndex(zip) && !openCentralDirectory(zip)) goto fail;
+	return zip;
+
+fail:
 	ZipFreeIndex(zip);
-	zClose(f);
 	return NULL;
 }
 
 static struct ZipEntry *findEntry(struct ZipIndex *zip, const char *entryName) {
-	struct ZipEntry key;
-	if(!zip) return NULL;
-	key.name = entryName;
-	return bsearch(&key, zip->entries, zip->count, sizeof(struct ZipEntry), compareEntries);
+	int i;
+	if(!zip || !zip->buckets) return NULL;
+	for(i = zip->buckets[nameHash(entryName) & zip->bucketMask]; i >= 0; i = zip->entries[i].next)
+		if(!strcmp(zip->entries[i].name, entryName)) return &zip->entries[i];
+	return NULL;
 }
 
 int ZipEntrySize(struct ZipIndex *zip, const char *entryName) {
@@ -174,25 +343,70 @@ int ZipEntrySize(struct ZipIndex *zip, const char *entryName) {
 	return (int)e->size;
 }
 
+/*
+ * Makes sure that the read-ahead buffer holds [pos, pos + len) as far as
+ * it fits. A read at or a little behind the buffer (start-up order)
+ * fills the whole buffer, any other only what is needed. Returns 0 on read errors.
+ */
+static int fillBuffer(struct ZipIndex *zip, long pos, int len) {
+	int want, got;
+	long end = zip->rbufPos + zip->rbufLen;
+
+	if(pos >= zip->rbufPos && pos + len <= end) return 1;
+	if(len > ZIP_READ_AHEAD) len = ZIP_READ_AHEAD;
+	want = (pos >= zip->rbufPos && pos < end + ZIP_READ_AHEAD) ? ZIP_READ_AHEAD : len;
+	got = readAt(zip, pos, zip->rbuf, want);
+	zip->rbufPos = pos;
+	zip->rbufLen = got > 0 ? got : 0;
+	return got >= len;
+}
+
+static int readEntry(struct ZipIndex *zip, struct ZipEntry *e, unsigned char *buf, int bufLen) {
+	unsigned char *lh;
+	long data, have;
+	int nameLen = (int)strlen(e->name);
+
+	/* local header + name + a little for the extra field and the data */
+	if(!fillBuffer(zip, (long)e->localOffset, 30 + nameLen + 64)) {
+		if(zip->rbufLen < 30 + nameLen || zip->rbufPos != (long)e->localOffset) return -1;
+	}
+	lh = zip->rbuf + (e->localOffset - zip->rbufPos);
+	/* The local header can have a different extra field than the central one */
+	if(le32(lh) != 0x04034b50 || (int)le16(lh + 26) != nameLen || memcmp(lh + 30, e->name, nameLen)) return -1;
+	data = (long)e->localOffset + 30 + nameLen + (long)le16(lh + 28);
+
+	if(bufLen <= ZIP_READ_AHEAD && !fillBuffer(zip, data, bufLen)) return -1;
+	/* copy what the buffer has, read the rest directly */
+	have = 0;
+	if(data >= zip->rbufPos && data < zip->rbufPos + zip->rbufLen) {
+		have = zip->rbufPos + zip->rbufLen - data;
+		if(have > bufLen) have = bufLen;
+		memcpy(buf, zip->rbuf + (data - zip->rbufPos), have);
+	}
+	if(have < bufLen && readAt(zip, data + have, buf + have, (int)(bufLen - have)) != (int)(bufLen - have)) return -1;
+	return bufLen;
+}
+
 int ZipReadEntry(struct ZipIndex *zip, const char *entryName, unsigned char *buf, int bufLen) {
 	struct ZipEntry *e = findEntry(zip, entryName);
-	unsigned char lh[30];
-	unsigned char skipBuf[256];
-	ZFILE f;
-	int retVal = 0;
+	int got;
 
-	if(!e || e->method != 0) return 0;
+	if(!e || e->method != 0 || !zip->file) return 0;
 	if(bufLen > (int)e->size) bufLen = (int)e->size;
-	f = zip->file;
-	if(!f) return 0;
-	/* The local header can have a different extra field than the central one */
-	if(zSeek(f, e->localOffset) && zRead(f, lh, 30) == 30 && le32(lh) == 0x04034b50) {
-		int skip = (int)(le16(lh + 26) + le16(lh + 28));
-		/* Read over name and extra field instead of a second Seek():
-		   on FFS a Seek() can walk the file's block list */
-		if(skip <= (int)sizeof(skipBuf) ? zRead(f, skipBuf, skip) == skip :
-		   zSeek(f, e->localOffset + 30 + skip))
-			retVal = zRead(f, buf, bufLen);
+	got = readEntry(zip, e, buf, bufLen);
+	if(got < 0) {
+		/* The index does not match the ZIP (changed after it was made):
+		   use the central directory from now on */
+		free(zip->names); zip->names = NULL;
+		free(zip->entries); zip->entries = NULL;
+		free(zip->buckets); zip->buckets = NULL;
+		zip->count = 0;
+		zip->rbufLen = 0;
+		if(!openCentralDirectory(zip)) return 0;
+		e = findEntry(zip, entryName);
+		if(!e || e->method != 0) return 0;
+		if(bufLen > (int)e->size) bufLen = (int)e->size;
+		got = readEntry(zip, e, buf, bufLen);
 	}
-	return retVal;
+	return got < 0 ? 0 : got;
 }

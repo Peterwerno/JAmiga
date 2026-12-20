@@ -36,7 +36,8 @@
 
 struct ZipIndex;
 
-/* Reads the central directory of a ZIP file. Returns NULL on failure. */
+/* Reads the index of a ZIP file (the JAmiga index entry JAMIGA.IDX at the
+   front if there is one, else the central directory). NULL on failure. */
 struct ZipIndex *ZipOpenIndex(const char *zipName);
 
 /* Frees an index from ZipOpenIndex() */

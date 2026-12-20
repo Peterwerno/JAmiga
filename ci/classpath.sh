@@ -117,6 +117,39 @@ rep("""    KeyboardFocusManager managerForCallingThread
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# java.awt.AWTKeyStroke: the static initializer filled a table of all
+# VK_ names by reflection over KeyEvent (getFields() and Field.get() for
+# 240 fields). On an A1200 that took 28 s, and every AWT program paid it
+# at start-up (the event thread initializes the class, main waits for it).
+# The table is only needed by getAWTKeyStroke(String): build it there.
+python3 - "$CP/java/awt/AWTKeyStroke.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+def rep(old, new):
+    global s
+    assert old in s, old
+    s = s.replace(old, new, 1)
+rep("""  private static final HashMap vktable = new HashMap();
+  static
+  {""", """  private static HashMap vktable;
+  private static synchronized HashMap getVKTable()
+  {
+    if (vktable != null)
+      return vktable;
+    vktable = new HashMap();""")
+rep("""          return null;
+        }
+      });
+  }""", """          return null;
+        }
+      });
+    return vktable;
+  }""")
+rep("Integer code = (Integer) vktable.get(token);", "Integer code = (Integer) getVKTable().get(token);")
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 # Source roots: Classpath library, reference VM classes, JAmiga classes.
 SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
 OUT=$ROOT/classpath-build
@@ -138,8 +171,8 @@ echo "classes: $(find "$OUT" -name '*.class' | wc -l), size: $(du -sh "$OUT" | c
 # characters per file name, which many class files exceed.
 rm -f "$ROOT/classes.zip"
 # Data in start-up load order (ci/class-order.txt) so the VM reads the ZIP
-# front to back; central directory sorted by name (byte order), so the VM
-# need not sort its index.
+# front to back; central directory sorted by name (byte order). The first
+# entry, JAMIGA.IDX, lists all names and offsets for the VM.
 python3 - "$OUT" "$ROOT/classes.zip" "$ROOT/ci/class-order.txt" <<'PY'
 import os, sys, zipfile
 root, dest, order_file = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -156,9 +189,40 @@ if os.path.exists(order_file):
         if n and not n.startswith("#") and n in have and n not in first:
             first.append(n)
 rest = [n for n in names if n not in set(first)]
-with zipfile.ZipFile(dest, "w", zipfile.ZIP_STORED) as z:
-    for n in first + rest:
-        z.write(os.path.join(root, n), n)
-    z.filelist.sort(key=lambda i: i.filename.encode())
+order = first + rest
+
+# JAMIGA.IDX, the first entry: names and offsets for the VM, so it need
+# not seek to the central directory at the end (see src/zipfile.c).
+def make_index(offsets, zip_size):
+    out = [b"JIDX", (1).to_bytes(4, "big"), zip_size.to_bytes(4, "big"),
+           len(names).to_bytes(4, "big")]
+    prev = b""
+    for n in names:
+        b = n.encode()
+        shared = 0
+        while shared < min(len(prev), len(b), 255) and prev[shared] == b[shared]:
+            shared += 1
+        suffix = b[shared:]
+        assert len(suffix) < 256, n
+        size = os.path.getsize(os.path.join(root, n))
+        out += [offsets.get(n, 0).to_bytes(4, "big"), size.to_bytes(4, "big"),
+                bytes([shared, len(suffix)]), suffix]
+        prev = b
+    return b"".join(out)
+
+def write(index):
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_STORED) as z:
+        z.writestr(zipfile.ZipInfo("JAMIGA.IDX", (2026, 1, 1, 0, 0, 0)), index)
+        for n in order:
+            z.write(os.path.join(root, n), n)
+        offsets = {i.filename: i.header_offset for i in z.infolist()}
+        z.filelist.sort(key=lambda i: i.filename.encode())
+    return offsets
+
+# Twice: the index has the same length both times, so the offsets and the
+# file size of the first pass are those of the second.
+offsets = write(make_index({}, 0))
+offsets = write(make_index(offsets, os.path.getsize(dest)))
+assert offsets == write(make_index(offsets, os.path.getsize(dest)))
 PY
 echo "classes.zip: $(du -h "$ROOT/classes.zip" | cut -f1)"
