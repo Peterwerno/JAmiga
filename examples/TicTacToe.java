@@ -84,30 +84,38 @@ public class TicTacToe extends Frame {
         return true;
     }
 
-    /** Minimax: +10 Amiga wins, -10 player wins, sooner is better */
-    int score(boolean amiga, int depth) {
+    /**
+     * Minimax with alpha-beta pruning: +10 Amiga wins, -10 player wins,
+     * sooner is better. (Without pruning the reply to a first move into
+     * the centre took minutes on a 14 MHz 68020.)
+     */
+    int score(boolean amiga, int depth, int alpha, int beta) {
         char w = winner();
         if (w == 'O') return 10 - depth;
         if (w == 'X') return depth - 10;
         if (full()) return 0;
         int best = amiga ? -100 : 100;
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < 9 && alpha < beta; i++) {
             if (board[i] != ' ') continue;
             board[i] = amiga ? 'O' : 'X';
-            int s = score(!amiga, depth + 1);
+            int s = score(!amiga, depth + 1, alpha, beta);
             board[i] = ' ';
-            if (amiga ? s > best : s < best) best = s;
+            if (amiga) { if (s > best) best = s; if (best > alpha) alpha = best; }
+            else { if (s < best) best = s; if (best < beta) beta = best; }
         }
         return best;
     }
 
     int bestMove() {
         if (board[4] == ' ') return 4;   // the centre is always good (and saves time)
+        int free = 0;
+        for (int i = 0; i < 9; i++) if (board[i] == ' ') free++;
+        if (free == 8) return 0;         // player took the centre: a corner
         int best = -1, bestScore = -100;
         for (int i = 0; i < 9; i++) {
             if (board[i] != ' ') continue;
             board[i] = 'O';
-            int s = score(false, 1);
+            int s = score(false, 1, -100, 100);
             board[i] = ' ';
             if (s > bestScore) { bestScore = s; best = i; }
         }

@@ -49,6 +49,8 @@ static int JarMainClass(const char *jarName, char *mainClass, int size) {
 }
 
 extern int debug;
+extern struct Task *jamigaMainTask;   /* java_lang_VMRuntime.c */
+extern JNIEnv *jamigaMainEnv;
 
 /*
  * No "Please insert volume" requesters: File.exists("T:") and friends
@@ -155,6 +157,8 @@ runClass:
                 Printf("Error creating Java VM\n");
                 return 1;
             }
+            jamigaMainTask = FindTask(NULL);
+            jamigaMainEnv = env;
 
             clazz = (*env)->FindClass(env, "java/lang/String");
             if(!clazz) {

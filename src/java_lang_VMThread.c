@@ -27,9 +27,11 @@
  * java.lang.VMThread class
  */
 
+#include <setjmp.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <dos/dostags.h>
+#include <devices/timer.h>
 
 #include "config.h"
 #include "java_lang_VMThread.h"
@@ -95,6 +97,7 @@ startThread(void) {
     thrd->next = NULL;
     thrd->currentLock = NULL;
     thrd->frameCacheCount = 0;
+    thrd->exitJump = NULL;
 
     (*env)->reserved1 = (void *)thrd;
     vmThrdCl = (*env)->FindClass(env, "java/lang/VMThread");
@@ -108,7 +111,14 @@ startThread(void) {
     // start "run" method
     methodID = (*env)->GetMethodID(env, vmThrdCl, "run", "()V");
 
-    (*env)->CallVoidMethod(env, vmThread, methodID);
+    {
+        // System.exit() in this thread jumps back here (see VMRuntime.exit)
+        jmp_buf exitJump;
+        thrd->exitJump = &exitJump;
+        if(!setjmp(exitJump))
+            (*env)->CallVoidMethod(env, vmThread, methodID);
+        thrd->exitJump = NULL;
+    }
 
     // Finally, thread has finished, so remove thread from list
     FreeFrameCache(env);
@@ -341,12 +351,40 @@ void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
 #if JA_TARGETOS == JA_LINUX || JA_TARGETOS == JA_MACOSX
     // COME BACK !!!!
 #else
-    int ticks = (int)(ms / 20L);
-    ns /= 20000000;
-    ticks += ns;
+    // Interruptible (Thread.interrupt() and the VM's exit send CTRL-E):
+    // a program whose thread sleeps in a loop could not be ended before
+    struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+    struct MsgPort *port;
+    struct timerequest *req = NULL;
+    ULONG sig = 0;
+    jclass excCl;
 
-    Delay(ticks);
-    // COME BACK !!!! (implement interruption)
+    if(thrd && thrd->interrupted) sig = SIGBREAKF_CTRL_E;
+    else if(ms > 0 || ns > 0) {
+        port = CreateMsgPort();
+        if(port) req = (struct timerequest *)CreateIORequest(port, sizeof(struct timerequest));
+        if(req && !OpenDevice(TIMERNAME, UNIT_MICROHZ, (struct IORequest *)req, 0)) {
+            req->tr_node.io_Command = TR_ADDREQUEST;
+            req->tr_time.tv_secs = (ULONG)(ms / 1000L);
+            req->tr_time.tv_micro = (ULONG)(ms % 1000L) * 1000 + ns / 1000;
+            if(!req->tr_time.tv_secs && !req->tr_time.tv_micro) req->tr_time.tv_micro = 1;
+            SendIO((struct IORequest *)req);
+            sig = Wait((1L << port->mp_SigBit) | SIGBREAKF_CTRL_E) & SIGBREAKF_CTRL_E;
+            if(!CheckIO((struct IORequest *)req)) AbortIO((struct IORequest *)req);
+            WaitIO((struct IORequest *)req);
+            CloseDevice((struct IORequest *)req);
+        }
+        else Delay((int)(ms / 20L) + 1);     // no timer: at least sleep
+        if(req) DeleteIORequest((struct IORequest *)req);
+        if(port) DeleteMsgPort(port);
+    }
+    if(sig) {
+        SetSignal(0L, SIGBREAKF_CTRL_E);
+        if(thrd) thrd->interrupted = JNI_FALSE;
+        JaCheckExitRequest();   // main: System.exit() in another thread
+        excCl = (*env)->FindClass(env, "java/lang/InterruptedException");
+        if(excCl) (*env)->ThrowNew(env, excCl, "sleep interrupted");
+    }
 #endif
 }
 

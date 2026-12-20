@@ -839,6 +839,7 @@ void WaitForUserThreads(JNIEnv *env) {
             if(!(*env)->GetBooleanField(env, threads[i], daemonField)) busy = 1;
         (*env)->ExceptionClear(env);
         if(!busy) return;
+        JaCheckExitRequest();   // System.exit() in another thread
         Delay(10);
     }
 }
@@ -876,6 +877,7 @@ JNIEnv *CreateEnvironment(JavaVM *vm) {
     thrd->interrupted = JNI_FALSE;
     thrd->next = NULL;
     thrd->frameCacheCount = 0;
+    thrd->exitJump = NULL;
 
     (*retVal)->reserved1 = (void *)thrd;
 

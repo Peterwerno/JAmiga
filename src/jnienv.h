@@ -97,7 +97,22 @@ struct VMThread {
 
         // Calls the JIT code made through nested interpreters (jit68k.c)
         int jitDepth;
+
+        // jmp_buf in startThread(): System.exit() in a thread other than
+        // main ends the thread there and lets main end the VM
+        void *exitJump;
 };
+
+/*
+ * System.exit() from another thread than main (e.g. windowClosing in the
+ * AWT event thread): main ends the VM, see JaExitRequested()
+ */
+extern struct Task *jamigaMainTask;
+extern JNIEnv *jamigaMainEnv;
+extern volatile int jamigaExitRequested;
+extern volatile int jamigaExitCode;
+void JaExitVM(JNIEnv *env, int code);
+void JaCheckExitRequest(void);
 
 // structures required by the JNI Environment
 
