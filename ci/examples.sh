@@ -43,9 +43,18 @@ done
 
 # The example programs (Java 1.4, against JAmiga's class library)
 TMP=$(mktemp -d)
+# The AWT programs only when classes.zip was built with WITH_AWT=1
+SRC=""
+HAVE_AWT=$(python3 -c "import sys, zipfile; print(int('java/awt/Frame.class' in zipfile.ZipFile(sys.argv[1]).namelist()))" "$ROOT/classes.zip")
+for f in "$ROOT"/examples/*.java; do
+  if [ "$HAVE_AWT" = 1 ] || ! grep -q '^import java\.awt' "$f"; then SRC="$SRC $f"; fi
+done
+[ "$HAVE_AWT" = 1 ] || echo "classes.zip without AWT: AWT examples left out"
 javac -nowarn -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$ROOT/classes.zip" -classpath "$OUT/junit-3.8.1.jar" \
-  -d "$TMP" "$ROOT"/examples/*.java 2>&1 | grep -v '^warning\|^Note:\|^[0-9]* warning' || true
+  -d "$TMP" $SRC > "$TMP.log" 2>&1 || { cat "$TMP.log"; exit 1; }
+grep -v '^warning\|^Note:\|^[0-9]* warning' "$TMP.log" || true
+rm -f "$TMP.log"
 (cd "$TMP" && python3 - "$OUT/examples.jar" <<'PY'
 import os, sys, zipfile
 with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_STORED) as z:
