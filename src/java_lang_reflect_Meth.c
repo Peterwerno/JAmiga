@@ -49,7 +49,7 @@ struct MethodInfo *FindMethodInfo(JNIEnv *env, jobject methodObj, struct MethodF
     int slot;
     struct ClassInfo *clInfo;
     
-    ownClass = (*env)->FindClass(env, "java/lang/reflect/Fieldr");
+    ownClass = (*env)->FindClass(env, "java/lang/reflect/Method");
     if(!ownClass) {
 Printf("java.lang.reflect.Method.exception.1\n");
 	ThrowException(env, frame, "java/lang/ClassNotFoundException", NULL);
@@ -245,6 +245,7 @@ void JAmiga_java_lang_reflect_Method_getParameterTypes(JNIEnv *env, struct Metho
                     i++;
                     break;
             }
+            type++;     // was missing: the loop never ended
         }
 
         // Now, generate an appropriately sized array

@@ -31,6 +31,7 @@
 #include "natives.h"
 #include "jnienv.h"
 #include "class.h"
+#include "gc.h"
 
 /**
  * Checks, if a certain object is an instance of a certain class
@@ -120,12 +121,23 @@ void JAmiga_java_lang_VMClass_getName(JNIEnv *env, struct MethodFrame *frame) {
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
     jclass cls = (jclass)frame->locals[0];
     struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls);
-    jstring str = (*env)->NewStringUTF(env, clInfo->className);
-    jclass strCl = (*env)->GetObjectClass(env, str);
-    jmethodID methodID = (*env)->GetMethodID(env, strCl, "replace", "(CC)Ljava/lang/String;");
+    // "java/util/Map$Entry" -> "java.util.Map$Entry" in C: before, two
+    // calls of String.replace() in Java made every getName() cost several
+    // thousand byte codes (reflection calls it for every Field.hashCode()).
+    // Inner classes keep their '$', as in Java.
+    char buf[128], *name = buf;
+    const char *src = (const char *)clInfo->className;
+    int len = strlen(src), i;
+    jstring str;
 
-    str = (*env)->CallObjectMethod(env, str, methodID, '/', '.');
-    str = (*env)->CallObjectMethod(env, str, methodID, '$', '.');
+    if(len >= (int)sizeof(buf)) name = OSAllocMemory(len + 1);
+    if(!name) {
+        frame->stack[frame->stackPointer++] = 0;
+        return;
+    }
+    for(i = 0; i <= len; i++) name[i] = (src[i] == '/') ? '.' : src[i];
+    str = (*env)->NewStringUTF(env, name);
+    if(name != buf) OSFreeMemory(name);
 
     frame->stack[frame->stackPointer++] = (unsigned long)str;
 }
