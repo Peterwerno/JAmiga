@@ -9,6 +9,7 @@
 set -eu
 OUTHDF=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 AROS=${2:-}
+SCRIPTS=""
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 D=$WORK/root
@@ -20,8 +21,26 @@ cp "$ROOT/classes.zip" "$D/classes.zip"
 if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   mkdir -p "$D/Programs"
   cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$D/Programs/"
-  cp "$ROOT/examples/README.md" "$D/Programs/README"
+  iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/LIESMICH.txt" > "$D/Programs/LIESMICH"
   cp "$ROOT/LICENSE" "$D/Programs/lizenz.txt"
+  # One-word start scripts (script bit set below): CD SYS:Programs, TicTacToe
+  P=SYS:Programs
+  while read -r name args; do
+    echo "SYS:java $args" > "$D/Programs/$name"
+    SCRIPTS="$SCRIPTS Programs/$name"
+  done <<LIST
+TicTacToe -cp $P/examples.jar TicTacToe
+Mandelbrot -cp $P/examples.jar Mandelbrot
+Schlange -cp $P/examples.jar Schlange
+Rechner -cp $P/examples.jar Rechner
+Woerter -cp $P/examples.jar Woerter $P/lizenz.txt
+Sprachtest -cp $P/examples.jar Sprachtest
+Bibliothek -cp $P/examples.jar Bibliothek
+JUnitTest -cp $P/examples.jar,$P/junit-3.8.1.jar junit.textui.TestRunner RechnerTest
+BeanShell -cp $P/bsh-1.3.0.jar bsh.Interpreter $P/hallo.bsh
+Rhino -cp $P/js-1.5R4.1.jar org.mozilla.javascript.tools.shell.Main $P/hallo.js
+SciMark -cp $P/scimark-2.0.jar jnt.scimark2.commandline
+LIST
 fi
 if [ -n "$AROS" ]; then
   cp -r "$AROS/C" "$D/"
@@ -40,7 +59,8 @@ C:Assign FONTS: SYS:Fonts
 Echo "JAmiga - Java for Amiga"
 Echo "Try: java -version, java HelloWorld, java TestFrame, java TestGraphics"
 If EXISTS SYS:Programs
-  Echo "Example programs: see SYS:Programs/README (Type SYS:Programs/README)"
+  Echo "Beispielprogramme: CD SYS:Programs, dann z.B. TicTacToe eintippen"
+  Echo "Liste aller Programme: Type SYS:Programs/LIESMICH"
 EndIf
 SEQ
 SIZE=$(du -sm "$D" | cut -f1)
@@ -50,5 +70,6 @@ xdftool "$OUTHDF" create size=$((SIZE + 8))Mi + format JAmiga ffs >/dev/null
   xdftool "$OUTHDF" makedir "$d" >/dev/null; done)
 (cd "$D" && find . -type f | sed 's|^\./||' | while IFS= read -r f; do
   xdftool "$OUTHDF" write "$f" "$f" >/dev/null; done)
+for f in $SCRIPTS; do xdftool "$OUTHDF" protect "$f" srwed >/dev/null; done
 rm -rf "$WORK"
 echo "$OUTHDF: $(du -h "$OUTHDF" | cut -f1)"

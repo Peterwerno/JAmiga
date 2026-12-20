@@ -6,7 +6,9 @@ others into `examples/jars/` (all stored without compression, the only
 kind of JAR JAmiga reads). `ci/make-hdf.sh` copies them to `Programs/` on
 the hard disk image.
 
-On the image (`CD SYS:` first):
+On the image each program also has a one-word start script: `CD SYS:Programs`,
+then e.g. `TicTacToe` (list in `SYS:Programs/LIESMICH`, German). The full
+commands, from `SYS:`:
 
 | Command | What it does |
 |---|---|
