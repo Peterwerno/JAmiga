@@ -1106,6 +1106,7 @@ int JNI_DestroyJavaVM(JavaVM *vm) {
         CallFinalizersForExitVM(vm);
 
 	DestroyLibraries(vm);
+	CloseClassPathZips(vm);
         DestructHeap(*vm);
         ClassMemFreeAll();
         InternFreeAll();

@@ -365,6 +365,29 @@ void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs) {
 }
 
 /**
+ * Closes the ZIP/JAR files of the class path (at VM exit). Without this
+ * every run left the file handle of classes.zip open, which AmigaOS
+ * never gets back (Avail shrank a little with every java run).
+ *
+ * @param vm (JavaVM *) the vm in question
+ */
+void CloseClassPathZips(JavaVM *vm) {
+	struct VMInfo *vmInfo = (struct VMInfo *)(*vm)->reserved2;
+	int i;
+
+	if(!vmInfo || !vmInfo->zips) return;
+	for(i=0; i<vmInfo->classPathCount; i++) {
+		if(vmInfo->zips[i]) ZipFreeIndex(vmInfo->zips[i]);
+		vmInfo->zips[i] = NULL;
+		if(vmInfo->zipState) vmInfo->zipState[i] = -1;
+	}
+	free(vmInfo->zips);
+	free(vmInfo->zipState);
+	vmInfo->zips = NULL;
+	vmInfo->zipState = NULL;
+}
+
+/**
  * This method creates a stub class for primitive datatypes
  *
  * @param vm (JavaVM *)

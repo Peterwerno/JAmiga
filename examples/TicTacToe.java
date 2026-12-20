@@ -2,7 +2,8 @@
  * TicTacToe.java - JAmiga example: AWT window, mouse clicks, paint()
  *
  * Click a field to set your X; the Amiga answers with O (minimax, it
- * never loses). A click after the end starts a new game.
+ * never loses). A click after the end starts a new game. The board
+ * follows the size of the window.
  *
  * Peter Werno <pwerno@gmx.de>, LGPL 2.1 or later
  */
@@ -11,7 +12,7 @@ import java.awt.*;
 import java.awt.event.*;
 
 public class TicTacToe extends Frame {
-    static final int CELL = 60;
+    static final int CELL = 56;     // field size at the start
     final char[] board = new char[9];
     String status = "Du bist X - klick ein Feld";
     boolean over;
@@ -34,12 +35,20 @@ public class TicTacToe extends Frame {
         status = "Du bist X - klick ein Feld";
     }
 
-    int left() { return getInsets().left + (getWidth() - getInsets().left - getInsets().right - 3 * CELL) / 2; }
+    // Board size from the inner window size: room for the status line below
+    int cell() {
+        Insets in = getInsets();
+        int w = (getWidth() - in.left - in.right - 20) / 3;
+        int h = (getHeight() - in.top - in.bottom - 40) / 3;
+        return Math.max(12, Math.min(w, h));
+    }
+    int left() { return getInsets().left + (getWidth() - getInsets().left - getInsets().right - 3 * cell()) / 2; }
     int top() { return getInsets().top + 10; }
 
     void click(int x, int y) {
         if (over) { clear(); repaint(); return; }
-        int col = (x - left()) / CELL, row = (y - top()) / CELL;
+        int cell = cell();
+        int col = (x - left()) / cell, row = (y - top()) / cell;
         if (x < left() || y < top() || col > 2 || row > 2) return;
         int i = row * 3 + col;
         if (board[i] != ' ') return;
@@ -125,34 +134,38 @@ public class TicTacToe extends Frame {
     public void update(Graphics g) { paint(g); }
 
     public void paint(Graphics g) {
-        int l = left(), t = top();
+        int l = left(), t = top(), c = cell(), m = c / 5;
         g.setColor(Color.white);
         java.awt.Insets in = getInsets();
         g.fillRect(in.left, in.top, getWidth() - in.left - in.right, getHeight() - in.top - in.bottom);
         g.setColor(Color.black);
         for (int i = 1; i < 3; i++) {
-            g.drawLine(l + i * CELL, t, l + i * CELL, t + 3 * CELL);
-            g.drawLine(l, t + i * CELL, l + 3 * CELL, t + i * CELL);
+            g.drawLine(l + i * c, t, l + i * c, t + 3 * c);
+            g.drawLine(l, t + i * c, l + 3 * c, t + i * c);
         }
         for (int i = 0; i < 9; i++) {
-            int x = l + (i % 3) * CELL, y = t + (i / 3) * CELL;
+            int x = l + (i % 3) * c, y = t + (i / 3) * c;
             if (board[i] == 'X') {
                 g.setColor(Color.blue);
-                g.drawLine(x + 12, y + 12, x + CELL - 12, y + CELL - 12);
-                g.drawLine(x + CELL - 12, y + 12, x + 12, y + CELL - 12);
+                g.drawLine(x + m, y + m, x + c - m, y + c - m);
+                g.drawLine(x + c - m, y + m, x + m, y + c - m);
             }
             else if (board[i] == 'O') {
                 g.setColor(Color.red);
-                g.drawOval(x + 10, y + 10, CELL - 20, CELL - 20);
+                g.drawOval(x + m, y + m, c - 2 * m, c - 2 * m);
             }
         }
         g.setColor(Color.black);
-        g.drawString(status, getInsets().left + 6, t + 3 * CELL + 16);
+        g.drawString(status, in.left + 6, t + 3 * c + 16);
     }
 
     public static void main(String[] args) {
         TicTacToe f = new TicTacToe();
-        f.setBounds(40, 30, 3 * CELL + 120, 3 * CELL + 60);
+        // the inner size; the borders come on top
+        f.addNotify();      // creates the peer: now getInsets() knows the borders
+        Insets in = f.getInsets();
+        // (fits a 256 line PAL Workbench)
+        f.setBounds(40, 16, 3 * CELL + 120 + in.left + in.right, 3 * CELL + 40 + in.top + in.bottom);
         f.show();
     }
 }

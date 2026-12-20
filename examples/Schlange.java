@@ -106,9 +106,9 @@ public class Schlange extends Frame implements Runnable {
 
     public static void main(String[] args) {
         Schlange f = new Schlange();
-        f.setBounds(50, 30, COLS * SIZE + 8, ROWS * SIZE + 30);
+        f.addNotify();      // creates the peer: now getInsets() knows the borders
         Insets in = f.getInsets();
-        f.setSize(COLS * SIZE + in.left + in.right, ROWS * SIZE + 14 + in.top + in.bottom);
+        f.setBounds(50, 30, COLS * SIZE + in.left + in.right, ROWS * SIZE + 14 + in.top + in.bottom);
         f.show();
         new Thread(f).start();
     }

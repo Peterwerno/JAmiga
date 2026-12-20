@@ -24,6 +24,13 @@ public class IntuiWindowGfx extends Graphics {
     ViewPort viewPort;
     /** Stores the current drawing color */
     Color activeColor = Color.BLACK;
+    /**
+     * Offset added to all coordinates (translate()). In a GimmeZeroZero
+     * window the RastPort starts inside the borders, while AWT counts
+     * from the top left corner of the window: the offset is minus the
+     * border widths there.
+     */
+    int tx, ty;
     
     /**
      * Creates a new instance of IntuiWindowGfx
@@ -37,6 +44,21 @@ public class IntuiWindowGfx extends Graphics {
             this.viewPort = drawable.getViewPort();
         }
         catch (Exception e) {}
+        if(drawable instanceof org.jamiga.intuition.Window) {
+            org.jamiga.intuition.Window win = (org.jamiga.intuition.Window)drawable;
+            if(win.isGimmeZeroZero()) {
+                tx = -win.getLeftBorderWidth();
+                ty = -win.getTopBorderWidth();
+            }
+        }
+    }
+
+    /** Copies the coordinates with the offset added (or the same array without offset) */
+    private static int[] shifted(int[] p, int n, int d) {
+        if(d == 0) return p;
+        int[] r = new int[n];
+        for(int i = 0; i < n; i++) r[i] = p[i] + d;
+        return r;
     }
     
     /**
@@ -48,6 +70,11 @@ public class IntuiWindowGfx extends Graphics {
      * @param height (int)
      */
     public void clearRect(int x, int y, int width, int height) {
+        x += tx; y += ty;
+        // RectFill() draws nothing at all with a negative corner
+        if(x < 0) { width += x; x = 0; }
+        if(y < 0) { height += y; y = 0; }
+        if(width <= 0 || height <= 0) return;
         this.rastPort.eraseRect(x, y, x+width-1, y+height-1);
     }
     
@@ -67,7 +94,12 @@ public class IntuiWindowGfx extends Graphics {
      * @return a graphics object (Graphics)
      */
     public Graphics create() {
-        return this;
+        // A copy: translate() on it must not move this one
+        IntuiWindowGfx g = new IntuiWindowGfx(drawable);
+        g.tx = tx;
+        g.ty = ty;
+        g.activeColor = activeColor;
+        return g;
     }
     
     public void dispose() {
@@ -87,7 +119,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param arcAngle (int)
      */
     public void drawArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
-        int[] xy = arcPoints(x, y, width, height, startAngle, arcAngle, false);
+        int[] xy = arcPoints(x + tx, y + ty, width, height, startAngle, arcAngle, false);
         rastPort.polyDraw(xy, xy.length / 2);
     }
 
@@ -204,7 +236,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param y2 (int) y-coordinate end point
      */
     public void drawLine(int x1, int y1, int x2, int y2) {
-        this.rastPort.line(x1, y1, x2, y2);
+        this.rastPort.line(x1 + tx, y1 + ty, x2 + tx, y2 + ty);
     }
     
     /**
@@ -216,7 +248,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param height (int)
      */
     public void drawOval(int x, int y, int width, int height) {
-        this.rastPort.drawEllipse(x + width/2, y + height/2, width/2, height/2);
+        this.rastPort.drawEllipse(x + tx + width/2, y + ty + height/2, width/2, height/2);
     }
     
     /**
@@ -227,7 +259,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param npoints (int) the number of points to draw
      */
     public void drawPolygon(int[] xPoints, int[] yPoints, int npoints) {
-        this.rastPort.drawPolygon(xPoints, yPoints, npoints);
+        this.rastPort.drawPolygon(shifted(xPoints, npoints, tx), shifted(yPoints, npoints, ty), npoints);
     }
     
     /**
@@ -241,9 +273,9 @@ public class IntuiWindowGfx extends Graphics {
      */
     public void drawPolyline(int[] xPoints, int[] yPoints, int npoints) {
         if(npoints > 0) {
-            rastPort.move(xPoints[0], yPoints[0]);
+            rastPort.move(xPoints[0] + tx, yPoints[0] + ty);
             for(int i=1; i<npoints; i++) {
-                rastPort.draw(xPoints[i], yPoints[i]);
+                rastPort.draw(xPoints[i] + tx, yPoints[i] + ty);
             }
         }
     }
@@ -260,10 +292,10 @@ public class IntuiWindowGfx extends Graphics {
      */
     public void drawRoundRect(int x, int y, int width, int height, int arcWidth, int arcHeight) {
         
-        rastPort.line(x + arcWidth / 2, y, x + width - 1 - arcWidth / 2, y);
-        rastPort.line(x + arcWidth / 2, y + height - 1, x + width - 1 - arcWidth / 2, y + height - 1);
-        rastPort.line(x, y + arcHeight / 2, x, y + height - 1 - arcHeight / 2);
-        rastPort.line(x + width - 1, y + arcHeight / 2, x + width - 1, y + height - 1 - arcHeight / 2);
+        drawLine(x + arcWidth / 2, y, x + width - 1 - arcWidth / 2, y);
+        drawLine(x + arcWidth / 2, y + height - 1, x + width - 1 - arcWidth / 2, y + height - 1);
+        drawLine(x, y + arcHeight / 2, x, y + height - 1 - arcHeight / 2);
+        drawLine(x + width - 1, y + arcHeight / 2, x + width - 1, y + height - 1 - arcHeight / 2);
         
         this.drawArc(x, y, arcWidth, arcHeight, 90, 90);
         this.drawArc(x, y + height - 1 - arcHeight, arcWidth, arcHeight, 180, 90);
@@ -279,7 +311,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param y (int)
      */
     public void drawString(String string, int x, int y) {
-        this.rastPort.drawString(string, x, y);
+        this.rastPort.drawString(string, x + tx, y + ty);
     }
     
     /**
@@ -295,7 +327,7 @@ public class IntuiWindowGfx extends Graphics {
         for(char c = ci.first(); c != java.text.CharacterIterator.DONE; c = ci.next()) {
             result.append(c);
         }
-        this.rastPort.drawString(result.toString(), x, y);
+        this.rastPort.drawString(result.toString(), x + tx, y + ty);
     }
     
     /**
@@ -311,7 +343,7 @@ public class IntuiWindowGfx extends Graphics {
     public void fillArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
         
         try {
-            int[] xy = arcPoints(x, y, width, height, startAngle, arcAngle, true);
+            int[] xy = arcPoints(x + tx, y + ty, width, height, startAngle, arcAngle, true);
             int n = xy.length / 2;
             rastPort.areaInit(n + 4);
             rastPort.areaMove(xy[0], xy[1]);
@@ -332,7 +364,7 @@ public class IntuiWindowGfx extends Graphics {
     public void fillOval(int x, int y, int width, int height) {
         try {
             rastPort.areaInit(10);
-            rastPort.areaEllipse(x + width/2, y + height/2, width/2, height/2);
+            rastPort.areaEllipse(x + tx + width/2, y + ty + height/2, width/2, height/2);
             rastPort.areaEnd();
         }
         catch(IntuitionException ie) {
@@ -352,11 +384,11 @@ public class IntuiWindowGfx extends Graphics {
         try {
             if(npoints > 1) {
                 rastPort.areaInit(npoints + 2);
-                rastPort.areaMove(xPoints[0], yPoints[0]);
+                rastPort.areaMove(xPoints[0] + tx, yPoints[0] + ty);
                 for(int i=1; i<npoints; i++) {
-                    rastPort.areaDraw(xPoints[i], yPoints[i]);
+                    rastPort.areaDraw(xPoints[i] + tx, yPoints[i] + ty);
                 }
-                rastPort.areaDraw(xPoints[0], yPoints[0]);
+                rastPort.areaDraw(xPoints[0] + tx, yPoints[0] + ty);
                 rastPort.areaEnd();
             }
         }
@@ -374,6 +406,11 @@ public class IntuiWindowGfx extends Graphics {
      * @param  height (int)
      */
     public void fillRect(int x, int y, int width, int height) {
+        x += tx; y += ty;
+        // RectFill() draws nothing at all with a negative corner
+        if(x < 0) { width += x; x = 0; }
+        if(y < 0) { height += y; y = 0; }
+        if(width <= 0 || height <= 0) return;
         this.rastPort.rectFill(x, y, x+width-1, y+height-1);
     }
     
@@ -479,8 +516,8 @@ public class IntuiWindowGfx extends Graphics {
     }
     
     public void translate(int x, int y) {
-        System.out.println("WindowGfx.translate");
-        // COME BACK !!!!
+        tx += x;
+        ty += y;
     }
     
 }

@@ -146,6 +146,7 @@ struct ArrayObjectInfo {
 // Initialization functions
 void InitializeNativeInterface(JavaVM *vm, struct JNINativeInterface *env);
 void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs);
+void CloseClassPathZips(JavaVM *vm);
 int InitializePrimitives(JavaVM *vm, JNIEnv *env);
 
 jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass superClass);

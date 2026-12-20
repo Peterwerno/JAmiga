@@ -229,6 +229,7 @@ void JaExitVM(JNIEnv *env, int code) {
     // left the native libraries open and the class arena and the memory
     // pool allocated until the next reboot.
     DestroyLibraries(vm);
+    CloseClassPathZips(vm);
     DestructHeap(*vm);
     ClassMemFreeAll();
     InternFreeAll();

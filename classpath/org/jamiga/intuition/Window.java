@@ -446,6 +446,33 @@ public class Window implements Drawable {
         this.x = x;
         if(this.windowPtr != 0) nativeSetWindowSize(windowPtr, x, y, width, height);
     }
+
+    /**
+     * Moves and resizes the window in one step (one ChangeWindowBox())
+     *
+     * @param x (int)
+     * @param y (int)
+     * @param width (int)
+     * @param height (int)
+     */
+    public synchronized void setBox(int x, int y, int width, int height) {
+        this.x = x;
+        this.y = y;
+        this.width = width;
+        this.height = height;
+        if(this.windowPtr != 0) nativeSetWindowSize(windowPtr, x, y, width, height);
+    }
+
+    /**
+     * Tells if the window has an inner layer of its own (GimmeZeroZero):
+     * then drawing into its RastPort never touches the borders, and
+     * coordinates count from the top left corner inside the borders.
+     *
+     * @return true for a GimmeZeroZero window
+     */
+    public boolean isGimmeZeroZero() {
+        return (windowFlags & WINDOW_FLAG_GIMMEZEROZERO) != 0;
+    }
     
     /**
      * Returns the Y Coordinate of the top left corner of the window

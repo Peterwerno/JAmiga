@@ -19,7 +19,9 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
     public static final int WIN_FLAGS = org.jamiga.intuition.Window.WINDOW_FLAG_CLOSEGADGET |
                                         org.jamiga.intuition.Window.WINDOW_FLAG_DEPTHGADGET |
                                         org.jamiga.intuition.Window.WINDOW_FLAG_DRAGBAR |
-                                        org.jamiga.intuition.Window.WINDOW_FLAG_REPORTMOUSE;
+                                        org.jamiga.intuition.Window.WINDOW_FLAG_REPORTMOUSE |
+                                        // own layer inside the borders: the program cannot draw over them
+                                        org.jamiga.intuition.Window.WINDOW_FLAG_GIMMEZEROZERO;
     public static final int WIN_RESIZE= org.jamiga.intuition.Window.WINDOW_FLAG_SIZEBBOTTOM |
                                         org.jamiga.intuition.Window.WINDOW_FLAG_SIZEGADGET;
     public static final int WIN_EVENTS= org.jamiga.intuition.Window.WINDOW_EVENT_ACTIVEWINDOW |
@@ -203,6 +205,15 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
     public Insets getInsets() {
         if(win != null && win.getTopBorderWidth() > 0)
             return new Insets(win.getTopBorderWidth(), win.getLeftBorderWidth(), win.getBottomBorderWidth(), win.getRightBorderWidth());
-        return new Insets(11, 4, 2, 4);
+        return assumedInsets();
+    }
+
+    /**
+     * The insets assumed before the window is open (the real ones depend
+     * on the screen font and the size gadget); the window is corrected to
+     * them when it opens
+     */
+    protected Insets assumedInsets() {
+        return new Insets(11, 4, resizable ? 10 : 2, 4);
     }
 }

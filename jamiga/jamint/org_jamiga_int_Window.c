@@ -179,9 +179,16 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_closeWindow(JNIEnv *env,
     field = (*env)->GetFieldID(env, winCl, "gadListPtr", "I");
     glist = (struct Gadget *)((*env)->GetIntField(env, obj, field));
 
-//    Printf("Releasing Gadget List now at %lx\n", (int)glist);
-//    FreeGadgets(glist);
-//    Printf("Success\n");
+    // The GadTools context gadget of CreateContext(): without this every
+    // window lost it (Avail shrank with every run of an AWT program).
+    // Gadgets added after it are freed by their Gadget objects, so the
+    // list is only freed here while it holds nothing but the context.
+    if(glist && !glist->NextGadget) {
+        FreeGadgets(glist);
+        (*env)->SetIntField(env, obj, field, 0);
+        field = (*env)->GetFieldID(env, winCl, "majorGadgetPtr", "I");
+        (*env)->SetIntField(env, obj, field, 0);
+    }
 }
 
 /**

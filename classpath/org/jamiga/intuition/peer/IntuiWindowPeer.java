@@ -96,6 +96,10 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 this.notifyAll();
             }
             if(!opened) return;
+            // The program planned its layout with the insets known before
+            // the window was open; keep the inner size it asked for
+            fitToInsets();
+            syncBounds();
             // The window is new: let the component draw itself
             queue.postEvent(new PaintEvent(component, PaintEvent.PAINT, new Rectangle(0, 0, width, height)));
             
@@ -195,8 +199,32 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             }
             
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_NEWSIZE) != 0) {
-                win.updateCoordinates();
-                queue.postEvent(new ComponentEvent(component, ComponentEvent.COMPONENT_RESIZED));
+                // The user resized the window: new bounds for the component
+                // (Component.setBounds sends COMPONENT_RESIZED), then lay
+                // out, clear and draw everything again
+                syncBounds();
+                // (one event: a separate PaintEvent could be merged with
+                // one still waiting in the queue, before the clearing)
+                queue.postEvent(new InvocationEvent(component, new Runnable() {
+                    public void run() {
+                        component.validate();
+                        Graphics g = component.getGraphics();
+                        if(g != null) {
+                            try {
+                                Insets in = getInsets();
+                                g.clearRect(in.left, in.top, component.getWidth() - in.left - in.right,
+                                            component.getHeight() - in.top - in.bottom);
+                                component.paint(g);
+                            }
+                            finally {
+                                g.dispose();
+                            }
+                        }
+                    }
+                }));
+            }
+            else if((type & org.jamiga.intuition.Window.WINDOW_EVENT_CHANGEWINDOW) != 0) {
+                syncBounds();       // moved
             }
             
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY) != 0) {
@@ -268,6 +296,19 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             }
         }
         
+        /** Gives the component the window's real position and size */
+        void syncBounds() {
+            win.updateCoordinates();
+            int nx = win.getX(), ny = win.getY(), nw = win.getWidth(), nh = win.getHeight();
+            IntuiWindowPeer.this.x = nx;
+            IntuiWindowPeer.this.y = ny;
+            IntuiWindowPeer.this.width = nw;
+            IntuiWindowPeer.this.height = nh;
+            if(component.getX() != nx || component.getY() != ny ||
+               component.getWidth() != nw || component.getHeight() != nh)
+                component.setBounds(nx, ny, nw, nh);
+        }
+
         /** The mouse button held down (IECODE without the up bit), 0 = none */
         int pressedButton;
         
@@ -345,6 +386,34 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         }
     }
     
+    /** The insets the program could see before the window was open */
+    protected Insets assumedInsets() {
+        return new Insets(0, 0, 0, 0);
+    }
+
+    /**
+     * Grows or shrinks the new window by the difference between its real
+     * borders and the assumed ones, so the inner size is what the program
+     * planned (Intuition limits it to the screen).
+     */
+    void fitToInsets() {
+        Insets a = assumedInsets();
+        Insets r = getInsets();
+        int dw = (r.left + r.right) - (a.left + a.right);
+        int dh = (r.top + r.bottom) - (a.top + a.bottom);
+        if(dw != 0 || dh != 0) {
+            win.updateCoordinates();
+            win.setBox(win.getX(), win.getY(), win.getWidth() + dw, win.getHeight() + dh);
+            // ChangeWindowBox() is done later by Intuition: wait a moment
+            // for the new size (the NEWSIZE message follows as well)
+            for(int i = 0; i < 25; i++) {
+                win.updateCoordinates();
+                if(win.getWidth() != width || win.getHeight() != height) break;
+                try { Thread.sleep(20); } catch (InterruptedException ie) { break; }
+            }
+        }
+    }
+
     /**
      * Changes the size of the window
      *
@@ -356,12 +425,11 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
     public void setBounds(int x, int y, int width, int height) {
         System.out.println("WindowPeer.setBounds");
         super.setBounds(x, y, width, height);
-        if(win != null) {
-            win.setX(x);
-            win.setY(y);
-            win.setWidth(width);
-            win.setHeight(height);
-        }
+        // Not when the window has these bounds already (the listener
+        // passes on sizes the user set with the size gadget)
+        if(win != null && (win.getX() != x || win.getY() != y ||
+                           win.getWidth() != width || win.getHeight() != height))
+            win.setBox(x, y, width, height);
     }
     
     /**
