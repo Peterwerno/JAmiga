@@ -841,6 +841,7 @@ void DeallocateEnvironment(JNIEnv *env) {
 
 static int inGC = 0;
 extern int debug;
+static int HasFinalizer(JNIEnv *env, jclass clazz, jmethodID objectFinalize);
 
 /**
  * This method calls all finalizers, just before the VM exits
@@ -867,8 +868,12 @@ void CallFinalizersForExit(JNIEnv *env) {
 //            printf("Ref: %i, class: %s, env: %lx\n", i, clInfo->className, (int)(env));
             if(!objInf->isFinalized) {
                 objInf->isFinalized = 1;
-                (*env)->ExceptionClear(env);
-                (*env)->CallVoidMethod(env, (jobject)&heap->entryList[i], method);
+                // Object.finalize() does nothing: skip the Java call that
+                // every object cost at exit
+                if(HasFinalizer(env, (jclass)objInf->clazz, method)) {
+                    (*env)->ExceptionClear(env);
+                    (*env)->CallVoidMethod(env, (jobject)&heap->entryList[i], method);
+                }
             }
         }
     }
@@ -1298,8 +1303,7 @@ void *ClassMemAlloc(int size) {
         Permit();
         csize = (size >= CLASSMEM_LARGE) ? size : CLASSMEM_CHUNK - (int)sizeof(struct ClassMemChunk);
         c = (struct ClassMemChunk *)OSAllocMemory(sizeof(struct ClassMemChunk) + csize);
-        if(!c) return NULL;
-        memset(c, 0, sizeof(struct ClassMemChunk) + csize);
+        if(!c) return NULL;     // cleared by OSAllocMemory (MEMF_CLEAR)
         c->size = csize;
         c->used = 0;
         Forbid();

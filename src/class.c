@@ -29,6 +29,7 @@
 
 #include <string.h>
 #include <stdlib.h>
+#include <stddef.h>
 #include "config.h"
 #include "jni.h"
 #include "class.h"
@@ -72,14 +73,48 @@ int CountStaticFields(unsigned char *buf, int fieldCount) {
 	return retVal;
 }
 
-static int CompareFieldIDs(const void *a, const void *b) {
-    int x = ((const struct FieldInfo *)a)->entityID, y = ((const struct FieldInfo *)b)->entityID;
-    return (x > y) - (x < y);
-}
+/*
+ * Sorts fields or methods by entity ID. libnix qsort() needed a call per
+ * comparison and a multiplication per index (no MULS.L on the 68000);
+ * here the IDs are sorted on their own (insertion sort: the arrays are
+ * small and often almost in order) and the elements are then copied once
+ * into their places.
+ */
+struct SortKey {
+    int id;
+    int index;
+};
 
-static int CompareMethodIDs(const void *a, const void *b) {
-    int x = ((const struct MethodInfo *)a)->entityID, y = ((const struct MethodInfo *)b)->entityID;
-    return (x > y) - (x < y);
+static void SortByEntityID(void *base, int count, int size, int idOffset) {
+    struct SortKey keyBuf[64], *keys = keyBuf, k;
+    char *elems = (char *)base, *copy;
+    int i, j, sorted = 1;
+
+    if(count < 2) return;
+    if(count > 64) {
+        keys = (struct SortKey *)OSAllocMemory(sizeof(struct SortKey) * count);
+        if(!keys) return;
+    }
+    for(i = 0; i < count; i++) {
+        keys[i].id = *(int *)(elems + i * size + idOffset);
+        keys[i].index = i;
+        if(i && keys[i].id < keys[i - 1].id) sorted = 0;
+    }
+    if(!sorted) {
+        for(i = 1; i < count; i++) {
+            k = keys[i];
+            for(j = i; j > 0 && keys[j - 1].id > k.id; j--) keys[j] = keys[j - 1];
+            keys[j] = k;
+        }
+        copy = (char *)OSAllocMemory(count * size);
+        if(copy) {
+            memcpy(copy, elems, count * size);
+            for(i = 0; i < count; i++)
+                memcpy(elems + i * size, copy + keys[i].index * size, size);
+            OSFreeMemory(copy);
+        }
+    }
+    if(keys != keyBuf) OSFreeMemory(keys);
 }
 
 /**
@@ -97,7 +132,6 @@ static void NumberClassInner(JNIEnv *env, struct ClassInfo *clazz) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	int i,j, pos=4;	  // Making sure that 0 is reserved for "error"
 	struct ClassInfo *superClass;
-        struct ConstPoolNameAndTypeContent *cpnat;
 	// Do we still need to number this class?
 	if(clazz->status & CLASS_STATUS_NUMBERED) return;
 
@@ -142,30 +176,14 @@ static void NumberClassInner(JNIEnv *env, struct ClassInfo *clazz) {
         }
 
         // Finally, sort by ID (the interpreter looks methods up by binary
-        // search). qsort instead of an exchange sort: classes have up to
-        // a few hundred methods.
-        if(clazz->instanceVarCount > 1)
-            qsort(clazz->instanceVars, clazz->instanceVarCount, sizeof(struct FieldInfo), CompareFieldIDs);
-        if(clazz->classVarCount > 1)
-            qsort(clazz->classVars, clazz->classVarCount, sizeof(struct FieldInfo), CompareFieldIDs);
-        if(clazz->methodCount > 1)
-            qsort(clazz->methods, clazz->methodCount, sizeof(struct MethodInfo), CompareMethodIDs);
+        // search).
+        SortByEntityID(clazz->instanceVars, clazz->instanceVarCount, sizeof(struct FieldInfo), offsetof(struct FieldInfo, entityID));
+        SortByEntityID(clazz->classVars, clazz->classVarCount, sizeof(struct FieldInfo), offsetof(struct FieldInfo, entityID));
+        SortByEntityID(clazz->methods, clazz->methodCount, sizeof(struct MethodInfo), offsetof(struct MethodInfo, entityID));
 
-        // Now number the const pool array
-        for(i=1; i<clazz->constPoolCount; i++) {
-            switch (clazz->constPool[i].type) {
-                case CONSTPOOL_TYPE_LONG:
-                case CONSTPOOL_TYPE_DOUBLE:
-                    i++;
-                    break;
-
-                case CONSTPOOL_TYPE_NAMEANDTYPE:
-                    cpnat = (struct ConstPoolNameAndTypeContent *)clazz->constPool[i].content;
-                    cpnat->entityID = NumberEntity(vm, (char *)clazz->constPool[cpnat->nameIndex].content, (char *)clazz->constPool[cpnat->descriptorIndex].content);
-                    break;
-            }
-        }
-
+        // Name-and-type entries of the constant pool are numbered when the
+        // interpreter resolves them (most are never used: at start-up the
+        // eager loop here was a quarter of the numbering time)
 
 	// status is also changed by InitializeClass in other tasks: keep the
 	// read-modify-write atomic, or a lost update can leave a class
