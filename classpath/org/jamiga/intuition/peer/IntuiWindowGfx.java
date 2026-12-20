@@ -31,6 +31,8 @@ public class IntuiWindowGfx extends Graphics {
      * border widths there.
      */
     int tx, ty;
+    /** The offset of a GimmeZeroZero window itself (without translate()) */
+    int tx0, ty0;
     
     /**
      * Creates a new instance of IntuiWindowGfx
@@ -47,8 +49,8 @@ public class IntuiWindowGfx extends Graphics {
         if(drawable instanceof org.jamiga.intuition.Window) {
             org.jamiga.intuition.Window win = (org.jamiga.intuition.Window)drawable;
             if(win.isGimmeZeroZero()) {
-                tx = -win.getLeftBorderWidth();
-                ty = -win.getTopBorderWidth();
+                tx = tx0 = -win.getLeftBorderWidth();
+                ty = ty0 = -win.getTopBorderWidth();
             }
         }
     }
@@ -98,6 +100,8 @@ public class IntuiWindowGfx extends Graphics {
         IntuiWindowGfx g = new IntuiWindowGfx(drawable);
         g.tx = tx;
         g.ty = ty;
+        g.tx0 = tx0;
+        g.ty0 = ty0;
         g.activeColor = activeColor;
         return g;
     }
@@ -121,6 +125,91 @@ public class IntuiWindowGfx extends Graphics {
     public void drawArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
         int[] xy = arcPoints(x + tx, y + ty, width, height, startAngle, arcAngle, false);
         rastPort.polyDraw(xy, xy.length / 2);
+    }
+
+    /**
+     * Fills a polygon (RastPort coordinates: x0, y0, x1, y1, ...) with the
+     * Amiga's area functions. The polygon is clipped to the drawing area
+     * first (Sutherland-Hodgman), because AreaEnd() needs a TmpRas as
+     * large as the area and the native side only has one of layer size.
+     */
+    private void fillArea(int[] xy) {
+        int maxX, maxY;
+        if(drawable instanceof org.jamiga.intuition.Window && (tx0 != 0 || ty0 != 0)) {
+            org.jamiga.intuition.Window win = (org.jamiga.intuition.Window)drawable;
+            maxX = win.getWidth() - win.getLeftBorderWidth() - win.getRightBorderWidth() - 1;
+            maxY = win.getHeight() - win.getTopBorderWidth() - win.getBottomBorderWidth() - 1;
+        }
+        else {
+            maxX = drawable.getWidth() - 1;
+            maxY = drawable.getHeight() - 1;
+        }
+        if(maxX < 0 || maxY < 0) return;
+        int n = xy.length / 2;
+        n = clipEdge(xy, n, 0, 0);          // x >= 0
+        if(n >= 3) n = clipEdge(xy = clipped, n, 1, maxX);  // x <= maxX
+        if(n >= 3) n = clipEdge(xy = clipped, n, 2, 0);     // y >= 0
+        if(n >= 3) n = clipEdge(xy = clipped, n, 3, maxY);  // y <= maxY
+        if(n < 3) return;
+        xy = clipped;
+        synchronized(rastPort) {
+            try {
+                rastPort.areaInit(n + 2);
+                rastPort.areaMove(xy[0], xy[1]);
+                for(int i = 1; i < n; i++) rastPort.areaDraw(xy[2 * i], xy[2 * i + 1]);
+                rastPort.areaEnd();
+            }
+            catch(IntuitionException ie) {
+                // no memory for the area buffers: nothing drawn
+            }
+        }
+    }
+
+    /** Result of clipEdge() */
+    private int[] clipped;
+
+    /**
+     * Clips a polygon against one edge (0: x >= v, 1: x <= v, 2: y >= v,
+     * 3: y <= v); the result goes to "clipped"
+     *
+     * @return the number of points left
+     */
+    private int clipEdge(int[] xy, int n, int edge, int v) {
+        int[] out = new int[4 * n + 4];
+        int k = 0;
+        int px = xy[2 * (n - 1)], py = xy[2 * (n - 1) + 1];
+        boolean pin = inside(px, py, edge, v);
+        for(int i = 0; i < n; i++) {
+            int cx = xy[2 * i], cy = xy[2 * i + 1];
+            boolean cin = inside(cx, cy, edge, v);
+            if(cin != pin) {
+                // intersection of the edge (px,py)-(cx,cy) with the line
+                if(edge < 2) {
+                    out[k++] = v;
+                    out[k++] = py + (int)((long)(cy - py) * (v - px) / (cx - px));
+                }
+                else {
+                    out[k++] = px + (int)((long)(cx - px) * (v - py) / (cy - py));
+                    out[k++] = v;
+                }
+            }
+            if(cin) {
+                out[k++] = cx;
+                out[k++] = cy;
+            }
+            px = cx; py = cy; pin = cin;
+        }
+        clipped = out;
+        return k / 2;
+    }
+
+    private static boolean inside(int x, int y, int edge, int v) {
+        switch(edge) {
+            case 0: return x >= v;
+            case 1: return x <= v;
+            case 2: return y >= v;
+            default: return y <= v;
+        }
     }
 
     /** sin(0..90 degrees) * 16384 */
@@ -342,15 +431,7 @@ public class IntuiWindowGfx extends Graphics {
      */
     public void fillArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
         
-        try {
-            int[] xy = arcPoints(x + tx, y + ty, width, height, startAngle, arcAngle, true);
-            int n = xy.length / 2;
-            rastPort.areaInit(n + 4);
-            rastPort.areaMove(xy[0], xy[1]);
-            for (int i = 1; i < n; i++) rastPort.areaDraw(xy[2 * i], xy[2 * i + 1]);
-            rastPort.areaEnd();
-        }
-        catch (IntuitionException ie) {}
+        fillArea(arcPoints(x + tx, y + ty, width, height, startAngle, arcAngle, true));
     }
     
     /**
@@ -362,14 +443,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param height (int) the height of the oval
      */
     public void fillOval(int x, int y, int width, int height) {
-        try {
-            rastPort.areaInit(10);
-            rastPort.areaEllipse(x + tx + width/2, y + ty + height/2, width/2, height/2);
-            rastPort.areaEnd();
-        }
-        catch(IntuitionException ie) {
-            // Do nothing
-        }
+        fillArea(arcPoints(x + tx, y + ty, width, height, 0, 360, false));
     }
     
     /**
@@ -381,20 +455,13 @@ public class IntuiWindowGfx extends Graphics {
      */
     public void fillPolygon(int[] xPoints, int[] yPoints, int npoints) {
         
-        try {
-            if(npoints > 1) {
-                rastPort.areaInit(npoints + 2);
-                rastPort.areaMove(xPoints[0] + tx, yPoints[0] + ty);
-                for(int i=1; i<npoints; i++) {
-                    rastPort.areaDraw(xPoints[i] + tx, yPoints[i] + ty);
-                }
-                rastPort.areaDraw(xPoints[0] + tx, yPoints[0] + ty);
-                rastPort.areaEnd();
-            }
+        if(npoints < 3) return;
+        int[] xy = new int[2 * npoints];
+        for(int i = 0; i < npoints; i++) {
+            xy[2 * i] = xPoints[i] + tx;
+            xy[2 * i + 1] = yPoints[i] + ty;
         }
-        catch (IntuitionException ie) {
-            // Do nothing
-        }
+        fillArea(xy);
     }
     
     /**

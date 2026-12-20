@@ -255,6 +255,8 @@ public class RastPort {
      * window that has been closed
      */
     public synchronized void close() {
+        if(areaBuffer != 0) nativeReleaseAreaBuffer(areaBuffer);
+        areaBuffer = 0;
         this.rastPortPtr = 0;
     }
     
@@ -318,6 +320,9 @@ public class RastPort {
         if(rastPortPtr == 0) return;
         if(areaBuffer == 0) throw new AreaException("No buffer defined");
         nativeAreaEnd(rastPortPtr);
+        // The buffers are only needed for one area
+        nativeReleaseAreaBuffer(areaBuffer);
+        areaBuffer = 0;
     }
     
     /* --------------------------------------------------------------
