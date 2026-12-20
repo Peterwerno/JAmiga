@@ -341,7 +341,6 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
     /** Creates a new instance of IntuiWindowPeer */
     public IntuiWindowPeer(java.awt.Window component) {
         super(component);
-        System.out.println("WindowPeer.<init>");
     }
     
     /**
@@ -423,7 +422,6 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
      * @param height (int)
      */
     public void setBounds(int x, int y, int width, int height) {
-        System.out.println("WindowPeer.setBounds");
         super.setBounds(x, y, width, height);
         // Not when the window has these bounds already (the listener
         // passes on sizes the user set with the size gadget)
@@ -443,7 +441,6 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
      * Sends a window to the back (behind other windows)
      */
     public void toBack() {
-        System.out.println("WindowPeer.toBack");
         try {
             if(win != null) win.toBack();
         }
@@ -454,12 +451,10 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
      * Sends a window to the front
      */
     public void toFront() {
-        System.out.println("WindowPeer.toFront");
         try {
             if(win != null) win.toFront();
         }
         catch (Exception ie) {}
-        System.out.println("WindowPeer.toFront -> done");
     }
     
     /**

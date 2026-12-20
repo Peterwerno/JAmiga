@@ -81,12 +81,10 @@ public class IntuiWindowGfx extends Graphics {
     }
     
     public void clipRect(int x, int y, int width, int height) {
-        System.out.println("WindowGfx.clipRect");
         // COME BACK !!!!
     }
     
     public void copyArea(int x, int y, int width, int height, int dx, int dy) {
-        System.out.println("WindowGfx.copyArea");
         // COME BACK !!!!
     }
     
@@ -107,7 +105,6 @@ public class IntuiWindowGfx extends Graphics {
     }
     
     public void dispose() {
-        System.out.println("WindowGfx.dispose");
         // COME BACK !!!!
     }
     
@@ -281,37 +278,31 @@ public class IntuiWindowGfx extends Graphics {
     }
     
     public boolean drawImage(Image image, int x, int y, java.awt.image.ImageObserver observer) {
-        System.out.println("WindowGfx.drawImage");
         // COME BACK !!!!
         return false;
     }
     
     public boolean drawImage(Image image, int x, int y, Color bgcolor, java.awt.image.ImageObserver observer) {
-        System.out.println("WindowGfx.drawImage");
         // COME BACK !!!!
         return false;
     }
     
     public boolean drawImage(Image image, int x, int y, int width, int height, java.awt.image.ImageObserver observer) {
-        System.out.println("WindowGfx.drawImage");
         // COME BACK !!!!
         return false;
     }
     
     public boolean drawImage(Image image, int x, int y, int width, int height, Color bgcolor, java.awt.image.ImageObserver observer) {
-        System.out.println("WindowGfx.drawImage");
         // COME BACK !!!!
         return false;
     }
     
     public boolean drawImage(Image image, int dx1, int dy1, int dx2, int dy2, int sx1, int sy1, int sx2, int sy2, java.awt.image.ImageObserver observer) {
-        System.out.println("WindowGfx.drawImage");
         // COME BACK !!!!
         return false;
     }
     
     public boolean drawImage(Image image, int dx1, int dy1, int dx2, int dy2, int sx1, int sy1, int sx2, int sy2, Color bgcolor, java.awt.image.ImageObserver observer) {
-        System.out.println("WindowGfx.drawImage");
         // COME BACK !!!!
         return false;
     }
@@ -504,7 +495,6 @@ public class IntuiWindowGfx extends Graphics {
     }
     
     public Shape getClip() {
-        System.out.println("WindowGfx.getClip");
         // COME BACK !!!!
         return null;
     }
@@ -533,7 +523,6 @@ public class IntuiWindowGfx extends Graphics {
      * @return the font (Font)
      */
     public java.awt.Font getFont() {
-        System.out.println("WindowGfx.getFont");
         return null;    // COME BACK !!!!
     }
     
@@ -543,17 +532,14 @@ public class IntuiWindowGfx extends Graphics {
      * @return the font metrics (FontMetrics)
      */
     public FontMetrics getFontMetrics(java.awt.Font font) {
-        System.out.println("WindowGfx.getFontMetrics");
         return null;    // COME BACK !!!!
     }
     
     public void setClip(Shape clip) {
-        System.out.println("WindowGfx.setClip");
         // COME BACK !!!!
     }
     
     public void setClip(int x, int y, int width, int height) {
-        System.out.println("WindowGfx.setClip");
         // COME BACK !!!!
     }
     
@@ -568,17 +554,14 @@ public class IntuiWindowGfx extends Graphics {
     }
     
     public void setFont(java.awt.Font font) {
-        System.out.println("WindowGfx.setFont");
         // COME BACK !!!!
     }
     
     public void setPaintMode() {
-        System.out.println("WindowGfx.setPaintMode");
         // COME BACK !!!!
     }
     
     public void setXORMode(Color color) {
-        System.out.println("WindowGfx.setXORMode");
         // COME BACK !!!!
     }
     

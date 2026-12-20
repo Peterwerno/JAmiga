@@ -21,26 +21,21 @@ public class IntuiContainerPeer extends IntuiComponentPeer implements ContainerP
     /** Creates a new instance of IntuiContainerPeer */
     public IntuiContainerPeer(Container component) {
         super(component);
-        System.out.println("ContainerPeer.<init>");
     }
     
     public void beginLayout() {
-        System.out.println("ContainerPeer.beginLayout");
         // COME BACK !!!!
     }
     
     public void beginValidate() {
-        System.out.println("ContainerPeer.beginValidate");
         // COME BACK !!!!
     }
     
     public void endLayout() {
-        System.out.println("ContainerPeer.endLayout");
         // COME BACK !!!!
     }
     
     public void endValidate() {
-        System.out.println("ContainerPeer.endValidate");
         // COME BACK !!!!
     }
     
@@ -51,7 +46,6 @@ public class IntuiContainerPeer extends IntuiComponentPeer implements ContainerP
      * @return the insets
      */
     public Insets getInsets() {
-        System.out.println("ContainerPeer.getInsets");
         return new Insets(0, 0, 0, 0);
     }
     
@@ -61,12 +55,10 @@ public class IntuiContainerPeer extends IntuiComponentPeer implements ContainerP
      * @return the insets (Insets)
      */
     public Insets insets() {
-        System.out.println("ContainerPeer.insets");
         return getInsets();
     }
     
     public boolean isPaintPending() {
-        System.out.println("ContainerPeer.isPaintPending");
         return false;   // COME BACK !!!!
     }
     

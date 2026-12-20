@@ -48,11 +48,9 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
     /** Creates a new instance of IntuiFramePeer */
     public IntuiFramePeer(java.awt.Frame component) {
         super(component);
-        System.out.println("FramePeer.<init>");
         this.title = component.getTitle();
         if(this.title == null) this.title = "";
         this.menu = component.getMenuBar();
-        System.out.println("Created new IntuiFramePeer, title: " + this.title);
     }
     
     /**
@@ -86,12 +84,10 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * @return the state (int)
      */
     public int getState() {
-        System.out.println("FramePeer.getState");
         return 0;   // COME BACK !!!!
     }
     
     public void setIconImage(Image image) {
-        System.out.println("FramePeer.setIconImage");
         // COME BACK !!!!
     }
     
@@ -101,7 +97,6 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * @param r (Rectangle)
      */
     public void setMaximizedBounds(Rectangle r) {
-        System.out.println("FramePeer.setMaximizedBounds");
         this.maxBounds = r;
         if(win != null) {
             win.setMaxWidth((int)r.getWidth());
@@ -120,12 +115,9 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
         
         int menuCount = mb.getMenuCount();
         org.jamiga.intuition.Menu intuiMenu = new org.jamiga.intuition.Menu();
-        System.out.println("Menu Count: " + menuCount);
         for(int i=0; i<menuCount; i++) {
             java.awt.Menu currMenu = mb.getMenu(i);
-            System.out.println("menu #" + i + "is: " + currMenu.getLabel());
             org.jamiga.intuition.MenuItem intuiItem = new org.jamiga.intuition.MenuItem(currMenu.getLabel(), "", 0, 0);
-            System.out.println("menu #" + i + " is: " + currMenu.getLabel());
             for(int j=0; j<currMenu.getItemCount(); j++) {
                 java.awt.MenuItem currItem = currMenu.getItem(j);
                 intuiItem.addMenuItem(new org.jamiga.intuition.MenuItem(currItem.getLabel(), "", 0, 0));
@@ -152,7 +144,6 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * @param mb (MenuBar)
      */
     public void setMenuBar(MenuBar mb) {
-        System.out.println("FramePeer.setMenuBar");
         this.menu = mb;
         if(win != null) {
             if(mb != null)
@@ -168,7 +159,6 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * @param resizable (boolean)
      */
     public void setResizable(boolean resizable) {
-        System.out.println("FramePeer.setResizable");
         this.resizable = resizable;
         if(win != null) {
             // COME BACK !!!!
@@ -176,7 +166,6 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
     }
     
     public void setState(int state) {
-        System.out.println("FramePeer.setState");
         // COME BACK !!!!
     }
     
@@ -186,7 +175,6 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * @param title (String) the new title
      */
     public void setTitle(String title) {
-        System.out.println("FramePeer.setTitle");
         this.title = title;
         if(this.title == null) this.title = "";
         

@@ -26,14 +26,12 @@ public class WindowMessagePort extends MessagePort {
      */
     protected WindowMessagePort(int portPtr) {
         super(portPtr);
-        System.out.println("New Window Message port at address: " + portPtr);
     }
     
     /**
      * Creates a new instance of WindowMessagePort
      */
     public WindowMessagePort() throws MessagingException {
-        System.out.println("new dynamic message port");
     }
     
     /**
