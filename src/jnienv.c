@@ -6469,17 +6469,16 @@ jint J_UnregisterNatives(JNIEnv *env, jclass clazz) {
  */
 jint J_MonitorEnter(JNIEnv *env, jobject obj) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	// Objects do not move and the caller holds a reference: no
+	// LockHeapMem()/UnlockHeapMem() (two heap semaphore pairs, which made
+	// a synchronized block cost ~0.8 ms on an A1200)
+	struct ObjectInfo *objInf = (struct ObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)obj);
 	jint retVal = JNI_ERR;
 
-	if(!objInf) {
-		UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		return retVal;
-	}
+	if(!objInf) return retVal;
 
 	retVal = JAmigaLock(&(objInf->lock));
 	if(retVal == LOCK_OK) retVal = JNI_OK;
-	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 
 	return retVal;
 }
@@ -6493,17 +6492,16 @@ jint J_MonitorEnter(JNIEnv *env, jobject obj) {
  */
 jint J_MonitorExit(JNIEnv *env, jobject obj) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
+	// Objects do not move and the caller holds a reference: no
+	// LockHeapMem()/UnlockHeapMem() (two heap semaphore pairs, which made
+	// a synchronized block cost ~0.8 ms on an A1200)
+	struct ObjectInfo *objInf = (struct ObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)obj);
 	jint retVal = JNI_ERR;
 
-	if(!objInf) {
-		UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		return retVal;
-	}
+	if(!objInf) return retVal;
 
 	retVal = JAmigaUnlock(&(objInf->lock));
 	if(retVal == LOCK_OK) retVal = JNI_OK;
-	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 
 	return retVal;
 }
