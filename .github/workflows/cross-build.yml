@@ -88,6 +88,23 @@ jobs:
             -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java HelloWorld 2>&1 | grep -v mem_alloc | tee hello.txt
           grep -q 'Hallo Peter' hello.txt
+      - name: Example programs (class library, collections, JUnit, BeanShell, Rhino)
+        run: |
+          ci/examples.sh
+          J="timeout 900 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ -- src/java"
+          X=examples/jars
+          $J -cp $X/examples.jar Bibliothek 2>&1 | grep -v mem_alloc | tee bibliothek.txt
+          grep -q ' 0 Fehler' bibliothek.txt
+          # Woerter's sorted word list must match the JDK's
+          cp LICENSE text.txt && java -cp $X/examples.jar Woerter text.txt >/dev/null && mv text.txt.woerter jdk.woerter
+          $J -cp $X/examples.jar Woerter text.txt 2>&1 | grep -v mem_alloc | head -5
+          cmp jdk.woerter text.txt.woerter
+          $J -cp $X/examples.jar,$X/junit-3.8.1.jar junit.textui.TestRunner RechnerTest 2>&1 | grep -v mem_alloc | tee junit.txt
+          grep -q '^OK (6 tests)' junit.txt
+          $J -cp $X/bsh-1.3.0.jar bsh.Interpreter examples/hallo.bsh 2>&1 | grep -v mem_alloc | tee bsh.txt
+          grep -q 'Hallo aus BeanShell' bsh.txt
+          $J -cp $X/js-1.5R4.1.jar org.mozilla.javascript.tools.shell.Main examples/hallo.js 2>&1 | grep -v mem_alloc | tee rhino.txt
+          grep -q 'Fibonacci: 0, 1, 1, 2, 3, 5, 8, 13' rhino.txt
       - name: Bench gives the same results with and without the JIT
         run: |
           for cpu in 68000 68020; do
@@ -208,7 +225,9 @@ jobs:
           path: bench-out/
       - name: Build the hard disk image for emulators
         if: matrix.machine == 'a1200'
-        run: ci/make-hdf.sh jamiga.hdf /tmp/aros-files
+        run: |
+          ci/examples.sh
+          ci/make-hdf.sh jamiga.hdf /tmp/aros-files
       - uses: actions/upload-artifact@v5
         if: matrix.machine == 'a1200'
         with:

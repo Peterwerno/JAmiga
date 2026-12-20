@@ -32,6 +32,7 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
                                         org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE |
                                         org.jamiga.intuition.Window.WINDOW_EVENT_NEWSIZE |
                                         org.jamiga.intuition.Window.WINDOW_EVENT_REFRESH |
+                                        org.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY |
                                         org.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY;
     /** Stores the window title */
     String title;
@@ -190,5 +191,18 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
         if(win != null) {
             win.setTitle(title);
         }
+    }
+
+    /**
+     * The window borders and title bar: the Graphics origin is the top
+     * left corner of the window, as in AWT. Before the window is open
+     * the usual sizes of the Workbench screen's font are assumed.
+     *
+     * @return the insets (Insets)
+     */
+    public Insets getInsets() {
+        if(win != null && win.getTopBorderWidth() > 0)
+            return new Insets(win.getTopBorderWidth(), win.getLeftBorderWidth(), win.getBottomBorderWidth(), win.getRightBorderWidth());
+        return new Insets(11, 4, 2, 4);
     }
 }

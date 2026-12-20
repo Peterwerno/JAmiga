@@ -50,6 +50,18 @@ static int JarMainClass(const char *jarName, char *mainClass, int size) {
 
 extern int debug;
 
+/*
+ * No "Please insert volume" requesters: File.exists("T:") and friends
+ * would otherwise block the program until the user answers. The old
+ * window pointer is restored on exit.
+ */
+static APTR oldWindowPtr;
+static struct Process *mainProcess;
+
+static void RestoreWindowPtr(void) {
+    if(mainProcess) mainProcess->pr_WindowPtr = oldWindowPtr;
+}
+
 int main(int argc, char *argv[]) {
     struct JDK1_1InitArgs vmArgs;
     JavaVM *vm;
@@ -63,6 +75,11 @@ int main(int argc, char *argv[]) {
     int showDebug=0;
     char className[256];
     char *jarFile = NULL;
+
+    mainProcess = (struct Process *)FindTask(NULL);
+    oldWindowPtr = mainProcess->pr_WindowPtr;
+    mainProcess->pr_WindowPtr = (APTR)-1;
+    atexit(RestoreWindowPtr);
 
     // First, get default arguments
     vmArgs.version = 0x00010001;
@@ -212,8 +229,8 @@ runClass:
                 if(msgUtf) (*env)->ReleaseStringUTFChars(env, msg, msgUtf);
             }
 
-            // When finished, wait for all threads to finish
-            WaitForAllTasks(*vm);
+            // When finished, wait for all non-daemon threads to finish
+            WaitForUserThreads(env);
             debug = 0;
 
             (*vm)->DestroyJavaVM(vm);

@@ -36,6 +36,7 @@
 void JAmiga_java_lang_VMClassLoader_defineClass(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMClassLoader_resolveClass(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMClassLoader_getPrimitiveClass(JNIEnv *env, struct MethodFrame *frame);
+void JAmiga_org_jamiga_io_Resources_read(JNIEnv *env, struct MethodFrame *frame);
 
 #endif /* JAMIGA_JAVA_LANG_VMCLASSLOADER_H */
 

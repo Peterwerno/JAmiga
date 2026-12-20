@@ -34,6 +34,8 @@
 #include "libs.h"
 #include "vmprof.h"
 #include <stdlib.h>
+#include <string.h>
+#include <proto/dos.h>
 
 /**
  * This method returns the number of available processors
@@ -215,14 +217,18 @@ void JAmiga_java_lang_VMRuntime_exit(JNIEnv *env, struct MethodFrame *frame) {
     struct Task *myTask = FindTask(NULL);
     JavaVM *vm = (JavaVM *)((*env)->reserved0);
     jint result = frame->locals[0];
+#ifdef JAMIGA_DEBUG
     Printf("Now stopping all tasks\n");
+#endif
     // Now browse all objects for more threads and (if not this thread)
     StopAllTasks(*vm);
     VmProfReport();
     VmProfReportMethods(*vm);
 
     // Release memory
+#ifdef JAMIGA_DEBUG
     Printf("Now calling finalizers\n");
+#endif
     CallFinalizersForExit(env);
 #ifdef JAMIGA_DEBUG
     Printf("Finished Finalizers!!!\n");
@@ -403,7 +409,16 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     AddProperty(env, props, "path.separator", ",");
     AddProperty(env, props, "line.separator", "\n");
     AddProperty(env, props, "user.name", "unknown");
-    AddProperty(env, props, "user.dir", "Ram:");
+    {
+        // The current directory of the process (as "Work:dir"), and the
+        // Workbench volume as home: classic AmigaOS has no user homes
+        char cwd[256];
+        BPTR lock = CurrentDir(0);
+        CurrentDir(lock);
+        if(!NameFromLock(lock, (STRPTR)cwd, sizeof(cwd))) strcpy(cwd, "");
+        AddProperty(env, props, "user.dir", cwd);
+        AddProperty(env, props, "user.home", "SYS:");
+    }
 #if JA_GUI == JA_INTUITION
     AddProperty(env, props, "awt.toolkit", "org.jamiga.intuition.peer.IntuiToolkit");
 #elif JA_GUI == JA_REACTION

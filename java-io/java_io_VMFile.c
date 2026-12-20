@@ -22,661 +22,412 @@
  *
  */
 
+
 /*
- * This file implements the native methods of the class
- * java.io.ObjectInputStream
+ * This file implements the native methods of the class java.io.VMFile.
+ *
+ * The library is linked without startup code, so it must not call
+ * libgcc's 32 bit multiply/divide helpers (they go through utility.library
+ * with no base set up): the time conversions below use 16 bit multiplies
+ * and shift/subtract division only.
  */
 
+#include "config.h"
 #include "java_io_VMFile.h"
 #include "jni.h"
 
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-#include <stdio.h>
-#else
+#include <exec/types.h>
+#include <dos/dos.h>
+#include <dos/dosextens.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
-#endif
+
+#include <string.h>
+
+extern struct DOSBase *DOSBase;    /* opened in javaio.c */
+
+/* Amiga dates count from 1978-01-01, Java from 1970-01-01 (2922 days) */
+#define AMIGA_EPOCH_DAYS 2922UL
+
+typedef struct { unsigned long hi, lo; } U64;
+
+/* r = a * b + c, with a and b 32 bit (no 32x32 multiply instruction on a
+   68000, and no libgcc helpers in a library) */
+static U64 MulAdd(unsigned long a, unsigned long b, U64 c) {
+    unsigned short a0 = (unsigned short)a, a1 = (unsigned short)(a >> 16);
+    unsigned short b0 = (unsigned short)b, b1 = (unsigned short)(b >> 16);
+    unsigned long p00 = (unsigned long)a0 * b0;
+    unsigned long p01 = (unsigned long)a0 * b1;
+    unsigned long p10 = (unsigned long)a1 * b0;
+    unsigned long p11 = (unsigned long)a1 * b1;
+    unsigned long mid = p01 + p10;
+    unsigned long carryMid = (mid < p01) ? 0x10000UL : 0;
+    U64 r;
+
+    r.lo = p00 + (mid << 16);
+    r.hi = p11 + (mid >> 16) + carryMid + (r.lo < p00 ? 1 : 0);
+    r.lo += c.lo;
+    if(r.lo < c.lo) r.hi++;
+    r.hi += c.hi;
+    return r;
+}
+
+/* q = n / d, returns the remainder (binary long division) */
+static unsigned long DivMod(U64 n, unsigned long d, U64 *q) {
+    unsigned long rem = 0;
+    int i;
+
+    q->hi = q->lo = 0;
+    for(i = 0; i < 64; i++) {
+        unsigned long top = rem & 0x80000000UL;
+        rem = (rem << 1) | (n.hi >> 31);
+        n.hi = (n.hi << 1) | (n.lo >> 31);
+        n.lo <<= 1;
+        q->hi = (q->hi << 1) | (q->lo >> 31);
+        q->lo <<= 1;
+        if(top || rem >= d) {
+            rem -= d;
+            q->lo |= 1;
+        }
+    }
+    return rem;
+}
+
+/* Examines a file. Returns 0 if it does not exist. */
+static int ExamineName(JNIEnv *env, jstring path, struct FileInfoBlock *fib) {
+    const char *filename;
+    BPTR lock;
+    int ok = 0;
+
+    if(!path) return 0;
+    filename = (*env)->GetStringUTFChars(env, path, NULL);
+    if(!filename) return 0;
+    lock = Lock((STRPTR)filename, SHARED_LOCK);
+    (*env)->ReleaseStringUTFChars(env, path, filename);
+    if(!lock) return 0;
+    ok = Examine(lock, fib) ? 1 : 0;
+    UnLock(lock);
+    return ok;
+}
+
+/* FileInfoBlocks must be longword aligned */
+#define DECLARE_FIB(name) \
+    long name##Space[(sizeof(struct FileInfoBlock) + 3) / 4]; \
+    struct FileInfoBlock *name = (struct FileInfoBlock *)name##Space
 
 /**
- * Method to create an empty file
+ * Creates an empty file; false if it exists already
  *
  * Class:   java_io_VMFile
  * Method:  create
  * Type:    (Ljava/lang/String;)Z
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the method's class (static method)
- * @param path (jstring) the file to create
- * @return success (JNI_TRUE) or failure (JNI_FALSE)
  */
-JNIEXPORT jboolean JNICALL Java_java_io_VMFile_create(JNIEnv *env, jclass clazz __attribute__ ((__unused__)), jstring name) {
-#ifdef JA_WITHOUT_FILESYSTEM
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    // COME BACK !!!!
-#else
-    char *filename = (char *)((*env)->GetStringUTFChars(env, path, NULL));
-    BPTR file;
+JNIEXPORT jboolean JNICALL Java_java_io_VMFile_create(JNIEnv *env, jclass clazz, jstring name) {
+    const char *filename;
+    BPTR lock, file;
 
+    if(!name) return JNI_FALSE;
+    filename = (*env)->GetStringUTFChars(env, name, NULL);
     if(!filename) return JNI_FALSE;
-
-    file = Open(filename, MODE_NEWFILE);
-    (*env)->ReleaseStringUTFChaes(env, path, filename);
+    lock = Lock((STRPTR)filename, SHARED_LOCK);
+    if(lock) {
+        UnLock(lock);
+        (*env)->ReleaseStringUTFChars(env, name, filename);
+        return JNI_FALSE;
+    }
+    file = Open((STRPTR)filename, MODE_NEWFILE);
+    (*env)->ReleaseStringUTFChars(env, name, filename);
     if(!file) {
-JA_DEBUGTRACE("java.io.VMFile.exception.1\n");
         ThrowException(env, "java/io/IOException", "Cannot create file");
         return JNI_FALSE;
     }
-
-    // close file again
     Close(file);
     return JNI_TRUE;
-#endif
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return JNI_FALSE;
-#endif /* JA_WITHOUT_FILESYSTEM */
 }
 
 /**
- * This method checks, if the file can be read
- *
  * Class:   java_io_VMFile
  * Method:  canRead
  * Type:    (Ljava/lang/String;)Z
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the class of the method (static method)
- * @param path (jstring) the file name
- * @return if the file can be read (jboolean)
  */
 JNIEXPORT jboolean JNICALL Java_java_io_VMFile_canRead(JNIEnv *env, jclass clazz, jstring path) {
-#ifndef JA_WITHOUT_FILESYSTEM
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    return JNI_TRUE;    // COME BACK !!!!
-#else  /* LINUX / MACOSX */
-    char *filename = (char *)((*env)->GetStringUTFChars(env, path, NULL));
-    BPTR lock;
-    FileInfoBlock *fib;
-    jboolean retVal = JNI_FALSE;
-
-    if(!filename) return JNI_FALSE;
-    lock = Lock(filename, SHARED_LOCK);
-    (*env)->ReleaseStringUTFChars(env, path, filename);
-    if(!lock) return JNI_FALSE;
-    fib = (FileInfoBlock *)AllocDosObject(DOS_FIB, TAG_DONE);
-    if(!fib) {
-        UnLock(lock);
-        return JNI_FALSE;
-    }
-    Forbid();
-    Examine(lock, fib);
-    if(!IoErr())
-        retVal = (fib->fib_Protection & FIBF_READ)?JNI_FALSE:JNI_TRUE;
-    Permit();
-    FreeDosObject(DOS_FIB, fib);
-    UnLock(lock);
-
-    return retVal;
-#endif /* LINUX / MACOSX */
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return JNI_FALSE;
-#endif /* JA_WITHOUT_FILESYSTEM */
+    DECLARE_FIB(fib);
+    if(!ExamineName(env, path, fib)) return JNI_FALSE;
+    /* the RWED bits are set when the action is NOT allowed */
+    return (fib->fib_Protection & FIBF_READ) ? JNI_FALSE : JNI_TRUE;
 }
 
 /**
- * This method checks, if the file can be written
- *
  * Class:   java_io_VMFile
  * Method:  canWrite
  * Type:    (Ljava/lang/String;)Z
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the class of the method (static method)
- * @param path (jstring) the file name
- * @return if the file can be written (jboolean)
  */
 JNIEXPORT jboolean JNICALL Java_java_io_VMFile_canWrite(JNIEnv *env, jclass clazz, jstring path) {
-#ifndef JA_WITHOUT_FILESYSTEM
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    return JNI_TRUE;    // COME BACK !!!!
-#else  /* LINUX / MACOSX */
-    char *filename = (char *)((*env)->GetStringUTFChars(env, path, NULL));
-    BPTR lock;
-    FileInfoBlock *fib;
-    jboolean retVal = JNI_FALSE;
-
-    if(!filename) return JNI_FALSE;
-    lock = Lock(filename, SHARED_LOCK);
-    (*env)->ReleaseStringUTFChars(env, path, filename);
-    if(!lock) return JNI_FALSE;
-    fib = (FileInfoBlock *)AllocDosObject(DOS_FIB, TAG_DONE);
-    if(!fib) {
-        UnLock(lock);
-        return JNI_FALSE;
-    }
-    Forbid();
-    Examine(lock, fib);
-    if(!IoErr())
-        retVal = (fib->fib_Protection & FIBF_WRITE)?JNI_FALSE:JNI_TRUE;
-    Permit();
-    FreeDosObject(DOS_FIB, fib);
-    UnLock(lock);
-
-    return retVal;
-#endif /* LINUX / MACOSX */
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return JNI_FALSE;
-#endif /* JA_WITHOUT_FILESYSTEM */
+    DECLARE_FIB(fib);
+    if(!ExamineName(env, path, fib)) return JNI_FALSE;
+    return (fib->fib_Protection & FIBF_WRITE) ? JNI_FALSE : JNI_TRUE;
 }
 
 /**
- * This method makes a file read only
+ * Makes a file read only (clears the W and D protection bits' permission)
  *
  * Class:   java_io_VMFile
  * Method:  setReadOnly
  * Type:    (Ljava/lang/String;)Z
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the class of the method (static method)
- * @param path (jstring) the file name
- * @return a success flag (jboolean)
  */
 JNIEXPORT jboolean JNICALL Java_java_io_VMFile_setReadOnly(JNIEnv *env, jclass clazz, jstring path) {
-#ifndef JA_WITHOUT_FILESYSTEM
-    return JNI_TRUE;    // COME BACK !!!!
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return JNI_FALSE;
-#endif /* JA_WITHOUT_FILESYSTEM */
+    DECLARE_FIB(fib);
+    const char *filename;
+    jboolean retVal;
+
+    if(!ExamineName(env, path, fib)) return JNI_FALSE;
+    filename = (*env)->GetStringUTFChars(env, path, NULL);
+    if(!filename) return JNI_FALSE;
+    retVal = SetProtection((STRPTR)filename, fib->fib_Protection | FIBF_WRITE | FIBF_DELETE) ? JNI_TRUE : JNI_FALSE;
+    (*env)->ReleaseStringUTFChars(env, path, filename);
+    return retVal;
 }
 
 /**
- * This method checks if a file exists
- *
  * Class:   java_io_VMFile
  * Method:  exists
  * Type:    (Ljava/lang/String;)Z
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the class of the method (static method)
- * @parame path (jstring) the file name
- * @return if the file exists (jboolean)
  */
 JNIEXPORT jboolean JNICALL Java_java_io_VMFile_exists(JNIEnv *env, jclass clazz, jstring path) {
-#ifndef JA_WITHOUT_FILESYSTEM
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    // COME BACK !!!!
-    return JNI_FALSE;
-#else   /* LINUX / MACOSX */
-    char *filename = (char *)((*env)->GetStringUTFChars(env, path, NULL));
+    const char *filename;
     BPTR lock;
-    jboolean retVal;
 
+    if(!path) return JNI_FALSE;
+    filename = (*env)->GetStringUTFChars(env, path, NULL);
     if(!filename) return JNI_FALSE;
-
-    lock = Lock(filename, SHARED_LOCK);
+    lock = Lock((STRPTR)filename, SHARED_LOCK);
     (*env)->ReleaseStringUTFChars(env, path, filename);
-    retVal = (lock)?JNI_TRUE:JNI_FALSE;
-    if(lock) UnLock(lock);
-
-    return retVal;
-#endif /* LINUX / MACOSX */
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return JNI_FALSE;
-#endif /* JA_WITHOUT_FILESYSTEM */
+    if(!lock) return JNI_FALSE;
+    UnLock(lock);
+    return JNI_TRUE;
 }
 
 /**
- * This method checks, if a file is a "plain" file (i.e. not a
- * directory
- *
  * Class:   java_io_VMFile
  * Method:  isFile
  * Type:    (Ljava/lang/String;)Z
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the class of the method (static method)
- * @param path (jstring) the file name
- * @return if the file is a "plain" file (jboolean)
  */
 JNIEXPORT jboolean JNICALL Java_java_io_VMFile_isFile(JNIEnv *env, jclass clazz, jstring path) {
-#ifndef JA_WITHOUT_FILESYSTEM
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    return JNI_FALSE;   // COME BACK !!!!
-#else  /* LINUX/MACOSX */
-    char *filename = (char *)((*env)->GetStringUTFChars(env, path, NULL));
-    BPTR lock;
-    FileInfoBlock *fib;
-    jboolean retVal = JNI_FALSE;
-
-    if(!filename) return JNI_FALSE;
-    lock = Lock(filename, SHARED_LOCK);
-    (*env)->ReleaseStringUTFChars(env, path, filename);
-    if(!lock) return JNI_FALSE;
-
-    fib = (FileInfoBlock *)AllocDosObject(DOS_FIB, TAG_DONE);
-    if(!fib) {
-        UnLock(lock);
-        return JNI_FALSE;
-    }
-    Forbid();
-    Examine(lock, fib);
-    if(!IoErr())
-        retVal = (fib->fib_DirEntryType < 0)?JNI_TRUE:JNI_FALSE;
-
-    Permit();
-    FreeDosObject(DOS_FIB, fib);
-    UnLock(lock);
-
-    return retVal;
-#endif /* LINUX/MACOSX */
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return JNI_FALSE;
-#endif /* JA_WITHOUT_FILESYSTEM */
+    DECLARE_FIB(fib);
+    if(!ExamineName(env, path, fib)) return JNI_FALSE;
+    /* fib_DirEntryType: > 0 directory, < 0 file */
+    return fib->fib_DirEntryType < 0 ? JNI_TRUE : JNI_FALSE;
 }
 
 /**
- * This method checks, if a given path name is a Directory
- *
  * Class:   java_io_VMFile
  * Method:  isDirectory
  * Type:    (Ljava/lang/String;)Z
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the method class (static method)
- * @param path (jstring) the file name
- * @return if the path is a directory (jboolean)
  */
 JNIEXPORT jboolean JNICALL Java_java_io_VMFile_isDirectory(JNIEnv *env, jclass clazz, jstring path) {
-#ifndef JA_WITHOUT_FILESYSTEM
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    return JNI_FALSE;   // COME BACK !!!!
-#else  /* LINUX/MACOSX */
-    char *filename = (char *)((*env)->GetStringUTFChars(env, path, NULL));
-    BPTR lock;
-    FileInfoBlock *fib;
-    jboolean retVal = JNI_FALSE;
-
-    if(!filename) return JNI_FALSE;
-    lock = Lock(filename, SHARED_LOCK);
-    (*env)->ReleaseStringUTFChars(env, path, filename);
-    if(!lock) return JNI_FALSE;
-
-    fib = (FileInfoBlock *)AllocDosObject(DOS_FIB, TAG_DONE);
-    if(!fib) {
-        UnLock(lock);
-        return JNI_FALSE;
-    }
-    Forbid();
-    Examine(lock, fib);
-    if(!IoErr())
-        retVal = (fib->fib_DirEntryType >= 0)?JNI_TRUE:JNI_FALSE;
-
-    Permit();
-    FreeDosObject(DOS_FIB, fib);
-    UnLock(lock);
-
-    return retVal;
-#endif /* LINUX/MACOSX */
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return JNI_FALSE;
-#endif /* JA_WITHOUT_FILESYSTEM */
+    DECLARE_FIB(fib);
+    if(!ExamineName(env, path, fib)) return JNI_FALSE;
+    return fib->fib_DirEntryType > 0 ? JNI_TRUE : JNI_FALSE;
 }
 
 /**
- * This method returns the length of a file
- *
  * Class:   java_io_VMFile
  * Method:  length
  * Type:    (Ljava/lang/String;)J
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the method class (static method)
- * @param path (jstring) the file name
- * @return the file length
  */
 JNIEXPORT jlong JNICALL Java_java_io_VMFile_length(JNIEnv *env, jclass clazz, jstring path) {
-#ifndef JA_WITHOUT_FILESYSTEM
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    return (jlong)0L;   // COME BACK !!!!
-#else  /* LINUX / MACOSX */
-    char *filename = (char *)((*env)->GetStringUTFChars(env, path, NULL));
-    BPTR lock;
-    FileInfoBlock *fib;
-    jlong retVal = 0L;
-
-    if(!filename) return retVal;
-    lock = Lock(filename, SHARED_LOCK);
-    (*env)->ReleaseStringUTFChars(env, path, filename);
-    if(!lock) return retVal;
-
-    fib = (FileInfoBlock *)AllocDosObject(DOS_FIB, TAG_DONE);
-    if(!fib) {
-        UnLock(lock);
-        return retVal;
-    }
-    Forbid();
-    Examine(lock, fib);
-    if(!IoErr())
-        retVal = (jlong)(fib->fib_Size);
-
-    Permit();
-    FreeDosObject(DOS_FIB, fib);
-    UnLock(lock);
-
-    return retVal;
-
-#endif /* LINUX / MACOSX */
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return (jlong)0L;
-#endif /* JA_WITHOUT_FILESYSTEM */
+    DECLARE_FIB(fib);
+    if(!ExamineName(env, path, fib)) return 0;
+    if(fib->fib_DirEntryType > 0) return 0;
+    return (jlong)(unsigned long)fib->fib_Size;
 }
 
 /**
- * This method returns the last modification date of a file
+ * Modification time in milliseconds since 1970 (the Amiga keeps local
+ * time, so this is local time as well)
  *
  * Class:   java_io_VMFile
  * Method:  lastModified
  * Type:    (Ljava/lang/String;)J
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the method class (static method)
- * @param path (jstring) the file name
- * @return the file modification date (jlong)
  */
 JNIEXPORT jlong JNICALL Java_java_io_VMFile_lastModified(JNIEnv *env, jclass clazz, jstring path) {
-#ifndef JA_WITHOUT_FILESYSTEM
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    return (jlong)0L;   // COME BACK !!!!
-#else  /* LINUX / MACOSX */
-    char *filename = (char *)((*env)->GetStringUTFChars(env, path, NULL));
-    BPTR lock;
-    FileInfoBlock *fib;
-    jlong retVal = (jlong)0L;
+    DECLARE_FIB(fib);
+    U64 t = { 0, 0 };
+    unsigned long minutes;
 
-    if(!filename) return retVal;
-    lock = Lock(filename, SHARED_LOCK);
-    (*env)->ReleaseStringUTFChars(env, path, filename);
-    if(!lock) return retVal;
-
-    fib = (FileInfoBlock *)AllocDosObject(DOS_FIB, TAG_DONE);
-    if(!fib) {
-        UnLock(lock);
-        return retVal;
-    }
-    Forbid();
-    Examine(lock, fib);
-    if(!IoErr())
-        retVal = (jlong)0L;//(fib->fib_DirEntryType >= 0)?JNI_TRUE:JNI_FALSE;
-        // COME BACK !!!!
-    Permit();
-    FreeDosObject(DOS_FIB, fib);
-    UnLock(lock);
-
-    return retVal;
-#endif /* LINUX / MACOSX */
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return (jlong)0L;
-#endif /* JA_WITHOUT_FILESYSTEM */
+    if(!ExamineName(env, path, fib)) return 0;
+    /* minutes = (days + 2922) * 1440 + minute; ms = minutes * 60000 + ticks * 20 */
+    t = MulAdd((unsigned long)fib->fib_Date.ds_Days + AMIGA_EPOCH_DAYS, 1440, t);
+    minutes = t.lo + (unsigned long)fib->fib_Date.ds_Minute;
+    t.hi = 0; t.lo = (unsigned long)fib->fib_Date.ds_Tick * 20;
+    t = MulAdd(minutes, 60000UL, t);
+    return (jlong)(((unsigned long long)t.hi << 32) | t.lo);
 }
 
 /**
- * This method sets the file modification date
- *
  * Class:   java_io_VMFile
  * Method:  setLastModified
  * Type:    (Ljava/lang/String;J)Z
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the method class (static method)
- * @param path (jstring) the file name
- * @param newtime (jlong) the new date/time
- * @return a success flag
  */
 JNIEXPORT jboolean JNICALL Java_java_io_VMFile_setLastModified(JNIEnv *env, jclass clazz, jstring path, jlong newtime) {
-    return JNI_FALSE;   // COME BACK !!!!
+    struct DateStamp ds;
+    U64 n, minutes, days;
+    unsigned long ms;
+    const char *filename;
+    jboolean retVal;
+
+    if(!path || newtime < 0) return JNI_FALSE;
+    n.hi = (unsigned long)((unsigned long long)newtime >> 32);
+    n.lo = (unsigned long)newtime;
+    ms = DivMod(n, 60000UL, &minutes);
+    ds.ds_Minute = DivMod(minutes, 1440, &days);
+    if(days.hi || days.lo < AMIGA_EPOCH_DAYS) return JNI_FALSE;
+    ds.ds_Days = days.lo - AMIGA_EPOCH_DAYS;
+    n.hi = 0; n.lo = ms;
+    DivMod(n, 20, &minutes);    /* 50 ticks per second */
+    ds.ds_Tick = minutes.lo;
+
+    filename = (*env)->GetStringUTFChars(env, path, NULL);
+    if(!filename) return JNI_FALSE;
+    retVal = SetFileDate((STRPTR)filename, &ds) ? JNI_TRUE : JNI_FALSE;
+    (*env)->ReleaseStringUTFChars(env, path, filename);
+    return retVal;
 }
 
 /**
- * This method delets a file
- *
  * Class:   java_io_VMFile
  * Method:  delete
  * Type:    (Ljava/lang/String;)Z
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the method class (static method)
- * @param path (jstring) the file name
- * @return a success/failure flag (jboolean)
  */
 JNIEXPORT jboolean JNICALL Java_java_io_VMFile_delete(JNIEnv *env, jclass clazz, jstring path) {
-#ifndef JA_WITHOUT_FILESYSTEM
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    return JNI_FALSE;   // COME BACK !!!!
-#else  /* LINUX / MACOSX */
-    char *filename = (char *)((*env)->GetStringUTFChars(env, path, NULL));
+    const char *filename;
     jboolean retVal;
 
+    if(!path) return JNI_FALSE;
+    filename = (*env)->GetStringUTFChars(env, path, NULL);
     if(!filename) return JNI_FALSE;
-    if(DeleteFile(filename) == DOSFALSE)
-        retVal = JNI_FALSE;
-    else
-        retVal = JNI_TRUE;
+    retVal = DeleteFile((STRPTR)filename) ? JNI_TRUE : JNI_FALSE;
     (*env)->ReleaseStringUTFChars(env, path, filename);
     return retVal;
-#endif /* LINUX / MACOSX */
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return JNI_FALSE;
-#endif /* JA_WITHOUT_FILESYSTEM */
 }
 
 /**
- * This method creates a new folder
- *
  * Class:   java_io_VMFile
  * Method:  mkdir
  * Type:    (Ljava/lang/String;)Z
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the method class (static method)
- * @param path (jstring) the file name
- * @return a success/failure flag (jboolean)
  */
 JNIEXPORT jboolean JNICALL Java_java_io_VMFile_mkdir(JNIEnv *env, jclass clazz, jstring path) {
-#ifndef JA_WITHOUT_FILESYSTEM
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    return JNI_FALSE;   // COME BACK !!!!
-#else  /* LINUX / MACOSX */
-    char *filename = (char *)((*env)->GetStringUTFChars(env, path, NULL));
+    const char *filename;
     BPTR lock;
 
+    if(!path) return JNI_FALSE;
+    filename = (*env)->GetStringUTFChars(env, path, NULL);
     if(!filename) return JNI_FALSE;
-    lock = CreateDir(filename);
+    lock = CreateDir((STRPTR)filename);
     (*env)->ReleaseStringUTFChars(env, path, filename);
-    if(lock) {
-        UnLock(lock);
-        return JNI_TRUE;
-    }
-    return JNI_FALSE;
-#endif /* LINUX / MACOSX */
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return JNI_FALSE;
-#endif /* JA_WITHOUT_FILESYSTEM */
+    if(!lock) return JNI_FALSE;
+    UnLock(lock);
+    return JNI_TRUE;
 }
 
 /**
- * This method renames a file
- *
  * Class:   java_io_VMFile
  * Method:  renameTo
  * Type:    (Ljava/lang/String;Ljava/lang/String;)Z
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the method class (static method)
- * @param target (jstring) the target filename
- * @param dest (jstring) the new filename
- * @return a success/failure flag (jboolean)
  */
 JNIEXPORT jboolean JNICALL Java_java_io_VMFile_renameTo(JNIEnv *env, jclass clazz, jstring target, jstring dest) {
-#ifndef JA_WITHOUT_FILESYSTEM
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    return JNI_FALSE;   // COME BACK !!!!
-#else  /* LINUX / MACOSX */
-    char *fromStr = (char *)((*env)->GetStringUTFChars(env, target, NULL));
-    char *toStr = (char *)((*env)->GetStringUTFChars(env, dest, NULL));
+    const char *fromStr, *toStr;
     jboolean retVal = JNI_FALSE;
 
-    if(!fromStr || !toStr) {
-        if(fromStr) (*env)->ReleaseStringUTFChars(env, target, fromStr);
-        if(toStr) (*env)->ReleaseStringUTFChars(env, target, toStr);
-        return JNI_FALSE;
-    }
-
-    if(Rename(fromStr, toStr) == DOSFALSE)
-        retVal = JNI_FALSE;
-    else
-        retVal = JNI_TRUE;
-
-    (*env)->ReleaseStringUTFChars(env, target, fromStr);
-    (*env)->ReleaseStringUTFChars(env, dest, toStr);
+    if(!target || !dest) return JNI_FALSE;
+    fromStr = (*env)->GetStringUTFChars(env, target, NULL);
+    toStr = (*env)->GetStringUTFChars(env, dest, NULL);
+    if(fromStr && toStr)
+        retVal = Rename((STRPTR)fromStr, (STRPTR)toStr) ? JNI_TRUE : JNI_FALSE;
+    if(fromStr) (*env)->ReleaseStringUTFChars(env, target, fromStr);
+    if(toStr) (*env)->ReleaseStringUTFChars(env, dest, toStr);
     return retVal;
-#endif /* LINUX / MACOSX */
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return JNI_FALSE;
-#endif /* JA_WITHOUT_FILESYSTEM */
 }
 
 /**
- * This method returns an array of files inside a path
+ * The names of the entries of a directory, or null if it is none
  *
  * Class:   java_io_VMFile
  * Method:  list
  * Type:    (Ljava/lang/String;)[Ljava/lang/String;
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the method class (static method)
- * @param path (jstring) the directory path
- * @return the list of files in the directory (jstringArray)
  */
 JNIEXPORT jobjectArray JNICALL Java_java_io_VMFile_list(JNIEnv *env, jclass clazz, jstring path) {
-#ifndef JA_WITHOUT_FILESYSTEM
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    return NULL;    // COME BACK !!!!
-#else
+    DECLARE_FIB(fib);
+    const char *dirPath;
     BPTR dirLock;
-    struct FileInfoBlock *fib;
-    int i, count=0;
-    char *dirPath;
-    jobjectArray retVal = NULL;
-    jstring fname;
-    jclass strCl = (*env)->FindClass(env, "java/lang/String");
+    int count = 0, i = 0;
+    jobjectArray retVal;
+    jclass strCl;
 
-    fib = AllocDosObject(DOS_FIB, TAG_DONE);
-    if(!fib) return NULL;
-
-    dirPath = (char *)((*env)->GetStringUTFChars(env, path, NULL));
-    if(!dirPath) {
-        FreeDosObject(DOS_FIB, fib);
-        return NULL;
-    }
-
-    // FIRST: Count the number of entries
-    dirLock = Lock(dirPath, ACCESS_READ);
+    if(!path) return NULL;
+    dirPath = (*env)->GetStringUTFChars(env, path, NULL);
+    if(!dirPath) return NULL;
+    dirLock = Lock((STRPTR)(*dirPath ? dirPath : ""), SHARED_LOCK);
     (*env)->ReleaseStringUTFChars(env, path, dirPath);
-    if(!dirLock) {
-        FreeDosObject(DOS_FIB, fib);
-        return NULL;
-    }
+    if(!dirLock) return NULL;
 
-    if(Examine(dirLock, fib)) {
-        while(ExNext(dirLock, fib)) count++;
-    }
-
-    // Allocate String Array
-    retVal = (*env)->NewObjectArray(env, count, strCl, NULL);
-    if(!retVal) {
+    if(!Examine(dirLock, fib) || fib->fib_DirEntryType <= 0) {
         UnLock(dirLock);
-        FreeDosObject(DOS_FIB, fib);
         return NULL;
     }
-    count = 0;
+    while(ExNext(dirLock, fib)) count++;
 
-    if(Examine(dirLock, fib)) {
-        while(ExNext(dirLock, fib)) {
-            fname = (*env)->NewStringUTF(env, (const char *)fib->fib_FileName);
-            (*env)->SetObjectArrayElement(env, retVal, count++, fname);
+    strCl = (*env)->FindClass(env, "java/lang/String");
+    retVal = (*env)->NewObjectArray(env, count, strCl, NULL);
+    if(retVal && Examine(dirLock, fib)) {
+        while(i < count && ExNext(dirLock, fib)) {
+            jstring fname = (*env)->NewStringUTF(env, (const char *)fib->fib_FileName);
+            (*env)->SetObjectArrayElement(env, retVal, i++, fname);
         }
     }
-
     UnLock(dirLock);
-    FreeDosObject(DOS_FIB, fib);
     return retVal;
-#endif /* LINUX / MACOSX */
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return NULL;
-#endif /* JA_WITHOUT_FILESYSTEM */
 }
 
 /**
- * This method returns an array containing all root "drives" of the
- * system
+ * The mounted volumes ("Workbench:", "Work:", ...)
  *
  * Class:   java_io_VMFile
  * Method:  listRoots
  * Type:    ()[Ljava/io/File;
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the method class (static method)
- * @return the array of root dirs ([File /jobjectArray)
  */
 JNIEXPORT jobjectArray JNICALL Java_java_io_VMFile_listRoots(JNIEnv *env, jclass clazz) {
-#ifndef JA_WITHOUT_FILESYSTEM
-    jobjectArray retVal = NULL;
-    jclass fileCl = (*env)->FindClass(env, "java/io/File");
-    jmethodID id = (*env)->GetMethodID(env, fileCl, "<init>", "(Ljava/lang/String;)V");
-#if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
-    jstring name = (*env)->NewStringUTF(env, "/");
-    jobject flObj = (*env)->NewObject(env, fileCl, id, name);
+    char names[32][34];
+    struct DosList *dl;
+    jclass fileCl;
+    jmethodID id;
+    jobjectArray retVal;
+    int i, count = 0;
 
-    retVal = (*env)->NewObjectArray(env, 1, fileCl, NULL);
-    if(retVal) (*env)->SetObjectArrayElement(env, retVal, 0, flObj);
-
-    return retVal;
-#else  /* LINUX / MACOSX */
-    jstring name;
-    jobject fileObj;
-    int i,count = 0;
-    DosList *dl = LockDosList(LDF_VOLUMES|LDF_READ);
-    char realname[256];
-    char *dosName;
-
-    // first, count:
-    while((dl = NextDosEntry(dl, LDF_VOLUMES))) count++;
-    UnLockDosList(LDF_VOLUMES|LDF_READ);
-
-    retVal = (*env)->NewObjectArray(env, count, fileCl, NULL);
-    if(!retVal) return NULL;
-    count = 0;
-
-    dl = LockDosList(LDF_VOLUMES|LDF_READ);
-    while((dl = NextDosEntry(dl, LDF_VOLUMES))) {
-        dosName = (char *)BADDR(dl->dol_Name);
-        if(dosName) {
-            for(i=0;i<dosName[0];i++) realname[i] = dosName[i+1];
-            realname[dosName[0]] = ':';
-            realname[dosName[0]+1] = 0;
-
-            name = (*env)->NewStringUTF(env, realname);
-            fileObj = (*env)->NewObject(env, fileCl, id, name);
-
-            (*env)->SetObjectArrayElement(env, retVal, count++, fileObj);
+    /* copy the names first: no VM calls while the DOS list is locked */
+    dl = LockDosList(LDF_VOLUMES | LDF_READ);
+    while((dl = NextDosEntry(dl, LDF_VOLUMES)) && count < 32) {
+        unsigned char *bname = (unsigned char *)BADDR(dl->dol_Name);
+        if(bname && bname[0] && bname[0] < 32) {
+            for(i = 0; i < bname[0]; i++) names[count][i] = bname[i + 1];
+            names[count][i] = ':';
+            names[count][i + 1] = 0;
+            count++;
         }
     }
-    UnLockDosList(LDF_VOLUMES|LDF_READ);
+    UnLockDosList(LDF_VOLUMES | LDF_READ);
 
+    fileCl = (*env)->FindClass(env, "java/io/File");
+    if(!fileCl) return NULL;
+    id = (*env)->GetMethodID(env, fileCl, "<init>", "(Ljava/lang/String;)V");
+    retVal = (*env)->NewObjectArray(env, count, fileCl, NULL);
+    if(!retVal || !id) return retVal;
+    for(i = 0; i < count; i++) {
+        jstring name = (*env)->NewStringUTF(env, names[i]);
+        jobject fileObj = (*env)->NewObject(env, fileCl, id, name);
+        (*env)->SetObjectArrayElement(env, retVal, i, fileObj);
+    }
     return retVal;
-#endif /* LINUX / MACOSX */
-#else  /* JA_WITHOUT_FILESYSTEM */
-    return NULL;
-#endif /* JA_WITHOUT_FILESYSTEM */
 }
 
 /**
@@ -688,14 +439,12 @@ JNIEXPORT jobjectArray JNICALL Java_java_io_VMFile_listRoots(JNIEnv *env, jclass
  */
 void ThrowException(JNIEnv *env, char *exc, char *msg) {
     jclass cl = (*env)->FindClass(env, exc);
-    jstring message;
     jmethodID id;
     jthrowable ex;
 
     if(!cl) return;
-
     if(msg) {
-        message = (*env)->NewStringUTF(env, msg);
+        jstring message = (*env)->NewStringUTF(env, msg);
         id = (*env)->GetMethodID(env, cl, "<init>", "(Ljava/lang/String;)V");
         ex = (*env)->NewObject(env, cl, id, message);
     }
@@ -703,9 +452,5 @@ void ThrowException(JNIEnv *env, char *exc, char *msg) {
         id = (*env)->GetMethodID(env, cl, "<init>", "()V");
         ex = (*env)->NewObject(env, cl, id);
     }
-
     if(ex) (*env)->Throw(env, ex);
 }
-
-
-

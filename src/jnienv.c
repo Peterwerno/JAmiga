@@ -404,10 +404,13 @@ jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass supe
     retVal->methods = NULL;
 
     if(name[0] == '[') {
-        retVal->accessFlags |= CLASS_FLAG_ARRAY;
-        retVal->interfaceCount = 1;
+        // Arrays are no primitive types (isPrimitive() was true for them):
+        // public final abstract, Cloneable and Serializable
+        retVal->accessFlags = CLASS_FLAG_ARRAY | 0x0001 | 0x0010 | 0x0400;
+        retVal->interfaceCount = 2;
         retVal->interfaces = (HEAPHANDLE *)((int)retVal + sizeof(struct ClassInfo) + 88);
         retVal->interfaces[0] = (*env)->FindClass(env, "java/lang/Cloneable");
+        retVal->interfaces[1] = (*env)->FindClass(env, "java/io/Serializable");
     }
 
     return h;
@@ -529,6 +532,20 @@ jclass J_FindClass(JNIEnv *env, const char *name) {
 	return retVal;
 }
 
+/*
+ * Classes from classes.zip belong to the boot class loader (getClassLoader()
+ * is null); all others are the application's, and getClassLoader() gives
+ * the system class loader for them, as programs like BeanShell expect.
+ */
+static void MarkAppClass(JNIEnv *env, jclass cls, const char *pathEntry) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo;
+
+	if(!cls || strstr(pathEntry, "classes.zip")) return;
+	clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls);
+	if(clInfo) clInfo->status |= CLASS_STATUS_APPCLASS;
+}
+
 static jclass FindClassLocked(JNIEnv *env, const char *name) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct VMInfo *vmInfo = (struct VMInfo *)(*vm)->reserved2;
@@ -598,6 +615,7 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 				if(fileRead != fileSize) break;
 
 				retVal = J_DefineClass(env, name, NULL, (jbyte *)buffer, fileSize);
+				MarkAppClass(env, retVal, vmInfo->classPaths[i]);
 				ReleaseHeapMem(*vm, hf);
 				ReleaseHeapMem(*vm, h);
 				return retVal;
@@ -630,6 +648,7 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 				if(fileRead	!= fileSize) break;
 
 				retVal = J_DefineClass(env, name, NULL, (jbyte *)buffer, fileSize);
+				MarkAppClass(env, retVal, vmInfo->classPaths[i]);
 				ReleaseHeapMem(*vm, hf);
 				ReleaseHeapMem(*vm, h);
 				return retVal;
@@ -640,6 +659,81 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 	}
 
 	return NULL;
+}
+
+/*
+ * Reads a resource (any file, e.g. a .properties file) from the class
+ * path, the same places FindClassLocked() searches. With buf NULL only the
+ * size is returned. Returns the size, or -1 if there is no such resource.
+ */
+static int ReadResourceLocked(JNIEnv *env, const char *name, unsigned char *buf, int bufLen) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct VMInfo *vmInfo = (struct VMInfo *)(*vm)->reserved2;
+	char path[300];
+	int i, size;
+
+	while(*name == '/') name++;
+	if(!*name || strlen(name) > 200) return -1;
+	for(i=0; i<vmInfo->classPathCount; i++) {
+		if(strstr(vmInfo->classPaths[i], ".jar") || strstr(vmInfo->classPaths[i], ".zip")) {
+			if(!vmInfo->zips || !vmInfo->zipState) continue;
+			if(vmInfo->zipState[i] == 0) {
+				vmInfo->zips[i] = ZipOpenIndex(vmInfo->classPaths[i]);
+				vmInfo->zipState[i] = vmInfo->zips[i] ? 1 : -1;
+			}
+			if(vmInfo->zipState[i] != 1) continue;
+			size = ZipEntrySize(vmInfo->zips[i], name);
+			if(size < 0) continue;
+			if(!buf) return size;
+			return ZipReadEntry(vmInfo->zips[i], name, buf, bufLen < size ? bufLen : size);
+		}
+		else {
+			if(strlen(vmInfo->classPaths[i]) > 90) continue;
+			if(!strcmp(vmInfo->classPaths[i], ".")) path[0] = 0;
+			else strcpy(path, vmInfo->classPaths[i]);
+			if(path[0] && path[strlen(path)-1] != '/' && path[strlen(path)-1] != ':') strcat(path, "/");
+			strcat(path, name);
+			if(!FileExists(path)) continue;
+			size = FileSize(path);
+			if(size < 0) continue;
+			if(!buf) return size;
+			return FileReadToBuffer(path, buf, bufLen < size ? bufLen : size);
+		}
+	}
+	return -1;
+}
+
+/*
+ * Returns the bytes of a resource on the class path as a new byte[], or
+ * NULL if there is none (see org.jamiga.io.Resources).
+ */
+jbyteArray JaReadResource(JNIEnv *env, const char *name) {
+	jbyteArray arr;
+	jbyte *data;
+	int size, got;
+
+	Forbid();
+	if(!classLoaderSemaphoreReady) {
+		InitSemaphore(&classLoaderSemaphore);
+		classLoaderSemaphoreReady = 1;
+	}
+	Permit();
+
+	ObtainSemaphore(&classLoaderSemaphore);
+	size = ReadResourceLocked(env, name, NULL, 0);
+	ReleaseSemaphore(&classLoaderSemaphore);
+	if(size < 0) return NULL;
+
+	arr = (*env)->NewByteArray(env, size);
+	if(!arr) return NULL;
+	if(size == 0) return arr;
+	data = (*env)->GetByteArrayElements(env, arr, NULL);
+	if(!data) return NULL;
+	ObtainSemaphore(&classLoaderSemaphore);
+	got = ReadResourceLocked(env, name, (unsigned char *)data, size);
+	ReleaseSemaphore(&classLoaderSemaphore);
+	(*env)->ReleaseByteArrayElements(env, arr, data, 0);
+	return got == size ? arr : NULL;
 }
 
 /**
@@ -662,6 +756,31 @@ jclass J_GetSuperclass(JNIEnv *env, jclass clazz) {
  * @param clazz2 (jclass) the second class
  * @return if clazz1 can be cast into clazz2 (boolean)
  */
+/**
+ * The class of an array's components from the part of the array class
+ * name after its first '[' ("Ljava/lang/String;" or "[I"), or NULL.
+ */
+static jclass ArrayComponentClass(JNIEnv *env, const char *name) {
+	char buf[256];
+	int len;
+	jclass c;
+
+	jthrowable pending = (*env)->ExceptionOccurred(env);
+
+	if(*name == '[') c = (*env)->FindClass(env, name);
+	else {
+		name++;
+		for(len = 0; name[len] && name[len] != ';' && len < (int)sizeof(buf) - 1; len++) buf[len] = name[len];
+		buf[len] = 0;
+		c = (*env)->FindClass(env, buf);
+	}
+	if(!c) {
+		(*env)->ExceptionClear(env);
+		if(pending) (*env)->Throw(env, pending);
+	}
+	return c;
+}
+
 jboolean J_IsAssignableFrom(JNIEnv *env, jclass clazz1, jclass clazz2) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo1 = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz1);
@@ -671,11 +790,29 @@ jboolean J_IsAssignableFrom(JNIEnv *env, jclass clazz1, jclass clazz2) {
 
 	// Directly same class?
 	if(clInfo1 == clInfo2) return JNI_TRUE;
+	if(!clInfo1 || !clInfo2) return JNI_FALSE;
+
+	// Arrays of references: String[] is an Object[], MouseListener[] an
+	// EventListener[] (component types compared, arrays are covariant)
+	if((clInfo1->accessFlags & CLASS_FLAG_ARRAY) && (clInfo2->accessFlags & CLASS_FLAG_ARRAY)) {
+		const char *n1 = (const char *)clInfo1->className + 1;
+		const char *n2 = (const char *)clInfo2->className + 1;
+		jclass c1, c2;
+
+		if((*n1 != 'L' && *n1 != '[') || (*n2 != 'L' && *n2 != '[')) return JNI_FALSE;
+		if(!strcmp(n2, "Ljava/lang/Object;")) return JNI_TRUE;
+		c1 = ArrayComponentClass(env, n1);
+		c2 = ArrayComponentClass(env, n2);
+		if(!c1 || !c2) return JNI_FALSE;
+		return J_IsAssignableFrom(env, c1, c2);
+	}
 
 	// Otherwise, check Interfaces
 	for(i=0; i<clInfo1->interfaceCount; i++) {
 		interf = (struct ClassInfo *)GetHeapAddress(*vm, clInfo1->interfaces[i]);
 		if(clInfo2 == interf) return JNI_TRUE;
+		// interfaces extend other interfaces
+		if(interf && interf->interfaceCount && J_IsAssignableFrom(env, (jclass)clInfo1->interfaces[i], clazz2)) return JNI_TRUE;
 	}
 
 	// Finally, recursively check superclass

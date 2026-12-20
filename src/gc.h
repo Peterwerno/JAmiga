@@ -139,6 +139,7 @@ void ClassMemFreeAll(void);
 void StopAllTasks(struct JNIInvokeInterface *vm);
 int CountAllTasks(struct JNIInvokeInterface *vm);
 void WaitForAllTasks(struct JNIInvokeInterface *vm);
+void WaitForUserThreads(JNIEnv *env);
 
 // Methods that handle garbage collection
 

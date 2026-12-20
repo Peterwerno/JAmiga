@@ -314,7 +314,7 @@ static struct JNINativeMethod vmNativeMethodList[] = {
         {
 		"java/lang/VMClass",
 		"isInstance",
-		"(Ljava/lang/Class;Ljava/lang/Object)Z",
+		"(Ljava/lang/Class;Ljava/lang/Object;)Z",
 		&JAmiga_java_lang_VMClass_isInstance,
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
@@ -446,6 +446,13 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 	},
 	{
 		"java/lang/VMClass",
+		"initialize",
+		"(Ljava/lang/Class;)V",
+		&JAmiga_java_lang_VMClass_initialize,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
+		"java/lang/VMClass",
 		"throwException",
 		"(Ljava/lang/Throwable;)V",
 		&JAmiga_java_lang_VMClass_throwException,
@@ -471,6 +478,13 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 		"getPrimitiveClass",
 		"(Ljava/lang/String;)Ljava/lang/Class;",
 		&JAmiga_java_lang_VMClassLoader_getPrimitiveClass,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
+		"org/jamiga/io/Resources",
+		"read",
+		"(Ljava/lang/String;)[B",
+		&JAmiga_org_jamiga_io_Resources_read,
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
 /* Native methods of java.lang.VMObject */
@@ -701,6 +715,13 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 		"currentTimeMillis",
 		"()J",
 		&JAmiga_java_lang_VMSystem_currentTimeMillis,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
+		"java/lang/VMSystem",
+		"getenv",
+		"(Ljava/lang/String;)Ljava/lang/String;",
+		&JAmiga_java_lang_VMSystem_getenv,
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
 /* Native methods of java.lang.VMThread */

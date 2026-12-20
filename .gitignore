@@ -6,3 +6,4 @@ classes.zip
 *.o
 build/
 src/java
+examples/jars/

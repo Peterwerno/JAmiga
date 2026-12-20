@@ -464,14 +464,21 @@ JA_DEBUGTRACE("java.lang.VMSystem.exception.5\n");
  */
 void JAmiga_java_lang_VMSystem_getenv(JNIEnv *env, struct MethodFrame *frame) {
     jstring name = (jstring)frame->locals[0];
-    const char *utfName = (*env)->GetStringUTFChars(env, name, NULL);
-    char *envStr = getenv(utfName);
+    const char *utfName;
+    char *envStr;
     jstring result = NULL;
 
-    if(env) {
-        result = (*env)->NewStringUTF(env, envStr);
+    if(!name) {
+        RaiseException(env, "java/lang/NullPointerException", NULL);
+        return;
     }
-
+    utfName = (*env)->GetStringUTFChars(env, name, NULL);
+    if(utfName) {
+        // AmigaDOS variables (local or ENV:), NULL if not set
+        envStr = getenv(utfName);
+        if(envStr) result = (*env)->NewStringUTF(env, envStr);
+        (*env)->ReleaseStringUTFChars(env, name, utfName);
+    }
     frame->stack[frame->stackPointer++] = (unsigned long)result;
 }
 

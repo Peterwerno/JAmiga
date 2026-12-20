@@ -128,3 +128,31 @@ float JaL2F(signed long long v) {
 	b.u = ((unsigned int)neg << 31) | ((unsigned int)(e + 23 + 127) << 23) | (unsigned int)(mant & 0x7fffff);
 	return b.f;
 }
+
+/*
+ * dmul/fmul. The AROS mathieee libraries give a tiny non-zero result for
+ * 0.0 * x (0.0 * 10.0 = 0x0034000000000000), which made Rhino's number
+ * formatting loop forever. A zero operand gives a signed zero here, the
+ * rest goes to the library; NaN and infinity keep their library results.
+ */
+double JaDMul(double a, double b) {
+	union JaDoubleBits x, y;
+	x.d = a; y.d = b;
+	if(((x.u << 1) == 0 && (y.u & 0x7ff0000000000000ULL) != 0x7ff0000000000000ULL) ||
+	   ((y.u << 1) == 0 && (x.u & 0x7ff0000000000000ULL) != 0x7ff0000000000000ULL)) {
+		x.u = (x.u ^ y.u) & 0x8000000000000000ULL;
+		return x.d;
+	}
+	return a * b;
+}
+
+float JaFMul(float a, float b) {
+	union JaFloatBits x, y;
+	x.f = a; y.f = b;
+	if(((x.u << 1) == 0 && (y.u & 0x7f800000UL) != 0x7f800000UL) ||
+	   ((y.u << 1) == 0 && (x.u & 0x7f800000UL) != 0x7f800000UL)) {
+		x.u = (x.u ^ y.u) & 0x80000000UL;
+		return x.f;
+	}
+	return a * b;
+}

@@ -169,9 +169,26 @@ public class IntuiComponentPeer implements ComponentPeer {
         return IntuiToolkit.baseKit;
     }
     
+    /**
+     * Paint events end here (after the listeners): the component draws
+     * itself into the window
+     *
+     * @param e (AWTEvent)
+     */
     public void handleEvent(AWTEvent e) {
-        System.out.println("ComponentPeer.handleEvent");
-        // COME BACK !!!!
+        if(e.getID() == java.awt.event.PaintEvent.PAINT || e.getID() == java.awt.event.PaintEvent.UPDATE) {
+            Graphics g = component.getGraphics();
+            if(g == null) return;
+            try {
+                if(e.getID() == java.awt.event.PaintEvent.PAINT)
+                    component.paint(g);
+                else
+                    component.update(g);
+            }
+            finally {
+                g.dispose();
+            }
+        }
     }
     
     public boolean handlesWheelScrolling() {
@@ -205,8 +222,7 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     public void paint(Graphics graphics) {
-        System.out.println("ComponentPeer.paint");
-        // COME BACK !!!!
+        component.paint(graphics);
     }
     
     /**
@@ -229,9 +245,13 @@ public class IntuiComponentPeer implements ComponentPeer {
         // COME BACK !!!!
     }
     
+    /**
+     * repaint(): an UPDATE event through the event queue (several are
+     * merged into one there)
+     */
     public void repaint(long tm, int x, int y, int width, int height) {
-        System.out.println("ComponentPeer.repaint");
-        // COME BACK !!!!
+        IntuiToolkit.getDefaultToolkit().getSystemEventQueue().postEvent(
+            new java.awt.event.PaintEvent(component, java.awt.event.PaintEvent.UPDATE, new Rectangle(x, y, width, height)));
     }
     
     public void requestFocus() {

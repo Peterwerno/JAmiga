@@ -16,6 +16,13 @@ mkdir -p "$D/S" "$D/Libs" "$D/Fonts"
 cp "$ROOT/src/java" "$D/java"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
 cp "$ROOT/classes.zip" "$D/classes.zip"
+# Example and test programs (ci/examples.sh), if built
+if [ -f "$ROOT/examples/jars/examples.jar" ]; then
+  mkdir -p "$D/Programs"
+  cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$D/Programs/"
+  cp "$ROOT/examples/README.md" "$D/Programs/README"
+  cp "$ROOT/LICENSE" "$D/Programs/lizenz.txt"
+fi
 if [ -n "$AROS" ]; then
   cp -r "$AROS/C" "$D/"
   cp "$AROS"/Libs/* "$D/Libs/"
@@ -32,6 +39,9 @@ C:Assign LIBS: SYS:Libs
 C:Assign FONTS: SYS:Fonts
 Echo "JAmiga - Java for Amiga"
 Echo "Try: java -version, java HelloWorld, java TestFrame, java TestGraphics"
+If EXISTS SYS:Programs
+  Echo "Example programs: see SYS:Programs/README (Type SYS:Programs/README)"
+EndIf
 SEQ
 SIZE=$(du -sm "$D" | cut -f1)
 rm -f "$OUTHDF"

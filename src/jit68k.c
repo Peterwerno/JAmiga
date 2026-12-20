@@ -242,8 +242,8 @@ static long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 		case 0x66: SF(2) -= SF(1); frame->stackPointer--; break;
 		case 0x67: SD(4) -= SD(2); frame->stackPointer -= 2; break;
 		case 0x69: SL(4) *= SL(2); frame->stackPointer -= 2; break;
-		case 0x6A: SF(2) *= SF(1); frame->stackPointer--; break;
-		case 0x6B: SD(4) *= SD(2); frame->stackPointer -= 2; break;
+		case 0x6A: SF(2) = JaFMul(SF(2), SF(1)); frame->stackPointer--; break;
+		case 0x6B: SD(4) = JaDMul(SD(4), SD(2)); frame->stackPointer -= 2; break;
 		case 0x6D:	/* ldiv */
 			if(!SL(2)) RaiseException(env, "java/lang/ArithmeticException", NULL);
 			else {
@@ -337,6 +337,7 @@ static long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 				default: a = 0; break;
 			}
 			frame->stack[frame->stackPointer++] = a;
+			if(!a) RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 			break;
 		case 0xBD:	/* anewarray */
 			frame->pc = pc + 3;

@@ -56,6 +56,31 @@ void RaiseException(JNIEnv *env, const char *clName, const char *info) {
 	(*env)->ThrowNew(env, clazz, info);
 }
 
+/*
+ * NoSuchMethodError/NoSuchFieldError naming the member ("Class.name(desc)"),
+ * so a failing program says what it missed
+ */
+static void RaiseMemberError(JNIEnv *env, const char *clName, const char *cls, const char *name, const char *desc) {
+	char msg[200];
+	int len = 0;
+	const char *parts[3];
+	int k;
+
+	parts[0] = cls ? cls : "?";
+	parts[1] = name ? name : "?";
+	parts[2] = desc ? desc : "";
+	for(k = 0; k < 3; k++) {
+		const char *p = parts[k];
+		if(k == 1 && len < (int)sizeof(msg) - 1) msg[len++] = '.';
+		while(*p && len < (int)sizeof(msg) - 1) {
+			msg[len++] = (k == 0 && *p == '/') ? '.' : *p;
+			p++;
+		}
+	}
+	msg[len] = 0;
+	RaiseException(env, clName, msg);
+}
+
 /**
  * This method pushes a value from an instance field onto the stack
  *
@@ -1220,7 +1245,8 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
                 }
                 else {
         JA_DEBUGTRACE("Interpreter.exception.52\n");
-                    RaiseException(env, "java/lang/NoSuchMethodError", NULL);
+                    RaiseMemberError(env, "java/lang/NoSuchMethodError", (char *)mthClass->constPool[classCP->nameIndex].content,
+                                     (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
                     return NULL;
                 }
             }
@@ -1591,7 +1617,11 @@ jobjectArray Jop_AnewArray(JNIEnv *env, struct MethodInfo *method, int index, in
 		return NULL;
 	}
 
-	return (*env)->NewObjectArray(env, length, clazz, NULL);
+	{
+		jobjectArray array = (*env)->NewObjectArray(env, length, clazz, NULL);
+		if(!array && length >= 0) RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return array;
+	}
 }
 
 /**
@@ -2634,7 +2664,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((float *)&frame->stack[frame->stackPointer-2])[0] *= ((float *)&frame->stack[frame->stackPointer-1])[0];
+					((float *)&frame->stack[frame->stackPointer-2])[0] = JaFMul(((float *)&frame->stack[frame->stackPointer-2])[0], ((float *)&frame->stack[frame->stackPointer-1])[0]);
 					frame->stackPointer--;
 				}
 				frame->pc++;
@@ -2646,7 +2676,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((double *)&frame->stack[frame->stackPointer-4])[0] *= ((double *)&frame->stack[frame->stackPointer-2])[0];
+					((double *)&frame->stack[frame->stackPointer-4])[0] = JaDMul(((double *)&frame->stack[frame->stackPointer-4])[0], ((double *)&frame->stack[frame->stackPointer-2])[0]);
 					frame->stackPointer-=2;
 				}
 				frame->pc++;
@@ -3665,6 +3695,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 								break;
 						}
 						frame->stack[frame->stackPointer++] = wide;
+						if(!wide) RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 						wide = 0;
 					}
 				}

@@ -141,6 +141,7 @@ jint J_GetVersion(JNIEnv *env);
 // Class Operations
 jclass J_DefineClass(JNIEnv *env, const char *name, jobject loader, const jbyte *buf, jsize bufLen);
 jclass J_FindClass(JNIEnv *env, const char *name);
+jbyteArray JaReadResource(JNIEnv *env, const char *name);
 jclass J_GetSuperclass(JNIEnv *env, jclass clazz);
 jboolean J_IsAssignableFrom(JNIEnv *env, jclass clazz1, jclass clazz2);
 

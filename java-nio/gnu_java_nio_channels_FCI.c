@@ -262,21 +262,19 @@ JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_open(JNIEnv *e
 
     BPTR file = 0;
 
-    switch(mode)
-    {
-        case FILECHANNELIMPL_FILEOPEN_FLAG_READ:
-            file = Open(fileName, MODE_OLDFILE);
-            break;
-
-        case FILECHANNELIMPL_FILEOPEN_FLAG_WRITE:
-            file = Open(fileName, MODE_NEWFILE);
-            break;
-
-        case FILECHANNELIMPL_FILEOPEN_FLAG_APPEND:
-            file = Open(fileName, MODE_OLDFILE);
-            Seek(file, 0, OFFSET_END);
-            break;
-    };
+    // mode is a set of flags: FileOutputStream(name, true) gives
+    // WRITE|APPEND, RandomAccessFile "rw" READ|WRITE
+    if(mode & FILECHANNELIMPL_FILEOPEN_FLAG_APPEND) {
+        // MODE_READWRITE opens an existing file or creates a new one
+        file = Open(fileName, MODE_READWRITE);
+        if(file) Seek(file, 0, OFFSET_END);
+    }
+    else if((mode & FILECHANNELIMPL_FILEOPEN_FLAG_WRITE) && (mode & FILECHANNELIMPL_FILEOPEN_FLAG_READ))
+        file = Open(fileName, MODE_READWRITE);
+    else if(mode & FILECHANNELIMPL_FILEOPEN_FLAG_WRITE)
+        file = Open(fileName, MODE_NEWFILE);
+    else
+        file = Open(fileName, MODE_OLDFILE);
 
     (*env)->ReleaseStringUTFChars(env, name, fileName);
 
@@ -348,19 +346,30 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.8\n");
         return -1;
     }
 
-    if((offset >= arrayLen) || ((offset + length) > arrayLen)) {
+    if(offset < 0 || length < 0 || (offset + length) > arrayLen) {
 JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.9\n");
         ThrowException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
         return -1;
     }
+    if(length == 0) return 0;
 
     buffer = AllocVec(length, MEMF_PUBLIC);
+    if(!buffer) {
+        ThrowException(env, "java/lang/OutOfMemoryError", NULL);
+        return -1;
+    }
     retVal = Read(file, buffer, length);
 
-    (*env)->SetByteArrayRegion(env, arr, offset, retVal, buffer);
+    // Read() gives 0 at the end of the file, Java wants -1
+    if(retVal > 0)
+        (*env)->SetByteArrayRegion(env, arr, offset, retVal, buffer);
     FreeVec(buffer);
 
-    return retVal;
+    if(retVal < 0) {
+        ThrowException(env, "java/io/IOException", "read error");
+        return -1;
+    }
+    return retVal > 0 ? retVal : -1;
 }
 
 /**
@@ -386,21 +395,15 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.10\n");
         return 0;
     }
 
-    // Move to EOF and find out current position by that
+    // Move to EOF and find out current position by that. Consoles and
+    // pipes cannot seek: nothing is known to be available then (0, as in
+    // Java), which is no error.
     current = Seek(file, 0, OFFSET_END);
-    if(current < 0) {
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.11\n");
-        ThrowException(env, "java/io/IOException", NULL);
-        return 0;
-    }
+    if(current < 0) return 0;
 
     // Now move back and find out file length
     length = Seek(file, current, OFFSET_BEGINNING);
-    if(length < 0) {
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.12\n");
-        ThrowException(env, "java/io/IOException", NULL);
-        return 0;
-    }
+    if(length < 0) return 0;
 
     // now return available bytes
     return length - current;
@@ -568,13 +571,11 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_implCloseChann
     stdio = (BPTR)((*env)->GetStaticIntField(env, cls, field));
     if(stdio == file) return;
 
-    if(!file) {
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.22\n");
-        ThrowException(env, "java/io/IOException", "stream not open");
-        return;
-    }
+    // -1: never opened (e.g. the open failed); closing twice is harmless
+    if(!file || (jint)file == -1) return;
 
     Close(file);
+    (*env)->SetIntField(env, obj, native_fd_fieldID, -1);
 }
 
 /**

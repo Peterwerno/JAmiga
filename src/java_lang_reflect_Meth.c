@@ -364,6 +364,22 @@ void JAmiga_java_lang_reflect_Method_getExceptionTypes(JNIEnv *env, struct Metho
 ^ * @param env (JNIEnv *) the environment
  * @param frame (struct MethodFrame *)
  */
+/* Number of parameters in a method descriptor such as "(I[JLjava/lang/String;)V" */
+static int CountParameters(const char *type) {
+    int n = 0;
+
+    if(*type == '(') type++;
+    while(*type && *type != ')') {
+        while(*type == '[') type++;
+        if(*type == 'L') {
+            while(*type && *type != ';') type++;
+        }
+        if(*type) type++;
+        n++;
+    }
+    return n;
+}
+
 void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFrame *frame) {
     struct MethodInfo *method = FindMethodInfo(env, (jobject)frame->locals[0], frame);
     jobject obj = (jobject)frame->locals[1];
@@ -376,7 +392,13 @@ void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFram
     jclass retClazz = NULL;
 
     if(method) {
-        size = (*env)->GetArrayLength(env, arr);
+        // args may be null for a method without parameters
+        size = arr ? (*env)->GetArrayLength(env, arr) : 0;
+        if(size != CountParameters(method->type)) {
+            jclass iae = (*env)->FindClass(env, "java/lang/IllegalArgumentException");
+            if(iae) (*env)->ThrowNew(env, iae, "wrong number of arguments");
+            return;
+        }
         params = OSAllocMemory(sizeof(jvalue) * (size+1));
         if(params) {
             // Copy parameters over:
@@ -422,9 +444,7 @@ void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFram
                         break;
                     case 'V':
                         (*env)->CallStaticVoidMethodA(env, method->clazz, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Void");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "()V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID);
+                        retVal = NULL;   /* invoke() gives null for void methods */
                         break;
                     case 'Z':
                         params[0].z = (*env)->CallStaticBooleanMethodA(env, method->clazz, methodID, params);
@@ -486,9 +506,7 @@ void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFram
                         break;
                     case 'V':
                         (*env)->CallVoidMethodA(env, obj, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Void");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "()V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID);
+                        retVal = NULL;   /* invoke() gives null for void methods */
                         break;
                     case 'Z':
                         params[0].z = (*env)->CallBooleanMethodA(env, obj, methodID, params);

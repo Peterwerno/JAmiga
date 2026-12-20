@@ -123,3 +123,31 @@ void JAmiga_java_lang_VMClassLoader_getPrimitiveClass(JNIEnv *env, struct Method
 
 
 
+
+/**
+ * Reads a resource from the class path (the boot class path is the whole
+ * class path in JAmiga). Used for ClassLoader.getResource() URLs, see
+ * gnu.java.net.protocol.jres.Handler.
+ *
+ * Class:   org.jamiga.io.Resources
+ * Method:  read
+ * Type:    (Ljava/lang/String;)[B
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_org_jamiga_io_Resources_read(JNIEnv *env, struct MethodFrame *frame) {
+    jstring name = (jstring)frame->locals[0];
+    const char *content;
+    jbyteArray retVal = NULL;
+
+    if(name) {
+        content = (*env)->GetStringUTFChars(env, name, NULL);
+        if(content) {
+            retVal = JaReadResource(env, content);
+            (*env)->ReleaseStringUTFChars(env, name, content);
+        }
+    }
+    frame->stack[frame->stackPointer++] = (unsigned long)retVal;
+}
