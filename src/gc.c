@@ -488,29 +488,35 @@ extern int debug;
 void *LockHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
 	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
 	struct JavaHeapEntry *entry = (struct JavaHeapEntry *)address;
-//        if (debug) Printf("in LockHeapMem, locking whole heap\n");
+	void *addr;
+
+	// Objects never move and nothing reads the LOCKED state (the GC does
+	// not), so this only has to wait while another task holds the heap
+	// lock (e.g. a GC sweep). Before, it took the heap semaphore twice
+	// per Lock/Unlock pair: 15,000 semaphore pairs at VM start-up, a large
+	// part of the time of every synchronized block and native call.
+	Forbid();
+	if(!heap->lock.semaphore.ss_Owner) {
+		addr = entry->address;
+		Permit();
+		return addr;
+	}
+	Permit();
 	JAmigaLock(&(heap->lock));
-//        if (debug) Printf("Success !!!!\n");
-	entry->status |= MEM_STATUS_LOCKED;
-	entry->lockCount++;
+	addr = entry->address;
 	JAmigaUnlock(&(heap->lock));
 
-	return entry->address;
+	return addr;
 }
 
 /**
- * This method frees up the lock of a heap entry
+ * This method frees up the lock of a heap entry (nothing to do, see
+ * LockHeapMem)
  *
  * @param vm (struct JNIInvokeInterface *)
  * @param address (HEAPHANDLE) pointer to the heapentry structure
  */
 void UnlockHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
-	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
-	struct JavaHeapEntry *entry = (struct JavaHeapEntry *)address;
-	JAmigaLock(&(heap->lock));
-	entry->lockCount--;
-	if(entry->lockCount <= 0) entry->status &= ~MEM_STATUS_LOCKED;
-	JAmigaUnlock(&(heap->lock));
 }
 
 /**
@@ -1215,20 +1221,22 @@ int FindEntityID(JavaVM *vm, const char *name, const char *type) {
 
     if(!name || !type) return -1;
     hash = entityHashOf(name, type);
-    JAmigaLock(&(heap->lock));
+    // Entries are only ever added at the head of a chain (under Forbid()),
+    // so a lookup needs no semaphore: Forbid() costs far less on AROS
+    Forbid();
     for(e = entityHash[hash & (ENTITY_HASH_SIZE - 1)]; e; e = e->next) {
         if(e->hash == hash && !strcmp(name, e->name) && !strcmp(type, e->type)) {
             id = e->id;
             break;
         }
     }
-    JAmigaUnlock(&(heap->lock));
+    Permit();
     return id;
 }
 
 int NumberEntity(JavaVM *vm, char *name, char *type) {
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)((*vm)->reserved0);
-    struct EntityHashEntry *e;
+    struct EntityHashEntry *e = NULL;   // arena memory: an unused entry is simply left over
     unsigned int hash;
     int id;
 
@@ -1239,30 +1247,34 @@ int NumberEntity(JavaVM *vm, char *name, char *type) {
 
     hash = entityHashOf(name, type);
 
-    JAmigaLock(&(heap->lock));
-    for(e = entityHash[hash & (ENTITY_HASH_SIZE - 1)]; e; e = e->next) {
-        if(e->hash == hash && !strcmp(name, e->name) && !strcmp(type, e->type)) {
-            JAmigaUnlock(&(heap->lock));
-            return e->id;
+    // Look up and insert under Forbid() instead of the heap semaphore
+    // (about 2,000 semaphore pairs at start-up). The memory for a new
+    // entry is taken outside: ClassMemAlloc() may have to wait for the
+    // memory pool, which would break the Forbid().
+    for(;;) {
+        struct EntityHashEntry *f;
+        Forbid();
+        for(f = entityHash[hash & (ENTITY_HASH_SIZE - 1)]; f; f = f->next) {
+            if(f->hash == hash && !strcmp(name, f->name) && !strcmp(type, f->type)) {
+                Permit();
+                return f->id;
+            }
         }
+        if(e) {
+            id = heap->entityCount++;
+            e->name = name;
+            e->type = type;
+            e->id = id;
+            e->hash = hash;
+            e->next = entityHash[hash & (ENTITY_HASH_SIZE - 1)];
+            entityHash[hash & (ENTITY_HASH_SIZE - 1)] = e;
+            Permit();
+            return id;
+        }
+        Permit();
+        e = (struct EntityHashEntry *)ClassMemAlloc(sizeof(struct EntityHashEntry));
+        if(!e) return -1;
     }
-
-    // New entity
-    e = (struct EntityHashEntry *)ClassMemAlloc(sizeof(struct EntityHashEntry));
-    if(!e) {
-        JAmigaUnlock(&(heap->lock));
-        return -1;
-    }
-    id = heap->entityCount++;
-    e->name = name;
-    e->type = type;
-    e->id = id;
-    e->hash = hash;
-    e->next = entityHash[hash & (ENTITY_HASH_SIZE - 1)];
-    entityHash[hash & (ENTITY_HASH_SIZE - 1)] = e;
-
-    JAmigaUnlock(&(heap->lock));
-    return id;
 }
 
 /*

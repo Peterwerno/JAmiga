@@ -947,9 +947,9 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
     }
     frame->stackPointer -= newMethod->parameterCount+1;
     if(newMethod->flags & METHOD_FLAG_SYNCHRONIZED) {
-        objInf = LockHeapMem(*vm, (HEAPHANDLE)newFrame->locals[0]);
+        // objects do not move: no LockHeapMem() (two heap semaphore pairs)
+        objInf = GetHeapAddress(*vm, (HEAPHANDLE)newFrame->locals[0]);
         if(objInf) JAmigaLock(&(objInf->lock));
-        UnlockHeapMem(*vm, (HEAPHANDLE)newFrame->locals[0]);
     }
 
     // That's it
@@ -1121,9 +1121,9 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
     frame->stackPointer -= newMethod->parameterCount+1;
 
     if(newMethod->flags & METHOD_FLAG_SYNCHRONIZED) {
-        objInf = LockHeapMem(*vm, (HEAPHANDLE)newFrame->locals[0]);
+        // objects do not move: no LockHeapMem() (two heap semaphore pairs)
+        objInf = GetHeapAddress(*vm, (HEAPHANDLE)newFrame->locals[0]);
         if(objInf) JAmigaLock(&(objInf->lock));
-        UnlockHeapMem(*vm, (HEAPHANDLE)newFrame->locals[0]);
     }
 
     // That's it
@@ -1440,9 +1440,9 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
     }
     frame->stackPointer -= searchMethod->parameterCount+1;
     if(newMethod->flags & METHOD_FLAG_SYNCHRONIZED) {
-        objInf = LockHeapMem(*vm, (HEAPHANDLE)newFrame->locals[0]);
+        // objects do not move: no LockHeapMem() (two heap semaphore pairs)
+        objInf = GetHeapAddress(*vm, (HEAPHANDLE)newFrame->locals[0]);
         if(objInf) JAmigaLock(&(objInf->lock));
-        UnlockHeapMem(*vm, (HEAPHANDLE)newFrame->locals[0]);
     }
 
     // That's it
@@ -1470,9 +1470,9 @@ struct MethodFrame *RemoveAndPrev(JNIEnv *env, struct MethodFrame *frame) {
             // lock was on "this"
             lockObj = (jobject)frame->locals[0];
         }
-        objInf = LockHeapMem(*vm, (HEAPHANDLE)lockObj);
+        // objects do not move: no LockHeapMem() (two heap semaphore pairs)
+        objInf = GetHeapAddress(*vm, (HEAPHANDLE)lockObj);
         if(objInf) JAmigaUnlock(&(objInf->lock));
-        UnlockHeapMem(*vm, (HEAPHANDLE)lockObj);
     }
 
 
