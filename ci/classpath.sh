@@ -117,6 +117,39 @@ rep("""    KeyboardFocusManager managerForCallingThread
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# java.awt.AWTKeyStroke: the static initializer filled a table of all
+# VK_ names by reflection over KeyEvent (getFields() and Field.get() for
+# 240 fields). On an A1200 that took 28 s, and every AWT program paid it
+# at start-up (the event thread initializes the class, main waits for it).
+# The table is only needed by getAWTKeyStroke(String): build it there.
+python3 - "$CP/java/awt/AWTKeyStroke.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+def rep(old, new):
+    global s
+    assert old in s, old
+    s = s.replace(old, new, 1)
+rep("""  private static final HashMap vktable = new HashMap();
+  static
+  {""", """  private static HashMap vktable;
+  private static synchronized HashMap getVKTable()
+  {
+    if (vktable != null)
+      return vktable;
+    vktable = new HashMap();""")
+rep("""          return null;
+        }
+      });
+  }""", """          return null;
+        }
+      });
+    return vktable;
+  }""")
+rep("Integer code = (Integer) vktable.get(token);", "Integer code = (Integer) getVKTable().get(token);")
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 # Source roots: Classpath library, reference VM classes, JAmiga classes.
 SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
 OUT=$ROOT/classpath-build
