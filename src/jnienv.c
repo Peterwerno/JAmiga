@@ -5239,18 +5239,14 @@ JA_DEBUGTRACE("jnienv.exception.139\n");
  * @param len (jsize) the length of the string
  * @return the new string object (jstring)
  */
+static jobject NewStringObject(JNIEnv *env, jsize len, jcharArray *arrOut);
+
 jstring J_NewString(JNIEnv *env, const jchar *unicodeChars, jsize len) {
-	jcharArray arr = (*env)->NewCharArray(env, len);
-	jclass strCls = (*env)->FindClass(env, "java/lang/String");
-	jmethodID method = (*env)->GetMethodID(env, strCls, "<init>", "([C)V");
-	jobject retVal = (*env)->AllocObject(env, strCls);
-	jvalue value;
+	jcharArray arr;
+	jobject retVal = NewStringObject(env, len, &arr);
 
-	value.l = arr;
-	(*env)->SetCharArrayRegion(env, arr, 0, len, (jchar *)unicodeChars);
-
-	(*env)->CallVoidMethodA(env, retVal, method, &value);
-
+	if(!retVal) return NULL;
+	if(len > 0) (*env)->SetCharArrayRegion(env, arr, 0, len, (jchar *)unicodeChars);
 	return retVal;
 }
 
@@ -5277,6 +5273,40 @@ static int StringFieldIDs(JNIEnv *env, jstring string) {
 		return 0;
 	}
 	return 1;
+}
+
+/*
+ * Makes a String of len characters (all 0) the way the String(char[])
+ * constructor would: value = a new char[len], offset 0, count len. The
+ * fields are set from C instead of running the constructor, which copied
+ * the array once more. The array is returned in *arrOut for filling.
+ */
+static jobject NewStringObject(JNIEnv *env, jsize len, jcharArray *arrOut) {
+	static jclass strCls = NULL;
+	jobject retVal;
+	jcharArray arr;
+
+	if(!strCls) strCls = (*env)->FindClass(env, "java/lang/String");
+	retVal = strCls ? (*env)->AllocObject(env, strCls) : NULL;
+	if(!retVal || !StringFieldIDs(env, retVal)) return NULL;
+	// a GC root while the array is made (NewCharArray may run the GC)
+	Forbid();
+	((struct JavaHeapEntry *)retVal)->status |= MEM_STATUS_ALWAYSREACHED;
+	Permit();
+	arr = (*env)->NewCharArray(env, len);
+	Forbid();
+	((struct JavaHeapEntry *)retVal)->status &= ~MEM_STATUS_ALWAYSREACHED;
+	Permit();
+	if(!arr) {
+JA_DEBUGTRACE("jnienv.exception.148\n");
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return NULL;
+	}
+	(*env)->SetObjectField(env, retVal, strValueID, arr);
+	(*env)->SetIntField(env, retVal, strOffsetID, 0);
+	(*env)->SetIntField(env, retVal, strCountID, len);
+	*arrOut = arr;
+	return retVal;
 }
 
 /**
@@ -5357,15 +5387,13 @@ void J_ReleaseStringChars(JNIEnv *env, jstring string, const jchar *chars) {
  * @return the string object (jstring)
  */
 jstring J_NewStringUTF(JNIEnv *env, const char *bytes) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	const unsigned char *buf = (const unsigned char *)bytes;
 	int javaStrLen = 0;
-	char *buf = (char *)bytes;
 	jcharArray arr;
-	jclass strCls = (*env)->FindClass(env, "java/lang/String");
-	jmethodID method = (*env)->GetMethodID(env, strCls, "<init>", "([C)V");
-	jobject retVal = (*env)->AllocObject(env, strCls);
-	jvalue value;
-	jchar javaChr;
-	int i=0;
+	jobject retVal;
+	struct ArrayObjectInfo *arrInf;
+	jchar *dst;
 
 	// First, calculate string length for java string
 	while(*buf) {
@@ -5375,35 +5403,30 @@ jstring J_NewStringUTF(JNIEnv *env, const char *bytes) {
 		javaStrLen++;
 	}
 
-	// Now request an array of the given length
-	arr = (*env)->NewCharArray(env, javaStrLen);
-	if(!arr) {
-JA_DEBUGTRACE("jnienv.exception.148\n");
-		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
-		return NULL;
-	}
+	retVal = NewStringObject(env, javaStrLen, &arr);
+	if(!retVal) return NULL;
 
-	value.l = arr;
-	// Fill array
-	buf = (char *)bytes;
+	// Fill the array directly (it used to be one SetCharArrayRegion()
+	// call per character and a Java constructor that copied it again)
+	arrInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)arr);
+	if(!arrInf) return NULL;
+	dst = (jchar *)((int)arrInf + arrInf->arrayStartOffset);
+	buf = (const unsigned char *)bytes;
 	while(*buf) {
 		if((*buf & 0xF0) == 0xE0) {
-			javaChr = (((unsigned short)(buf[0] & 0xF))<<12) + (((unsigned short)(buf[1] & 0x3F))<<6) + (((unsigned short)(buf[2] & 0x3F)));
+			*dst++ = (((unsigned short)(buf[0] & 0xF))<<12) + (((unsigned short)(buf[1] & 0x3F))<<6) + (((unsigned short)(buf[2] & 0x3F)));
 			buf+=3;
 		}
 		else if((*buf & 0xE0) == 0xC0) {
-			javaChr = (((unsigned short)(buf[0] & 0x1F))<<6) + (((unsigned short)(buf[1] & 0x3F)));
+			*dst++ = (((unsigned short)(buf[0] & 0x1F))<<6) + (((unsigned short)(buf[1] & 0x3F)));
 			buf+=2;
 		}
 		else {
-			javaChr = ((unsigned short)*buf);
+			*dst++ = (unsigned short)*buf;
 			buf++;
 		}
-
-		(*env)->SetCharArrayRegion(env, arr, i++, 1, (jchar *)&javaChr);
 	}
-
-	(*env)->CallVoidMethodA(env, retVal, method, &value);
+	UnlockHeapMem(*vm, (HEAPHANDLE)arr);
 
 	return retVal;
 }

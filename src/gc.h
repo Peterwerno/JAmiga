@@ -132,6 +132,7 @@ void *OSAllocMemory(int size);
 void OSFreeMemory(void *mem);
 void OSFreeAllMemory(void);
 void *ClassMemAlloc(int size);
+void *ClassMemAllocForbidden(int size);
 void ClassMemFreeAll(void);
 
 // Methods to handle tasks/threads

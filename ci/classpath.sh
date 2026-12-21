@@ -270,6 +270,134 @@ assert n == 1
 open(p, 'w', encoding='latin-1').write(new)
 PY2
 
+# Start-up (round 11): System.<clinit> spent a fifth of the HelloWorld
+# start on its properties. initProperties() put 60 encoding aliases into
+# the properties and then copied all of them (clone()); the aliases are now
+# a small table in EncodingManager, and the properties are not copied:
+# setProperties(null) builds the defaults again instead. EncodingManager
+# read its two properties through AccessController.doPrivileged(), which
+# loaded 25 classes (security, ThreadLocal, WeakHashMap, ...): without a
+# security manager it now asks System.getProperty() directly. The system
+# class loader (URLClassLoader, URL, File, the default Policy, ...) is made
+# on first use instead of in System.<clinit> and for the main thread's
+# context class loader; the VM loads classes itself.
+python3 - "$CP/java/lang/System.java" "$CP/gnu/java/io/EncodingManager.java" "$CP/java/lang/ClassLoader.java" "$CP/java/lang/Thread.java" <<'PY2'
+import re, sys
+def patch(p, f):
+    s = open(p, encoding='latin-1').read()
+    s = f(s)
+    open(p, 'w', encoding='latin-1').write(s)
+
+def rep(s, old, new, count=1):
+    assert s.count(old) == count, old
+    return s.replace(old, new)
+
+def system(s):
+    s = rep(s, "  static void initProperties() {\n    Properties defaultProperties = Runtime.defaultProperties;\n",
+               "  static void initProperties() {\n    // JAmiga: the defaults are the system properties (no clone)\n"
+               "    properties = Runtime.defaultProperties;\n    addDefaultProperties(properties);\n  }\n\n"
+               "  static void addDefaultProperties(Properties defaultProperties) {\n")
+    s, n = re.subn(r"\n    // Common encoding aliases\. See gnu\.java\.io\.EncodingManager\..*?\"8859_1\"\);\n\n    // 8859_1 is a safe",
+                   "\n    // Encoding aliases: see EncodingManager.alias() (JAmiga)\n\n    // 8859_1 is a safe", s, flags=re.S)
+    assert n == 1
+    s = rep(s, "    // Note that we use clone here and not new.  Some programs assume\n    // that the system properties do not have a parent.\n    properties = (Properties) Runtime.defaultProperties.clone();\n  }\n",
+               "  }\n")
+    s, n = re.subn(r"(\n[ \t]*)properties = \(Properties\) Runtime\.defaultProperties\.clone\(\);",
+                   r"\1properties = new Properties();\1VMRuntime.insertSystemProperties(properties);\1addDefaultProperties(properties);", s)
+    assert n == 1
+    s = rep(s, "  static void initSystemClassLoader() {\n    systemClassLoader = VMClassLoader.getSystemClassLoader();\n  }",
+               "  static void initSystemClassLoader() {\n    // JAmiga: made on first use, see ClassLoader.systemLoader()\n  }")
+    s = rep(s, "Class.forName(secman, false, systemClassLoader)", "Class.forName(secman, false, ClassLoader.systemLoader())")
+    return s
+
+def encoding(s):
+    s = rep(s, "private static String getSystemProperty(String propName, String defaultValue)\n{\n",
+               "private static String getSystemProperty(String propName, String defaultValue)\n{\n"
+               "    // JAmiga: doPrivileged() is only needed with a security manager\n"
+               "    if (System.getSecurityManager() == null)\n"
+               "      return System.getProperty(propName, defaultValue);\n")
+    s = rep(s, "  encoding = getSystemProperty(\"gnu.java.io.encoding_scheme_alias.\" + \n                                    encoding, encoding);\n",
+               "  encoding = alias(encoding);\n", 2)
+    s = rep(s, "static \n{\n  // Initialize hashtables\n",
+               """/**
+ * Resolves an encoding alias: a property gnu.java.io.encoding_scheme_alias.NAME
+ * first, then the aliases that System used to put into the properties
+ * (JAmiga: a table here, so start-up need not add 60 properties).
+ */
+private static String alias(String encoding)
+{
+  String a = getSystemProperty("gnu.java.io.encoding_scheme_alias." + encoding, null);
+  if (a != null)
+    return a;
+  if (encoding.equals("UTF-8") || encoding.equals("utf-8"))
+    return "UTF8";
+  if (encoding.equals("ASCII") || encoding.equals("ascii")
+      || encoding.equals("US-ASCII") || encoding.equals("us-ascii")
+      || encoding.equals("ISO8859_1"))
+    return "8859_1";
+  String[] prefixes = { "ISO-8859-", "iso-8859-", "iso8859_", "iso-latin-", "latin" };
+  for (int i = 0; i < prefixes.length; i++)
+    {
+      String p = prefixes[i];
+      if (encoding.length() == p.length() + 1 && encoding.startsWith(p))
+        {
+          char c = encoding.charAt(p.length());
+          if (c >= '1' && c <= '9')
+            return "8859_" + c;
+        }
+    }
+  return encoding;
+}
+
+static 
+{
+  // Initialize hashtables
+""")
+    return s
+
+def classloader(s):
+    n = s.count("System.systemClassLoader")
+    assert n == 6, n
+    s = s.replace("System.systemClassLoader", "systemLoader()")
+    s = rep(s, "  public static ClassLoader getSystemClassLoader()\n",
+               """  /** JAmiga: the system class loader, made on first use */
+  private static final Object systemLoaderLock = new Object();
+
+  static ClassLoader systemLoader()
+  {
+    synchronized (systemLoaderLock)
+      {
+        if (System.systemClassLoader == null)
+          System.systemClassLoader = VMClassLoader.getSystemClassLoader();
+        return System.systemClassLoader;
+      }
+  }
+
+  public static ClassLoader getSystemClassLoader()
+""")
+    return s
+
+def thread(s):
+    # the main thread's context class loader is the system class loader,
+    # which is made when someone asks for it
+    s = rep(s, "  private ClassLoader contextClassLoader;\n",
+               "  private ClassLoader contextClassLoader;\n\n  /** JAmiga: true while the context class loader is the system class loader */\n  private boolean contextClassLoaderIsSystem;\n")
+    s = rep(s, "    contextClassLoader = current.contextClassLoader;\n",
+               "    contextClassLoader = current.contextClassLoader;\n    contextClassLoaderIsSystem = current.contextClassLoaderIsSystem;\n")
+    s = rep(s, "    this.contextClassLoader = ClassLoader.getSystemClassLoader();\n",
+               "    this.contextClassLoaderIsSystem = true;\n")
+    s = rep(s, "      sm.checkPermission(new RuntimePermission(\"getClassLoader\"));\n    return contextClassLoader;\n",
+               "      sm.checkPermission(new RuntimePermission(\"getClassLoader\"));\n    if (contextClassLoaderIsSystem)\n      return ClassLoader.getSystemClassLoader();\n    return contextClassLoader;\n")
+    s = rep(s, "    this.contextClassLoader = classloader;\n",
+               "    this.contextClassLoader = classloader;\n    this.contextClassLoaderIsSystem = false;\n")
+    return s
+
+patch(sys.argv[1], system)
+patch(sys.argv[2], encoding)
+patch(sys.argv[3], classloader)
+patch(sys.argv[4], thread)
+PY2
+
 # java.util.VMTimeZone: the reference version looked for /etc/timezone and
 # /etc/localtime, which on AmigaOS are paths in the parent directory. Only
 # TZ (ENV:TZ) and the javautil.library native are used now.
@@ -406,7 +534,7 @@ order = first + rest
 # JAMIGA.IDX, the first entry: names and offsets for the VM, so it need
 # not seek to the central directory at the end (see src/zipfile.c).
 def make_index(offsets, zip_size):
-    out = [b"JIDX", (1).to_bytes(4, "big"), zip_size.to_bytes(4, "big"),
+    out = [b"JIDX", (2).to_bytes(4, "big"), zip_size.to_bytes(4, "big"),
            len(names).to_bytes(4, "big")]
     prev = b""
     for n in names:
@@ -417,8 +545,11 @@ def make_index(offsets, zip_size):
         suffix = b[shared:]
         assert len(suffix) < 256, n
         size = os.path.getsize(os.path.join(root, n))
+        h = 0   # nameHash() in src/zipfile.c
+        for c in b:
+            h = (h * 31 + c) & 0xffffffff
         out += [offsets.get(n, 0).to_bytes(4, "big"), size.to_bytes(4, "big"),
-                bytes([shared, len(suffix)]), suffix]
+                h.to_bytes(4, "big"), bytes([shared, len(suffix)]), suffix]
         prev = b
     return b"".join(out)
 
