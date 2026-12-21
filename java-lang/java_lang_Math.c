@@ -29,6 +29,7 @@
 #include "config.h"
 #include "java_lang_Math.h"
 #include "natives.h"
+#include "jdouble.h"
 
 #if (JA_TARGETOS==JA_CLASSIC) || (JA_TARGETOS==JA_AMIGAOS4)
 #include <proto/mathieeedoubbas.h>
@@ -59,6 +60,62 @@ static int ReduceAngle(double x, double *r) {
 	fk = (double)k;
 	*r = (x - fk * JA_PIO2_HI) - fk * JA_PIO2_LO;
 	return (int)(k & 3);
+}
+
+#define JA_PI 3.14159265358979323846
+
+static int JaIsNaN(double x) { return x != x; }
+
+/* atan2 with the quadrants and special cases of java.lang.Math (the
+   library atan(y/x) alone gave atan2(1, -1) = -pi/4) */
+static double JaAtan2(double y, double x) {
+	if(JaIsNaN(x) || JaIsNaN(y)) return x + y;
+	if(x == 0.0) {
+		if(y > 0.0) return JA_PI / 2;
+		if(y < 0.0) return -JA_PI / 2;
+		/* y = +-0: atan2(+-0, +0) = +-0, atan2(+-0, -0) = +-pi */
+		{
+			union { double d; unsigned int w[2]; } ux, uy;
+			ux.d = x; uy.d = y;
+			if(ux.w[0] & 0x80000000) return (uy.w[0] & 0x80000000) ? -JA_PI : JA_PI;
+			return y;
+		}
+	}
+	if(x > 1.0e308 || x < -1.0e308) {	/* x infinite */
+		int yinf = (y > 1.0e308 || y < -1.0e308);
+		if(x > 0.0) return yinf ? (y > 0.0 ? JA_PI / 4 : -JA_PI / 4) : (y < 0.0 ? -0.0 : 0.0);
+		if(yinf) return y > 0.0 ? 3 * JA_PI / 4 : -3 * JA_PI / 4;
+		return (y < 0.0) ? -JA_PI : JA_PI;
+	}
+	if(y > 1.0e308 || y < -1.0e308) return y > 0.0 ? JA_PI / 2 : -JA_PI / 2;
+	if(x > 0.0) return IEEEDPAtan(y / x);
+	if(y >= 0.0) return IEEEDPAtan(y / x) + JA_PI;
+	return IEEEDPAtan(y / x) - JA_PI;
+}
+
+/* pow: whole exponents by squaring (exact where the result is, e.g.
+   pow(2, 10) = 1024; the AROS IEEEDPPow gave 1024.000000009925), other
+   positive bases as exp(y * log(x)), special cases from the library */
+static double JaPow(double x, double y) {
+	union { double d; unsigned int w[2]; } fy;
+	int finite = !JaIsNaN(x) && !JaIsNaN(y) && x < 1.0e308 && x > -1.0e308 && y < 1.0e308 && y > -1.0e308;
+	if(y == 0.0) return 1.0;
+	if(finite && x != 0.0) {
+		fy.d = y;
+		jd_rint(&fy.w[0], &fy.w[1]);
+		if(fy.d == y && y <= 1024.0 && y >= -1024.0) {
+			long n = (long)(y < 0.0 ? -y : y);
+			double r = 1.0, b = x;
+			while(n) {
+				if(n & 1) r *= b;
+				n >>= 1;
+				if(n) b *= b;
+			}
+			return y < 0.0 ? 1.0 / r : r;
+		}
+		if(x > 0.0) return IEEEDPExp(y * IEEEDPLog(x));
+	}
+	return IEEEDPPow(y, x);
 }
 
 static double ReducedSin(double x) {
@@ -124,9 +181,9 @@ void JAmiga_java_lang_Math_atan (JNIEnv *env, struct MethodFrame *frame) {
 }
 
 void JAmiga_java_lang_Math_atan2 (JNIEnv *env, struct MethodFrame *frame) {
-	double val1 = ((double *)&frame->locals[0])[0];
-	double val2 = ((double *)&frame->locals[2])[0];
-	((double *)&frame->stack[frame->stackPointer])[0] = IEEEDPAtan(val1/val2);
+	double y = ((double *)&frame->locals[0])[0];
+	double x = ((double *)&frame->locals[2])[0];
+	((double *)&frame->stack[frame->stackPointer])[0] = JaAtan2(y, x);
 	frame->stackPointer += 2;
 }
 
@@ -143,57 +200,53 @@ void JAmiga_java_lang_Math_log (JNIEnv *env, struct MethodFrame *frame) {
 }
 
 void JAmiga_java_lang_Math_sqrt (JNIEnv *env, struct MethodFrame *frame) {
-	double val = ((double *)&frame->locals[0])[0];
-	((double *)&frame->stack[frame->stackPointer])[0] = IEEEDPSqrt(val);
+	union { double d; unsigned int w[2]; } v;
+	v.d = ((double *)&frame->locals[0])[0];
+	jd_sqrt(&v.w[0], &v.w[1]);	/* exact; IEEEDPSqrt of AROS was 1 ulp off */
+	((double *)&frame->stack[frame->stackPointer])[0] = v.d;
 	frame->stackPointer += 2;
 }
 
 void JAmiga_java_lang_Math_pow (JNIEnv *env, struct MethodFrame *frame) {
 	double val1 = ((double *)&frame->locals[0])[0];
 	double val2 = ((double *)&frame->locals[2])[0];
-	((double *)&frame->stack[frame->stackPointer])[0] = IEEEDPPow(val2, val1);
+	((double *)&frame->stack[frame->stackPointer])[0] = JaPow(val1, val2);
 	frame->stackPointer += 2;
 }
 
 void JAmiga_java_lang_Math_IEEEremainder (JNIEnv *env, struct MethodFrame *frame) {
 	double val1 = ((double *)&frame->locals[0])[0];
 	double val2 = ((double *)&frame->locals[2])[0];
+	union { double d; unsigned int w[2]; } q;
 
-	// First, calculate the round int of val1/val2
-	double quot = val1/val2;
-	double ceil = IEEEDPCeil(quot);
-	double floor= IEEEDPFloor(quot);
-	if((ceil-quot) > (quot-floor))
-		quot = floor;
-	else
-		quot = ceil;
-
-	// Now calculate the remainder
-	((double *)&frame->stack[frame->stackPointer])[0] = val1 - (val2 * quot);
+	// x - y * rint(x / y) (not exact for big quotients)
+	q.d = val1 / val2;
+	jd_rint(&q.w[0], &q.w[1]);
+	((double *)&frame->stack[frame->stackPointer])[0] = val1 - (val2 * q.d);
 	frame->stackPointer += 2;
 }
 
 void JAmiga_java_lang_Math_ceil (JNIEnv *env, struct MethodFrame *frame) {
-	double val = ((double *)&frame->locals[0])[0];
-	((double *)&frame->stack[frame->stackPointer])[0] = IEEEDPCeil(val);
+	union { double d; unsigned int w[2]; } v;
+	v.d = ((double *)&frame->locals[0])[0];
+	jd_ceil(&v.w[0], &v.w[1]);
+	((double *)&frame->stack[frame->stackPointer])[0] = v.d;
 	frame->stackPointer += 2;
 }
 
 void JAmiga_java_lang_Math_floor (JNIEnv *env, struct MethodFrame *frame) {
-	double val = ((double *)&frame->locals[0])[0];
-	((double *)&frame->stack[frame->stackPointer])[0] = IEEEDPFloor(val);
+	union { double d; unsigned int w[2]; } v;
+	v.d = ((double *)&frame->locals[0])[0];
+	jd_floor(&v.w[0], &v.w[1]);
+	((double *)&frame->stack[frame->stackPointer])[0] = v.d;
 	frame->stackPointer += 2;
 }
 
 void JAmiga_java_lang_Math_rint (JNIEnv *env, struct MethodFrame *frame) {
-	double val = ((double *)&frame->locals[0])[0];
-	double ceil = IEEEDPCeil(val);
-	double floor = IEEEDPFloor(val);
-	if((ceil-val) > (val-floor))
-		val = floor;
-	else
-		val = ceil;
-	((double *)&frame->stack[frame->stackPointer])[0] = val;
+	union { double d; unsigned int w[2]; } v;
+	v.d = ((double *)&frame->locals[0])[0];
+	jd_rint(&v.w[0], &v.w[1]);
+	((double *)&frame->stack[frame->stackPointer])[0] = v.d;
 	frame->stackPointer += 2;
 }
 #else

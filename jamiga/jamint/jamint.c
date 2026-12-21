@@ -91,6 +91,8 @@ LIBPROTO(GetLibraryContent, struct JNINativeLibrary *);
 #define libvector LFUNC_FAS(GetLibraryContent)
 
 // this is for AOS 4.0 to generate special library interface *
+void JamintCloseAllFonts(void);
+
 #if (JA_TARGETOS == JA_AMIGAOS4)
 
 LIBPROTO(GetLibraryContent, struct JNINativeLibrary *) {
@@ -416,6 +418,7 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 #endif
 
 	if(base->libBase.lib_OpenCnt > 0 && --base->libBase.lib_OpenCnt == 0) {
+		JamintCloseAllFonts();
 		if(base->libBase.lib_Flags & LIBF_DELEXP) {
 			#if (JA_TARGETOS == JA_AMIGAOS4)
 			return LibExpunge(Self);

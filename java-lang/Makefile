@@ -44,7 +44,7 @@ DDIR = ../build/libs/
 LIBNAME = javalang.library
 
 # examplefuncsgcc.o
-$(DDIR)$(LIBNAME): javalang.o java_lang_Double.o java_lang_Math.o java_lang_VMDouble.o java_lang_VMFloat.o
+$(DDIR)$(LIBNAME): javalang.o java_lang_Double.o java_lang_Math.o java_lang_VMDouble.o java_lang_VMFloat.o jdouble.o
 	gcc $(LFLAGS) -o $@ *.o $(LIBFLAGS)
 	
 javalang.o: javalang.c javalang.h
@@ -58,6 +58,10 @@ java_lang_Math.o: java_lang_Math.c java_lang_Math.h
 
 java_lang_VMDouble.o: java_lang_VMDouble.c java_lang_VMDouble.h
 	gcc $(CFLAGS) -o $@ java_lang_VMDouble.c
+
+jdouble.o: jdouble.c jdouble.h
+	# no memset()/memcpy() calls for the loops: the library has no C library start-up
+	gcc $(CFLAGS) -fno-tree-loop-distribute-patterns -o $@ jdouble.c
 
 java_lang_VMFloat.o: java_lang_VMFloat.c java_lang_VMFloat.h
 	gcc $(CFLAGS) -o $@ java_lang_VMFloat.c

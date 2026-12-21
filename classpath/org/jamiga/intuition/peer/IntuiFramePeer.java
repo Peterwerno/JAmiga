@@ -19,7 +19,9 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
     public static final int WIN_FLAGS = org.jamiga.intuition.Window.WINDOW_FLAG_CLOSEGADGET |
                                         org.jamiga.intuition.Window.WINDOW_FLAG_DEPTHGADGET |
                                         org.jamiga.intuition.Window.WINDOW_FLAG_DRAGBAR |
-                                        org.jamiga.intuition.Window.WINDOW_FLAG_REPORTMOUSE;
+                                        org.jamiga.intuition.Window.WINDOW_FLAG_REPORTMOUSE |
+                                        // own layer inside the borders: the program cannot draw over them
+                                        org.jamiga.intuition.Window.WINDOW_FLAG_GIMMEZEROZERO;
     public static final int WIN_RESIZE= org.jamiga.intuition.Window.WINDOW_FLAG_SIZEBBOTTOM |
                                         org.jamiga.intuition.Window.WINDOW_FLAG_SIZEGADGET;
     public static final int WIN_EVENTS= org.jamiga.intuition.Window.WINDOW_EVENT_ACTIVEWINDOW |
@@ -32,6 +34,7 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
                                         org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE |
                                         org.jamiga.intuition.Window.WINDOW_EVENT_NEWSIZE |
                                         org.jamiga.intuition.Window.WINDOW_EVENT_REFRESH |
+                                        org.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY |
                                         org.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY;
     /** Stores the window title */
     String title;
@@ -45,11 +48,9 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
     /** Creates a new instance of IntuiFramePeer */
     public IntuiFramePeer(java.awt.Frame component) {
         super(component);
-        System.out.println("FramePeer.<init>");
         this.title = component.getTitle();
         if(this.title == null) this.title = "";
         this.menu = component.getMenuBar();
-        System.out.println("Created new IntuiFramePeer, title: " + this.title);
     }
     
     /**
@@ -83,12 +84,10 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * @return the state (int)
      */
     public int getState() {
-        System.out.println("FramePeer.getState");
         return 0;   // COME BACK !!!!
     }
     
     public void setIconImage(Image image) {
-        System.out.println("FramePeer.setIconImage");
         // COME BACK !!!!
     }
     
@@ -98,7 +97,6 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * @param r (Rectangle)
      */
     public void setMaximizedBounds(Rectangle r) {
-        System.out.println("FramePeer.setMaximizedBounds");
         this.maxBounds = r;
         if(win != null) {
             win.setMaxWidth((int)r.getWidth());
@@ -117,12 +115,9 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
         
         int menuCount = mb.getMenuCount();
         org.jamiga.intuition.Menu intuiMenu = new org.jamiga.intuition.Menu();
-        System.out.println("Menu Count: " + menuCount);
         for(int i=0; i<menuCount; i++) {
             java.awt.Menu currMenu = mb.getMenu(i);
-            System.out.println("menu #" + i + "is: " + currMenu.getLabel());
             org.jamiga.intuition.MenuItem intuiItem = new org.jamiga.intuition.MenuItem(currMenu.getLabel(), "", 0, 0);
-            System.out.println("menu #" + i + " is: " + currMenu.getLabel());
             for(int j=0; j<currMenu.getItemCount(); j++) {
                 java.awt.MenuItem currItem = currMenu.getItem(j);
                 intuiItem.addMenuItem(new org.jamiga.intuition.MenuItem(currItem.getLabel(), "", 0, 0));
@@ -149,7 +144,6 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * @param mb (MenuBar)
      */
     public void setMenuBar(MenuBar mb) {
-        System.out.println("FramePeer.setMenuBar");
         this.menu = mb;
         if(win != null) {
             if(mb != null)
@@ -165,7 +159,6 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * @param resizable (boolean)
      */
     public void setResizable(boolean resizable) {
-        System.out.println("FramePeer.setResizable");
         this.resizable = resizable;
         if(win != null) {
             // COME BACK !!!!
@@ -173,7 +166,6 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
     }
     
     public void setState(int state) {
-        System.out.println("FramePeer.setState");
         // COME BACK !!!!
     }
     
@@ -183,12 +175,33 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * @param title (String) the new title
      */
     public void setTitle(String title) {
-        System.out.println("FramePeer.setTitle");
         this.title = title;
         if(this.title == null) this.title = "";
         
         if(win != null) {
             win.setTitle(title);
         }
+    }
+
+    /**
+     * The window borders and title bar: the Graphics origin is the top
+     * left corner of the window, as in AWT. Before the window is open
+     * the usual sizes of the Workbench screen's font are assumed.
+     *
+     * @return the insets (Insets)
+     */
+    public Insets getInsets() {
+        if(win != null && win.getTopBorderWidth() > 0)
+            return new Insets(win.getTopBorderWidth(), win.getLeftBorderWidth(), win.getBottomBorderWidth(), win.getRightBorderWidth());
+        return assumedInsets();
+    }
+
+    /**
+     * The insets assumed before the window is open (the real ones depend
+     * on the screen font and the size gadget); the window is corrected to
+     * them when it opens
+     */
+    protected Insets assumedInsets() {
+        return new Insets(11, 4, resizable ? 10 : 2, 4);
     }
 }

@@ -29,6 +29,10 @@ set_cfg default_awt_peer_toolkit '"org.jamiga.intuition.peer.IntuiToolkit"'
 set_cfg JAVA_LANG_SYSTEM_EXPLICIT_INITIALIZATION false
 grep -nE "^ *[A-Za-z]+ [A-Za-z_]+ *=" "$CFG"
 
+# java.lang.reflect.Array: its natives are in the VM, there is no
+# javalangreflect.library (loading it printed "Cannot open Library")
+sed -i '/System.loadLibrary("javalangreflect");/d' "$CP/java/lang/reflect/Array.java"
+
 # java.io.PrintStream: every print() went PrintWriter -> encoder ->
 # ForwardStream -> PrintStream.write(), which flushed the whole chain before
 # and after each piece, so a println() made two console writes and about
@@ -117,6 +121,40 @@ rep("""    KeyboardFocusManager managerForCallingThread
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# java.awt.DefaultKeyboardFocusManager: key events only went to the
+# permanent focus owner, and a Window can never become one here, so a Frame
+# without focusable children (the usual game or canvas window) never got a
+# keyPressed(). Without a focus owner the key now goes to its source, the
+# window the peer posted it for.
+python3 - "$CP/java/awt/DefaultKeyboardFocusManager.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+old = """        Component focusOwner = getGlobalPermanentFocusOwner ();
+
+        if (focusOwner != null)
+          processKeyEvent (focusOwner, (KeyEvent) e);"""
+assert old in s
+s = s.replace(old, """        Component focusOwner = getGlobalPermanentFocusOwner ();
+        if (focusOwner == null && e.getSource () instanceof Component)
+          focusOwner = (Component) e.getSource ();
+
+        if (focusOwner != null)
+          processKeyEvent (focusOwner, (KeyEvent) e);""", 1)
+old = """    Component focusOwner = getGlobalPermanentFocusOwner ();
+
+    if (focusOwner != null)
+      redispatchEvent(focusOwner, e);"""
+assert old in s
+s = s.replace(old, """    Component focusOwner = getGlobalPermanentFocusOwner ();
+    if (focusOwner == null && e.getSource () instanceof Component)
+      focusOwner = (Component) e.getSource ();
+
+    if (focusOwner != null)
+      redispatchEvent(focusOwner, e);""", 1)
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 # java.awt.AWTKeyStroke: the static initializer filled a table of all
 # VK_ names by reflection over KeyEvent (getFields() and Field.get() for
 # 240 fields). On an A1200 that took 28 s, and every AWT program paid it
@@ -150,6 +188,165 @@ rep("Integer code = (Integer) vktable.get(token);", "Integer code = (Integer) ge
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# java.lang.VMString: intern() is native. The VM keeps one table for string
+# literals (ldc) and String.intern(), so "a" + "b" interned is the literal
+# "ab", as the JLS wants. (The reference version kept its own WeakHashMap
+# that the literals never got into.)
+python3 - "$CP/vm/reference/java/lang/VMString.java" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+new, n = re.subn(r"  static String intern\(String str\)\n  \{.*?\n    return str;\n  \}",
+                 "  static native String intern(String str);", s, flags=re.S)
+assert n == 1
+new = new.replace("  private static final WeakHashMap internTable = new WeakHashMap();\n", "")
+open(p, 'w', encoding='latin-1').write(new)
+PY
+
+# java.lang.VMThrowable: stack traces. The VM gives the frames as text
+# (nativeTrace(), "class method pc" per line); printStackTrace() shows them
+# as "at Class.method(pc 12)" (JAmiga keeps no line numbers). The reference
+# version had none at all.
+cat > "$CP/vm/reference/java/lang/VMThrowable.java" <<'JAVA'
+package java.lang;
+
+/** Stack traces for JAmiga, see ci/classpath.sh */
+final class VMThrowable
+{
+  private final String trace;
+
+  private VMThrowable(String trace)
+  {
+    this.trace = trace;
+  }
+
+  private static native String nativeTrace();
+
+  static VMThrowable fillInStackTrace(Throwable t)
+  {
+    String s = nativeTrace();
+    return s == null ? null : new VMThrowable(s);
+  }
+
+  StackTraceElement[] getStackTrace(Throwable t)
+  {
+    int n = 0;
+    for (int i = trace.indexOf('\n'); i >= 0; i = trace.indexOf('\n', i + 1))
+      n++;
+    StackTraceElement[] result = new StackTraceElement[n];
+    int start = 0;
+    for (int k = 0; k < n; k++)
+      {
+        int end = trace.indexOf('\n', start);
+        int a = trace.indexOf(' ', start);
+        int b = trace.indexOf(' ', a + 1);
+        String cls = trace.substring(start, a).replace('/', '.');
+        String method = trace.substring(a + 1, b);
+        result[k] = new StackTraceElement("pc " + trace.substring(b + 1, end), -1,
+                                          cls, method, false);
+        start = end + 1;
+      }
+    return result;
+  }
+}
+JAVA
+
+# java.lang.VMClassLoader: the boot class loader is the VM's class path.
+# loadClass() returned null (so Class.forName(name, init, null), e.g. in
+# ObjectInputStream, never found a class) and getResources() built file:
+# URLs, which threw an Error as there is no file: handler. Resources now
+# come from the class path as jres: URLs (org.jamiga.io.Resources), so
+# ResourceBundle, gnu.regexp and the locale data find their .properties.
+python3 - "$CP/vm/reference/java/lang/VMClassLoader.java" <<'PY2'
+import re, sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+new, n = re.subn(r"(  static final Class loadClass\(String name, boolean resolve\)\n    throws ClassNotFoundException\n  \{\n)    return null;\n",
+                 r"\1    try\n      {\n        return VMClass.forName(name);\n      }\n    catch (ClassNotFoundException e)\n      {\n        return null;\n      }\n", s)
+assert n == 1
+new, n = re.subn(r"(  static Enumeration getResources\(String name\)\n  \{\n).*?\n    return v.elements\(\);\n",
+                 r"\1    Vector v = new Vector();\n    URL url = org.jamiga.io.Resources.find(name);\n    if (url != null)\n      v.add(url);\n    return v.elements();\n", new, flags=re.S)
+assert n == 1
+open(p, 'w', encoding='latin-1').write(new)
+PY2
+
+# java.util.VMTimeZone: the reference version looked for /etc/timezone and
+# /etc/localtime, which on AmigaOS are paths in the parent directory. Only
+# TZ (ENV:TZ) and the javautil.library native are used now.
+python3 - "$CP/vm/reference/java/util/VMTimeZone.java" <<'PY2'
+import re, sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+new, n = re.subn(r"\n    // Try to parse /etc/timezone.\n.*?\n    // Try some system specific way\n",
+                 "\n    // Try some system specific way\n", s, flags=re.S)
+assert n == 1
+open(p, 'w', encoding='latin-1').write(new)
+PY2
+
+# java.io.File: AmigaOS paths. "Work:dir/file" is absolute (a volume or
+# assign before the colon), "/" at the start means the parent directory, so
+# user.dir and names are joined without a "/" after a colon ("Ram:" + "x"
+# is "Ram:x"; "Ram:/x" would be the parent of Ram:).
+python3 - "$CP/java/io/File.java" "$CP/vm/reference/java/io/VMFile.java" <<'PY2'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+def rep(old, new):
+    global s
+    assert old in s, old
+    s = s.replace(old, new, 1)
+# "Work:/x" would be the parent of a volume, which AmigaOS has not: it is
+# what programs get from user.dir + "/" + name, so it means "Work:x".
+rep("""  private String normalizePath(String p)
+  {
+""", """  private String normalizePath(String p)
+  {
+    for (int i = p.indexOf (":/"); i >= 0; i = p.indexOf (":/"))
+      p = p.substring (0, i + 1) + p.substring (i + 2);
+""")
+rep("""	    if (dirPath.charAt(dirPath.length() - 1) == separatorChar
+		|| name.length() == 0)""", """	    if (dirPath.charAt(dirPath.length() - 1) == separatorChar
+		|| dirPath.charAt(dirPath.length() - 1) == ':'
+		|| name.length() == 0)""")
+rep("""    else
+      return System.getProperty ("user.dir") + separatorChar + path;
+  }""", """    else
+      {
+        String dir = System.getProperty ("user.dir");
+        if (dir == null || dir.length() == 0)
+          return path;
+        char last = dir.charAt (dir.length() - 1);
+        if (last == ':' || last == separatorChar)
+          return dir + path;
+        return dir + separatorChar + path;
+      }
+  }""")
+rep("""    if (separatorChar == '/' && path.charAt (0) == '/')
+      {
+        prefix = "/";
+        nameSeqIndex = 1;
+      }""", """    if (path.indexOf (':') >= 0)
+      {
+        // AmigaOS: "Volume:" (or "Assign:")
+        nameSeqIndex = path.indexOf (':') + 1;
+        prefix = path.substring (0, nameSeqIndex);
+      }
+    else if (path.length () == 0)
+      return null;""")
+rep("""    else
+	return path.startsWith(separator);
+  }""", """    else
+	return path.indexOf(':') >= 0;
+  }""")
+open(p, 'w', encoding='latin-1').write(s)
+p = sys.argv[2]
+s = open(p, encoding='latin-1').read()
+rep("""	// FIXME: this only works on UNIX
+	return PlatformHelper.toCanonicalForm(path);""", """	// AmigaOS paths have no "." and ".." to resolve
+	return path;""")
+open(p, 'w', encoding='latin-1').write(s)
+PY2
+
 # Source roots: Classpath library, reference VM classes, JAmiga classes.
 SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
 OUT=$ROOT/classpath-build
@@ -163,8 +360,23 @@ if [ "${WITH_AWT:-0}" = 1 ]; then
   ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/intuition" -name "*.java") $(ls "$ROOT"/classpath/Test*.java)"
 fi
 ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/io" "$ROOT/classpath/org/jamiga/msg" -name "*.java") $ROOT/classpath/HelloWorld.java $ROOT/classpath/Bench.java"
+# Loaded by name: resource URLs, locale data (ResourceBundle) for English
+# and German, gnu.regexp (java.util.regex, String.split)
+ROOTS="$ROOTS $ROOT/classpath/gnu/java/net/protocol/jres/Handler.java"
+for f in LocaleInformation LocaleInformation_en LocaleInformation_en_US LocaleInformation_en_GB \
+         LocaleInformation_de LocaleInformation_de_DE LocaleInformation_de_AT LocaleInformation_de_CH \
+         Calendar Calendar_en Calendar_de; do
+  ROOTS="$ROOTS $CP/gnu/java/locale/$f.java"
+done
+ROOTS="$ROOTS $(ls "$CP"/java/util/regex/*.java)"
 javac -nowarn -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS 2>&1 | grep -v '^Note:' | tail -40
+# Resources read through ClassLoader.getResource()
+for r in gnu/regexp/MessagesBundle.properties java/util/iso3166.properties java/util/iso639.properties \
+         java/util/iso3166_de.properties java/util/iso639_de.properties; do
+  mkdir -p "$OUT/$(dirname "$r")"
+  cp "$CP/resource/$r" "$OUT/$r"
+done
 echo "classes: $(find "$OUT" -name '*.class' | wc -l), size: $(du -sh "$OUT" | cut -f1)"
 # The same classes in one uncompressed ZIP for the VM's default classpath
 # (classes.zip): needs no inflater, and the classic FFS allows only 30

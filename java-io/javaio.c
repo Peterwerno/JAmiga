@@ -342,6 +342,7 @@ static struct LibraryHeader * LIBFUNC LibInit(REG(a0, BPTR librarySegment), REG(
 	base->segList = librarySegment;
 	base->sysBase = (APTR)SysBase;
 
+	DOSBase = (struct DOSBase *)OpenLibrary("dos.library", 0);
 	MathIeeeDoubBasBase = (struct MathIeeeDoubBasBase *)OpenLibrary("mathieeedoubbas.library", 0);
 	MathIeeeDoubTransBase = (struct MathIeeeDoubTransBase *)OpenLibrary("mathieeedoubtrans.library", 0);
 	__MathIeeeDoubBasBase = MathIeeeDoubBasBase;
@@ -373,6 +374,7 @@ static BPTR LIBFUNC LibExpunge(REG(a6, struct LibraryHeader *base)) {
 
 	if(MathIeeeDoubTransBase) CloseLibrary((struct Library *)MathIeeeDoubTransBase);
 	if(MathIeeeDoubBasBase) CloseLibrary((struct Library *)MathIeeeDoubBasBase);
+	if(DOSBase) CloseLibrary((struct Library *)DOSBase);
 
 	DeleteLibrary(&base->libBase);
 
@@ -546,77 +548,77 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 	{
 		"java/io/VMFile",
 		"listRoots",
-		"()[Ljava/io/File",
+		"()[Ljava/io/File;",
 		&Java_java_io_VMFile_listRoots,
 		0
 	},
 
 /* Native methods of java.io.VMObjectStreamClass */
         {
-		"java/io/VMObjectStream",
+		"java/io/VMObjectStreamClass",
 		"hasClassInitializer",
 		"(Ljava/lang/Class;)Z",
 		&Java_java_io_VMObjectStreamClass_hasClassInitializer,
 		0
 	},
 	{
-		"java/io/VMObjectStream",
+		"java/io/VMObjectStreamClass",
 		"setBooleanNative",
 		"(Ljava/lang/reflect/Field;Ljava/lang/Object;Z)V",
 		&Java_java_io_VMObjectStreamClass_setBooleanNative,
 		0
 	},
 	{
-		"java/io/VMObjectStream",
+		"java/io/VMObjectStreamClass",
 		"setCharNative",
 		"(Ljava/lang/reflect/Field;Ljava/lang/Object;C)V",
 		&Java_java_io_VMObjectStreamClass_setCharNative,
 		0
 	},
 	{
-		"java/io/VMObjectStream",
+		"java/io/VMObjectStreamClass",
 		"setByteNative",
 		"(Ljava/lang/reflect/Field;Ljava/lang/Object;B)V",
 		&Java_java_io_VMObjectStreamClass_setByteNative,
 		0
 	},
 	{
-		"java/io/VMObjectStream",
+		"java/io/VMObjectStreamClass",
 		"setShortNative",
-		"(Ljava/lang/reflect/Field;Ljava/lang/Object;C)V",
+		"(Ljava/lang/reflect/Field;Ljava/lang/Object;S)V",
 		&Java_java_io_VMObjectStreamClass_setShortNative,
 		0
 	},
 	{
-		"java/io/VMObjectStream",
+		"java/io/VMObjectStreamClass",
 		"setIntNative",
 		"(Ljava/lang/reflect/Field;Ljava/lang/Object;I)V",
 		&Java_java_io_VMObjectStreamClass_setIntNative,
 		0
 	},
 	{
-		"java/io/VMObjectStream",
+		"java/io/VMObjectStreamClass",
 		"setLongNative",
 		"(Ljava/lang/reflect/Field;Ljava/lang/Object;J)V",
 		&Java_java_io_VMObjectStreamClass_setLongNative,
 		0
 	},
 	{
-		"java/io/VMObjectStream",
+		"java/io/VMObjectStreamClass",
 		"setFloatNative",
 		"(Ljava/lang/reflect/Field;Ljava/lang/Object;F)V",
 		&Java_java_io_VMObjectStreamClass_setFloatNative,
 		0
 	},
 	{
-		"java/io/VMObjectStream",
+		"java/io/VMObjectStreamClass",
 		"setDoubleNative",
 		"(Ljava/lang/reflect/Field;Ljava/lang/Object;D)V",
 		&Java_java_io_VMObjectStreamClass_setDoubleNative,
 		0
 	},
 	{
-		"java/io/VMObjectStream",
+		"java/io/VMObjectStreamClass",
 		"setObjectNative",
 		"(Ljava/lang/reflect/Field;Ljava/lang/Object;Ljava/lang/Object;)V",
 		&Java_java_io_VMObjectStreamClass_setObjectNative,

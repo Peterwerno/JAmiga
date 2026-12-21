@@ -33,6 +33,7 @@
 #include "config.h"
 #include "jni.h"
 #include "class.h"
+#include "java_lang_VMSystem.h"
 #include "vmprof.h"
 #include "bufread.h"
 #include "gc.h"
@@ -369,6 +370,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolStringContent));
 			if(!retVal->constPool[i].content) break;
 			((struct ConstPoolStringContent *)retVal->constPool[i].content)->stringIndex = readWordFromClass(&bufReader);
+			((struct ConstPoolStringContent *)retVal->constPool[i].content)->string = NULL;
 			len = 1;
 			break;
 
@@ -682,9 +684,16 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 					clazz->classVars[i].value.j = ((struct ConstPoolLongContent *)clazz->constPool[clazz->classVars[i].initValue].content)->longValue;
 					break;
 
-				case CONSTPOOL_TYPE_STRING:
-					// COME BACK !!!!
+				case CONSTPOOL_TYPE_STRING: {
+					struct ConstPoolStringContent *strCP = (struct ConstPoolStringContent *)clazz->constPool[clazz->classVars[i].initValue].content;
+					if(strCP && strCP->stringIndex > 0 && strCP->stringIndex < clazz->constPoolCount &&
+					   clazz->constPool[strCP->stringIndex].type == CONSTPOOL_TYPE_UTF8) {
+						if(!strCP->string)
+							strCP->string = InternString(env, (char *)clazz->constPool[strCP->stringIndex].content, NULL);
+						clazz->classVars[i].value.i = (unsigned long)strCP->string;
+					}
 					break;
+				}
 			}
 		}
 	}

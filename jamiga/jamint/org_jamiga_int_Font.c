@@ -44,6 +44,56 @@ extern struct GadToolsBase *GadToolsBase;
 extern struct DiskfontBase *DiskfontBase;
 extern struct GfxBase *GfxBase;
 
+/*
+ * Fonts opened through this library. They are closed when the last user
+ * closes jamint.library (VM exit), otherwise every run kept its fonts
+ * locked and AmigaOS could never free them again.
+ */
+#define JAMINT_MAX_FONTS 64
+static struct TextFont *openFonts[JAMINT_MAX_FONTS];
+
+static void RememberFont(struct TextFont *font) {
+    int i;
+    if(!font) return;
+    Forbid();
+    for(i=0; i<JAMINT_MAX_FONTS; i++) {
+        if(!openFonts[i]) {
+            openFonts[i] = font;
+            break;
+        }
+    }
+    Permit();
+    // Table full: the font stays open (as before)
+}
+
+static int ForgetFont(struct TextFont *font) {
+    int i, found = 0;
+    Forbid();
+    for(i=0; i<JAMINT_MAX_FONTS; i++) {
+        if(openFonts[i] == font) {
+            openFonts[i] = NULL;
+            found = 1;
+            break;
+        }
+    }
+    Permit();
+    return found;
+}
+
+/**
+ * Closes all fonts still open (called by LibClose when the open count
+ * drops to zero)
+ */
+void JamintCloseAllFonts(void) {
+    int i;
+    for(i=0; i<JAMINT_MAX_FONTS; i++) {
+        if(openFonts[i]) {
+            CloseFont(openFonts[i]);
+            openFonts[i] = NULL;
+        }
+    }
+}
+
 /**
  * This method creates a list of all available fonts
  *
@@ -124,6 +174,7 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Font_nativeOpenFont(JNIEnv *env
     txtAtt.ta_Flags = flags;
 
     font = OpenFont(&txtAtt);
+    RememberFont(font);
 
     (*env)->ReleaseStringUTFChars(env, name, txtAtt.ta_Name);
 
@@ -155,6 +206,7 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Font_nativeOpenDiskFont(JNIEnv 
     txtAtt.ta_Flags = flags;
 
     font = OpenDiskFont(&txtAtt);
+    RememberFont(font);
 
     (*env)->ReleaseStringUTFChars(env, name, txtAtt.ta_Name);
 
@@ -173,7 +225,9 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Font_nativeOpenDiskFont(JNIEnv 
  * @param textFontPtr (jint) the pointer
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Font_nativeCloseFont(JNIEnv *env, jclass clazz, jint textFontPtr) {
-    //CloseFont((struct TextFont *)textFontPtr);
+    // Only fonts this library opened (and only once)
+    if(textFontPtr && ForgetFont((struct TextFont *)textFontPtr))
+        CloseFont((struct TextFont *)textFontPtr);
 }
 
 

@@ -90,7 +90,7 @@ void RunMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame
 
 			// If still null, raise exception here
 			if(!method->address) {
-Printf("runtime.exception.1\n");
+JA_DEBUGTRACE("runtime.exception.1\n");
 				RaiseException(env, "java/lang/UnsatisfiedLinkError", NULL);
 //                                printf("Native method not found: %s %s%s\n", clInfo->className, method->name, method->type);
                                 frame->prev = prev;
@@ -226,6 +226,7 @@ struct MethodFrame *CreateNewFrame(JNIEnv *env, struct MethodInfo *methodInfo) {
     retVal->ownHandle = h;
     retVal->runningMethod = methodInfo;
     retVal->prev = thrd->currentFrame;
+    retVal->caller = retVal->prev;
     retVal->flags = 0;
     retVal->pc = 0;
     retVal->stackPointer = 0;
@@ -441,6 +442,28 @@ asm (
     "   BEQ CJNIMres64      ;\n"
     "   CMPI.B #'J', D6     ;\n"
     "   BEQ CJNIMres64      ;\n"
+    // C functions returning jboolean/jbyte/jchar/jshort leave the upper
+    // bits of D0 undefined: extend to the 32 bit Java stack slot
+    "   CMPI.B #'Z', D6     ;\n"
+    "   BEQ CJNIMzero8      ;\n"
+    "   CMPI.B #'B', D6     ;\n"
+    "   BEQ CJNIMsign8      ;\n"
+    "   CMPI.B #'C', D6     ;\n"
+    "   BEQ CJNIMzero16     ;\n"
+    "   CMPI.B #'S', D6     ;\n"
+    "   BNE CJNIMres32      ;\n"
+    "   EXT.L D0            ;\n"
+    "   JMP CJNIMres32      ;\n"
+    "CJNIMsign8:            ;\n"
+    "   EXT.W D0            ;\n"
+    "   EXT.L D0            ;\n"
+    "   JMP CJNIMres32      ;\n"
+    "CJNIMzero8:            ;\n"
+    "   ANDI.L #255, D0     ;\n"
+    "   JMP CJNIMres32      ;\n"
+    "CJNIMzero16:           ;\n"
+    "   ANDI.L #65535, D0   ;\n"
+    "CJNIMres32:            ;\n"
     "   MOVE.L 24(A5), A1   ;\n"
     "   MOVE.L D0, (A1)     ;\n"
     "   MOVE.L 36(A5), A1   ;\n"

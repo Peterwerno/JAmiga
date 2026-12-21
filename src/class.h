@@ -81,6 +81,7 @@
 #define CLASS_STATUS_INITIALIZED 	0x0002
 #define CLASS_STATUS_FINALIZED		0x0004
 #define CLASS_STATUS_ININITIALIZER      0x0008
+#define CLASS_STATUS_APPCLASS		0x0010	/* loaded from the application class path (not classes.zip) */
 
 // Structures for the constant pool
 
@@ -105,6 +106,7 @@ struct ConstPoolRefContent {		// Structure for constPool Reference entries
 
 struct ConstPoolStringContent {
 	unsigned short stringIndex;
+	void *string;	/* the interned String (jstring), once ldc made it */
 };
 
 struct ConstPoolIntegerContent {

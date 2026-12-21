@@ -711,7 +711,9 @@ void StopAllTasks(struct JNIInvokeInterface *vm) {
             thrd = (struct VMThread *)heap->entryList[i].address;
 
 //            if(thrd->systemTask != current) {
+#ifdef JAMIGA_DEBUG
                 Printf("Need to stop task: %lx\n", (int)thrd->systemTask);
+#endif
 /*                env = thrd->env;
                 excCl = (*env)->FindClass(env, "java/lang/Error");
                 method = (*env)->GetMethodID(env, excCl, "<init>", "()V");
@@ -795,6 +797,54 @@ void WaitForAllTasks(struct JNIInvokeInterface *vm) {
 }
 
 /**
+ * Waits after main() until only daemon threads are left, as Java does:
+ * an AWT program whose main() only opens a window keeps running until
+ * System.exit(). Daemon threads are stopped later by StopAllTasks().
+ *
+ * @param env (JNIEnv *) the main thread's environment
+ */
+void WaitForUserThreads(JNIEnv *env) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct JavaHeapDescriptor *heap = (*vm)->reserved0;
+    struct Task *current = FindTask(NULL);
+    struct VMThread *thrd;
+    jclass thrClass;
+    jfieldID daemonField;
+    jobject threads[32];
+    int i, n, busy;
+
+    thrClass = (*env)->FindClass(env, "java/lang/Thread");
+    daemonField = thrClass ? (*env)->GetFieldID(env, thrClass, "daemon", "Z") : 0;
+    if(!daemonField) {
+        (*env)->ExceptionClear(env);
+        WaitForAllTasks(*vm);
+        return;
+    }
+
+    for(;;) {
+        busy = 0;
+        n = 0;
+        JAmigaLock(&(heap->lock));
+        for(i=0; i<heap->entryCount; i++) {
+            if(heap->entryList[i].status & MEM_STATUS_THREAD) {
+                thrd = (struct VMThread *)heap->entryList[i].address;
+                if(!thrd || thrd->systemTask == current) continue;
+                if(!thrd->javaThread || n >= 32) busy = 1;   // still starting
+                else threads[n++] = thrd->javaThread;
+            }
+        }
+        JAmigaUnlock(&(heap->lock));
+
+        for(i=0; i<n && !busy; i++)
+            if(!(*env)->GetBooleanField(env, threads[i], daemonField)) busy = 1;
+        (*env)->ExceptionClear(env);
+        if(!busy) return;
+        JaCheckExitRequest();   // System.exit() in another thread
+        Delay(10);
+    }
+}
+
+/**
  * This method creates a JNI Environment for garbage collection
  *
  * @param vm (JavaVM *)
@@ -827,6 +877,7 @@ JNIEnv *CreateEnvironment(JavaVM *vm) {
     thrd->interrupted = JNI_FALSE;
     thrd->next = NULL;
     thrd->frameCacheCount = 0;
+    thrd->exitJump = NULL;
 
     (*retVal)->reserved1 = (void *)thrd;
 
@@ -863,7 +914,9 @@ void CallFinalizersForExit(JNIEnv *env) {
     jclass cls = (*env)->FindClass(env, "java/lang/Object");
     jmethodID method = (*env)->GetMethodID(env, cls, "finalize", "()V");
 
+#ifdef JAMIGA_DEBUG
     Printf("In Final GC\n");
+#endif
     inGC = 1;
 
     for (i=0; i<heap->entryCount; i++) {
@@ -1068,6 +1121,9 @@ static void RunGCInner(JNIEnv *env) {
                     TagAsReached(heap, (struct JavaHeapEntry *)frame->stack[j]);
             }
         }
+        // Objects that always stay (interned strings) keep what they refer to
+        if((heap->entryList[i].status & (MEM_STATUS_ALWAYSREACHED | MEM_STATUS_OBJECT)) == (MEM_STATUS_ALWAYSREACHED | MEM_STATUS_OBJECT))
+            TagAsReached(heap, &heap->entryList[i]);
         if(heap->entryList[i].status & MEM_STATUS_THREAD) {
             thrd = (struct VMThread *)heap->entryList[i].address;
             if(IsHeapEntry(heap, (int)thrd->javaThread)) {

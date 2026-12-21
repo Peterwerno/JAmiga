@@ -1,0 +1,9 @@
+// BeanShell-Skript für JAmiga: java -cp Programs/bsh-1.3.0.jar bsh.Interpreter Programs/hallo.bsh
+print("Hallo aus BeanShell");
+int fak(int n) { return n <= 1 ? 1 : n * fak(n - 1); }
+for (i = 1; i <= 10; i++)
+    print(i + "! = " + fak(i));
+liste = new java.util.ArrayList();
+liste.add("Amiga"); liste.add("Java"); liste.add("BeanShell");
+java.util.Collections.sort(liste);
+print("Sortiert: " + liste);

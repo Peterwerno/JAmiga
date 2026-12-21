@@ -213,7 +213,8 @@ void JAmiga_java_lang_VMClass_getComponentType(JNIEnv *env, struct MethodFrame *
                 break;
 
             case 'L':
-                subtype = &clInfo->className[1];
+                // "[Ljava/lang/Object;" -> "java/lang/Object"
+                subtype = &clInfo->className[2];
                 len = 0;
                 while (*subtype && (*subtype != ';')) {
                     len++;
@@ -221,7 +222,7 @@ void JAmiga_java_lang_VMClass_getComponentType(JNIEnv *env, struct MethodFrame *
                 }
                 subtype = OSAllocMemory(len+2);
                 if(subtype) {
-                    for (i=0; i<len; i++) subtype[i] = clInfo->className[i+1];
+                    for (i=0; i<len; i++) subtype[i] = clInfo->className[i+2];
                     subtype[len] = 0;
                     retVal = (*env)->FindClass(env, subtype);
                     OSFreeMemory(subtype);
@@ -629,8 +630,21 @@ void JAmiga_java_lang_VMClass_getClassLoader(JNIEnv *env, struct MethodFrame *fr
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
     jclass cls = (jclass)frame->locals[0];
     struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls);
+    jobject loader = clInfo ? (jobject)clInfo->loader : NULL;
 
-    frame->stack[frame->stackPointer++] = (unsigned long)clInfo->loader;
+    // Application classes (see MarkAppClass in jnienv.c) answer with the
+    // system class loader, as on other VMs
+    if(!loader && clInfo && (clInfo->status & CLASS_STATUS_APPCLASS)) {
+        jclass clCls = (*env)->FindClass(env, "java/lang/ClassLoader");
+        jmethodID mid = clCls ? (*env)->GetStaticMethodID(env, clCls, "getSystemClassLoader", "()Ljava/lang/ClassLoader;") : NULL;
+        if(mid) {
+            // Not kept in clInfo->loader: classes are looked up by name
+            // and loader, and these stay boot loader classes to the VM
+            loader = (*env)->CallStaticObjectMethod(env, clCls, mid);
+            if((*env)->ExceptionOccurred(env)) loader = NULL;
+        }
+    }
+    frame->stack[frame->stackPointer++] = (unsigned long)loader;
 }
 
 /**

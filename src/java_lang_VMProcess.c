@@ -50,7 +50,7 @@ void JAmiga_java_lang_VMProcess_nativeSpawn(JNIEnv *env, struct MethodFrame *fra
     jmethodID methodID = (*env)->GetMethodID(env, excCl, "<init>", "()V");
     jthrowable exc = (*env)->NewObject(env, excCl, methodID);
 
-Printf("java.lang.VMProcess.exception.1\n");
+JA_DEBUGTRACE("java.lang.VMProcess.exception.1\n");
     (*env)->Throw(env, exc);
 }
 

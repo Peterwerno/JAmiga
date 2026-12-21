@@ -30,6 +30,9 @@
 
 #include <proto/intuition.h>
 #include <proto/graphics.h>
+#include <graphics/gfxmacros.h>
+#include <graphics/rastport.h>
+#include <graphics/layers.h>
 #include <proto/exec.h>
 
 #include "jni.h"
@@ -262,20 +265,58 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeSetFont(JNIEnv *
     SetFont((struct RastPort *)rastPortPtr, (struct TextFont *)textFontPtr);
 }
 
+/*
+ * Area fill (AreaMove/AreaDraw/AreaEllipse/AreaEnd). Each fill gets its
+ * own AreaInfo, vector buffer and TmpRas, installed in the RastPort from
+ * nativeAreaInit() to nativeReleaseAreaBuffer(); the previous ones are
+ * put back then. The TmpRas is as large as the layer (or bitmap): the
+ * Java side clips the shapes to it, so AreaEnd() never needs more.
+ */
+/* 16 x 16 bit multiply without libnix's __mulsi3: in a library that
+ * would call utility.library through an unset UtilityBase */
+static ULONG Mul16(UWORD a, UWORD b) {
+    ULONG r = a;
+#if defined(__mc68000__) || defined(__m68k__)
+    __asm__("mulu.w %1,%0" : "+d"(r) : "d"(b));
+#else
+    r *= b;
+#endif
+    return r;
+}
+
+struct JamAreaBuffer {
+    struct AreaInfo ai;
+    struct TmpRas tr;
+    struct RastPort *rp;
+    struct AreaInfo *oldAreaInfo;
+    struct TmpRas *oldTmpRas;
+    WORD *vectors;
+    PLANEPTR plane;
+    UWORD planeWidth, planeHeight;
+};
+
 /**
- * This method releases a previously allocated area buffer
+ * This method releases an area buffer and puts back the RastPort's
+ * previous AreaInfo and TmpRas
  *
  * Class:   org_jamiga_int_RastPort
  * Method:  nativeReleaseAreaBuffer
  * Type:    (I)V
- * STATIC METHOD
  *
  * @param env (JNIEnv *) the environment
  * @param clazz (jclass) the RastPort class
  * @param areaBuffer (jint) a pointer to the buffer
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeReleaseAreaBuffer(JNIEnv *env, jclass clazz, jint areaBuffer) {
-//    if(areaBuffer) FreeVec((unsigned short *)areaBuffer);
+    struct JamAreaBuffer *ab = (struct JamAreaBuffer *)areaBuffer;
+    if(!ab) return;
+    if(ab->rp && ab->rp->AreaInfo == &ab->ai) {
+        ab->rp->AreaInfo = ab->oldAreaInfo;
+        ab->rp->TmpRas = ab->oldTmpRas;
+    }
+    if(ab->plane) FreeRaster(ab->plane, ab->planeWidth, ab->planeHeight);
+    if(ab->vectors) FreeVec(ab->vectors);
+    FreeVec(ab);
 }
 
 /**
@@ -289,29 +330,47 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeReleaseAreaBuffe
  * @param env (JNIEnv *) the environment
  * @param clazz (jclass) the RastPort class
  * @param rastPortPtr (jint) a pointer to the rastport
- * @param size (jint) the size of the buffer
- * @return the buffer
+ * @param size (jint) the number of vectors
+ * @return the buffer (0 when out of memory)
  */
 JNIEXPORT jint JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaInit(JNIEnv *env, jclass clazz, int rastPortPtr, int size) {
     struct RastPort *rp = (struct RastPort *)rastPortPtr;
-//    unsigned short *buffer = AllocVec(sizeof(short) * 5 * size, MEMF_PUBLIC);
+    struct JamAreaBuffer *ab;
+    int w, h;
 
-//    if(!buffer) return 0;
+    if(!rp || size < 1) return 0;
+    if(rp->Layer) {
+        w = rp->Layer->bounds.MaxX - rp->Layer->bounds.MinX + 1;
+        h = rp->Layer->bounds.MaxY - rp->Layer->bounds.MinY + 1;
+    }
+    else if(rp->BitMap) {
+        w = GetBitMapAttr(rp->BitMap, BMA_WIDTH);
+        h = GetBitMapAttr(rp->BitMap, BMA_HEIGHT);
+    }
+    else return 0;
+    if(w < 1 || h < 1) return 0;
 
-    // Alloc memory first
-/*    if(!rp->AreaInfo) {
-        rp->AreaInfo = AllocVec(sizeof(struct AreaInfo), MEMF_PUBLIC);
-        if(!rp->AreaInfo) {
-            FreeVec(buffer);
-            return 0;
-        }
-    }*/
-
-    // Now initialize area structure
-/*    InitArea(rp->AreaInfo, buffer, size);
-
-    return (jint)buffer; */
-    return 1;
+    ab = AllocVec(sizeof(struct JamAreaBuffer), MEMF_PUBLIC | MEMF_CLEAR);
+    if(!ab) return 0;
+    // AreaEllipse needs 2 entries, AreaEnd one more: 5 bytes per vector
+    ab->vectors = AllocVec(((size + 4) << 2) + (size + 4) + 4, MEMF_PUBLIC | MEMF_CLEAR);
+    ab->plane = AllocRaster(w, h);
+    if(!ab->vectors || !ab->plane) {
+        if(ab->plane) FreeRaster(ab->plane, w, h);
+        if(ab->vectors) FreeVec(ab->vectors);
+        FreeVec(ab);
+        return 0;
+    }
+    ab->planeWidth = w;
+    ab->planeHeight = h;
+    InitArea(&ab->ai, ab->vectors, size + 4);
+    InitTmpRas(&ab->tr, ab->plane, Mul16(h, ((w + 15) >> 3) & 0xFFFE));   // RASSIZE(w, h)
+    ab->rp = rp;
+    ab->oldAreaInfo = rp->AreaInfo;
+    ab->oldTmpRas = rp->TmpRas;
+    rp->AreaInfo = &ab->ai;
+    rp->TmpRas = &ab->tr;
+    return (jint)ab;
 }
 
 /**
@@ -320,17 +379,10 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaInit(JNIEnv 
  * Class:   org_jamiga_int_RastPort
  * Method:  nativeAreaMove
  * Type:    (III)V
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the RastPort class
- * @param rastPortPtr (jint) a pointer to the rastport
- * @param x (jint) the x coordinate
- * @param y (jint) the y coordinate
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaMove(JNIEnv *env, jclass clazz, jint rastPortPtr, jint x, jint y) {
     struct RastPort *rp = (struct RastPort *)rastPortPtr;
-
-//    AreaMove(rp, x, y);
+    if(rp->AreaInfo) AreaMove(rp, x, y);
 }
 
 /**
@@ -339,17 +391,10 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaMove(JNIEnv 
  * Class:   org_jamiga_int_RastPort
  * Method:  nativeAreaDraw
  * Type:    (III)V
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the RastPort class
- * @param rastPortPtr (jint) a pointer to the rastport
- * @param x (jint) the x coordinate
- * @param y (jint) the y coordinate
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaDraw(JNIEnv *env, jclass clazz, jint rastPortPtr, jint x, jint y) {
     struct RastPort *rp = (struct RastPort *)rastPortPtr;
-
-//    AreaDraw(rp, x, y);
+    if(rp->AreaInfo) AreaDraw(rp, x, y);
 }
 
 /**
@@ -358,19 +403,10 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaDraw(JNIEnv 
  * Class:   org_jamiga_int_RastPort
  * Method:  nativeAreaEllipse
  * Type:    (IIIII)V
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the RastPort class
- * @param rastPortPtr (jint) a pointer to the rastport
- * @param x (jint) the x coordinate
- * @param y (jint) the y coordinate
- * @param radX (jint) the x radius
- * @param radY (jint) the y radius
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaEllipse(JNIEnv *env, jclass clazz, jint rastPortPtr, jint x, jint y, jint radX, jint radY) {
     struct RastPort *rp = (struct RastPort *)rastPortPtr;
-
-//    AreaEllipse(rp, x, y, radX, radY);
+    if(rp->AreaInfo) AreaEllipse(rp, x, y, radX, radY);
 }
 
 /**
@@ -379,15 +415,10 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaEllipse(JNIE
  * Class:   org_jamiga_int_RastPort
  * Method:  nativeAreaEnd
  * Type:    (I)V
- *
- * @param env (JNIEnv *) the environment
- * @param clazz (jclass) the RastPort class
- * @param rastPortPtr (jint) a pointer to the rastport
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeAreaEnd(JNIEnv *env, jclass clazz, jint rastPortPtr) {
     struct RastPort *rp = (struct RastPort *)rastPortPtr;
-
-//    AreaEnd(rp);
+    if(rp->AreaInfo && rp->TmpRas) AreaEnd(rp);
 }
 
 

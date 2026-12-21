@@ -135,6 +135,8 @@ int JAmigaUnlock(JAMIGALOCK *lock) {
 }
 
 #ifndef LOCK_PTHREAD
+void JaCheckExitRequest(void);   /* java_lang_VMRuntime.c */
+
 /**
  * Waits on a lock until JAmigaNotify/NotifyAll, an interrupt (CTRL-E) or,
  * if milliseconds >= 0, a timeout from timer.device. The calling task
@@ -227,6 +229,8 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 	SetSignal(0L, SIGBREAKF_CTRL_F);
 	if(sig & SIGBREAKF_CTRL_E) {
 		SetSignal(0L, SIGBREAKF_CTRL_E);
+		// main sleeping or waiting while another thread called System.exit()
+		JaCheckExitRequest();
 		return LOCK_INTERRUPTED;
 	}
 	return LOCK_OK;

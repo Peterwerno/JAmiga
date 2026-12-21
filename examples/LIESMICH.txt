@@ -1,0 +1,30 @@
+JAmiga - Beispielprogramme
+==========================
+
+So startest du ein Programm (in der Shell):
+
+  1. CD SYS:Programs
+  2. Den Namen eintippen, z.B.  TicTacToe  und Return drücken
+
+Der erste Start dauert ein paar Sekunden (die VM lädt die Klassen).
+
+Spiele und Grafik (Fenster schliessen = Programm beenden):
+  TicTacToe     Feld anklicken, die Amiga antwortet mit O
+  Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
+  Schlange      Cursortasten oder W A S D, Leertaste = neues Spiel
+
+Programme in der Shell:
+  Rechner       Taschenrechner, z.B.  2*(3+4)^2  oder  x = sqrt(2)
+                leere Zeile beendet
+  Woerter       zählt die Wörter in lizenz.txt
+  Sprachtest    prüft Java-Sprachfunktionen (ok/FEHLER je Zeile)
+  Bibliothek    prüft die Klassenbibliothek
+  JUnitTest     JUnit 3.8.1 testet den Rechner
+  BeanShell     startet das BeanShell-Skript hallo.bsh
+  Rhino         startet das JavaScript hallo.js
+  SciMark       Benchmark, dauert einige Minuten
+
+Diese Kurzbefehle sind kleine Skripte. Wer Java direkt aufrufen
+will, sieht mit  Type TicTacToe  wie es geht, z.B.:
+  SYS:java -cp SYS:Programs/examples.jar TicTacToe
+(Mehrere JARs im Klassenpfad werden mit Komma getrennt.)

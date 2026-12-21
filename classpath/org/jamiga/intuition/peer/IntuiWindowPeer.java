@@ -96,6 +96,12 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 this.notifyAll();
             }
             if(!opened) return;
+            // The program planned its layout with the insets known before
+            // the window was open; keep the inner size it asked for
+            fitToInsets();
+            syncBounds();
+            // The window is new: let the component draw itself
+            queue.postEvent(new PaintEvent(component, PaintEvent.PAINT, new Rectangle(0, 0, width, height)));
             
             while(!stopping) {
                 try {
@@ -121,6 +127,13 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                     
                     int type = msg.getMessageType();
                     int code = msg.getCode();
+                    int mouseX = 0, mouseY = 0, qualifier = 0;
+                    try {
+                        mouseX = msg.getMouseX();
+                        mouseY = msg.getMouseY();
+                        qualifier = msg.getQualifier();
+                    }
+                    catch (Exception e) {}
                     
                     // Reply first, the event is handled by the dispatch thread
                     try {
@@ -129,10 +142,11 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                     catch (Exception e) {}
                     
                     try {
-                        handleMessage(type, code);
+                        handleMessage(type, code, mouseX, mouseY, qualifier);
                     }
                     catch (Exception e) {
                         System.out.println("JAmiga: window event failed: " + e);
+                        e.printStackTrace(System.out);
                     }
                 }
             }
@@ -155,8 +169,11 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
          *
          * @param type (int) the IDCMP class
          * @param code (int) the IDCMP code
+         * @param mouseX (int) mouse position in the window
+         * @param mouseY (int)
+         * @param qualifier (int) shift, alt, control and mouse button state
          */
-        void handleMessage(int type, int code) {
+        void handleMessage(int type, int code, int mouseX, int mouseY, int qualifier) {
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_ACTIVEWINDOW) != 0) {
                 queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_ACTIVATED));
             }
@@ -182,13 +199,127 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             }
             
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_NEWSIZE) != 0) {
-                win.updateCoordinates();
-                queue.postEvent(new ComponentEvent(component, ComponentEvent.COMPONENT_RESIZED));
+                // The user resized the window: new bounds for the component
+                // (Component.setBounds sends COMPONENT_RESIZED), then lay
+                // out, clear and draw everything again
+                syncBounds();
+                // (one event: a separate PaintEvent could be merged with
+                // one still waiting in the queue, before the clearing)
+                queue.postEvent(new InvocationEvent(component, new Runnable() {
+                    public void run() {
+                        component.validate();
+                        Graphics g = component.getGraphics();
+                        if(g != null) {
+                            try {
+                                Insets in = getInsets();
+                                g.clearRect(in.left, in.top, component.getWidth() - in.left - in.right,
+                                            component.getHeight() - in.top - in.bottom);
+                                component.paint(g);
+                            }
+                            finally {
+                                g.dispose();
+                            }
+                        }
+                    }
+                }));
+            }
+            else if((type & org.jamiga.intuition.Window.WINDOW_EVENT_CHANGEWINDOW) != 0) {
+                syncBounds();       // moved
             }
             
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY) != 0) {
-                queue.postEvent(new KeyEvent(component, KeyEvent.KEY_TYPED, System.currentTimeMillis(), 0, KeyEvent.VK_UNDEFINED, (char)code));
+                char c = (char)(code & 0xFF);
+                int vk = KeyEvent.VK_UNDEFINED;
+                if(c >= 'a' && c <= 'z') vk = c - 'a' + KeyEvent.VK_A;
+                else if((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ') vk = c;
+                else if(c == 13) { vk = KeyEvent.VK_ENTER; c = '\n'; }
+                else if(c == 8) vk = KeyEvent.VK_BACK_SPACE;
+                else if(c == 27) vk = KeyEvent.VK_ESCAPE;
+                else if(c == 9) vk = KeyEvent.VK_TAB;
+                long when = System.currentTimeMillis();
+                int mods = modifiers(qualifier);
+                queue.postEvent(new KeyEvent(component, KeyEvent.KEY_PRESSED, when, mods, vk, c));
+                queue.postEvent(new KeyEvent(component, KeyEvent.KEY_TYPED, when, mods, KeyEvent.VK_UNDEFINED, c));
+                queue.postEvent(new KeyEvent(component, KeyEvent.KEY_RELEASED, when, mods, vk, c));
             }
+            
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY) != 0 && (code & 0x80) == 0) {
+                // Keys without a character (VANILLAKEY has the others)
+                int vk = KeyEvent.VK_UNDEFINED;
+                switch(code) {
+                    case 0x4C: vk = KeyEvent.VK_UP; break;
+                    case 0x4D: vk = KeyEvent.VK_DOWN; break;
+                    case 0x4E: vk = KeyEvent.VK_RIGHT; break;
+                    case 0x4F: vk = KeyEvent.VK_LEFT; break;
+                    case 0x5F: vk = KeyEvent.VK_HELP; break;
+                    default:
+                        if(code >= 0x50 && code <= 0x59) vk = KeyEvent.VK_F1 + (code - 0x50);
+                }
+                if(vk != KeyEvent.VK_UNDEFINED) {
+                    long when = System.currentTimeMillis();
+                    queue.postEvent(new KeyEvent(component, KeyEvent.KEY_PRESSED, when, modifiers(qualifier), vk, KeyEvent.CHAR_UNDEFINED));
+                    queue.postEvent(new KeyEvent(component, KeyEvent.KEY_RELEASED, when, modifiers(qualifier), vk, KeyEvent.CHAR_UNDEFINED));
+                }
+            }
+            
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS) != 0) {
+                // IECODE_LBUTTON 0x68, RBUTTON 0x69, MBUTTON 0x6A; +0x80 = released
+                int button = code & 0x7F;
+                int mods = modifiers(qualifier);
+                if(button == 0x68) mods |= InputEvent.BUTTON1_MASK;
+                else if(button == 0x69) mods |= InputEvent.BUTTON3_MASK;
+                else if(button == 0x6A) mods |= InputEvent.BUTTON2_MASK;
+                else return;
+                long when = System.currentTimeMillis();
+                if((code & 0x80) == 0) {
+                    pressedButton = button;
+                    queue.postEvent(new MouseEvent(component, MouseEvent.MOUSE_PRESSED, when, mods, mouseX, mouseY, 1, button == 0x69));
+                }
+                else {
+                    queue.postEvent(new MouseEvent(component, MouseEvent.MOUSE_RELEASED, when, mods, mouseX, mouseY, 1, false));
+                    if(pressedButton == button)
+                        queue.postEvent(new MouseEvent(component, MouseEvent.MOUSE_CLICKED, when, mods, mouseX, mouseY, 1, false));
+                    pressedButton = 0;
+                }
+            }
+            
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE) != 0) {
+                // Only for programs that listen: REPORTMOUSE sends a lot
+                if(component.getMouseMotionListeners().length > 0) {
+                    int id = (pressedButton != 0) ? MouseEvent.MOUSE_DRAGGED : MouseEvent.MOUSE_MOVED;
+                    queue.postEvent(new MouseEvent(component, id, System.currentTimeMillis(), modifiers(qualifier), mouseX, mouseY, 0, false));
+                }
+            }
+            
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_REFRESH) != 0) {
+                queue.postEvent(new PaintEvent(component, PaintEvent.PAINT, new Rectangle(0, 0, width, height)));
+            }
+        }
+        
+        /** Gives the component the window's real position and size */
+        void syncBounds() {
+            win.updateCoordinates();
+            int nx = win.getX(), ny = win.getY(), nw = win.getWidth(), nh = win.getHeight();
+            IntuiWindowPeer.this.x = nx;
+            IntuiWindowPeer.this.y = ny;
+            IntuiWindowPeer.this.width = nw;
+            IntuiWindowPeer.this.height = nh;
+            if(component.getX() != nx || component.getY() != ny ||
+               component.getWidth() != nw || component.getHeight() != nh)
+                component.setBounds(nx, ny, nw, nh);
+        }
+
+        /** The mouse button held down (IECODE without the up bit), 0 = none */
+        int pressedButton;
+        
+        /** AWT modifiers from an Intuition qualifier */
+        int modifiers(int qualifier) {
+            int m = 0;
+            if((qualifier & 0x0003) != 0) m |= InputEvent.SHIFT_MASK;      // left/right shift
+            if((qualifier & 0x0008) != 0) m |= InputEvent.CTRL_MASK;       // control
+            if((qualifier & 0x0030) != 0) m |= InputEvent.ALT_MASK;        // left/right alt
+            if((qualifier & 0x00C0) != 0) m |= InputEvent.META_MASK;       // left/right Amiga
+            return m;
         }
         
         /**
@@ -210,7 +341,6 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
     /** Creates a new instance of IntuiWindowPeer */
     public IntuiWindowPeer(java.awt.Window component) {
         super(component);
-        System.out.println("WindowPeer.<init>");
     }
     
     /**
@@ -255,6 +385,34 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         }
     }
     
+    /** The insets the program could see before the window was open */
+    protected Insets assumedInsets() {
+        return new Insets(0, 0, 0, 0);
+    }
+
+    /**
+     * Grows or shrinks the new window by the difference between its real
+     * borders and the assumed ones, so the inner size is what the program
+     * planned (Intuition limits it to the screen).
+     */
+    void fitToInsets() {
+        Insets a = assumedInsets();
+        Insets r = getInsets();
+        int dw = (r.left + r.right) - (a.left + a.right);
+        int dh = (r.top + r.bottom) - (a.top + a.bottom);
+        if(dw != 0 || dh != 0) {
+            win.updateCoordinates();
+            win.setBox(win.getX(), win.getY(), win.getWidth() + dw, win.getHeight() + dh);
+            // ChangeWindowBox() is done later by Intuition: wait a moment
+            // for the new size (the NEWSIZE message follows as well)
+            for(int i = 0; i < 25; i++) {
+                win.updateCoordinates();
+                if(win.getWidth() != width || win.getHeight() != height) break;
+                try { Thread.sleep(20); } catch (InterruptedException ie) { break; }
+            }
+        }
+    }
+
     /**
      * Changes the size of the window
      *
@@ -264,14 +422,12 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
      * @param height (int)
      */
     public void setBounds(int x, int y, int width, int height) {
-        System.out.println("WindowPeer.setBounds");
         super.setBounds(x, y, width, height);
-        if(win != null) {
-            win.setX(x);
-            win.setY(y);
-            win.setWidth(width);
-            win.setHeight(height);
-        }
+        // Not when the window has these bounds already (the listener
+        // passes on sizes the user set with the size gadget)
+        if(win != null && (win.getX() != x || win.getY() != y ||
+                           win.getWidth() != width || win.getHeight() != height))
+            win.setBox(x, y, width, height);
     }
     
     /**
@@ -285,7 +441,6 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
      * Sends a window to the back (behind other windows)
      */
     public void toBack() {
-        System.out.println("WindowPeer.toBack");
         try {
             if(win != null) win.toBack();
         }
@@ -296,12 +451,10 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
      * Sends a window to the front
      */
     public void toFront() {
-        System.out.println("WindowPeer.toFront");
         try {
             if(win != null) win.toFront();
         }
         catch (Exception ie) {}
-        System.out.println("WindowPeer.toFront -> done");
     }
     
     /**

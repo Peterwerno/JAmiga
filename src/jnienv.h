@@ -97,7 +97,22 @@ struct VMThread {
 
         // Calls the JIT code made through nested interpreters (jit68k.c)
         int jitDepth;
+
+        // jmp_buf in startThread(): System.exit() in a thread other than
+        // main ends the thread there and lets main end the VM
+        void *exitJump;
 };
+
+/*
+ * System.exit() from another thread than main (e.g. windowClosing in the
+ * AWT event thread): main ends the VM, see JaExitRequested()
+ */
+extern struct Task *jamigaMainTask;
+extern JNIEnv *jamigaMainEnv;
+extern volatile int jamigaExitRequested;
+extern volatile int jamigaExitCode;
+void JaExitVM(JNIEnv *env, int code);
+void JaCheckExitRequest(void);
 
 // structures required by the JNI Environment
 
@@ -131,6 +146,7 @@ struct ArrayObjectInfo {
 // Initialization functions
 void InitializeNativeInterface(JavaVM *vm, struct JNINativeInterface *env);
 void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs);
+void CloseClassPathZips(JavaVM *vm);
 int InitializePrimitives(JavaVM *vm, JNIEnv *env);
 
 jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass superClass);
@@ -141,6 +157,7 @@ jint J_GetVersion(JNIEnv *env);
 // Class Operations
 jclass J_DefineClass(JNIEnv *env, const char *name, jobject loader, const jbyte *buf, jsize bufLen);
 jclass J_FindClass(JNIEnv *env, const char *name);
+jbyteArray JaReadResource(JNIEnv *env, const char *name);
 jclass J_GetSuperclass(JNIEnv *env, jclass clazz);
 jboolean J_IsAssignableFrom(JNIEnv *env, jclass clazz1, jclass clazz2);
 

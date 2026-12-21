@@ -34,6 +34,10 @@
 #include "jni.h"
 #include "org_jamiga_msg_MessagePort.h"
 
+#ifndef JA_DEBUGTRACE
+#define JA_DEBUGTRACE(s) ((void)0)
+#endif
+
 extern struct SysBase *SysBase;
 extern struct DOSBase *DOSBase;
 
@@ -90,14 +94,14 @@ JNIEXPORT jobject JNICALL Java_org_jamiga_msg_MessagePort_findPort(JNIEnv *env, 
     jobject retVal;
 
     if(!name) {
-Printf("org.jamiga.msg.MessagePort.exception.1\n");
+JA_DEBUGTRACE("org.jamiga.msg.MessagePort.exception.1\n");
         ThrowException(env, "java/lang/NullPointerException", NULL);
         return NULL;
     }
 
     portName = (char *)((*env)->GetStringUTFChars(env, name, NULL));
     if(!portName) {
-Printf("org.jamiga.msg.MessagePort.exception.2\n");
+JA_DEBUGTRACE("org.jamiga.msg.MessagePort.exception.2\n");
         ThrowException(env, "java/lang/NullPointerException", NULL);
         return NULL;
     }
@@ -106,7 +110,7 @@ Printf("org.jamiga.msg.MessagePort.exception.2\n");
 
     (*env)->ReleaseStringUTFChars(env, name, portName);
     if(!port) {
-Printf("org.jamiga.msg.MessagePort.exception.3\n");
+JA_DEBUGTRACE("org.jamiga.msg.MessagePort.exception.3\n");
         ThrowException(env, "org/jamiga/msg/MessagingException", "Port not found");
         return NULL;
     }

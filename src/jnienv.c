@@ -320,12 +320,19 @@ void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs) {
 	if(!h) return;
 	vmInfo = GetHeapAddress(*vm, h);
 	if(!vmInfo) return;
-	h = RequestHeapMem(*vm, strlen(vmArgs->classpath)+1, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-	if(!h) return;
-	fullPath = GetHeapAddress(*vm, h);
-	if(!fullPath) return;
-
-	strcpy(fullPath, vmArgs->classpath);
+	// The class library next to the VM comes first (so java works in any
+	// directory), unless the class path names a classes.zip itself.
+	// (vamos knows no PROGDIR:, there it is classes.zip in the current dir.)
+	{
+		const char *sys = strstr(vmArgs->classpath, "classes.zip") ? ""
+			: FileExists("PROGDIR:classes.zip") ? "PROGDIR:classes.zip," : "classes.zip,";
+		h = RequestHeapMem(*vm, strlen(sys) + strlen(vmArgs->classpath)+1, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+		if(!h) return;
+		fullPath = GetHeapAddress(*vm, h);
+		if(!fullPath) return;
+		strcpy(fullPath, sys);
+		strcat(fullPath, vmArgs->classpath);
+	}
 	// Count the number of classpathes first:
 	buf = fullPath;
 	while(*buf) {
@@ -355,6 +362,29 @@ void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs) {
 
 	// Register with VM
 	(*vm)->reserved2 = vmInfo;
+}
+
+/**
+ * Closes the ZIP/JAR files of the class path (at VM exit). Without this
+ * every run left the file handle of classes.zip open, which AmigaOS
+ * never gets back (Avail shrank a little with every java run).
+ *
+ * @param vm (JavaVM *) the vm in question
+ */
+void CloseClassPathZips(JavaVM *vm) {
+	struct VMInfo *vmInfo = (struct VMInfo *)(*vm)->reserved2;
+	int i;
+
+	if(!vmInfo || !vmInfo->zips) return;
+	for(i=0; i<vmInfo->classPathCount; i++) {
+		if(vmInfo->zips[i]) ZipFreeIndex(vmInfo->zips[i]);
+		vmInfo->zips[i] = NULL;
+		if(vmInfo->zipState) vmInfo->zipState[i] = -1;
+	}
+	free(vmInfo->zips);
+	free(vmInfo->zipState);
+	vmInfo->zips = NULL;
+	vmInfo->zipState = NULL;
 }
 
 /**
@@ -397,10 +427,13 @@ jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass supe
     retVal->methods = NULL;
 
     if(name[0] == '[') {
-        retVal->accessFlags |= CLASS_FLAG_ARRAY;
-        retVal->interfaceCount = 1;
+        // Arrays are no primitive types (isPrimitive() was true for them):
+        // public final abstract, Cloneable and Serializable
+        retVal->accessFlags = CLASS_FLAG_ARRAY | 0x0001 | 0x0010 | 0x0400;
+        retVal->interfaceCount = 2;
         retVal->interfaces = (HEAPHANDLE *)((int)retVal + sizeof(struct ClassInfo) + 88);
         retVal->interfaces[0] = (*env)->FindClass(env, "java/lang/Cloneable");
+        retVal->interfaces[1] = (*env)->FindClass(env, "java/io/Serializable");
     }
 
     return h;
@@ -522,6 +555,20 @@ jclass J_FindClass(JNIEnv *env, const char *name) {
 	return retVal;
 }
 
+/*
+ * Classes from classes.zip belong to the boot class loader (getClassLoader()
+ * is null); all others are the application's, and getClassLoader() gives
+ * the system class loader for them, as programs like BeanShell expect.
+ */
+static void MarkAppClass(JNIEnv *env, jclass cls, const char *pathEntry) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo;
+
+	if(!cls || strstr(pathEntry, "classes.zip")) return;
+	clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls);
+	if(clInfo) clInfo->status |= CLASS_STATUS_APPCLASS;
+}
+
 static jclass FindClassLocked(JNIEnv *env, const char *name) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct VMInfo *vmInfo = (struct VMInfo *)(*vm)->reserved2;
@@ -540,7 +587,14 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 
         // Now check, if we are talking about an array class
         if(name[0] == '[') {
-            retVal = GeneratePrimitiveClass(env, (char *)name, (*env)->FindClass(env, "java/lang/Class"), (*env)->FindClass(env, "java/lang/Object"));
+            // The class keeps the name pointer: give it its own copy
+            char *nameCopy;
+            h = RequestHeapMem(*vm, strlen(name) + 1, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+            if(!h) return NULL;
+            nameCopy = (char *)GetHeapAddress(*vm, h);
+            if(!nameCopy) return NULL;
+            strcpy(nameCopy, name);
+            retVal = GeneratePrimitiveClass(env, nameCopy, (*env)->FindClass(env, "java/lang/Class"), (*env)->FindClass(env, "java/lang/Object"));
             return retVal;
         }
 
@@ -584,6 +638,7 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 				if(fileRead != fileSize) break;
 
 				retVal = J_DefineClass(env, name, NULL, (jbyte *)buffer, fileSize);
+				MarkAppClass(env, retVal, vmInfo->classPaths[i]);
 				ReleaseHeapMem(*vm, hf);
 				ReleaseHeapMem(*vm, h);
 				return retVal;
@@ -597,8 +652,10 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 			if(!h) break;
 			myPath = GetHeapAddress(*vm, h);
 			if(!myPath) break;
-			strcpy(myPath, vmInfo->classPaths[i]);
-			if(myPath[strlen(myPath)-1] != '/') strcat(myPath, "/");
+			// "." and "" are the current directory; no '/' after "dir/" or "VOL:"
+			if(!strcmp(vmInfo->classPaths[i], ".")) myPath[0] = 0;
+			else strcpy(myPath, vmInfo->classPaths[i]);
+			if(myPath[0] && myPath[strlen(myPath)-1] != '/' && myPath[strlen(myPath)-1] != ':') strcat(myPath, "/");
 			strcat(myPath, name);
 			strcat(myPath, ".class");
 
@@ -614,6 +671,7 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 				if(fileRead	!= fileSize) break;
 
 				retVal = J_DefineClass(env, name, NULL, (jbyte *)buffer, fileSize);
+				MarkAppClass(env, retVal, vmInfo->classPaths[i]);
 				ReleaseHeapMem(*vm, hf);
 				ReleaseHeapMem(*vm, h);
 				return retVal;
@@ -624,6 +682,81 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 	}
 
 	return NULL;
+}
+
+/*
+ * Reads a resource (any file, e.g. a .properties file) from the class
+ * path, the same places FindClassLocked() searches. With buf NULL only the
+ * size is returned. Returns the size, or -1 if there is no such resource.
+ */
+static int ReadResourceLocked(JNIEnv *env, const char *name, unsigned char *buf, int bufLen) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct VMInfo *vmInfo = (struct VMInfo *)(*vm)->reserved2;
+	char path[300];
+	int i, size;
+
+	while(*name == '/') name++;
+	if(!*name || strlen(name) > 200) return -1;
+	for(i=0; i<vmInfo->classPathCount; i++) {
+		if(strstr(vmInfo->classPaths[i], ".jar") || strstr(vmInfo->classPaths[i], ".zip")) {
+			if(!vmInfo->zips || !vmInfo->zipState) continue;
+			if(vmInfo->zipState[i] == 0) {
+				vmInfo->zips[i] = ZipOpenIndex(vmInfo->classPaths[i]);
+				vmInfo->zipState[i] = vmInfo->zips[i] ? 1 : -1;
+			}
+			if(vmInfo->zipState[i] != 1) continue;
+			size = ZipEntrySize(vmInfo->zips[i], name);
+			if(size < 0) continue;
+			if(!buf) return size;
+			return ZipReadEntry(vmInfo->zips[i], name, buf, bufLen < size ? bufLen : size);
+		}
+		else {
+			if(strlen(vmInfo->classPaths[i]) > 90) continue;
+			if(!strcmp(vmInfo->classPaths[i], ".")) path[0] = 0;
+			else strcpy(path, vmInfo->classPaths[i]);
+			if(path[0] && path[strlen(path)-1] != '/' && path[strlen(path)-1] != ':') strcat(path, "/");
+			strcat(path, name);
+			if(!FileExists(path)) continue;
+			size = FileSize(path);
+			if(size < 0) continue;
+			if(!buf) return size;
+			return FileReadToBuffer(path, buf, bufLen < size ? bufLen : size);
+		}
+	}
+	return -1;
+}
+
+/*
+ * Returns the bytes of a resource on the class path as a new byte[], or
+ * NULL if there is none (see org.jamiga.io.Resources).
+ */
+jbyteArray JaReadResource(JNIEnv *env, const char *name) {
+	jbyteArray arr;
+	jbyte *data;
+	int size, got;
+
+	Forbid();
+	if(!classLoaderSemaphoreReady) {
+		InitSemaphore(&classLoaderSemaphore);
+		classLoaderSemaphoreReady = 1;
+	}
+	Permit();
+
+	ObtainSemaphore(&classLoaderSemaphore);
+	size = ReadResourceLocked(env, name, NULL, 0);
+	ReleaseSemaphore(&classLoaderSemaphore);
+	if(size < 0) return NULL;
+
+	arr = (*env)->NewByteArray(env, size);
+	if(!arr) return NULL;
+	if(size == 0) return arr;
+	data = (*env)->GetByteArrayElements(env, arr, NULL);
+	if(!data) return NULL;
+	ObtainSemaphore(&classLoaderSemaphore);
+	got = ReadResourceLocked(env, name, (unsigned char *)data, size);
+	ReleaseSemaphore(&classLoaderSemaphore);
+	(*env)->ReleaseByteArrayElements(env, arr, data, 0);
+	return got == size ? arr : NULL;
 }
 
 /**
@@ -646,6 +779,31 @@ jclass J_GetSuperclass(JNIEnv *env, jclass clazz) {
  * @param clazz2 (jclass) the second class
  * @return if clazz1 can be cast into clazz2 (boolean)
  */
+/**
+ * The class of an array's components from the part of the array class
+ * name after its first '[' ("Ljava/lang/String;" or "[I"), or NULL.
+ */
+static jclass ArrayComponentClass(JNIEnv *env, const char *name) {
+	char buf[256];
+	int len;
+	jclass c;
+
+	jthrowable pending = (*env)->ExceptionOccurred(env);
+
+	if(*name == '[') c = (*env)->FindClass(env, name);
+	else {
+		name++;
+		for(len = 0; name[len] && name[len] != ';' && len < (int)sizeof(buf) - 1; len++) buf[len] = name[len];
+		buf[len] = 0;
+		c = (*env)->FindClass(env, buf);
+	}
+	if(!c) {
+		(*env)->ExceptionClear(env);
+		if(pending) (*env)->Throw(env, pending);
+	}
+	return c;
+}
+
 jboolean J_IsAssignableFrom(JNIEnv *env, jclass clazz1, jclass clazz2) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo1 = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz1);
@@ -655,11 +813,29 @@ jboolean J_IsAssignableFrom(JNIEnv *env, jclass clazz1, jclass clazz2) {
 
 	// Directly same class?
 	if(clInfo1 == clInfo2) return JNI_TRUE;
+	if(!clInfo1 || !clInfo2) return JNI_FALSE;
+
+	// Arrays of references: String[] is an Object[], MouseListener[] an
+	// EventListener[] (component types compared, arrays are covariant)
+	if((clInfo1->accessFlags & CLASS_FLAG_ARRAY) && (clInfo2->accessFlags & CLASS_FLAG_ARRAY)) {
+		const char *n1 = (const char *)clInfo1->className + 1;
+		const char *n2 = (const char *)clInfo2->className + 1;
+		jclass c1, c2;
+
+		if((*n1 != 'L' && *n1 != '[') || (*n2 != 'L' && *n2 != '[')) return JNI_FALSE;
+		if(!strcmp(n2, "Ljava/lang/Object;")) return JNI_TRUE;
+		c1 = ArrayComponentClass(env, n1);
+		c2 = ArrayComponentClass(env, n2);
+		if(!c1 || !c2) return JNI_FALSE;
+		return J_IsAssignableFrom(env, c1, c2);
+	}
 
 	// Otherwise, check Interfaces
 	for(i=0; i<clInfo1->interfaceCount; i++) {
 		interf = (struct ClassInfo *)GetHeapAddress(*vm, clInfo1->interfaces[i]);
 		if(clInfo2 == interf) return JNI_TRUE;
+		// interfaces extend other interfaces
+		if(interf && interf->interfaceCount && J_IsAssignableFrom(env, (jclass)clInfo1->interfaces[i], clazz2)) return JNI_TRUE;
 	}
 
 	// Finally, recursively check superclass
@@ -691,7 +867,9 @@ jint J_Throw(JNIEnv *env, jthrowable obj) {
 	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
         jclass clazz = (*env)->GetObjectClass(env, obj);
         struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+#ifdef JAMIGA_DEBUG
 	printf("Setting an exception %x (%s)\n", (int)obj, clInfo->className);
+#endif
 	thrd->exception = (void *)obj;
 	return JNI_OK;
 }
@@ -1376,6 +1554,19 @@ jmethodID J_GetMethodID(JNIEnv *env, jclass clazz, const char *name, const char 
 			clInfo = NULL;
 	}
 
+	// Not in the classes: an interface method that an abstract class
+	// leaves to its subclasses (invokevirtual Base.area() with Base
+	// implements Shape). Search the interfaces, and theirs.
+	for(clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz); clInfo;
+	    clInfo = clInfo->superClass ? (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clInfo->superClass) : NULL) {
+		for(i = 0; i < clInfo->interfaceCount; i++) {
+			jmethodID m;
+			if(!clInfo->interfaces || !clInfo->interfaces[i]) continue;
+			m = J_GetMethodID(env, (jclass)clInfo->interfaces[i], name, sig);
+			if(m) return m;
+		}
+	}
+
 	// When execution gets here, the method could not be found!
 	return NULL;
 }
@@ -1463,13 +1654,13 @@ void J_CallVoidMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *arg
 	struct MethodFrame *frame;
 
 	if(!method) {
-Printf("jnienv.exception.1\n");
+JA_DEBUGTRACE("jnienv.exception.1\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.2\n");
+JA_DEBUGTRACE("jnienv.exception.2\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return;
 	}
@@ -1562,14 +1753,16 @@ void J_CallVoidMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list arg
 	struct MethodFrame *frame;
 
 	if(!method) {
+#ifdef JAMIGA_DEBUG
 Printf("jnienv.exception.3 method pointer: %lx, object: %lx, methodID: %lx (%s%s)\n", (int)method, (int)obj, (int)methodID, ((struct MethodInfo *)methodID)->name, ((struct MethodInfo *)methodID)->type);
+#endif
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return;
 	}
 //        if (debug) Printf("Creating new frame\n");
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.4\n");
+JA_DEBUGTRACE("jnienv.exception.4\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return;
 	}
@@ -1621,13 +1814,13 @@ jobject J_CallObjectMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue
 	jobject retVal = NULL;
 
 	if(!method) {
-Printf("jnienv.exception.5\n");
+JA_DEBUGTRACE("jnienv.exception.5\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.6\n");
+JA_DEBUGTRACE("jnienv.exception.6\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -1660,13 +1853,13 @@ jobject J_CallObjectMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_lis
 	jobject retVal = NULL;
 
 	if(!method) {
-Printf("jnienv.exception.7\n");
+JA_DEBUGTRACE("jnienv.exception.7\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.8\n");
+JA_DEBUGTRACE("jnienv.exception.8\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -1719,13 +1912,13 @@ jboolean J_CallBooleanMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jval
 	jboolean retVal = JNI_FALSE;
 
 	if(!method) {
-Printf("jnienv.exception.9\n");
+JA_DEBUGTRACE("jnienv.exception.9\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.10\n");
+JA_DEBUGTRACE("jnienv.exception.10\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -1758,13 +1951,13 @@ jboolean J_CallBooleanMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_l
 	jboolean retVal = JNI_FALSE;
 
 	if(!method) {
-Printf("jnienv.exception.11\n");
+JA_DEBUGTRACE("jnienv.exception.11\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.12\n");
+JA_DEBUGTRACE("jnienv.exception.12\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -1817,13 +2010,13 @@ jbyte J_CallByteMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *ar
 	jbyte retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.13\n");
+JA_DEBUGTRACE("jnienv.exception.13\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.14\n");
+JA_DEBUGTRACE("jnienv.exception.14\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -1856,13 +2049,13 @@ jbyte J_CallByteMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list ar
 	jbyte retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.15\n");
+JA_DEBUGTRACE("jnienv.exception.15\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.16\n");
+JA_DEBUGTRACE("jnienv.exception.16\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -1915,13 +2108,13 @@ jchar J_CallCharMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *ar
 	jchar retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.17\n");
+JA_DEBUGTRACE("jnienv.exception.17\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.18\n");
+JA_DEBUGTRACE("jnienv.exception.18\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -1954,13 +2147,13 @@ jchar J_CallCharMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list ar
 	jchar retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.19\n");
+JA_DEBUGTRACE("jnienv.exception.19\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.20\n");
+JA_DEBUGTRACE("jnienv.exception.20\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2013,13 +2206,13 @@ jshort J_CallShortMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *
 	jshort retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.21\n");
+JA_DEBUGTRACE("jnienv.exception.21\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.22\n");
+JA_DEBUGTRACE("jnienv.exception.22\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2052,13 +2245,13 @@ jshort J_CallShortMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list 
 	jshort retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.23\n");
+JA_DEBUGTRACE("jnienv.exception.23\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.24\n");
+JA_DEBUGTRACE("jnienv.exception.24\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2111,13 +2304,13 @@ jint J_CallIntMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *args
 	jint retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.25\n");
+JA_DEBUGTRACE("jnienv.exception.25\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.26\n");
+JA_DEBUGTRACE("jnienv.exception.26\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2150,13 +2343,13 @@ jint J_CallIntMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list args
 	jint retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.27\n");
+JA_DEBUGTRACE("jnienv.exception.27\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.28\n");
+JA_DEBUGTRACE("jnienv.exception.28\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2209,13 +2402,13 @@ jlong J_CallLongMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *ar
 	jlong retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.29\n");
+JA_DEBUGTRACE("jnienv.exception.29\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.30\n");
+JA_DEBUGTRACE("jnienv.exception.30\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2248,13 +2441,13 @@ jlong J_CallLongMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list ar
 	jlong retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.31\n");
+JA_DEBUGTRACE("jnienv.exception.31\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.32\n");
+JA_DEBUGTRACE("jnienv.exception.32\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2307,13 +2500,13 @@ jfloat J_CallFloatMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue *
 	jfloat retVal = 0.0;
 
 	if(!method) {
-Printf("jnienv.exception.33\n");
+JA_DEBUGTRACE("jnienv.exception.33\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.34\n");
+JA_DEBUGTRACE("jnienv.exception.34\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2346,13 +2539,13 @@ jfloat J_CallFloatMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_list 
 	jfloat retVal = 0.0;
 
 	if(!method) {
-Printf("jnienv.exception.35\n");
+JA_DEBUGTRACE("jnienv.exception.35\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.36\n");
+JA_DEBUGTRACE("jnienv.exception.36\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2405,13 +2598,13 @@ jdouble J_CallDoubleMethodA(JNIEnv *env, jobject obj, jmethodID methodID, jvalue
 	jdouble retVal = 0.0;
 
 	if(!method) {
-Printf("jnienv.exception.37\n");
+JA_DEBUGTRACE("jnienv.exception.37\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.38\n");
+JA_DEBUGTRACE("jnienv.exception.38\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2444,13 +2637,13 @@ jdouble J_CallDoubleMethodV(JNIEnv *env, jobject obj, jmethodID methodID, va_lis
 	jdouble retVal = 0.0;
 
 	if(!method) {
-Printf("jnienv.exception.39\n");
+JA_DEBUGTRACE("jnienv.exception.39\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.40\n");
+JA_DEBUGTRACE("jnienv.exception.40\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2499,13 +2692,13 @@ void J_CallNonvirtualVoidMethodA(JNIEnv *env, jobject obj, jclass clazz, jmethod
 	struct MethodFrame *frame;
 
 	if(!method) {
-Printf("jnienv.exception.41\n");
+JA_DEBUGTRACE("jnienv.exception.41\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.42\n");
+JA_DEBUGTRACE("jnienv.exception.42\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return;
 	}
@@ -2534,13 +2727,13 @@ void J_CallNonvirtualVoidMethodV(JNIEnv *env, jobject obj, jclass clazz, jmethod
 	struct MethodFrame *frame;
 
 	if(!method) {
-Printf("jnienv.exception.43\n");
+JA_DEBUGTRACE("jnienv.exception.43\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.44\n");
+JA_DEBUGTRACE("jnienv.exception.44\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return;
 	}
@@ -2592,13 +2785,13 @@ jboolean	J_CallNonvirtualBooleanMethodA(JNIEnv *env, jobject obj, jclass clazz, 
 	jboolean retVal = JNI_FALSE;
 
 	if(!method) {
-Printf("jnienv.exception.45\n");
+JA_DEBUGTRACE("jnienv.exception.45\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.46\n");
+JA_DEBUGTRACE("jnienv.exception.46\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2632,13 +2825,13 @@ jboolean	J_CallNonvirtualBooleanMethodV(JNIEnv *env, jobject obj, jclass clazz, 
 	jboolean retVal = JNI_FALSE;
 
 	if(!method) {
-Printf("jnienv.exception.47\n");
+JA_DEBUGTRACE("jnienv.exception.47\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.48\n");
+JA_DEBUGTRACE("jnienv.exception.48\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2693,13 +2886,13 @@ jbyte	J_CallNonvirtualByteMethodA(JNIEnv *env, jobject obj, jclass clazz, jmetho
 	jbyte retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.49\n");
+JA_DEBUGTRACE("jnienv.exception.49\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.50\n");
+JA_DEBUGTRACE("jnienv.exception.50\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2733,13 +2926,13 @@ jbyte	J_CallNonvirtualByteMethodV(JNIEnv *env, jobject obj, jclass clazz, jmetho
 	jbyte retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.51\n");
+JA_DEBUGTRACE("jnienv.exception.51\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.52\n");
+JA_DEBUGTRACE("jnienv.exception.52\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2794,13 +2987,13 @@ jchar	J_CallNonvirtualCharMethodA(JNIEnv *env, jobject obj, jclass clazz, jmetho
 	jchar retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.53\n");
+JA_DEBUGTRACE("jnienv.exception.53\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.54\n");
+JA_DEBUGTRACE("jnienv.exception.54\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2834,13 +3027,13 @@ jchar	J_CallNonvirtualCharMethodV(JNIEnv *env, jobject obj, jclass clazz, jmetho
 	jchar retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.55\n");
+JA_DEBUGTRACE("jnienv.exception.55\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.56\n");
+JA_DEBUGTRACE("jnienv.exception.56\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2895,13 +3088,13 @@ jshort J_CallNonvirtualShortMethodA(JNIEnv *env, jobject obj, jclass clazz, jmet
 	jshort retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.57\n");
+JA_DEBUGTRACE("jnienv.exception.57\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.58\n");
+JA_DEBUGTRACE("jnienv.exception.58\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2935,13 +3128,13 @@ jshort J_CallNonvirtualShortMethodV(JNIEnv *env, jobject obj, jclass clazz, jmet
 	jshort retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.59\n");
+JA_DEBUGTRACE("jnienv.exception.59\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.60\n");
+JA_DEBUGTRACE("jnienv.exception.60\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -2996,13 +3189,13 @@ jint J_CallNonvirtualIntMethodA(JNIEnv *env, jobject obj, jclass clazz, jmethodI
 	jint retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.61\n");
+JA_DEBUGTRACE("jnienv.exception.61\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.62\n");
+JA_DEBUGTRACE("jnienv.exception.62\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -3036,13 +3229,13 @@ jint J_CallNonvirtualIntMethodV(JNIEnv *env, jobject obj, jclass clazz, jmethodI
 	jint retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.63\n");
+JA_DEBUGTRACE("jnienv.exception.63\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.64\n");
+JA_DEBUGTRACE("jnienv.exception.64\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -3097,13 +3290,13 @@ jlong	J_CallNonvirtualLongMethodA(JNIEnv *env, jobject obj, jclass clazz, jmetho
 	jlong retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.65\n");
+JA_DEBUGTRACE("jnienv.exception.65\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.66\n");
+JA_DEBUGTRACE("jnienv.exception.66\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -3137,13 +3330,13 @@ jlong	J_CallNonvirtualLongMethodV(JNIEnv *env, jobject obj, jclass clazz, jmetho
 	jlong retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.67\n");
+JA_DEBUGTRACE("jnienv.exception.67\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.68\n");
+JA_DEBUGTRACE("jnienv.exception.68\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -3198,13 +3391,13 @@ jfloat J_CallNonvirtualFloatMethodA(JNIEnv *env, jobject obj, jclass clazz, jmet
 	jfloat retVal = 0.0;
 
 	if(!method) {
-Printf("jnienv.exception.69\n");
+JA_DEBUGTRACE("jnienv.exception.69\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.70\n");
+JA_DEBUGTRACE("jnienv.exception.70\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -3238,13 +3431,13 @@ jfloat J_CallNonvirtualFloatMethodV(JNIEnv *env, jobject obj, jclass clazz, jmet
 	jfloat retVal = 0.0;
 
 	if(!method) {
-Printf("jnienv.exception.71\n");
+JA_DEBUGTRACE("jnienv.exception.71\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.72\n");
+JA_DEBUGTRACE("jnienv.exception.72\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -3299,13 +3492,13 @@ jdouble J_CallNonvirtualDoubleMethodA(JNIEnv *env, jobject obj, jclass clazz, jm
 	jdouble retVal = 0.0;
 
 	if(!method) {
-Printf("jnienv.exception.73\n");
+JA_DEBUGTRACE("jnienv.exception.73\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.74\n");
+JA_DEBUGTRACE("jnienv.exception.74\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -3339,13 +3532,13 @@ jdouble J_CallNonvirtualDoubleMethodV(JNIEnv *env, jobject obj, jclass clazz, jm
 	jdouble retVal = 0.0;
 
 	if(!method) {
-Printf("jnienv.exception.75\n");
+JA_DEBUGTRACE("jnienv.exception.75\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.76\n");
+JA_DEBUGTRACE("jnienv.exception.76\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -3400,13 +3593,13 @@ jobject J_CallNonvirtualObjectMethodA(JNIEnv *env, jobject obj, jclass clazz, jm
 	jobject retVal = NULL;
 
 	if(!method) {
-Printf("jnienv.exception.77\n");
+JA_DEBUGTRACE("jnienv.exception.77\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.78\n");
+JA_DEBUGTRACE("jnienv.exception.78\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -3440,13 +3633,13 @@ jobject J_CallNonvirtualObjectMethodV(JNIEnv *env, jobject obj, jclass clazz, jm
 	jobject retVal = NULL;
 
 	if(!method) {
-Printf("jnienv.exception.79\n");
+JA_DEBUGTRACE("jnienv.exception.79\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.80\n");
+JA_DEBUGTRACE("jnienv.exception.80\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -3509,7 +3702,7 @@ jobject J_GetStaticObjectField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.81\n");
+JA_DEBUGTRACE("jnienv.exception.81\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return NULL;
 	}
@@ -3533,7 +3726,7 @@ jboolean J_GetStaticBooleanField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.82\n");
+JA_DEBUGTRACE("jnienv.exception.82\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return JNI_FALSE;
 	}
@@ -3557,7 +3750,7 @@ jbyte J_GetStaticByteField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.83\n");
+JA_DEBUGTRACE("jnienv.exception.83\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return 0;
 	}
@@ -3581,7 +3774,7 @@ jchar J_GetStaticCharField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.84\n");
+JA_DEBUGTRACE("jnienv.exception.84\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return 0;
 	}
@@ -3605,7 +3798,7 @@ jshort J_GetStaticShortField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.85\n");
+JA_DEBUGTRACE("jnienv.exception.85\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return 0;
 	}
@@ -3629,7 +3822,7 @@ jint J_GetStaticIntField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.86\n");
+JA_DEBUGTRACE("jnienv.exception.86\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return 0;
 	}
@@ -3653,7 +3846,7 @@ jlong J_GetStaticLongField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.87\n");
+JA_DEBUGTRACE("jnienv.exception.87\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return 0;
 	}
@@ -3677,7 +3870,7 @@ jfloat J_GetStaticFloatField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.88\n");
+JA_DEBUGTRACE("jnienv.exception.88\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return 0;
 	}
@@ -3701,7 +3894,7 @@ jdouble J_GetStaticDoubleField(JNIEnv *env, jclass clazz, jfieldID fieldID) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.89\n");
+JA_DEBUGTRACE("jnienv.exception.89\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return 0;
 	}
@@ -3725,7 +3918,7 @@ void J_SetStaticObjectField(JNIEnv *env, jclass clazz, jfieldID fieldID, jobject
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.90\n");
+JA_DEBUGTRACE("jnienv.exception.90\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return;
 	}
@@ -3749,7 +3942,7 @@ void J_SetStaticBooleanField(JNIEnv *env, jclass clazz, jfieldID fieldID, jboole
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.91\n");
+JA_DEBUGTRACE("jnienv.exception.91\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return;
 	}
@@ -3773,7 +3966,7 @@ void J_SetStaticByteField(JNIEnv *env, jclass clazz, jfieldID fieldID, jbyte val
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.92\n");
+JA_DEBUGTRACE("jnienv.exception.92\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return;
 	}
@@ -3797,7 +3990,7 @@ void J_SetStaticCharField(JNIEnv *env, jclass clazz, jfieldID fieldID, jchar val
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.93\n");
+JA_DEBUGTRACE("jnienv.exception.93\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return;
 	}
@@ -3821,7 +4014,7 @@ void J_SetStaticShortField(JNIEnv *env, jclass clazz, jfieldID fieldID, jshort v
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.94\n");
+JA_DEBUGTRACE("jnienv.exception.94\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return;
 	}
@@ -3845,7 +4038,7 @@ void J_SetStaticIntField(JNIEnv *env, jclass clazz, jfieldID fieldID, jint value
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.95\n");
+JA_DEBUGTRACE("jnienv.exception.95\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return;
 	}
@@ -3869,7 +4062,7 @@ void J_SetStaticLongField(JNIEnv *env, jclass clazz, jfieldID fieldID, jlong val
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.96\n");
+JA_DEBUGTRACE("jnienv.exception.96\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return;
 	}
@@ -3893,7 +4086,7 @@ void J_SetStaticFloatField(JNIEnv *env, jclass clazz, jfieldID fieldID, jfloat v
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.97\n");
+JA_DEBUGTRACE("jnienv.exception.97\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return;
 	}
@@ -3917,7 +4110,7 @@ void J_SetStaticDoubleField(JNIEnv *env, jclass clazz, jfieldID fieldID, jdouble
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	if((fieldID <= 0) || (fieldID > clInfo->classVarCount)) {
-Printf("jnienv.exception.98\n");
+JA_DEBUGTRACE("jnienv.exception.98\n");
 		RaiseException(env, "java/lang/NoSuchFieldException", NULL);
 		return;
 	}
@@ -3966,7 +4159,7 @@ jmethodID J_GetStaticMethodID(JNIEnv *env, jclass clazz, const char *name, const
         if(clInfo->superClass)
             return J_GetStaticMethodID(env, clInfo->superClass, name, sig);
         else {
-Printf("jnienv.exception.99\n");
+JA_DEBUGTRACE("jnienv.exception.99\n");
     	    RaiseException(env, "java/lang/NoSuchMethodError", NULL);
             return NULL;
         }
@@ -4005,13 +4198,13 @@ void J_CallStaticVoidMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jval
         struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE) clazz);
 
 	if(!method) {
-Printf("jnienv.exception.100\n");
+JA_DEBUGTRACE("jnienv.exception.100\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.101\n");
+JA_DEBUGTRACE("jnienv.exception.101\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return;
 	}
@@ -4043,13 +4236,13 @@ void J_CallStaticVoidMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_l
         struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE) clazz);
 
 	if(!method) {
-Printf("jnienv.exception.102\n");
+JA_DEBUGTRACE("jnienv.exception.102\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.103\n");
+JA_DEBUGTRACE("jnienv.exception.103\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return;
 	}
@@ -4104,13 +4297,13 @@ jobject J_CallStaticObjectMethodA(JNIEnv *env, jclass clazz, jmethodID methodID,
 	jobject retVal = NULL;
 
 	if(!method) {
-Printf("jnienv.exception.104\n");
+JA_DEBUGTRACE("jnienv.exception.104\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.105\n");
+JA_DEBUGTRACE("jnienv.exception.105\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4147,13 +4340,13 @@ jobject J_CallStaticObjectMethodV(JNIEnv *env, jclass clazz, jmethodID methodID,
 	jobject retVal = NULL;
 
 	if(!method) {
-Printf("jnienv.exception.106\n");
+JA_DEBUGTRACE("jnienv.exception.106\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.107\n");
+JA_DEBUGTRACE("jnienv.exception.107\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4211,13 +4404,13 @@ jboolean J_CallStaticBooleanMethodA(JNIEnv *env, jclass clazz, jmethodID methodI
 	jboolean retVal = JNI_FALSE;
 
 	if(!method) {
-Printf("jnienv.exception.108\n");
+JA_DEBUGTRACE("jnienv.exception.108\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.109\n");
+JA_DEBUGTRACE("jnienv.exception.109\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4254,13 +4447,13 @@ jboolean J_CallStaticBooleanMethodV(JNIEnv *env, jclass clazz, jmethodID methodI
 	jboolean retVal = JNI_FALSE;
 
 	if(!method) {
-Printf("jnienv.exception.110\n");
+JA_DEBUGTRACE("jnienv.exception.110\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.111\n");
+JA_DEBUGTRACE("jnienv.exception.111\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4318,13 +4511,13 @@ jbyte J_CallStaticByteMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jva
 	jbyte retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.112\n");
+JA_DEBUGTRACE("jnienv.exception.112\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.113\n");
+JA_DEBUGTRACE("jnienv.exception.113\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4361,13 +4554,13 @@ jbyte J_CallStaticByteMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_
 	jbyte retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.114\n");
+JA_DEBUGTRACE("jnienv.exception.114\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.115\n");
+JA_DEBUGTRACE("jnienv.exception.115\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4425,13 +4618,13 @@ jchar J_CallStaticCharMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jva
 	jchar retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.116\n");
+JA_DEBUGTRACE("jnienv.exception.116\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.117\n");
+JA_DEBUGTRACE("jnienv.exception.117\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4468,13 +4661,13 @@ jchar J_CallStaticCharMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_
 	jchar retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.118\n");
+JA_DEBUGTRACE("jnienv.exception.118\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.119\n");
+JA_DEBUGTRACE("jnienv.exception.119\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4532,13 +4725,13 @@ jshort J_CallStaticShortMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, j
 	jshort retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.120\n");
+JA_DEBUGTRACE("jnienv.exception.120\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.121\n");
+JA_DEBUGTRACE("jnienv.exception.121\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4575,13 +4768,13 @@ jshort J_CallStaticShortMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, v
 	jshort retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.122\n");
+JA_DEBUGTRACE("jnienv.exception.122\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.123\n");
+JA_DEBUGTRACE("jnienv.exception.123\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4639,13 +4832,13 @@ jint J_CallStaticIntMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalu
 	jint retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.124\n");
+JA_DEBUGTRACE("jnienv.exception.124\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.125\n");
+JA_DEBUGTRACE("jnienv.exception.125\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4682,13 +4875,13 @@ jint J_CallStaticIntMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_li
 	jint retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.126\n");
+JA_DEBUGTRACE("jnienv.exception.126\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.127\n");
+JA_DEBUGTRACE("jnienv.exception.127\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4746,13 +4939,13 @@ jlong J_CallStaticLongMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, jva
 	jlong retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.128\n");
+JA_DEBUGTRACE("jnienv.exception.128\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.129\n");
+JA_DEBUGTRACE("jnienv.exception.129\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4789,13 +4982,13 @@ jlong J_CallStaticLongMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, va_
 	jlong retVal = 0;
 
 	if(!method) {
-Printf("jnienv.exception.130\n");
+JA_DEBUGTRACE("jnienv.exception.130\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.131\n");
+JA_DEBUGTRACE("jnienv.exception.131\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4853,13 +5046,13 @@ jfloat J_CallStaticFloatMethodA(JNIEnv *env, jclass clazz, jmethodID methodID, j
 	jfloat retVal = 0.0;
 
 	if(!method) {
-Printf("jnienv.exception.132\n");
+JA_DEBUGTRACE("jnienv.exception.132\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.133\n");
+JA_DEBUGTRACE("jnienv.exception.133\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4896,13 +5089,13 @@ jfloat J_CallStaticFloatMethodV(JNIEnv *env, jclass clazz, jmethodID methodID, v
 	jfloat retVal = 0.0;
 
 	if(!method) {
-Printf("jnienv.exception.134\n");
+JA_DEBUGTRACE("jnienv.exception.134\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.135\n");
+JA_DEBUGTRACE("jnienv.exception.135\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -4960,13 +5153,13 @@ jdouble J_CallStaticDoubleMethodA(JNIEnv *env, jclass clazz, jmethodID methodID,
 	jdouble retVal = 0.0;
 
 	if(!method) {
-Printf("jnienv.exception.136\n");
+JA_DEBUGTRACE("jnienv.exception.136\n");
 		RaiseException(env, "java/lang/NoSuchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.137\n");
+JA_DEBUGTRACE("jnienv.exception.137\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -5003,13 +5196,13 @@ jdouble J_CallStaticDoubleMethodV(JNIEnv *env, jclass clazz, jmethodID methodID,
 	jdouble retVal = 0.0;
 
 	if(!method) {
-Printf("jnienv.exception.138\n");
+JA_DEBUGTRACE("jnienv.exception.138\n");
 		RaiseException(env, "java/lang/NoS      uchMethodException", NULL);
 		return retVal;
 	}
 	frame = CreateNewFrame(env, method);
 	if(!frame) {
-Printf("jnienv.exception.139\n");
+JA_DEBUGTRACE("jnienv.exception.139\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return retVal;
 	}
@@ -5095,7 +5288,7 @@ static int StringFieldIDs(JNIEnv *env, jstring string) {
  */
 jsize J_GetStringLength(JNIEnv *env, jstring string) {
 	if(!string) {
-Printf("jnienv.exception.140\n");
+JA_DEBUGTRACE("jnienv.exception.140\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return 0;
 	}
@@ -5122,7 +5315,7 @@ const jchar *J_GetStringChars(JNIEnv *env, jstring string, jboolean *isCopy) {
 
 	if(isCopy) *isCopy = JNI_FALSE;
 	if(!string) {
-Printf("jnienv.exception.141\n");
+JA_DEBUGTRACE("jnienv.exception.141\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return NULL;
 	}
@@ -5132,7 +5325,7 @@ Printf("jnienv.exception.141\n");
 
 	arrObjInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)arr);
 	if(!arrObjInf) {
-Printf("jnienv.exception.143\n");
+JA_DEBUGTRACE("jnienv.exception.143\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return NULL;
 	}
@@ -5185,7 +5378,7 @@ jstring J_NewStringUTF(JNIEnv *env, const char *bytes) {
 	// Now request an array of the given length
 	arr = (*env)->NewCharArray(env, javaStrLen);
 	if(!arr) {
-Printf("jnienv.exception.148\n");
+JA_DEBUGTRACE("jnienv.exception.148\n");
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return NULL;
 	}
@@ -5322,7 +5515,7 @@ jsize J_GetArrayLength(JNIEnv *env, jarray array) {
 	jsize retVal = 0;
 
 	if(!objInf) {
-Printf("jnienv.exception.149\n");
+JA_DEBUGTRACE("jnienv.exception.149\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return retVal;
 	}
@@ -5348,28 +5541,37 @@ jobjectArray J_NewObjectArray(JNIEnv *env, jsize length, jclass elementClass, jo
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	jclass clazz;
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)elementClass);
-	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + 20 + (length * sizeof(jobject)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+	HEAPHANDLE h;
 	struct ArrayObjectInfo *objInf;
-	int i;
+	int i, n;
 	unsigned char *buf;
 	jobject *buf2;
-        char *arrayClassName;
-        HEAPHANDLE nameH = RequestHeapMem(*vm, strlen(clInfo->className)+4, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+	char nameBuf[260];
 
-        if(!nameH) return NULL;
+	if(!clInfo) return NULL;
+	if(length < 0) {
+		RaiseException(env, "java/lang/NegativeArraySizeException", NULL);
+		return NULL;
+	}
+	// Array class name: "[" + "[I" for arrays, "[Lname;" for classes
+	// (FindClass keeps its own copy of the name of a new array class)
+	n = strlen(clInfo->className);
+	if(n + 4 > (int)sizeof(nameBuf)) return NULL;
+	if(clInfo->className[0] == '[') {
+		nameBuf[0] = '[';
+		strcpy(nameBuf + 1, clInfo->className);
+	}
+	else {
+		nameBuf[0] = '['; nameBuf[1] = 'L';
+		strcpy(nameBuf + 2, clInfo->className);
+		nameBuf[n + 2] = ';'; nameBuf[n + 3] = 0;
+	}
+	clazz = (*env)->FindClass(env, nameBuf);
+
+	h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + 20 + (length * sizeof(jobject)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
 	if(!h) return NULL;
 	objInf = LockHeapMem(*vm, h);
 	if(!objInf) return NULL;
-        arrayClassName = (char *)GetHeapAddress(*vm, nameH);
-        if(!arrayClassName) {
-            UnlockHeapMem(*vm, h);
-            return NULL;
-        }
-
-        strcpy(arrayClassName, "[L");
-        strcat(arrayClassName, clInfo->className);
-        strcat(arrayClassName, ";");
-        clazz = (*env)->FindClass(env, arrayClassName);
 
 	objInf->object.clazz = (HEAPHANDLE)clazz;
 	InitializeLock(vm, &(objInf->object.lock));
@@ -5409,13 +5611,13 @@ jobject J_GetObjectArrayElement(JNIEnv *env, jobjectArray array, jsize index) {
 	jobject retVal = NULL;
 
 	if(!objInf) {
-Printf("jnienv.exception.150\n");
+JA_DEBUGTRACE("jnienv.exception.150\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return retVal;
 	}
 
 	if((index < 0) || (index >= objInf->arrayLength)) {
-Printf("jnienv.exception.151\n");
+JA_DEBUGTRACE("jnienv.exception.151\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		return retVal;
 	}
@@ -5438,22 +5640,20 @@ Printf("jnienv.exception.151\n");
 void J_SetObjectArrayElement(JNIEnv *env, jobjectArray array, jsize index, jobject value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ArrayObjectInfo *objInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
-	jclass objCls = (*env)->GetObjectClass(env, value);
 
 	if(!objInf) {
-Printf("jnienv.exception.152\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((index < 0) || (index >= objInf->arrayLength)) {
-Printf("jnienv.exception.153\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		UnlockHeapMem(*vm, array);
 		return;
 	}
-	// Check if class is assignable
-	if((*env)->IsAssignableFrom(env, objCls, objInf->elementClass) != JNI_TRUE) {
-Printf("jnienv.exception.154\n");
+	// Check if class is assignable (null always is)
+	if(value && objInf->elementClass &&
+	   (*env)->IsAssignableFrom(env, (*env)->GetObjectClass(env, value), objInf->elementClass) != JNI_TRUE) {
 		RaiseException(env, "java/lang/ArrayStoreException", NULL);
 		UnlockHeapMem(*vm, array);
 		return;
@@ -5828,7 +6028,7 @@ void *J_GetPrimitiveArrayElements(JNIEnv *env, jarray array, jboolean *isCopy) {
 	struct ArrayObjectInfo *arr = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)array);
 
 	if(!arr) {
-Printf("jnienv.exception.155\n");
+JA_DEBUGTRACE("jnienv.exception.155\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return NULL;
 	}
@@ -5869,13 +6069,13 @@ void J_GetBooleanArrayRegion(JNIEnv *env, jbooleanArray array, jsize start, jsiz
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.156\n");
+JA_DEBUGTRACE("jnienv.exception.156\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.157\n");
+JA_DEBUGTRACE("jnienv.exception.157\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -5904,13 +6104,13 @@ void J_GetByteArrayRegion(JNIEnv *env, jbyteArray array, jsize start, jsize len,
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.158\n");
+JA_DEBUGTRACE("jnienv.exception.158\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.159\n");
+JA_DEBUGTRACE("jnienv.exception.159\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -5939,13 +6139,13 @@ void J_GetCharArrayRegion(JNIEnv *env, jcharArray array, jsize start, jsize len,
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.160\n");
+JA_DEBUGTRACE("jnienv.exception.160\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.161\n");
+JA_DEBUGTRACE("jnienv.exception.161\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -5974,13 +6174,13 @@ void J_GetShortArrayRegion(JNIEnv *env, jshortArray array, jsize start, jsize le
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.162\n");
+JA_DEBUGTRACE("jnienv.exception.162\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.163\n");
+JA_DEBUGTRACE("jnienv.exception.163\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -6009,13 +6209,13 @@ void J_GetIntArrayRegion(JNIEnv *env, jintArray array, jsize start, jsize len, j
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.164\n");
+JA_DEBUGTRACE("jnienv.exception.164\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.165\n");
+JA_DEBUGTRACE("jnienv.exception.165\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -6044,13 +6244,13 @@ void J_GetLongArrayRegion(JNIEnv *env, jlongArray array, jsize start, jsize len,
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.166\n");
+JA_DEBUGTRACE("jnienv.exception.166\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.167\n");
+JA_DEBUGTRACE("jnienv.exception.167\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -6079,13 +6279,13 @@ void J_GetFloatArrayRegion(JNIEnv *env, jfloatArray array, jsize start, jsize le
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.168\n");
+JA_DEBUGTRACE("jnienv.exception.168\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.169\n");
+JA_DEBUGTRACE("jnienv.exception.169\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -6114,13 +6314,13 @@ void J_GetDoubleArrayRegion(JNIEnv *env, jdoubleArray array, jsize start, jsize 
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.170\n");
+JA_DEBUGTRACE("jnienv.exception.170\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.171\n");
+JA_DEBUGTRACE("jnienv.exception.171\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -6149,13 +6349,13 @@ void J_SetBooleanArrayRegion(JNIEnv *env, jbooleanArray array, jsize start, jsiz
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.172\n");
+JA_DEBUGTRACE("jnienv.exception.172\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.173\n");
+JA_DEBUGTRACE("jnienv.exception.173\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -6184,13 +6384,13 @@ void J_SetByteArrayRegion(JNIEnv *env, jbyteArray array, jsize start, jsize len,
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.174\n");
+JA_DEBUGTRACE("jnienv.exception.174\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.175\n");
+JA_DEBUGTRACE("jnienv.exception.175\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -6219,13 +6419,13 @@ void J_SetCharArrayRegion(JNIEnv *env, jcharArray array, jsize start, jsize len,
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.176\n");
+JA_DEBUGTRACE("jnienv.exception.176\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.177\n");
+JA_DEBUGTRACE("jnienv.exception.177\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -6254,13 +6454,13 @@ void J_SetShortArrayRegion(JNIEnv *env, jshortArray array, jsize start, jsize le
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.178\n");
+JA_DEBUGTRACE("jnienv.exception.178\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.179\n");
+JA_DEBUGTRACE("jnienv.exception.179\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -6289,13 +6489,13 @@ void J_SetIntArrayRegion(JNIEnv *env, jintArray array, jsize start, jsize len, j
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.180\n");
+JA_DEBUGTRACE("jnienv.exception.180\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.181\n");
+JA_DEBUGTRACE("jnienv.exception.181\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -6324,13 +6524,13 @@ void J_SetLongArrayRegion(JNIEnv *env, jlongArray array, jsize start, jsize len,
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.182\n");
+JA_DEBUGTRACE("jnienv.exception.182\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.183\n");
+JA_DEBUGTRACE("jnienv.exception.183\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -6359,13 +6559,13 @@ void J_SetFloatArrayRegion(JNIEnv *env, jfloatArray array, jsize start, jsize le
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.184\n");
+JA_DEBUGTRACE("jnienv.exception.184\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.185\n");
+JA_DEBUGTRACE("jnienv.exception.185\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;
@@ -6394,13 +6594,13 @@ void J_SetDoubleArrayRegion(JNIEnv *env, jdoubleArray array, jsize start, jsize 
 	int i;
 
 	if(!arr) {
-Printf("jnienv.exception.186\n");
+JA_DEBUGTRACE("jnienv.exception.186\n");
 		RaiseException(env, "java/lang/NullPointerException", NULL);
 		return;
 	}
 
 	if((start < 0) || (start+len > arr->arrayLength)) {
-Printf("jnienv.exception.187\n");
+JA_DEBUGTRACE("jnienv.exception.187\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
 		UnlockHeapMem(*vm, (HEAPHANDLE)array);
 		return;

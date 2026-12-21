@@ -24,6 +24,15 @@ public class IntuiWindowGfx extends Graphics {
     ViewPort viewPort;
     /** Stores the current drawing color */
     Color activeColor = Color.BLACK;
+    /**
+     * Offset added to all coordinates (translate()). In a GimmeZeroZero
+     * window the RastPort starts inside the borders, while AWT counts
+     * from the top left corner of the window: the offset is minus the
+     * border widths there.
+     */
+    int tx, ty;
+    /** The offset of a GimmeZeroZero window itself (without translate()) */
+    int tx0, ty0;
     
     /**
      * Creates a new instance of IntuiWindowGfx
@@ -37,6 +46,21 @@ public class IntuiWindowGfx extends Graphics {
             this.viewPort = drawable.getViewPort();
         }
         catch (Exception e) {}
+        if(drawable instanceof org.jamiga.intuition.Window) {
+            org.jamiga.intuition.Window win = (org.jamiga.intuition.Window)drawable;
+            if(win.isGimmeZeroZero()) {
+                tx = tx0 = -win.getLeftBorderWidth();
+                ty = ty0 = -win.getTopBorderWidth();
+            }
+        }
+    }
+
+    /** Copies the coordinates with the offset added (or the same array without offset) */
+    private static int[] shifted(int[] p, int n, int d) {
+        if(d == 0) return p;
+        int[] r = new int[n];
+        for(int i = 0; i < n; i++) r[i] = p[i] + d;
+        return r;
     }
     
     /**
@@ -48,16 +72,19 @@ public class IntuiWindowGfx extends Graphics {
      * @param height (int)
      */
     public void clearRect(int x, int y, int width, int height) {
+        x += tx; y += ty;
+        // RectFill() draws nothing at all with a negative corner
+        if(x < 0) { width += x; x = 0; }
+        if(y < 0) { height += y; y = 0; }
+        if(width <= 0 || height <= 0) return;
         this.rastPort.eraseRect(x, y, x+width-1, y+height-1);
     }
     
     public void clipRect(int x, int y, int width, int height) {
-        System.out.println("WindowGfx.clipRect");
         // COME BACK !!!!
     }
     
     public void copyArea(int x, int y, int width, int height, int dx, int dy) {
-        System.out.println("WindowGfx.copyArea");
         // COME BACK !!!!
     }
     
@@ -67,11 +94,17 @@ public class IntuiWindowGfx extends Graphics {
      * @return a graphics object (Graphics)
      */
     public Graphics create() {
-        return this;
+        // A copy: translate() on it must not move this one
+        IntuiWindowGfx g = new IntuiWindowGfx(drawable);
+        g.tx = tx;
+        g.ty = ty;
+        g.tx0 = tx0;
+        g.ty0 = ty0;
+        g.activeColor = activeColor;
+        return g;
     }
     
     public void dispose() {
-        System.out.println("WindowGfx.dispose");
         // COME BACK !!!!
     }
     
@@ -87,8 +120,93 @@ public class IntuiWindowGfx extends Graphics {
      * @param arcAngle (int)
      */
     public void drawArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
-        int[] xy = arcPoints(x, y, width, height, startAngle, arcAngle, false);
+        int[] xy = arcPoints(x + tx, y + ty, width, height, startAngle, arcAngle, false);
         rastPort.polyDraw(xy, xy.length / 2);
+    }
+
+    /**
+     * Fills a polygon (RastPort coordinates: x0, y0, x1, y1, ...) with the
+     * Amiga's area functions. The polygon is clipped to the drawing area
+     * first (Sutherland-Hodgman), because AreaEnd() needs a TmpRas as
+     * large as the area and the native side only has one of layer size.
+     */
+    private void fillArea(int[] xy) {
+        int maxX, maxY;
+        if(drawable instanceof org.jamiga.intuition.Window && (tx0 != 0 || ty0 != 0)) {
+            org.jamiga.intuition.Window win = (org.jamiga.intuition.Window)drawable;
+            maxX = win.getWidth() - win.getLeftBorderWidth() - win.getRightBorderWidth() - 1;
+            maxY = win.getHeight() - win.getTopBorderWidth() - win.getBottomBorderWidth() - 1;
+        }
+        else {
+            maxX = drawable.getWidth() - 1;
+            maxY = drawable.getHeight() - 1;
+        }
+        if(maxX < 0 || maxY < 0) return;
+        int n = xy.length / 2;
+        n = clipEdge(xy, n, 0, 0);          // x >= 0
+        if(n >= 3) n = clipEdge(xy = clipped, n, 1, maxX);  // x <= maxX
+        if(n >= 3) n = clipEdge(xy = clipped, n, 2, 0);     // y >= 0
+        if(n >= 3) n = clipEdge(xy = clipped, n, 3, maxY);  // y <= maxY
+        if(n < 3) return;
+        xy = clipped;
+        synchronized(rastPort) {
+            try {
+                rastPort.areaInit(n + 2);
+                rastPort.areaMove(xy[0], xy[1]);
+                for(int i = 1; i < n; i++) rastPort.areaDraw(xy[2 * i], xy[2 * i + 1]);
+                rastPort.areaEnd();
+            }
+            catch(IntuitionException ie) {
+                // no memory for the area buffers: nothing drawn
+            }
+        }
+    }
+
+    /** Result of clipEdge() */
+    private int[] clipped;
+
+    /**
+     * Clips a polygon against one edge (0: x >= v, 1: x <= v, 2: y >= v,
+     * 3: y <= v); the result goes to "clipped"
+     *
+     * @return the number of points left
+     */
+    private int clipEdge(int[] xy, int n, int edge, int v) {
+        int[] out = new int[4 * n + 4];
+        int k = 0;
+        int px = xy[2 * (n - 1)], py = xy[2 * (n - 1) + 1];
+        boolean pin = inside(px, py, edge, v);
+        for(int i = 0; i < n; i++) {
+            int cx = xy[2 * i], cy = xy[2 * i + 1];
+            boolean cin = inside(cx, cy, edge, v);
+            if(cin != pin) {
+                // intersection of the edge (px,py)-(cx,cy) with the line
+                if(edge < 2) {
+                    out[k++] = v;
+                    out[k++] = py + (int)((long)(cy - py) * (v - px) / (cx - px));
+                }
+                else {
+                    out[k++] = px + (int)((long)(cx - px) * (v - py) / (cy - py));
+                    out[k++] = v;
+                }
+            }
+            if(cin) {
+                out[k++] = cx;
+                out[k++] = cy;
+            }
+            px = cx; py = cy; pin = cin;
+        }
+        clipped = out;
+        return k / 2;
+    }
+
+    private static boolean inside(int x, int y, int edge, int v) {
+        switch(edge) {
+            case 0: return x >= v;
+            case 1: return x <= v;
+            case 2: return y >= v;
+            default: return y <= v;
+        }
     }
 
     /** sin(0..90 degrees) * 16384 */
@@ -160,37 +278,31 @@ public class IntuiWindowGfx extends Graphics {
     }
     
     public boolean drawImage(Image image, int x, int y, java.awt.image.ImageObserver observer) {
-        System.out.println("WindowGfx.drawImage");
         // COME BACK !!!!
         return false;
     }
     
     public boolean drawImage(Image image, int x, int y, Color bgcolor, java.awt.image.ImageObserver observer) {
-        System.out.println("WindowGfx.drawImage");
         // COME BACK !!!!
         return false;
     }
     
     public boolean drawImage(Image image, int x, int y, int width, int height, java.awt.image.ImageObserver observer) {
-        System.out.println("WindowGfx.drawImage");
         // COME BACK !!!!
         return false;
     }
     
     public boolean drawImage(Image image, int x, int y, int width, int height, Color bgcolor, java.awt.image.ImageObserver observer) {
-        System.out.println("WindowGfx.drawImage");
         // COME BACK !!!!
         return false;
     }
     
     public boolean drawImage(Image image, int dx1, int dy1, int dx2, int dy2, int sx1, int sy1, int sx2, int sy2, java.awt.image.ImageObserver observer) {
-        System.out.println("WindowGfx.drawImage");
         // COME BACK !!!!
         return false;
     }
     
     public boolean drawImage(Image image, int dx1, int dy1, int dx2, int dy2, int sx1, int sy1, int sx2, int sy2, Color bgcolor, java.awt.image.ImageObserver observer) {
-        System.out.println("WindowGfx.drawImage");
         // COME BACK !!!!
         return false;
     }
@@ -204,7 +316,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param y2 (int) y-coordinate end point
      */
     public void drawLine(int x1, int y1, int x2, int y2) {
-        this.rastPort.line(x1, y1, x2, y2);
+        this.rastPort.line(x1 + tx, y1 + ty, x2 + tx, y2 + ty);
     }
     
     /**
@@ -216,7 +328,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param height (int)
      */
     public void drawOval(int x, int y, int width, int height) {
-        this.rastPort.drawEllipse(x + width/2, y + height/2, width/2, height/2);
+        this.rastPort.drawEllipse(x + tx + width/2, y + ty + height/2, width/2, height/2);
     }
     
     /**
@@ -227,7 +339,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param npoints (int) the number of points to draw
      */
     public void drawPolygon(int[] xPoints, int[] yPoints, int npoints) {
-        this.rastPort.drawPolygon(xPoints, yPoints, npoints);
+        this.rastPort.drawPolygon(shifted(xPoints, npoints, tx), shifted(yPoints, npoints, ty), npoints);
     }
     
     /**
@@ -241,9 +353,9 @@ public class IntuiWindowGfx extends Graphics {
      */
     public void drawPolyline(int[] xPoints, int[] yPoints, int npoints) {
         if(npoints > 0) {
-            rastPort.move(xPoints[0], yPoints[0]);
+            rastPort.move(xPoints[0] + tx, yPoints[0] + ty);
             for(int i=1; i<npoints; i++) {
-                rastPort.draw(xPoints[i], yPoints[i]);
+                rastPort.draw(xPoints[i] + tx, yPoints[i] + ty);
             }
         }
     }
@@ -260,10 +372,10 @@ public class IntuiWindowGfx extends Graphics {
      */
     public void drawRoundRect(int x, int y, int width, int height, int arcWidth, int arcHeight) {
         
-        rastPort.line(x + arcWidth / 2, y, x + width - 1 - arcWidth / 2, y);
-        rastPort.line(x + arcWidth / 2, y + height - 1, x + width - 1 - arcWidth / 2, y + height - 1);
-        rastPort.line(x, y + arcHeight / 2, x, y + height - 1 - arcHeight / 2);
-        rastPort.line(x + width - 1, y + arcHeight / 2, x + width - 1, y + height - 1 - arcHeight / 2);
+        drawLine(x + arcWidth / 2, y, x + width - 1 - arcWidth / 2, y);
+        drawLine(x + arcWidth / 2, y + height - 1, x + width - 1 - arcWidth / 2, y + height - 1);
+        drawLine(x, y + arcHeight / 2, x, y + height - 1 - arcHeight / 2);
+        drawLine(x + width - 1, y + arcHeight / 2, x + width - 1, y + height - 1 - arcHeight / 2);
         
         this.drawArc(x, y, arcWidth, arcHeight, 90, 90);
         this.drawArc(x, y + height - 1 - arcHeight, arcWidth, arcHeight, 180, 90);
@@ -279,7 +391,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param y (int)
      */
     public void drawString(String string, int x, int y) {
-        this.rastPort.drawString(string, x, y);
+        this.rastPort.drawString(string, x + tx, y + ty);
     }
     
     /**
@@ -295,7 +407,7 @@ public class IntuiWindowGfx extends Graphics {
         for(char c = ci.first(); c != java.text.CharacterIterator.DONE; c = ci.next()) {
             result.append(c);
         }
-        this.rastPort.drawString(result.toString(), x, y);
+        this.rastPort.drawString(result.toString(), x + tx, y + ty);
     }
     
     /**
@@ -310,15 +422,7 @@ public class IntuiWindowGfx extends Graphics {
      */
     public void fillArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
         
-        try {
-            int[] xy = arcPoints(x, y, width, height, startAngle, arcAngle, true);
-            int n = xy.length / 2;
-            rastPort.areaInit(n + 4);
-            rastPort.areaMove(xy[0], xy[1]);
-            for (int i = 1; i < n; i++) rastPort.areaDraw(xy[2 * i], xy[2 * i + 1]);
-            rastPort.areaEnd();
-        }
-        catch (IntuitionException ie) {}
+        fillArea(arcPoints(x + tx, y + ty, width, height, startAngle, arcAngle, true));
     }
     
     /**
@@ -330,14 +434,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param height (int) the height of the oval
      */
     public void fillOval(int x, int y, int width, int height) {
-        try {
-            rastPort.areaInit(10);
-            rastPort.areaEllipse(x + width/2, y + height/2, width/2, height/2);
-            rastPort.areaEnd();
-        }
-        catch(IntuitionException ie) {
-            // Do nothing
-        }
+        fillArea(arcPoints(x + tx, y + ty, width, height, 0, 360, false));
     }
     
     /**
@@ -349,20 +446,13 @@ public class IntuiWindowGfx extends Graphics {
      */
     public void fillPolygon(int[] xPoints, int[] yPoints, int npoints) {
         
-        try {
-            if(npoints > 1) {
-                rastPort.areaInit(npoints + 2);
-                rastPort.areaMove(xPoints[0], yPoints[0]);
-                for(int i=1; i<npoints; i++) {
-                    rastPort.areaDraw(xPoints[i], yPoints[i]);
-                }
-                rastPort.areaDraw(xPoints[0], yPoints[0]);
-                rastPort.areaEnd();
-            }
+        if(npoints < 3) return;
+        int[] xy = new int[2 * npoints];
+        for(int i = 0; i < npoints; i++) {
+            xy[2 * i] = xPoints[i] + tx;
+            xy[2 * i + 1] = yPoints[i] + ty;
         }
-        catch (IntuitionException ie) {
-            // Do nothing
-        }
+        fillArea(xy);
     }
     
     /**
@@ -374,6 +464,11 @@ public class IntuiWindowGfx extends Graphics {
      * @param  height (int)
      */
     public void fillRect(int x, int y, int width, int height) {
+        x += tx; y += ty;
+        // RectFill() draws nothing at all with a negative corner
+        if(x < 0) { width += x; x = 0; }
+        if(y < 0) { height += y; y = 0; }
+        if(width <= 0 || height <= 0) return;
         this.rastPort.rectFill(x, y, x+width-1, y+height-1);
     }
     
@@ -400,7 +495,6 @@ public class IntuiWindowGfx extends Graphics {
     }
     
     public Shape getClip() {
-        System.out.println("WindowGfx.getClip");
         // COME BACK !!!!
         return null;
     }
@@ -429,7 +523,6 @@ public class IntuiWindowGfx extends Graphics {
      * @return the font (Font)
      */
     public java.awt.Font getFont() {
-        System.out.println("WindowGfx.getFont");
         return null;    // COME BACK !!!!
     }
     
@@ -439,17 +532,14 @@ public class IntuiWindowGfx extends Graphics {
      * @return the font metrics (FontMetrics)
      */
     public FontMetrics getFontMetrics(java.awt.Font font) {
-        System.out.println("WindowGfx.getFontMetrics");
         return null;    // COME BACK !!!!
     }
     
     public void setClip(Shape clip) {
-        System.out.println("WindowGfx.setClip");
         // COME BACK !!!!
     }
     
     public void setClip(int x, int y, int width, int height) {
-        System.out.println("WindowGfx.setClip");
         // COME BACK !!!!
     }
     
@@ -464,23 +554,20 @@ public class IntuiWindowGfx extends Graphics {
     }
     
     public void setFont(java.awt.Font font) {
-        System.out.println("WindowGfx.setFont");
         // COME BACK !!!!
     }
     
     public void setPaintMode() {
-        System.out.println("WindowGfx.setPaintMode");
         // COME BACK !!!!
     }
     
     public void setXORMode(Color color) {
-        System.out.println("WindowGfx.setXORMode");
         // COME BACK !!!!
     }
     
     public void translate(int x, int y) {
-        System.out.println("WindowGfx.translate");
-        // COME BACK !!!!
+        tx += x;
+        ty += y;
     }
     
 }

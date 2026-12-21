@@ -26,13 +26,17 @@
  * This file implements the native methods of the java.lang.VMRuntime class
  */
 
+#include <setjmp.h>
 #include "config.h"
 #include "java_lang_VMRuntime.h"
+#include "java_lang_VMSystem.h"
 #include "natives.h"
 #include "gc.h"
 #include "libs.h"
 #include "vmprof.h"
 #include <stdlib.h>
+#include <string.h>
+#include <proto/dos.h>
 
 /**
  * This method returns the number of available processors
@@ -199,6 +203,49 @@ void JAmiga_java_lang_VMRuntime_runFinalizersOnExit(JNIEnv *env, struct MethodFr
     // COME BACK !!!!
 }
 
+struct Task *jamigaMainTask = NULL;
+JNIEnv *jamigaMainEnv = NULL;
+volatile int jamigaExitRequested = 0;
+volatile int jamigaExitCode = 0;
+
+/**
+ * Ends the VM: stops the other threads, runs the exit finalizers, frees
+ * everything and exits. Only called in the main process.
+ *
+ * @param env (JNIEnv *) main's environment
+ * @param code (int) the exit code
+ */
+void JaExitVM(JNIEnv *env, int code) {
+    JavaVM *vm = (JavaVM *)((*env)->reserved0);
+
+    // Now browse all objects for more threads and (if not this thread)
+    StopAllTasks(*vm);
+    VmProfReport();
+    VmProfReportMethods(*vm);
+
+    // Release memory
+    CallFinalizersForExit(env);
+    // Same clean-up as JNI_DestroyJavaVM: without it every System.exit()
+    // left the native libraries open and the class arena and the memory
+    // pool allocated until the next reboot.
+    DestroyLibraries(vm);
+    CloseClassPathZips(vm);
+    DestructHeap(*vm);
+    ClassMemFreeAll();
+    InternFreeAll();
+    OSFreeAllMemory();
+
+    exit(code);
+}
+
+/**
+ * In main: ends the VM if another thread called System.exit()
+ */
+void JaCheckExitRequest(void) {
+    if(jamigaExitRequested && jamigaMainEnv && FindTask(NULL) == jamigaMainTask)
+        JaExitVM(jamigaMainEnv, jamigaExitCode);
+}
+
 /**
  * This method will terminate the VM
  *
@@ -211,33 +258,19 @@ void JAmiga_java_lang_VMRuntime_runFinalizersOnExit(JNIEnv *env, struct MethodFr
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMRuntime_exit(JNIEnv *env, struct MethodFrame *frame) {
-    struct Task *myTask = FindTask(NULL);
-    JavaVM *vm = (JavaVM *)((*env)->reserved0);
+    struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
     jint result = frame->locals[0];
-    Printf("Now stopping all tasks\n");
-    // Now browse all objects for more threads and (if not this thread)
-    StopAllTasks(*vm);
-    VmProfReport();
-    VmProfReportMethods(*vm);
 
-    // Release memory
-    Printf("Now calling finalizers\n");
-    CallFinalizersForExit(env);
-    Printf("Finished Finalizers!!!\n");
-    // Same clean-up as JNI_DestroyJavaVM: without it every System.exit()
-    // left the native libraries open and the class arena and the memory
-    // pool allocated until the next reboot.
-    DestroyLibraries(vm);
-    DestructHeap(*vm);
-    ClassMemFreeAll();
-    OSFreeAllMemory();
-
-    // Finally, stop own thread
-    Printf("DONE!!!\n");
-    exit(result);
-//    Forbid();
-//    RemTask(myTask);
-//    Permit();
+    // exit() only ends the process it is called in: another thread hands
+    // the exit to main (which waits for it or is woken by CTRL-E) and
+    // ends itself (back to startThread)
+    if(jamigaMainTask && FindTask(NULL) != jamigaMainTask && thrd && thrd->exitJump) {
+        jamigaExitCode = result;
+        jamigaExitRequested = 1;
+        Signal(jamigaMainTask, SIGBREAKF_CTRL_E);
+        longjmp(*(jmp_buf *)thrd->exitJump, 1);
+    }
+    JaExitVM(env, result);
 }
 
 /**
@@ -397,7 +430,16 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     AddProperty(env, props, "path.separator", ",");
     AddProperty(env, props, "line.separator", "\n");
     AddProperty(env, props, "user.name", "unknown");
-    AddProperty(env, props, "user.dir", "Ram:");
+    {
+        // The current directory of the process (as "Work:dir"), and the
+        // Workbench volume as home: classic AmigaOS has no user homes
+        char cwd[256];
+        BPTR lock = CurrentDir(0);
+        CurrentDir(lock);
+        if(!NameFromLock(lock, (STRPTR)cwd, sizeof(cwd))) strcpy(cwd, "");
+        AddProperty(env, props, "user.dir", cwd);
+        AddProperty(env, props, "user.home", "SYS:");
+    }
 #if JA_GUI == JA_INTUITION
     AddProperty(env, props, "awt.toolkit", "org.jamiga.intuition.peer.IntuiToolkit");
 #elif JA_GUI == JA_REACTION

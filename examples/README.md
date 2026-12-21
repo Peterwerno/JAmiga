@@ -1,0 +1,32 @@
+# Example and test programs
+
+Small Java programs to try JAmiga with, plus four open source programs
+from Maven Central. `ci/examples.sh` builds `examples.jar` and fetches the
+others into `examples/jars/` (all stored without compression, the only
+kind of JAR JAmiga reads). `ci/make-hdf.sh` copies them to `Programs/` on
+the hard disk image.
+
+On the image each program also has a one-word start script: `CD SYS:Programs`,
+then e.g. `TicTacToe` (list in `SYS:Programs/LIESMICH`, German). The full
+commands, from `SYS:`:
+
+| Command | What it does |
+|---|---|
+| `java -cp Programs/examples.jar Sprachtest` | language features: strings, exceptions, inner classes, threads, ... (prints ok/FEHLER per check) |
+| `java -cp Programs/examples.jar Bibliothek` | class library cross section: BigInteger, collections, regex, Locale, files, ... |
+| `java -cp Programs/examples.jar Rechner` | calculator, one expression per line (`2*(3+4)^2`, `x = sqrt(2)`, `sin(pi/6)*x`), empty line ends |
+| `java -cp Programs/examples.jar Woerter Programs/lizenz.txt` | word statistics with HashMap/TreeMap, writes `lizenz.txt.woerter` |
+| `java -cp Programs/examples.jar,Programs/junit-3.8.1.jar junit.textui.TestRunner RechnerTest` | JUnit 3.8.1 runs the calculator tests |
+| `java -cp Programs/examples.jar TicTacToe` | AWT: click a field, the Amiga answers (minimax) |
+| `java -cp Programs/examples.jar Mandelbrot` | AWT: integer Mandelbrot, click zooms in, any key zooms out |
+| `java -cp Programs/examples.jar Schlange` | AWT: snake, cursor keys or W A S D, space starts again |
+| `java -cp Programs/scimark-2.0.jar jnt.scimark2.commandline` | SciMark 2.0 benchmark (NIST, public domain), takes minutes |
+| `java -cp Programs/bsh-1.3.0.jar bsh.Interpreter Programs/hallo.bsh` | BeanShell 1.3.0 script |
+| `java -cp Programs/js-1.5R4.1.jar org.mozilla.javascript.tools.shell.Main Programs/hallo.js` | Rhino 1.5R4.1 JavaScript |
+
+Without `-cp` the VM searches the current directory; the class path
+separator is a comma. The AWT programs end with the window's close gadget.
+
+Licences: SciMark 2.0 is public domain, JUnit 3.8.1 CPL 1.0, BeanShell
+1.3.0 LGPL/SPL, Rhino 1.5R4.1 NPL 1.1/GPL. They are downloaded, not part of
+this repository.

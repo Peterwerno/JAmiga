@@ -1,5 +1,6 @@
 
 #include <string.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
@@ -10,10 +11,58 @@
 #include "libs.h"   // remove this again
 #include "class.h"
 #include "gc.h"
+#include "zipfile.h"
 
 char *version = "JAMIGA V0.0.5 (C) 2004-2005 P.Werno";
 
+/*
+ * java -jar: the Main-Class of the JAR's manifest, with '/' instead of '.'.
+ * Returns 1 and the name in mainClass, or 0.
+ */
+static int JarMainClass(const char *jarName, char *mainClass, int size) {
+    struct ZipIndex *zip = ZipOpenIndex(jarName);
+    unsigned char *buf;
+    char *p, *q;
+    int len, found = 0;
+
+    if(!zip) return 0;
+    len = ZipEntrySize(zip, "META-INF/MANIFEST.MF");
+    if(len > 0 && len < 65536 && (buf = malloc(len + 1)) != NULL) {
+        if(ZipReadEntry(zip, "META-INF/MANIFEST.MF", buf, len) == len) {
+            buf[len] = 0;
+            for(p = (char *)buf; p && *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL) {
+                if(!strncmp(p, "Main-Class:", 11)) {
+                    p += 11;
+                    while(*p == ' ') p++;
+                    for(q = mainClass; *p && *p != '\r' && *p != '\n' && *p != ' ' && q < mainClass + size - 1; p++)
+                        *q++ = (*p == '.') ? '/' : *p;
+                    *q = 0;
+                    found = q > mainClass;
+                    break;
+                }
+            }
+        }
+        free(buf);
+    }
+    ZipFreeIndex(zip);
+    return found;
+}
+
 extern int debug;
+extern struct Task *jamigaMainTask;   /* java_lang_VMRuntime.c */
+extern JNIEnv *jamigaMainEnv;
+
+/*
+ * No "Please insert volume" requesters: File.exists("T:") and friends
+ * would otherwise block the program until the user answers. The old
+ * window pointer is restored on exit.
+ */
+static APTR oldWindowPtr;
+static struct Process *mainProcess;
+
+static void RestoreWindowPtr(void) {
+    if(mainProcess) mainProcess->pr_WindowPtr = oldWindowPtr;
+}
 
 int main(int argc, char *argv[]) {
     struct JDK1_1InitArgs vmArgs;
@@ -26,6 +75,13 @@ int main(int argc, char *argv[]) {
     jstring arg;
     jmethodID method;
     int showDebug=0;
+    char className[256];
+    char *jarFile = NULL;
+
+    mainProcess = (struct Process *)FindTask(NULL);
+    oldWindowPtr = mainProcess->pr_WindowPtr;
+    mainProcess->pr_WindowPtr = (APTR)-1;
+    atexit(RestoreWindowPtr);
 
     // First, get default arguments
     vmArgs.version = 0x00010001;
@@ -43,12 +99,14 @@ int main(int argc, char *argv[]) {
             Printf("Usage: java [-options] class [args...]\n");
             Printf("           (to execute a class)\n");
             Printf("    or java [-options] -jar jarfile [args...]\n");
-            Printf("           (to execute a jar file)\n\n");
+            Printf("           (to execute a jar file, stored without compression)\n\n");
             Printf("where options include:\n");
             Printf("    -cp <class search path of directories and zip/jar files>\n");
             Printf("    -classpath <class search path of directories and zip/jar files>\n");
             Printf("                  A , (comma) separated list of directories, JAR archives\n");
             Printf("                  and ZIP archives to search for class files\n");
+            Printf("                  (default: CLASSPATH variable, else the current directory;\n");
+            Printf("                  classes.zip next to java is always searched first)\n");
             Printf("    -D<name>=<value>\n");
             Printf("                  set a system property\n");
             Printf("    -version\n");
@@ -61,8 +119,18 @@ int main(int argc, char *argv[]) {
             Printf("                  Enable (X=1) or Disable (X=0) JavaByteCode output\n");
             return 0;
         }
-        else if(!strcmp(argv[argp], "-cp") || !strcmp(argv[argp], "-classpath")) {
+        else if((!strcmp(argv[argp], "-cp") || !strcmp(argv[argp], "-classpath")) && argp + 1 < argc) {
             vmArgs.classpath = argv[++argp];
+        }
+        else if(!strcmp(argv[argp], "-jar") && argp + 1 < argc) {
+            // The JAR is the class path; its manifest names the main class
+            jarFile = argv[++argp];
+            if(!JarMainClass(jarFile, className, sizeof(className))) {
+                Printf("Error: no Main-Class in %s (only stored JARs: zip -0)\n", jarFile);
+                return 1;
+            }
+            vmArgs.classpath = jarFile;
+            goto runClass;
         }
         else if(!strcmp(argv[argp], "-version")) {
             Printf("JAmiga - Java for Amiga - Version %s\n", version);
@@ -78,12 +146,19 @@ int main(int argc, char *argv[]) {
             // COME BACK !!!! Set System Property here!
         }
         else {
+            // Class name as given, with '/' for '.' (java my.pkg.Main)
+            for(i = 0; argv[argp][i] && i < (int)sizeof(className) - 1; i++)
+                className[i] = (argv[argp][i] == '.') ? '/' : argv[argp][i];
+            className[i] = 0;
+runClass:
             // Create Java VM & run app
             result = JNI_CreateJavaVM(&vm, &env, &vmArgs);
             if(result != JNI_OK) {
                 Printf("Error creating Java VM\n");
                 return 1;
             }
+            jamigaMainTask = FindTask(NULL);
+            jamigaMainEnv = env;
 
             clazz = (*env)->FindClass(env, "java/lang/String");
             if(!clazz) {
@@ -111,9 +186,10 @@ int main(int argc, char *argv[]) {
 
             // Load Class as in parameter
             // COME BACK !!!! Replace dots with / or $ !!!
-            clazz = (*env)->FindClass(env, argv[argp]);
+            clazz = (*env)->FindClass(env, className);
             if(!clazz) {
-                Printf("Error: Class not found\n");
+                (*env)->ExceptionClear(env);
+                Printf("Error: Class not found: %s\n", className);
                 (*vm)->DestroyJavaVM(vm);
                 return 1;
             }
@@ -142,14 +218,23 @@ int main(int argc, char *argv[]) {
                 if(getMsg) msg = (jstring)(*env)->CallObjectMethod(env, exc, getMsg);
                 (*env)->ExceptionClear(env);
                 if(msg) msgUtf = (*env)->GetStringUTFChars(env, msg, NULL);
-                Printf("Exception in thread \"main\": %s%s%s\n", excInfo ? (char *)excInfo->className : "(unknown)",
-                       msgUtf ? ": " : "", msgUtf ? msgUtf : "");
+                jmethodID printTrace = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, exc), "printStackTrace", "()V");
+                (*env)->ExceptionClear(env);
+                Printf("Exception in thread \"main\" ");
+                if(printTrace) {
+                    // "java.lang.X: message" and the "at ..." lines, on System.err
+                    (*env)->CallVoidMethod(env, exc, printTrace);
+                }
+                if(!printTrace || (*env)->ExceptionOccurred(env)) {
+                    (*env)->ExceptionClear(env);
+                    Printf("%s%s%s\n", excInfo ? (char *)excInfo->className : "(unknown)",
+                           msgUtf ? ": " : "", msgUtf ? msgUtf : "");
+                }
                 if(msgUtf) (*env)->ReleaseStringUTFChars(env, msg, msgUtf);
-                // COME BACK !!!! Have stack trace etc. be printed!
             }
 
-            // When finished, wait for all threads to finish
-            WaitForAllTasks(*vm);
+            // When finished, wait for all non-daemon threads to finish
+            WaitForUserThreads(env);
             debug = 0;
 
             (*vm)->DestroyJavaVM(vm);
