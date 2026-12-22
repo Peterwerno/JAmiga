@@ -30,6 +30,7 @@ if [ -f "$ROOT/examples/jars/examples.jar" ]; then
     SCRIPTS="$SCRIPTS Programs/$name"
   done <<LIST
 TicTacToe -cp $P/examples.jar TicTacToe
+MineSweeper -cp $P/examples.jar MineSweeper
 Mandelbrot -cp $P/examples.jar Mandelbrot
 Schlange -cp $P/examples.jar Schlange
 Rechner -cp $P/examples.jar Rechner

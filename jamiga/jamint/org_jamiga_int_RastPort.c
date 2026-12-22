@@ -243,6 +243,8 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDrawString(JNIEn
     length = (*env)->GetStringUTFLength(env, text);
     textContent = (char *)((*env)->GetStringUTFChars(env, text, NULL));
 
+    // AWT draws only the letters, not a box behind them
+    SetDrMd(rp, JAM1);
     Move(rp, x, y);
     Text(rp, (CONST_STRPTR)textContent, length);
 

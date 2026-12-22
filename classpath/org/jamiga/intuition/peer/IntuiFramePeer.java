@@ -59,7 +59,12 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * @return the new window object
      */
     protected org.jamiga.intuition.Window createWindow() {
-        return new org.jamiga.intuition.Window(title, x, y, width, height, Screen.workbenchScreen, WIN_FLAGS + (resizable?WIN_RESIZE:0), WIN_EVENTS);
+        int flags = WIN_FLAGS | (resizable ? WIN_RESIZE : 0);
+        // Without a menu the right mouse button belongs to the program
+        // (MouseEvent with BUTTON3_MASK) instead of showing an empty menu
+        // bar; a menu added later clears the flag again (nativeShowMenu)
+        if(this.menu == null) flags |= org.jamiga.intuition.Window.WINDOW_FLAG_RMBTRAP;
+        return new org.jamiga.intuition.Window(title, x, y, width, height, Screen.workbenchScreen, flags, WIN_EVENTS);
     }
     
     /**
