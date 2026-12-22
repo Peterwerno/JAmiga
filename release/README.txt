@@ -1,0 +1,125 @@
+JAmiga @VERSION@ - Java for the Amiga
+==============================
+
+JAmiga runs Java programs (Java 1.4) on classic Amigas, including programs
+with windows (AWT). This is a test version: so far it has only run in
+emulators with the free AROS Kickstart. It has NOT been tried on real
+Amigas with AmigaOS yet, which is what this package is for. Please save
+your work first, a crash is possible.
+
+
+Requirements
+------------
+  - 68000 or better. An FPU is not used.
+  - AmigaOS 3.0 or newer (Kickstart 39 or higher)
+  - 3 MB of free memory for programs in the Shell, 4 MB for programs with
+    a window, more is better. An A1200 without a memory expansion is not
+    enough.
+  - about 4 MB of hard disk space
+
+An A1200 at 14 MHz takes about 6 seconds for HelloWorld and about 15
+seconds for a program with a window (measured in an emulator). A 68000 at
+7 MHz is much slower, so please be patient.
+
+
+Unpacking
+---------
+In the Shell, for example to Work:
+
+  lha x @ARCHIVE@ Work:
+
+This creates the drawer Work:JAmiga. There is nothing to install: JAmiga
+does not change your system. To remove it, delete the drawer. (It has no
+icon. To see it on the Workbench, choose to show all files in the Window
+menu.)
+
+"java", "classes.zip" and "Libs" must stay together in one drawer.
+
+
+First start
+-----------
+  CD Work:JAmiga
+  java -version
+  java HelloWorld
+
+HelloWorld asks for your name and greets you. You do not need to set a
+larger stack, JAmiga does that itself.
+
+
+Test run
+--------
+  CD Work:JAmiga
+  Execute Testlauf
+
+The test run takes a few minutes on an A1200 and longer on a 68000. At the
+end it opens a window for a short time. Everything goes to the file
+Testbericht.txt. Please send that file back and add:
+
+  - which Amiga, which accelerator, how much memory
+  - AmigaOS version and any add-ons (MUI, Picasso96, ...)
+  - what did not work, with the exact text of the message
+    (the number, if it was a Guru)
+
+If the test run hangs or the machine crashes, the unfinished
+Testbericht.txt is still useful.
+
+
+Example programs (in German)
+----------------------------
+  CD Work:JAmiga/Programs
+  Execute TicTacToe
+
+  TicTacToe     click a field, the Amiga answers with O
+  MineSweeper   left button opens, right button sets a flag
+                keys 1 2 3 = level, N = new game
+  Mandelbrot    click to zoom in, any key zooms out
+  Schlange      snake: cursor keys or W A S D, space = new game
+  Rechner       calculator in the Shell, an empty line ends it
+
+Close the window to end a program with a window.
+
+
+Your own programs
+-----------------
+Compile on a PC or Mac with JDK 8:
+
+  javac -source 1.4 -target 1.4 -bootclasspath classes.zip Hello.java
+
+Copy Hello.class to the Amiga and start it in the Shell:
+
+  Work:JAmiga/java Hello
+
+JAR files must be packed without compression (jar cf0M or zip -0).
+Entries of the class path are separated by commas:
+
+  java -cp prog.jar,lib.jar Main
+
+
+If something does not work
+--------------------------
+  - Crashes or wrong results: please try once without the JIT compiler
+    and tell us whether that helps:
+      SetEnv JAMIGAJIT off
+    To switch it on again:  UnSetEnv JAMIGAJIT
+  - After changing to another JAmiga version please reboot, so that no
+    old libraries stay in memory.
+  - Did you install JAmiga years ago? Then remove the old variables:
+    UnSetEnv CLASSPATH  and  UnSetEnv JAMIGALIBPATH
+
+
+Known limits
+------------
+  - Java 1.4, only a part of the class library; no network, no Swing, no
+    javac on the Amiga
+  - floating point is slow
+  - AWT uses the four Workbench colours
+
+
+Source code and license
+-----------------------
+JAmiga: Peter Werno <pwerno@gmx.de>, GNU LGPL 2.1 or later
+  https://github.com/Peterwerno/JAmiga
+classes.zip contains parts of GNU Classpath 0.12 (GNU GPL with a linking
+exception), adapted for JAmiga by ci/classpath.sh in the source code. The
+license texts are in the drawer Licenses, the sources of both parts are
+with the release on GitHub.

@@ -1,0 +1,47 @@
+#!/bin/sh
+# Builds the release archive for real Amigas: JAmiga-<version>-68k.lha with
+# one drawer (VM, libraries, classes.zip, examples, guide, test run).
+# Expects src/java, build/libs (ci/build.sh), classes.zip (ci/classpath.sh
+# with WITH_AWT=1) and examples/jars/examples.jar (ci/examples.sh).
+# Usage: ci/make-release.sh <out-dir> <classpath-0.12.tar.gz>
+# Needs jlha (Debian/Ubuntu: jlha-utils) and python3.
+set -eu
+mkdir -p "$1"
+OUT=$(cd "$1" && pwd)
+CPTAR=$2
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+VERSION=$(sed -n 's/^#define JAMIGA_VERSION_NUMBER "\(.*\)"/\1/p' "$ROOT/config.h")
+ARCHIVE=JAmiga-$VERSION-68k.lha
+WORK=$(mktemp -d)
+D=$WORK/JAmiga
+mkdir -p "$D/Libs" "$D/Programs" "$D/Licenses"
+
+python3 - "$ROOT/classes.zip" <<'PY'
+import sys, zipfile
+if 'java/awt/Frame.class' not in zipfile.ZipFile(sys.argv[1]).namelist():
+    sys.exit("classes.zip has no AWT: build it with WITH_AWT=1")
+PY
+cp "$ROOT/src/java" "$ROOT/classes.zip" "$D/"
+cp "$ROOT"/build/libs/*.library "$D/Libs/"
+cp "$ROOT/examples/jars/examples.jar" "$D/Programs/"
+# Start scripts, to be run in the drawer Programs ("/" is the parent drawer)
+for p in TicTacToe MineSweeper Mandelbrot Schlange Rechner; do
+  echo "/java -cp examples.jar $p" > "$D/Programs/$p"
+done
+cp "$ROOT/release/Testlauf" "$D/"
+for f in LIESMICH README; do
+  sed "s/@VERSION@/$VERSION/g; s/@ARCHIVE@/$ARCHIVE/g" "$ROOT/release/$f.txt" |
+    iconv -f UTF-8 -t ISO-8859-1 > "$D/$f"
+done
+cp "$ROOT/LICENSE" "$D/Licenses/JAmiga-LGPL"
+tar xzf "$CPTAR" -C "$WORK" --wildcards '*/COPYING' '*/LICENSE'
+cat "$WORK"/classpath*/LICENSE > "$D/Licenses/Classpath-LICENSE"
+cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"
+
+(cd "$WORK" && jlha a level2.lha JAmiga) >/dev/null
+# Header level 0 for old LhA versions, script bit for the start scripts
+python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" JAmiga/Testlauf \
+  JAmiga/Programs/TicTacToe JAmiga/Programs/MineSweeper JAmiga/Programs/Mandelbrot \
+  JAmiga/Programs/Schlange JAmiga/Programs/Rechner
+rm -rf "${WORK:?}"
+ls -l "$OUT/$ARCHIVE"

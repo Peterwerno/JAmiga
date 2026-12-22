@@ -148,6 +148,8 @@ int RegisterLibrary(JavaVM *vm, char *name) {
 	{
 		char *p;
 		while((p = strstr(osName, ":/"))) memmove(p + 1, p + 2, strlen(p + 2) + 1);
+		// the same for a path that already ends with "/" (JAMIGALIBPATH)
+		while((p = strstr(osName, "//"))) memmove(p + 1, p + 2, strlen(p + 2) + 1);
 	}
 
 	// Every class with natives calls System.loadLibrary() in its static

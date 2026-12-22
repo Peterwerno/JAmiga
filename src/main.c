@@ -13,7 +13,22 @@
 #include "gc.h"
 #include "zipfile.h"
 
-char *version = "JAMIGA V0.0.5 (C) 2004-2005 P.Werno";
+char *version = "JAMIGA V" JAMIGA_VERSION_NUMBER " (C) 2003-2026 P.Werno";
+
+// For the AmigaOS Version command (major.revision only: 0.0.6 -> 0.6)
+__attribute__((used)) static const char versionTag[] =
+    "$VER: java 0.6 (" JAMIGA_VERSION_DATE ") JAmiga " JAMIGA_VERSION_NUMBER;
+
+#if JA_TARGETOS == JA_CLASSIC
+// The Shell gives programs 4 KB of stack, the interpreter needs 64 KB:
+// libnix' start-up code swaps to a stack of this size if the Shell's is
+// smaller (__stkinit() in libnix)
+unsigned long __stack = 65536;
+#define MIN_FREE_MEMORY (2560L * 1024L)
+// Refers to __stkinit(), so that the linker takes swapstack.o from libnix
+extern void __stkinit(void);
+__attribute__((used)) void (*const stackSwapper)(void) = __stkinit;
+#endif
 
 /*
  * java -jar: the Main-Class of the JAR's manifest, with '/' instead of '.'.
@@ -64,6 +79,34 @@ static void RestoreWindowPtr(void) {
     if(mainProcess) mainProcess->pr_WindowPtr = oldWindowPtr;
 }
 
+/*
+ * Checks what JAmiga needs from the system, so that an unsuitable Amiga
+ * gives a message and not a crash later on. Returns 1 if all is there.
+ */
+static int CheckSystem(void) {
+#if JA_TARGETOS == JA_CLASSIC
+    static const char *mathLibs[] = { "mathieeedoubbas.library", "mathieeedoubtrans.library" };
+    struct Library *lib;
+    int i;
+
+    // Memory pools (CreatePool) came with exec 39
+    if(SysBase->LibNode.lib_Version < 39) {
+        static const char msg[] = "JAmiga needs AmigaOS 3.0 (Kickstart 39) or newer\n";
+        Write(Output(), (APTR)msg, sizeof(msg) - 1);
+        return 0;
+    }
+    for(i = 0; i < 2; i++) {
+        lib = OpenLibrary((STRPTR)mathLibs[i], 0);
+        if(!lib) {
+            Printf("JAmiga needs LIBS:%s (part of Workbench)\n", mathLibs[i]);
+            return 0;
+        }
+        CloseLibrary(lib);
+    }
+#endif
+    return 1;
+}
+
 int main(int argc, char *argv[]) {
     struct JDK1_1InitArgs vmArgs;
     JavaVM *vm;
@@ -82,6 +125,8 @@ int main(int argc, char *argv[]) {
     oldWindowPtr = mainProcess->pr_WindowPtr;
     mainProcess->pr_WindowPtr = (APTR)-1;
     atexit(RestoreWindowPtr);
+
+    if(!CheckSystem()) return 20;
 
     // First, get default arguments
     vmArgs.version = 0x00010001;
@@ -151,6 +196,15 @@ int main(int argc, char *argv[]) {
                 className[i] = (argv[argp][i] == '.') ? '/' : argv[argp][i];
             className[i] = 0;
 runClass:
+#if JA_TARGETOS == JA_CLASSIC
+            // HelloWorld ran with 2.9 MB free and hung without a message
+            // with 1.8 MB (A1200 without fast RAM)
+            if(AvailMem(MEMF_ANY) < MIN_FREE_MEMORY) {
+                Printf("JAmiga needs at least %ld KB of free memory (now %ld KB)\n",
+                       MIN_FREE_MEMORY / 1024, (long)(AvailMem(MEMF_ANY) / 1024));
+                return 20;
+            }
+#endif
             // Create Java VM & run app
             result = JNI_CreateJavaVM(&vm, &env, &vmArgs);
             if(result != JNI_OK) {
