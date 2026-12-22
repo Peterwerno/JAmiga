@@ -65,18 +65,18 @@ void JAmiga_java_lang_VMObject_clone(JNIEnv *env, struct MethodFrame *frame) {
             case ARRAY_TYPE_REF:
             case ARRAY_TYPE_INT:
             case ARRAY_TYPE_FLOAT:
-                newObj = (jobject)RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + 20 + aoiSrc->arrayLength * 4, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+                newObj = (jobject)RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + aoiSrc->arrayLength * 4, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
                 aoiDest = LockHeapMem(*vm, (HEAPHANDLE)newObj);
 
                 aoiDest->object.clazz = aoiSrc->object.clazz;
                 InitializeLock(vm, &(aoiDest->object.lock));
                 aoiDest->object.isFinalized = 0;
                 aoiDest->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-                aoiDest->object.instanceVarCount = 20;
+                aoiDest->object.instanceVarCount = 0;
                 aoiDest->flags = aoiSrc->flags;
                 aoiDest->elementClass = aoiSrc->elementClass;
                 aoiDest->arrayLength = aoiSrc->arrayLength;
-                aoiDest->arrayStartOffset = sizeof(struct ArrayObjectInfo) + aoiDest->object.instanceVarCount;
+                aoiDest->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
                 for(i=0; i<aoiDest->arrayLength; i++) {
                     ((unsigned long *)((int)aoiDest + aoiDest->arrayStartOffset))[i] = ((unsigned long *)((int)aoiSrc + aoiSrc->arrayStartOffset))[i];
@@ -85,18 +85,18 @@ void JAmiga_java_lang_VMObject_clone(JNIEnv *env, struct MethodFrame *frame) {
 
             case ARRAY_TYPE_BOOLEAN:
             case ARRAY_TYPE_BYTE:
-                newObj = (jobject)RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + 20 + aoiSrc->arrayLength, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+                newObj = (jobject)RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + aoiSrc->arrayLength, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
                 aoiDest = LockHeapMem(*vm, (HEAPHANDLE)newObj);
 
                 aoiDest->object.clazz = aoiSrc->object.clazz;
                 InitializeLock(vm, &(aoiDest->object.lock));
                 aoiDest->object.isFinalized = 0;
                 aoiDest->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-                aoiDest->object.instanceVarCount = 20;
+                aoiDest->object.instanceVarCount = 0;
                 aoiDest->flags = aoiSrc->flags;
                 aoiDest->elementClass = aoiSrc->elementClass;
                 aoiDest->arrayLength = aoiSrc->arrayLength;
-                aoiDest->arrayStartOffset = sizeof(struct ArrayObjectInfo) + aoiDest->object.instanceVarCount;
+                aoiDest->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
                 for(i=0; i<aoiDest->arrayLength; i++) {
                     ((unsigned char *)((int)aoiDest + aoiDest->arrayStartOffset))[i] = ((unsigned char *)((int)aoiSrc + aoiSrc->arrayStartOffset))[i];
@@ -105,18 +105,18 @@ void JAmiga_java_lang_VMObject_clone(JNIEnv *env, struct MethodFrame *frame) {
 
             case ARRAY_TYPE_SHORT:
             case ARRAY_TYPE_CHAR:
-                newObj = (jobject)RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + 20 + aoiSrc->arrayLength * 2, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+                newObj = (jobject)RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + aoiSrc->arrayLength * 2, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
                 aoiDest = LockHeapMem(*vm, (HEAPHANDLE)newObj);
 
                 aoiDest->object.clazz = aoiSrc->object.clazz;
                 InitializeLock(vm, &(aoiDest->object.lock));
                 aoiDest->object.isFinalized = 0;
                 aoiDest->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-                aoiDest->object.instanceVarCount = 20;
+                aoiDest->object.instanceVarCount = 0;
                 aoiDest->flags = aoiSrc->flags;
                 aoiDest->elementClass = aoiSrc->elementClass;
                 aoiDest->arrayLength = aoiSrc->arrayLength;
-                aoiDest->arrayStartOffset = sizeof(struct ArrayObjectInfo) + aoiDest->object.instanceVarCount;
+                aoiDest->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
                 for(i=0; i<aoiDest->arrayLength; i++) {
                     ((unsigned short *)((int)aoiDest + aoiDest->arrayStartOffset))[i] = ((unsigned short *)((int)aoiSrc + aoiSrc->arrayStartOffset))[i];
@@ -125,18 +125,18 @@ void JAmiga_java_lang_VMObject_clone(JNIEnv *env, struct MethodFrame *frame) {
 
             case ARRAY_TYPE_LONG:
             case ARRAY_TYPE_DOUBLE:
-                newObj = (jobject)RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + 20 + aoiSrc->arrayLength * 8, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+                newObj = (jobject)RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + aoiSrc->arrayLength * 8, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
                 aoiDest = LockHeapMem(*vm, (HEAPHANDLE)newObj);
 
                 aoiDest->object.clazz = aoiSrc->object.clazz;
                 InitializeLock(vm, &(aoiDest->object.lock));
                 aoiDest->object.isFinalized = 0;
                 aoiDest->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-                aoiDest->object.instanceVarCount = 20;
+                aoiDest->object.instanceVarCount = 0;
                 aoiDest->flags = aoiSrc->flags;
                 aoiDest->elementClass = aoiSrc->elementClass;
                 aoiDest->arrayLength = aoiSrc->arrayLength;
-                aoiDest->arrayStartOffset = sizeof(struct ArrayObjectInfo) + aoiDest->object.instanceVarCount;
+                aoiDest->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
                 for(i=0; i<(aoiDest->arrayLength*2); i++) {
                     ((unsigned long *)((int)aoiDest + aoiDest->arrayStartOffset))[i] = ((unsigned long *)((int)aoiSrc + aoiSrc->arrayStartOffset))[i];

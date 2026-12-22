@@ -1027,6 +1027,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
         thrd->currentLock = NULL;
         thrd->frameCacheCount = 0;
     thrd->exitJump = NULL;
+	InitFrameArea((JavaVM *)&vm->reserved1, thrd);
 
 	(*env)->reserved1 = (void *)thrd;
 

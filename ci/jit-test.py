@@ -28,7 +28,9 @@ LOCALS = 0x20000
 STACK = 0x30000
 FRAME = 0x40000
 SP = 0x80000
+RESULT = 0x2F00
 NLOCALS = 8
+NINTS = 5           # locals 0-4 hold ints, 5 an object, 6 an int[], 7 a byte[] (or null)
 STACKSIZE = 64
 
 M32 = 0xFFFFFFFF
@@ -43,16 +45,29 @@ class JitField(ctypes.Structure):
     _fields_ = [("type", ctypes.c_int), ("addr", ctypes.c_ulong)]
 
 
+class JitCall(ctypes.Structure):
+    _fields_ = [("ref", ctypes.c_ulong), ("args", ctypes.c_int), ("result", ctypes.c_int)]
+
+
 RESOLVE_FIELD = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(JitField))
 RESOLVE_CONST = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_ulong))
 
 
+RESOLVE_CALL = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(JitCall))
+
+
 class JitTarget(ctypes.Structure):
-    _fields_ = [("cpu020", ctypes.c_int), ("idivHelper", ctypes.c_ulong), ("iremHelper", ctypes.c_ulong),
-                ("ivarStartOffset", ctypes.c_int), ("arrayLengthOffset", ctypes.c_int),
-                ("arrayStartOffset", ctypes.c_int), ("resolveField", RESOLVE_FIELD),
-                ("resolveConst", RESOLVE_CONST), ("ctx", ctypes.c_void_p),
-                ("invokeHelper", ctypes.c_ulong), ("opHelper", ctypes.c_ulong)]
+    _fields_ = [("cpu020", ctypes.c_int), ("mul64", ctypes.c_int),
+                ("idivHelper", ctypes.c_ulong), ("iremHelper", ctypes.c_ulong),
+                ("arrayLengthOffset", ctypes.c_int), ("arrayDataOffset", ctypes.c_int),
+                ("resolveField", RESOLVE_FIELD), ("resolveConst", RESOLVE_CONST),
+                ("resolveCall", RESOLVE_CALL), ("ctx", ctypes.c_void_p),
+                ("exitStub", ctypes.c_ulong), ("opStub", ctypes.c_ulong),
+                ("callStub", ctypes.c_ulong * 4),
+                ("method", ctypes.c_ulong), ("noRoomStub", ctypes.c_ulong),
+                ("argSlots", ctypes.c_int), ("maxLocals", ctypes.c_int),
+                ("maxStack", ctypes.c_int), ("isInstance", ctypes.c_int),
+                ("castStub", ctypes.c_ulong * 2), ("resolveClass", ctypes.c_void_p)]
 
 
 # ---------------------------------------------------------------- fake heap
@@ -74,7 +89,9 @@ for k, ty in enumerate(FTYPES):
     pos += 8 if ty == "J" else 4
     SFIELDS[20 + k] = (ty, STATICS + 8 * k)
 CONSTS = {40: 0x12345678, 41: 0xFFFF8000, 42: 0x3F800000}
+CONSTS2 = {43: 0x123456789ABCDEF0, 44: 5, 45: 0xFFFFFFFF, 46: 0xFFFFFFFF00000000}
 UNRESOLVED = (30, 31, 49)
+CALLS = {60: (0, 0), 61: (1, 1), 62: (2, 1), 63: (3, 2), 64: (1, 0), 65: (2, 2)}   # cp -> (argument slots, result slots)
 
 
 def heap_init(r):
@@ -105,7 +122,7 @@ def resolve_field(ctx, cp, static, f):
     if cp not in tab:
         return 0
     f[0].type = ord(tab[cp][0])
-    f[0].addr = tab[cp][1]
+    f[0].addr = tab[cp][1] + (0 if static else 24)
     return 1
 
 
@@ -113,6 +130,10 @@ def resolve_const(ctx, cp, v):
     if cp in CONSTS:
         v[0] = CONSTS[cp]
         return 1
+    if cp in CONSTS2:
+        v[0] = CONSTS2[cp] >> 32
+        v[1] = CONSTS2[cp] & M32
+        return 2
     if cp in HANDLES:
         v[0] = HANDLES[cp]
         return 1
@@ -123,8 +144,20 @@ RF = RESOLVE_FIELD(resolve_field)
 RC = RESOLVE_CONST(resolve_const)
 
 
+def resolve_call(ctx, cp, c):
+    if cp not in CALLS:
+        return 0
+    c[0].ref = 0xCA110000 + cp
+    c[0].args, c[0].result = CALLS[cp]
+    return 1
+
+
+RL = RESOLVE_CALL(resolve_call)
+
+
 class JitStats(ctypes.Structure):
-    _fields_ = [("nativeOps", ctypes.c_int), ("exitOps", ctypes.c_int)]
+    _fields_ = [("nativeOps", ctypes.c_int), ("exitOps", ctypes.c_int),
+                ("directEntry", ctypes.c_int), ("returnPc", ctypes.c_int)]
 
 
 def build_lib():
@@ -165,20 +198,31 @@ def op_len(code, pc):
         return 6 if code[pc + 1] == 0x84 else 4
     if op in (0x10, 0x15, 0x16, 0x17, 0x18, 0x19, 0x36, 0x37, 0x38, 0x39, 0x3A, 0xA9, 0xBC, 0x12):
         return 2
+    if op == 0xB9:
+        return 5
     if op in (0x11, 0x84, 0x13, 0x14) or 0x99 <= op <= 0xA8 or op in (0xC6, 0xC7) or 0xB2 <= op <= 0xB8:
         return 3
     return 1
 
 
-SUPPORTED = set(range(0x00, 0x12)) - {0x0E, 0x0F} | set(range(0x15, 0x2E)) | set(range(0x36, 0x4F)) | \
+SUPPORTED = set(range(0x00, 0x12)) | {0x14, 0x69, 0x76, 0x79, 0x7B, 0x7D, 0xB6, 0xB7, 0xB8, 0xB9} | set(range(0x15, 0x2E)) | set(range(0x36, 0x4F)) | \
     set(range(0x57, 0x60)) | {0x12, 0x13, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x4F, 0x50, 0x51, 0x52,
                               0x54, 0x55, 0x56, 0xB2, 0xB3, 0xB4, 0xB5, 0xBE} | {0x60, 0x64, 0x68, 0x6C, 0x70, 0x74, 0x78, 0x7A, 0x7C, 0x7E, 0x80, 0x82, 0x84,
                               0x85, 0x88, 0x91, 0x92, 0x93} | set(range(0x99, 0xA8)) | {0xC6, 0xC7, 0xAA, 0xAB} | \
     {0x53, 0x61, 0x65, 0x75, 0x7F, 0x81, 0x83, 0x94}
 
 
-def reference(code, locals_, stack, heap, max_steps=100000):
-    """Runs code until an op the JIT does not translate. Returns (pc, locals, stack, heap)."""
+def call_result(idx, args):
+    """What the methods behind the constant pool entries CALLS return (any function of the arguments)"""
+    v = 0x1234567 * idx
+    for a in args:
+        v = (v * 31 + a) & ((1 << 64) - 1)
+    return {0: [], 1: [v & M32], 2: [v >> 32, v & M32]}[CALLS[idx][1]]
+
+
+def reference(code, locals_, stack, heap, pc=0, single=False, max_steps=100000):
+    """Runs code until a return, an exception or an op the JIT does not
+    translate (or for a single byte code). Returns (pc, locals, stack, heap)."""
     L = list(locals_)
     S = list(stack)
     H = bytearray(heap)
@@ -192,9 +236,10 @@ def reference(code, locals_, stack, heap, max_steps=100000):
     def sx(v, bits):
         return v - (1 << bits) if v & (1 << (bits - 1)) else v
 
-    pc = 0
     steps = 0
     while steps < max_steps:
+        if single and steps == 1:
+            return pc, L, S, H
         steps += 1
         op = code[pc]
         wide = False
@@ -222,6 +267,8 @@ def reference(code, locals_, stack, heap, max_steps=100000):
             S.append(0x3F800000)
         elif op == 0x0D:
             S.append(0x40000000)
+        elif op in (0x0E, 0x0F):
+            S += [0x3FF00000 if op == 0x0F else 0, 0]
         elif op == 0x10:
             S.append(struct.unpack("b", bytes([code[pc + 1]]))[0])
         elif op == 0x11:
@@ -279,7 +326,25 @@ def reference(code, locals_, stack, heap, max_steps=100000):
             S.append(s32(r))
         elif op == 0x74:
             S.append(s32(-s32(S.pop())))
-        elif op in (0x61, 0x65, 0x7F, 0x81, 0x83, 0x94):
+        elif op == 0x76:
+            S.append(S.pop() ^ 0x80000000)
+        elif op in (0x79, 0x7B, 0x7D):
+            n = S.pop() & 63
+            lo = S.pop(); hi = S.pop()
+            v = (hi << 32) | lo
+            if op == 0x7B and hi >> 31:
+                v -= 1 << 64
+            v = (v << n if op == 0x79 else v >> n) & ((1 << 64) - 1)
+            S += [v >> 32, v & M32]
+        elif op in (0xB6, 0xB7, 0xB8, 0xB9):
+            idx = code[pc + 1] << 8 | code[pc + 2]
+            n = CALLS[idx][0] + (0 if op == 0xB8 else 1)
+            args = S[len(S) - n:]
+            if op != 0xB8 and args[0] == 0:
+                return pc, L, S, H
+            del S[len(S) - n:]
+            S += call_result(idx, args)
+        elif op in (0x61, 0x65, 0x69, 0x7F, 0x81, 0x83, 0x94):
             bl = S.pop(); bh = S.pop(); al = S.pop(); ah = S.pop()
             a = (ah << 32) | al
             b = (bh << 32) | bl
@@ -288,7 +353,7 @@ def reference(code, locals_, stack, heap, max_steps=100000):
                 sb = b - (1 << 64) if b >> 63 else b
                 S.append(1 if sa > sb else (M32 if sa < sb else 0))
             else:
-                r = {0x61: a + b, 0x65: a - b, 0x7F: a & b, 0x81: a | b, 0x83: a ^ b}[op] & ((1 << 64) - 1)
+                r = {0x61: a + b, 0x65: a - b, 0x69: a * b, 0x7F: a & b, 0x81: a | b, 0x83: a ^ b}[op] & ((1 << 64) - 1)
                 S += [r >> 32, r & M32]
         elif op == 0x75:
             l = S.pop(); h = S.pop()
@@ -334,6 +399,9 @@ def reference(code, locals_, stack, heap, max_steps=100000):
                     if w(2 + 2 * i) == k:
                         nxt = pc + w(3 + 2 * i)
                         break
+        elif op == 0x14:
+            v = CONSTS2[code[pc + 1] << 8 | code[pc + 2]]
+            S += [v >> 32, v & M32]
         elif op in (0x12, 0x13):
             idx = code[pc + 1] if op == 0x12 else (code[pc + 1] << 8 | code[pc + 2])
             if idx in CONSTS:
@@ -446,33 +514,111 @@ def reference(code, locals_, stack, heap, max_steps=100000):
 # ---------------------------------------------------------------- emulator
 
 class Runner:
+    """Runs generated code. The stubs of the VM (jit68k.c) are replaced by
+    small ones that call back into Python; they destroy every register the
+    real ones may change."""
+
     def __init__(self, lib, cpu):
         self.lib = lib
         self.cpu = cpu
         self.m = Machine.from_name(cpu, 1024)
         self.mem = self.m.get_mem()
         self.traps = self.m.get_traps()
-        self.helpers = {}
-        if cpu == "68000":
-            for name, fn in (("idiv", jdiv), ("irem", jrem)):
-                tid = self.traps.alloc(self._helper(fn))
-                addr = 0x3000 + len(self.helpers) * 16
-                self.mem.w16(addr, 0xA000 | tid)
-                self.mem.w16(addr + 2, 0x4E75)
-                self.helpers[name] = addr
+        self.addr = 0x3000
+        self.code = None
+        self.locals = None
+        self.idiv = self._stub(self._idiv(jdiv), [0x4E75])
+        self.irem = self._stub(self._idiv(jrem), [0x4E75])
+        # moveq #-1,d0; rts
+        self.exit = self._stub(self._exit, [0x70FF, 0x4E75])
+        # tst.l d0; bne.s +2; rts; addq.l #4,sp; moveq #-1,d0; rts
+        tail = [0x4A80, 0x6602, 0x4E75, 0x588F, 0x70FF, 0x4E75]
+        self.op = self._stub(self._op, tail)
+        self.calls = [self._stub(self._call(op), tail) for op in (0xB6, 0xB7, 0xB8, 0xB9)]
+        # jitEnter: movem.l d2-d7/a2-a6,-(sp); arguments; jsr (a0);
+        # movem.l d1-d2/a3,RESULT; movem.l (sp)+,...; rts
+        self.enter = self._stub(None, [0x48E7, 0x3F3E, 0x206F, 0x0030, 0x246F, 0x0034, 0x266F, 0x0038,
+                                       0x286F, 0x003C, 0x4E90, 0x48F9, 0x0806, 0x0000, RESULT, 0x4CDF, 0x7CFC, 0x4E75])
 
-    def _helper(self, fn):
+    def _stub(self, fn, words):
+        if fn:
+            words = [0xA000 | self.traps.alloc(fn)] + words
+        addr = self.addr
+        for w in words:
+            self.mem.w16(self.addr, w)
+            self.addr += 2
+        return addr
+
+    def _clobber(self, regs):
+        for r in regs:
+            self.m.get_cpu().w_reg(r, 0xBAD00000 + r)
+
+    def _idiv(self, fn):
         def handler(opcode, pc):
             sp = self.m.get_cpu().r_sp()
             a = s32(self.mem.r32(sp + 4))
             b = s32(self.mem.r32(sp + 8))
+            self._clobber([1, 8, 9])
             self.m.get_cpu().w_reg(0, fn(a, b) & M32)
         return handler
 
-    def run(self, code, locals_, stack, heap, verbose=False):
+    def _exit(self, opcode, pc):
+        cpu = self.m.get_cpu()
+        self.mem.w32(FRAME + 16, cpu.r_reg(0) & 0xFFFF)
+        self.mem.w32(FRAME + 28, (cpu.r_reg(11) - STACK) // 4)
+
+    def _step(self, bpc):
+        """Runs the byte code at bpc on the values in memory; returns 1 for an exception"""
+        cpu = self.m.get_cpu()
+        n = (cpu.r_reg(11) - STACK) // 4
+        S = [self.mem.r32(STACK + 4 * i) for i in range(n)]
+        L = [self.mem.r32(LOCALS + 4 * i) for i in range(NLOCALS)]
+        H = bytearray(self.mem.r_block(HEAP, HEAPSIZE))
+        npc, L, S, H = reference(self.code, L, S, H, pc=bpc, single=True)
+        self._clobber(list(range(8)) + [8, 9])
+        if npc == bpc:
+            self.mem.w32(FRAME + 16, bpc)
+            self.mem.w32(FRAME + 28, n)
+            cpu.w_reg(0, 1)
+            return None
+        cpu.w_reg(0, 0)
+        return S
+
+    def _op(self, opcode, pc):
+        cpu = self.m.get_cpu()
+        S = self._step(cpu.r_reg(0) & 0xFFFF)
+        if S is not None:
+            for i, v in enumerate(S):
+                self.mem.w32(STACK + 4 * i, v)
+            cpu.w_reg(11, STACK + 4 * len(S))
+
+    def _call(self, op):
+        def handler(opcode, pc):
+            cpu = self.m.get_cpu()
+            bpc = cpu.r_reg(0) & 0xFFFF
+            idx = self.code[bpc + 1] << 8 | self.code[bpc + 2]
+            nargs, nres = CALLS[idx]
+            assert self.code[bpc] == op and cpu.r_reg(9) == 0xCA110000 + idx
+            if op != 0xB8:
+                assert cpu.r_reg(1) == self.mem.r32(cpu.r_reg(11) - 4 * (nargs + 1)), "object in d1"
+            S = self._step(bpc)
+            if S is not None:
+                cpu.w_reg(11, STACK + 4 * (len(S) - nres))
+                for i in range(nres):
+                    cpu.w_reg(1 + i, S[len(S) - nres + i])
+        return handler
+
+    def run(self, code, locals_, stack, heap, verbose=False, instance=False):
         lib = self.lib
-        t = JitTarget(1 if self.cpu == "68020" else 0, self.helpers.get("idiv", 0), self.helpers.get("irem", 0),
-                      IVAR_OFF, ALEN_OFF, ASTART_OFF, RF, RC, None)
+        t = JitTarget()
+        t.cpu020 = t.mul64 = 1 if self.cpu == "68020" else 0
+        t.idivHelper, t.iremHelper = self.idiv, self.irem
+        t.arrayLengthOffset, t.arrayDataOffset = ALEN_OFF, 40
+        t.resolveField, t.resolveConst, t.resolveCall = RF, RC, RL
+        t.exitStub, t.opStub = self.exit, self.op
+        for i in range(4):
+            t.callStub[i] = self.calls[i]
+        t.isInstance = 1 if instance else 0
         size = lib.JitCodeEstimate(len(code))
         out = ctypes.create_string_buffer(size)
         entry = (ctypes.c_ushort * len(code))()
@@ -481,6 +627,8 @@ class Runner:
         n = lib.JitEmit(bytes(code), len(code), ctypes.byref(t), out, size, entry, scratch, ctypes.byref(st))
         if n < 0:
             raise Exception("JitEmit failed")
+        self.size = n
+        self.code = code
         blob = out.raw[:n]
         if verbose:
             disasm(blob, entry, code, self.cpu)
@@ -506,21 +654,25 @@ class Runner:
             cpu.w_reg(r, 0x1110 * r)
         for r in range(2, 7):
             cpu.w_reg(8 + r, 0x2220 * r)
-        self.m.prepare(CODE, sp)
+        self.m.prepare(self.enter, sp)
         er = self.m.execute(2000000)
+        self.cycles = er.cycles
         if not self.m.was_exit(er):
             raise Exception("did not return: %r pc=%x" % (er, cpu.r_pc()))
         for r in range(2, 7):
             assert cpu.r_reg(r) == 0x1110 * r, "d%d clobbered" % r
             assert cpu.r_reg(8 + r) == 0x2220 * r, "a%d clobbered" % r
         assert cpu.r_sp() == SP - 16, "sp %x" % cpu.r_sp()
-        pc = cpu.r_reg(0)
-        assert mem.r32(FRAME + 16) == pc
-        sptr = mem.r32(FRAME + 28)
+        ret = s32(cpu.r_reg(0))
         L = [mem.r32(LOCALS + 4 * i) for i in range(NLOCALS)]
-        S = [mem.r32(STACK + 4 * i) for i in range(sptr)]
         H = bytearray(mem.r_block(HEAP, HEAPSIZE))
-        return pc, L, S, H, st, entry
+        if ret >= 0:            # returned: only the result counts
+            assert code[st.returnPc] in range(0xAC, 0xB2)
+            return "return", L, [mem.r32(RESULT + 4 * i) for i in range(ret)], H, st, entry
+        assert ret == -1
+        sptr = mem.r32(FRAME + 28)
+        S = [mem.r32(STACK + 4 * i) for i in range(sptr)]
+        return mem.r32(FRAME + 16), L, S, H, st, entry
 
 
 def disasm(blob, entry, code, cpu):
@@ -586,7 +738,13 @@ BIN = [0x60, 0x64, 0x68, 0x6C, 0x70, 0x78, 0x7A, 0x7C, 0x7E, 0x80, 0x82]
 def heap_op(r, a):
     """Emits a field/array/ldc op with its inputs; returns the stack depth change."""
     def handle(kind):
-        a.op(0x12, 58 if r.random() < 0.05 else (50 if kind < 0 else 51 + kind))
+        loc = {-1: 5, 0: 6, 1: 7}.get(kind)
+        if loc and r.random() < 0.7:
+            if r.random() < 0.1:
+                a.op(0x12, 58 if r.random() < 0.2 else (50 if kind < 0 else 51 + kind), 0x3A, loc)   # astore
+            a.op(0x19, loc)
+        else:
+            a.op(0x12, 58 if r.random() < 0.05 else (50 if kind < 0 else 51 + kind))
 
     def index(n):
         a.op(0x10, r.choice([0, 1, n - 1, n, 0xFF, r.randrange(n), r.randrange(n)]))
@@ -670,19 +828,23 @@ def rnd_program(r, length):
             else:
                 a.op(0xC4, 0x15, *b16(r.randrange(NLOCALS)))
             depth += 1
+        elif c < 0.35:
+            # an operator with a constant: shifts, adds instead of mul and div
+            a.op(0x10, r.choice([0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 16, 24, 64, 100, 127, 0xFF, 0xFE, 0x80, 31, 15, 20]))
+            a.op(r.choice(BIN))
         elif c < 0.55:
             a.op(r.choice(BIN))
             depth -= 1
         elif c < 0.62:
             a.op(r.choice([0x74, 0x91, 0x92, 0x93]))
         elif c < 0.68:
-            a.op(0x36, r.randrange(NLOCALS)) if r.random() < 0.5 else a.op(0x3B + r.randrange(4))
+            a.op(0x36, r.randrange(NINTS)) if r.random() < 0.5 else a.op(0x3B + r.randrange(4))
             depth -= 1
         elif c < 0.72:
             if r.random() < 0.5:
-                a.op(0x84, r.randrange(NLOCALS), r.randrange(256))
+                a.op(0x84, r.randrange(NINTS), r.choice([1, 0xFF, 8, 0xF8, r.randrange(256)]))
             else:
-                a.op(0xC4, 0x84, *b16(r.randrange(NLOCALS)), *b16(r.randrange(65536)))
+                a.op(0xC4, 0x84, *b16(r.randrange(NINTS)), *b16(r.randrange(65536)))
         elif c < 0.80:
             k = r.choice([0x57, 0x58, 0x59, 0x5A, 0x5C, 0x5F] + ([0x5B, 0x5D] if depth >= 3 else []) + ([0x5E] if depth >= 4 else []))
             a.op(k)
@@ -691,27 +853,46 @@ def rnd_program(r, length):
             # long round trip: i2l, l2i, lstore/lload, long arithmetic
             k = r.random()
             if k < 0.4:
-                lop = r.choice([0x61, 0x65, 0x7F, 0x81, 0x83, 0x94])
+                lop = r.choice([0x61, 0x65, 0x69, 0x7F, 0x81, 0x83, 0x94])
                 hi = r.random() < 0.5
                 if r.random() < 0.5:
                     a.op(0x57, 0x16, r.randrange(NLOCALS - 1))   # pop, lload
                 else:
                     a.op(0x85)
                 if hi:   # dup2, ladd: doubles the value, with a carry into the high word
-                    a.op(0x5C, 0x61)
-                if r.random() < 0.5:
+                    a.op(0x5C, r.choice([0x61, 0x69, 0x65, 0x7F]))
+                c2 = r.random()
+                if c2 < 0.3:
+                    a.op(0x14, 0, r.choice(list(CONSTS2)), lop)  # ldc2_w
+                elif c2 < 0.6:
                     a.op(0x16, r.randrange(NLOCALS - 1), lop)   # lload: any 64 bit value
+                elif c2 < 0.8:                                  # shift
+                    if r.random() < 0.7:
+                        a.op(0x10, r.choice([0, 1, 2, 8, 9, 15, 16, 20, 31, 32, 33, 40, 48, 63, r.randrange(256)]))
+                    else:
+                        a.op(0x15, r.randrange(NLOCALS))
+                    lop = r.choice([0x79, 0x7B, 0x7D])
+                    a.op(lop)
                 else:
                     a.op(0x15, r.randrange(NLOCALS), 0x85, lop)
-                if lop != 0x94:
+                if lop == 0x94 and r.random() < 0.6:            # lcmp and a branch
+                    l = "L%d" % lab
+                    lab += 1
+                    a.br(r.randrange(0x99, 0x9F), l)
+                    pending.append((l, depth - 1))
+                    depth -= 1
+                elif lop != 0x94:
+                    if r.random() < 0.3:
+                        n = r.randrange(NINTS - 1)
+                        a.op(0x37, n, 0x16, n)
                     a.op(0x88)
             elif k < 0.5:
                 a.op(0x85, 0x75, 0x88)
             elif r.random() < 0.5:
                 a.op(0x85, 0x88)
             else:
-                n = r.randrange(NLOCALS - 1)
-                a.op(0x85, 0x37, n, 0x16, n, 0x88)
+                n = r.randrange(NINTS - 1)
+                a.op(0x85, 0x37, n, 0x16, r.choice([n, n, max(n - 1, 0)]), 0x88)
         elif c < 0.93:
             depth += heap_op(r, a)
         elif c < 0.97:
@@ -725,13 +906,39 @@ def rnd_program(r, length):
                 depth -= 2
             pending.append((l, depth))
         else:
-            # leave unsupported op in the middle sometimes: getstatic
-            if r.random() < 0.2:
-                a.op(0xB2, 0, 1)
+            k = r.random()
+            if k < 0.1:
+                # leave with an unsupported op in the middle sometimes: jsr
+                a.op(0xA8, 0, 3)
                 break
-    for p in pending:
+            elif k < 0.2:
+                a.op(0x76)                       # fneg: done by the VM (opStub)
+            elif k < 0.3:
+                a.op(r.choice([0x0E, 0x0F]), 0x57, 0x57)
+            else:
+                idx = r.choice(list(CALLS))
+                op = r.choice([0xB6, 0xB7, 0xB8, 0xB9])
+                if op != 0xB8:
+                    a.op(0x19, 5) if r.random() < 0.7 else a.op(0x12, 50)
+                for _ in range(CALLS[idx][0]):
+                    a.op(0x15, r.randrange(NLOCALS))
+                a.op(op, 0, idx)
+                if op == 0xB9:
+                    a.op(1, 0)
+                depth += CALLS[idx][1]
+    here = [p for p in pending if p[1] == depth]
+    for p in here:
         a.label(p[0])
-    a.op(0xAC)  # ireturn: not translated, exit
+    if depth >= 2 and r.random() < 0.3:
+        a.op(0xAD)  # lreturn
+    elif depth >= 1:
+        a.op(0xAC)  # ireturn
+    else:
+        a.op(0xB1)
+    for p in pending:
+        if p not in here:
+            a.label(p[0])
+    a.op(0xB1)  # return: the stack may have any depth here
     return a.done(), depth
 
 
@@ -768,7 +975,7 @@ def loop_programs():
     a.label("top")
     a.op(0x84, 1, 0xFF, 0x1B, 0x10, 10, 0x70)
     a.br(0x9A, "skip")
-    a.op(0xB2, 0, 1)            # getstatic -> exit
+    a.op(0xA8, 0, 3)            # jsr -> exit
     a.label("skip")
     a.op(0x1B)
     a.br(0x9A, "top")
@@ -842,18 +1049,25 @@ def main():
             cases.append(("random%d" % i, c, None))
         for name, code, _ in cases:
             L0 = [rnd_val(r) & M32 for _ in range(NLOCALS)]
+            H0 = heap_init(r)
+            if name.startswith("random"):
+                for k in range(3):
+                    L0[NINTS + k] = 0 if r.random() < 0.07 else HANDLES[50 + k]
             S0 = [rnd_val(r) & M32 for _ in range(r.randrange(0, 3))]
             total += 1
             try:
-                H0 = heap_init(r)
                 want = reference(code, L0, S0, H0)
                 pc, L, S, H, st, entry = run.run(code, L0, S0, H0, verbose=args.v and name in ("sumloop",))
+                if pc == "return":
+                    n = {0xAD: 2, 0xAF: 2, 0xB1: 0}.get(code[want[0]], 1)
+                    if code[want[0]] in range(0xAC, 0xB2):
+                        want = (pc, want[1], want[2][len(want[2]) - n:], want[3])
                 got = (pc, L, S, H)
                 if got != want:
                     fails += 1
                     print("FAIL %s %s: code %s" % (cpu, name, " ".join("%02x" % b for b in code)))
-                    print("   want pc=%d L=%s S=%s" % (want[0], [hex(x) for x in want[1]], [hex(x) for x in want[2]]))
-                    print("   got  pc=%d L=%s S=%s" % (pc, [hex(x) for x in L], [hex(x) for x in S]))
+                    print("   want pc=%s L=%s S=%s" % (want[0], [hex(x) for x in want[1]], [hex(x) for x in want[2]]))
+                    print("   got  pc=%s L=%s S=%s" % (pc, [hex(x) for x in L], [hex(x) for x in S]))
                     if fails < 3:
                         run.run(code, L0, S0, H0, verbose=True)
                     if want[3] != H:
