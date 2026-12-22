@@ -18,6 +18,7 @@ commands, from `SYS:`:
 | `java -cp Programs/examples.jar Woerter Programs/lizenz.txt` | word statistics with HashMap/TreeMap, writes `lizenz.txt.woerter` |
 | `java -cp Programs/examples.jar,Programs/junit-3.8.1.jar junit.textui.TestRunner RechnerTest` | JUnit 3.8.1 runs the calculator tests |
 | `java -cp Programs/examples.jar TicTacToe` | AWT: click a field, the Amiga answers (minimax) |
+| `java -cp Programs/examples.jar MineSweeper [1-3]` | AWT: MineSweeper in three levels; left button opens, right button (or Shift + left) flags, keys 1 2 3 = level, N = new game |
 | `java -cp Programs/examples.jar Mandelbrot` | AWT: integer Mandelbrot, click zooms in, any key zooms out |
 | `java -cp Programs/examples.jar Schlange` | AWT: snake, cursor keys or W A S D, space starts again |
 | `java -cp Programs/scimark-2.0.jar jnt.scimark2.commandline` | SciMark 2.0 benchmark (NIST, public domain), takes minutes |

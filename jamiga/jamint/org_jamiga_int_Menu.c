@@ -195,6 +195,11 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Menu_nativeShowMenu(JNIEnv *env
 
     // now placing menu in screen/window
     LayoutMenusA(menu, (APTR)vi, NULL);
+    // A window without menu has WFLG_RMBTRAP (see IntuiFramePeer): give the
+    // right mouse button back to Intuition, or the menu would never show
+    Forbid();
+    win->Flags &= ~WFLG_RMBTRAP;
+    Permit();
     SetMenuStrip(win, menu);
 
     return (jint)menu;

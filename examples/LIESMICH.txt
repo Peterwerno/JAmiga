@@ -10,6 +10,9 @@ Der erste Start dauert ein paar Sekunden (die VM lädt die Klassen).
 
 Spiele und Grafik (Fenster schliessen = Programm beenden):
   TicTacToe     Feld anklicken, die Amiga antwortet mit O
+  MineSweeper   linke Maustaste öffnet, rechte setzt eine Fahne (auch
+                Umschalt + links); Klick auf eine Zahl öffnet den Rest
+                drumherum; Tasten 1 2 3 = Stufe, N = neues Spiel
   Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
   Schlange      Cursortasten oder W A S D, Leertaste = neues Spiel
 
