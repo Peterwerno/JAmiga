@@ -1316,6 +1316,7 @@ int NumberEntity(JavaVM *vm, char *name, char *type) {
                 return f->id;
             }
         }
+        if(!e) e = (struct EntityHashEntry *)ClassMemAllocForbidden(sizeof(struct EntityHashEntry));
         if(e) {
             id = heap->entityCount++;
             e->name = name;
@@ -1388,6 +1389,23 @@ void *ClassMemAlloc(int size) {
     p = (char *)(c + 1) + c->used;
     c->used += size;
     Permit();
+    return p;
+}
+
+/*
+ * The same for callers that hold Forbid(): only takes memory from the
+ * current chunk and returns NULL when a new chunk would be needed (the
+ * caller then Permit()s and uses ClassMemAlloc()).
+ */
+void *ClassMemAllocForbidden(int size) {
+    struct ClassMemChunk *c = classMem;
+    void *p;
+
+    size = (size + 3) & ~3;
+    if(size <= 0) size = 4;
+    if(size >= CLASSMEM_LARGE || !c || c->used + size > c->size) return NULL;
+    p = (char *)(c + 1) + c->used;
+    c->used += size;
     return p;
 }
 

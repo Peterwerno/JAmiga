@@ -266,6 +266,47 @@ int GetReturnType(char *type) {
 	}
 }
 
+/*
+ * Parameter count, return type and extra arguments of a method from one
+ * pass over its descriptor (the same results as CountMethodParameters(),
+ * GetReturnType() and CalcExtraArgs(), which each walked it once).
+ */
+static void ScanMethodDescriptor(struct MethodInfo *method) {
+    const char *sig = method->type;
+    int params = 0, iargs = 0, fargs = 0, margs = 0;
+
+    if(*sig == '(') sig++;
+    while(*sig && *sig != ')') {
+        switch(*sig) {
+            case 'J':
+                params += 2;
+                iargs = (iargs + 3) & ~1;
+                if(iargs > 8) margs = (margs + 3) & ~1;
+                break;
+            case 'D':
+                params += 2;
+                if(++fargs > 8) margs = (margs + 3) & ~1;
+                break;
+            case 'F':
+                params++;
+                if(++fargs > 8) margs++;
+                break;
+            default:
+                params++;
+                if(++iargs > 8) margs++;
+                while(*sig == '[') sig++;
+                if(*sig == 'L') while(*sig && *sig != ';') sig++;
+                break;
+        }
+        if(*sig) sig++;
+    }
+    method->parameterCount = params;
+    method->extraArgs = margs;
+    if(!*sig) { method->returnType = 0; return; }
+    sig++;
+    method->returnType = (*sig == 'V') ? 0 : (*sig == 'J' || *sig == 'D') ? 2 : 1;
+}
+
 /**
  * This method loads a class from a given buffer into the VM.
  *
@@ -286,6 +327,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
     int len;
     int instPos, clPos;
     int attr;
+    int codeIdx = 0, constValueIdx = 0;	// pool indices of "Code" and "ConstantValue"
     HEAPHANDLE help;
 
     for(;;) {
@@ -316,90 +358,132 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	readLongFromClass(&bufReader);
 
 	// CONSTANT POOL
-	// Read constPool
+	// The pool and all its entries are taken from class memory in one
+	// piece: a first pass over the pool adds up the sizes. ClassMemAlloc()
+	// per entry (about 100 per class, each with Forbid()/Permit()) and
+	// memcpy() per string (a CopyMem() call each) were a third of the
+	// time spent defining classes.
 	retVal->constPoolCount = readWordFromClass(&bufReader);
         if(retVal->constPoolCount) {
-	    // Request memory for constant pool list
-	    retVal->constPool = ClassMemAlloc(sizeof(struct ConstPoolEntry) * retVal->constPoolCount);
+	    int count = retVal->constPoolCount;
+	    int structBytes = 0, utfBytes = 0;
+	    unsigned char *scan = bufReader;
+	    char *mem, *utfMem;
+	    struct ConstPoolEntry *cp;
 
-	    for(i=0; i<retVal->constPoolCount; i++) {
-		retVal->constPool[i].type = 0;
-		retVal->constPool[i].content = NULL;
-	    }
-    	    for(i=1; i<retVal->constPoolCount; i++) {
-		retVal->constPool[i].type = readByteFromClass(&bufReader);
-		len = 0;	// Control var for error checking
-		switch(retVal->constPool[i].type) {
+	    for(i=1; i<count; i++) {
+		switch(*scan++) {
 		    case CONSTPOOL_TYPE_UTF8:
-			len = readWordFromClass(&bufReader);
-			retVal->constPool[i].content = ClassMemAlloc(len+1);
-			if(!retVal->constPool[i].content) break;
-
-			memcpy(retVal->constPool[i].content, bufReader, len);
-			bufReader += len;
-			((char *)retVal->constPool[i].content)[len] = 0;
-			len = 1;
+			len = (scan[0] << 8) | scan[1];
+			scan += 2 + len;
+			utfBytes += len + 1;
 			break;
+		    case CONSTPOOL_TYPE_INTEGER:
+		    case CONSTPOOL_TYPE_FLOAT:
+			scan += 4;
+			structBytes += (sizeof(struct ConstPoolIntegerContent) + 3) & ~3;
+			break;
+		    case CONSTPOOL_TYPE_LONG:
+		    case CONSTPOOL_TYPE_DOUBLE:
+			scan += 8;
+			structBytes += (sizeof(struct ConstPoolLongContent) + 3) & ~3;
+			i++;
+			break;
+		    case CONSTPOOL_TYPE_CLASS:
+			scan += 2;
+			structBytes += (sizeof(struct ConstPoolClassContent) + 3) & ~3;
+			break;
+		    case CONSTPOOL_TYPE_STRING:
+			scan += 2;
+			structBytes += (sizeof(struct ConstPoolStringContent) + 3) & ~3;
+			break;
+		    case CONSTPOOL_TYPE_FIELDREF:
+		    case CONSTPOOL_TYPE_METHODREF:
+		    case CONSTPOOL_TYPE_INTERFACEMETHODREF:
+			scan += 4;
+			structBytes += (sizeof(struct ConstPoolRefContent) + 3) & ~3;
+			break;
+		    case CONSTPOOL_TYPE_NAMEANDTYPE:
+			scan += 4;
+			structBytes += (sizeof(struct ConstPoolNameAndTypeContent) + 3) & ~3;
+			break;
+		    default:
+			i = count + 1;	// unknown tag: broken class file
+			break;
+		}
+		if((int)scan - (int)buf > bufLen) i = count + 1;
+	    }
+	    if(i > count) break;
+
+	    // cleared memory (see ClassMemAlloc): unused fields start as 0/NULL
+	    mem = ClassMemAlloc(sizeof(struct ConstPoolEntry) * count + 3 + structBytes + utfBytes);
+	    if(!mem) break;
+	    cp = (struct ConstPoolEntry *)mem;
+	    retVal->constPool = cp;
+	    mem += sizeof(struct ConstPoolEntry) * count;
+	    mem = (char *)(((int)mem + 3) & ~3);
+	    utfMem = mem + structBytes;
+
+    	    for(i=1; i<count; i++) {
+		unsigned char type = *bufReader++;
+		cp[i].type = type;
+		switch(type) {
+		    case CONSTPOOL_TYPE_UTF8: {
+			char *dst = utfMem;
+			len = (bufReader[0] << 8) | bufReader[1];
+			bufReader += 2;
+			cp[i].content = dst;
+			utfMem += len + 1;
+			while(len-- > 0) *dst++ = *bufReader++;
+			*dst = 0;
+			break;
+		    }
 
 		    case CONSTPOOL_TYPE_INTEGER:
 		    case CONSTPOOL_TYPE_FLOAT:
-			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolIntegerContent));
-			if(!retVal->constPool[i].content) break;
-			((struct ConstPoolIntegerContent *)retVal->constPool[i].content)->intValue = readLongFromClass(&bufReader);
-			len = 1;
+			cp[i].content = mem;
+			mem += (sizeof(struct ConstPoolIntegerContent) + 3) & ~3;
+			((struct ConstPoolIntegerContent *)cp[i].content)->intValue = readLongFromClass(&bufReader);
 			break;
 
 		    case CONSTPOOL_TYPE_LONG:
 		    case CONSTPOOL_TYPE_DOUBLE:
-			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolLongContent));
-			if(!retVal->constPool[i].content) break;
-			((struct ConstPoolLongContent *)retVal->constPool[i].content)->longValue = readLongLongFromClass(&bufReader);
+			cp[i].content = mem;
+			mem += (sizeof(struct ConstPoolLongContent) + 3) & ~3;
+			((struct ConstPoolLongContent *)cp[i].content)->longValue = readLongLongFromClass(&bufReader);
 			i++;
-			len = 1;
 			break;
 
 		    case CONSTPOOL_TYPE_CLASS:
-			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolClassContent));
-			if(!retVal->constPool[i].content) break;
-			((struct ConstPoolClassContent *)retVal->constPool[i].content)->nameIndex = readWordFromClass(&bufReader);
-                        ((struct ConstPoolClassContent *)retVal->constPool[i].content)->clInfo = NULL;
-			len = 1;
+			cp[i].content = mem;
+			mem += (sizeof(struct ConstPoolClassContent) + 3) & ~3;
+			((struct ConstPoolClassContent *)cp[i].content)->nameIndex = readWordFromClass(&bufReader);
 			break;
 
 		    case CONSTPOOL_TYPE_STRING:
-			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolStringContent));
-			if(!retVal->constPool[i].content) break;
-			((struct ConstPoolStringContent *)retVal->constPool[i].content)->stringIndex = readWordFromClass(&bufReader);
-			((struct ConstPoolStringContent *)retVal->constPool[i].content)->string = NULL;
-			len = 1;
+			cp[i].content = mem;
+			mem += (sizeof(struct ConstPoolStringContent) + 3) & ~3;
+			((struct ConstPoolStringContent *)cp[i].content)->stringIndex = readWordFromClass(&bufReader);
 			break;
 
 		    case CONSTPOOL_TYPE_FIELDREF:
 		    case CONSTPOOL_TYPE_METHODREF:
 		    case CONSTPOOL_TYPE_INTERFACEMETHODREF:
-			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolRefContent));
-			if(!retVal->constPool[i].content) break;
-			((struct ConstPoolRefContent *)retVal->constPool[i].content)->classIndex = readWordFromClass(&bufReader);
-			((struct ConstPoolRefContent *)retVal->constPool[i].content)->nameAndTypeIndex = readWordFromClass(&bufReader);
-                        ((struct ConstPoolRefContent *)retVal->constPool[i].content)->reference = NULL;
-                        ((struct ConstPoolRefContent *)retVal->constPool[i].content)->cacheClass = NULL;
-                        ((struct ConstPoolRefContent *)retVal->constPool[i].content)->cacheMethod = NULL;
-			len = 1;
+			cp[i].content = mem;
+			mem += (sizeof(struct ConstPoolRefContent) + 3) & ~3;
+			((struct ConstPoolRefContent *)cp[i].content)->classIndex = readWordFromClass(&bufReader);
+			((struct ConstPoolRefContent *)cp[i].content)->nameAndTypeIndex = readWordFromClass(&bufReader);
 			break;
 
 		    case CONSTPOOL_TYPE_NAMEANDTYPE:
-			retVal->constPool[i].content = ClassMemAlloc(sizeof(struct ConstPoolNameAndTypeContent));
-			if(!retVal->constPool[i].content) break;
-			((struct ConstPoolNameAndTypeContent *)retVal->constPool[i].content)->nameIndex = readWordFromClass(&bufReader);
-			((struct ConstPoolNameAndTypeContent *)retVal->constPool[i].content)->descriptorIndex = readWordFromClass(&bufReader);
-                        ((struct ConstPoolNameAndTypeContent *)retVal->constPool[i].content)->entityID = -1;
-			len = 1;
+			cp[i].content = mem;
+			mem += (sizeof(struct ConstPoolNameAndTypeContent) + 3) & ~3;
+			((struct ConstPoolNameAndTypeContent *)cp[i].content)->nameIndex = readWordFromClass(&bufReader);
+			((struct ConstPoolNameAndTypeContent *)cp[i].content)->descriptorIndex = readWordFromClass(&bufReader);
+                        ((struct ConstPoolNameAndTypeContent *)cp[i].content)->entityID = -1;
 			break;
 		}
-		if(!len) break;
 	    }
-
-	    if(i<retVal->constPoolCount) break;
         }
 
 	// Access Flags
@@ -482,7 +566,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		    attr = readWordFromClass(&bufReader);
 		    if((attr <= 0) || (attr >= retVal->constPoolCount)) break;
 		    if(retVal->constPool[attr].type != CONSTPOOL_TYPE_UTF8) break;
-		    if(!strcmp("ConstantValue", retVal->constPool[attr].content)) {
+		    if(attr == constValueIdx || (!constValueIdx && !strcmp("ConstantValue", retVal->constPool[attr].content) && (constValueIdx = attr))) {
 			if(readLongFromClass(&bufReader) != 2) break;
 			attr = readWordFromClass(&bufReader);
 			if((attr <= 0) || (attr >= retVal->constPoolCount)) break;
@@ -544,16 +628,14 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		if((j <= 0) || (j >= retVal->constPoolCount)) break;
 		if(retVal->constPool[j].type != CONSTPOOL_TYPE_UTF8) break;
 		retVal->methods[i].type = (char *)retVal->constPool[j].content;
-		retVal->methods[i].returnType = GetReturnType(retVal->methods[i].type);
-
-		retVal->methods[i].parameterCount = CountMethodParameters(retVal->methods[i].type);
+		ScanMethodDescriptor(&(retVal->methods[i]));
 		// attributes
 		len = readWordFromClass(&bufReader);
 		for(j=0; j<len; j++) {
 		    attr = readWordFromClass(&bufReader);
 		    if((attr <= 0) || (attr >= retVal->constPoolCount)) break;
 		    if(retVal->constPool[attr].type != CONSTPOOL_TYPE_UTF8) break;
-		    if(!strcmp("Code", retVal->constPool[attr].content)) {
+		    if(attr == codeIdx || (!codeIdx && !strcmp("Code", retVal->constPool[attr].content) && (codeIdx = attr))) {
 			// Ignore length
 			readLongFromClass(&bufReader);
 			// Max Stack, max Locals & code length
@@ -596,7 +678,6 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		    }
 		}
 		if(j < len) break;
-                CalcExtraArgs(&(retVal->methods[i]));
 	    }
 	    if(i < retVal->methodCount) break;
         }

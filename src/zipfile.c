@@ -163,6 +163,8 @@ static void hashEntries(struct ZipIndex *zip) {
  *   "JIDX", version (4) = 1, ZIP file size (4), entry count (4), then per
  *   entry (sorted by name): local header offset (4), size (4), shared
  *   prefix length with the previous name (1), suffix length (1), suffix.
+ * Version 2 has the name's hash (nameHash(), 4 bytes) after the size, so
+ * the VM need not hash all 800 names at start-up (~0.1 s on an A1200).
  * The index is used only if the ZIP still has the size it was made for;
  * each read also checks the local header, so a changed ZIP falls back to
  * the central directory.
@@ -172,7 +174,8 @@ static void hashEntries(struct ZipIndex *zip) {
 static int openFrontIndex(struct ZipIndex *zip) {
 	unsigned char *lh, *idx = NULL, *p, *end;
 	int nameLen, extraLen, count, i, got;
-	unsigned long idxSize, namesLen = 0;
+	unsigned long idxSize, namesLen = 0, version;
+	int hdr;
 	long fileSize;
 	char *namePtr, *prev = NULL;
 	int prevLen = 0;
@@ -199,7 +202,9 @@ static int openFrontIndex(struct ZipIndex *zip) {
 		if(inBuf < (long)idxSize &&
 		   readAt(zip, start + inBuf, idx + inBuf, (int)(idxSize - inBuf)) != (int)(idxSize - inBuf)) goto fail;
 	}
-	if(memcmp(idx, "JIDX", 4) || be32(idx + 4) != 1) goto fail;
+	version = be32(idx + 4);
+	if(memcmp(idx, "JIDX", 4) || (version != 1 && version != 2)) goto fail;
+	hdr = (version == 2) ? 14 : 10;	// bytes before the name suffix
 	fileSize = zSizeQuick(zip->file);
 	if(fileSize < 0 || (unsigned long)fileSize != be32(idx + 8)) goto fail;
 	count = (int)be32(idx + 12);
@@ -207,30 +212,35 @@ static int openFrontIndex(struct ZipIndex *zip) {
 
 	/* First pass: check the entries, size of all names */
 	for(i = 0, p = idx + 16; i < count; i++) {
-		if(p + 10 > end || p + 10 + p[9] > end) goto fail;
-		namesLen += p[8] + p[9] + 1;
-		p += 10 + p[9];
+		if(p + hdr > end || p + hdr + p[hdr - 1] > end) goto fail;
+		namesLen += p[hdr - 2] + p[hdr - 1] + 1;
+		p += hdr + p[hdr - 1];
 	}
 	zip->names = malloc(namesLen ? namesLen : 1);
 	if(!zip->names || !allocEntries(zip, count)) goto fail;
 	namePtr = zip->names;
 	for(i = 0, p = idx + 16; i < count; i++) {
 		struct ZipEntry *e = &zip->entries[i];
-		int shared = p[8], suffix = p[9];
+		int shared = p[hdr - 2], suffix = p[hdr - 1];
 		if(shared > prevLen) goto fail;
 		if(shared) memcpy(namePtr, prev, shared);
-		memcpy(namePtr + shared, p + 10, suffix);
+		memcpy(namePtr + shared, p + hdr, suffix);
 		namePtr[shared + suffix] = 0;
 		e->name = prev = namePtr;
 		prevLen = shared + suffix;
 		e->localOffset = be32(p);
 		e->size = e->compSize = be32(p + 4);
 		e->method = 0;
+		if(version == 2) {
+			unsigned int b = be32(p + 8) & zip->bucketMask;
+			e->next = zip->buckets[b];
+			zip->buckets[b] = i;
+		}
 		namePtr += shared + suffix + 1;
-		p += 10 + suffix;
+		p += hdr + suffix;
 	}
 	zip->count = count;
-	hashEntries(zip);
+	if(version == 1) hashEntries(zip);
 	free(idx);
 	return 1;
 

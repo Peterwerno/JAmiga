@@ -88,6 +88,13 @@ jobs:
             -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java HelloWorld 2>&1 | grep -v mem_alloc | tee hello.txt
           grep -q 'Hallo Peter' hello.txt
+      - name: System properties, encodings and class loaders (ci/StartTest.java)
+        run: |
+          mkdir -p starttest
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d starttest ci/StartTest.java
+          timeout 300 vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+            -- src/java -cp starttest/ StartTest 2>&1 | grep -v mem_alloc | tee starttest.txt
+          grep -q '^ALL OK' starttest.txt
       - name: Example programs (class library, collections, JUnit, BeanShell, Rhino)
         run: |
           ci/examples.sh
