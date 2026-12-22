@@ -787,7 +787,11 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 			safeExc = (*env)->ExceptionOccurred(env);
 			oldFrame = thrd->currentFrame;
 			thrd->currentFrame = NULL;
-		        (*env)->CallStaticVoidMethodA(env, (jclass)clHdl, clInitMethod, NULL);
+		        {
+		            unsigned long profStart = vmProfNatives ? VmProfTicks() : 0;
+		            (*env)->CallStaticVoidMethodA(env, (jclass)clHdl, clInitMethod, NULL);
+		            if(vmProfNatives) VmProfNativeDone((struct MethodInfo *)clInitMethod, (char *)clazz->className, profStart);
+		        }
 			if(!safeExc && (*env)->ExceptionOccurred(env)) {
 				struct ClassInfo *excCls = GetHeapAddress(*vm, (*env)->GetObjectClass(env, (*env)->ExceptionOccurred(env)));
 				Printf("JAmiga: %s in static initializer of %s\n", excCls ? (char *)excCls->className : "exception", clazz->className);

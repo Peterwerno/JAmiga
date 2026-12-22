@@ -77,6 +77,7 @@ void RunMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame
 
         frame->prev = NULL;
 	if(method->flags & METHOD_FLAG_NATIVE) {
+		unsigned long profStart = vmProfNatives ? VmProfTicks() : 0;
 		// Obtain native method address on first run
 		if(!method->address) {
 			clInfo = GetHeapAddress(*vm, method->clazz);
@@ -121,6 +122,10 @@ JA_DEBUGTRACE("runtime.exception.1\n");
 			else {
 			    CallJNIMethod(env, NULL, method->type, frame->locals, &frame->stack[frame->stackPointer], method->address, method->extraArgs, &frame->stackPointer);
 			}
+		}
+		if(vmProfNatives) {
+			clInfo = GetHeapAddress(*vm, method->clazz);
+			VmProfNativeDone(method, clInfo ? (char *)clInfo->className : "?", profStart);
 		}
 	}
 	else {

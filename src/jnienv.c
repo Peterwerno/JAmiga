@@ -634,7 +634,7 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 					fileRead = ZipReadEntry(vmInfo->zips[i], myPath, buffer, fileSize);
 					PROF_LEAVE(profSave);
 				}
-				if(vmProfClasses) Printf("class %s\n", myPath);
+				if(vmProfClasses) VmProfClassLog(myPath);
 				if(fileRead != fileSize) break;
 
 				retVal = J_DefineClass(env, name, NULL, (jbyte *)buffer, fileSize);

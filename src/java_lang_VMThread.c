@@ -28,6 +28,7 @@
  */
 
 #include <setjmp.h>
+#include <string.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <dos/dostags.h>
@@ -149,6 +150,27 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
 #endif
 //    jlong stackSize = ((jlong *)&frame->locals[1])[0];
 
+    // The process gets the Java thread's name (shown by task lists and by
+    // JAMIGAPROF=classes); CreateNewProc() copies it
+    char procName[48];
+    strcpy(procName, "JAmiga thread");
+    {
+        jclass vmtCls = (*env)->GetObjectClass(env, thread);
+        jfieldID tf = vmtCls ? (*env)->GetFieldID(env, vmtCls, "thread", "Ljava/lang/Thread;") : 0;
+        jobject jt = tf ? (*env)->GetObjectField(env, thread, tf) : NULL;
+        jclass tCls = jt ? (*env)->GetObjectClass(env, jt) : NULL;
+        jfieldID nf = tCls ? (*env)->GetFieldID(env, tCls, "name", "Ljava/lang/String;") : 0;
+        jstring jn = nf ? (jstring)(*env)->GetObjectField(env, jt, nf) : NULL;
+        if(jn) {
+            const char *n = (*env)->GetStringUTFChars(env, jn, NULL);
+            if(n) {
+                strncpy(procName, n, sizeof(procName) - 1);
+                procName[sizeof(procName) - 1] = 0;
+                (*env)->ReleaseStringUTFChars(env, jn, n);
+            }
+        }
+    }
+
     //lock complete vm
     JAmigaLock(&(jhd->lock));
 
@@ -159,7 +181,7 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
     proc = CreateNewProcTags(NP_Entry, startThread, NP_CodeType, CODETYPE_PPC, NP_StackSize, NATIVESTACKSIZE, TAG_END);
     JAmigaWait(&(jhd->lock));
 #elif (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
-    proc = CreateNewProcTags(NP_Entry, startThread, NP_StackSize, NATIVESTACKSIZE, TAG_END);
+    proc = CreateNewProcTags(NP_Entry, startThread, NP_StackSize, NATIVESTACKSIZE, NP_Name, procName, TAG_END);
     JAmigaWait(&(jhd->lock));
 #else
     clazz = (*env)->FindClass(env, "java/lang/VMThread");

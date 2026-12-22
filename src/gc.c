@@ -1444,19 +1444,26 @@ void VmProfReportMethods(void *javaVM) {
     struct MethodInfo *top[40];
     struct ClassInfo *top_cl[40];
     int n = 0, i, j, k;
-    if(!vmProfMethods || !heap) return;
+    if(!(vmProfMethods || vmProfNatives) || !heap) return;
     for(i = 0; i < heap->entryCount; i++) {
         struct ClassInfo *cl;
         if(!(heap->entryList[i].status & MEM_STATUS_CLASS) || !heap->entryList[i].address) continue;
         cl = (struct ClassInfo *)heap->entryList[i].address;
         for(j = 0; j < cl->methodCount; j++) {
             struct MethodInfo *m = &cl->methods[j];
+            unsigned long key = vmProfNatives ? m->profTime : m->profCalls;
             if(!m->profCalls) continue;
-            if(n == 40 && m->profCalls <= top[39]->profCalls) continue;
+            if(n == 40 && key <= (vmProfNatives ? top[39]->profTime : top[39]->profCalls)) continue;
             k = (n < 40) ? n++ : 39;
-            while(k > 0 && top[k-1]->profCalls < m->profCalls) { top[k] = top[k-1]; top_cl[k] = top_cl[k-1]; k--; }
+            while(k > 0 && (vmProfNatives ? top[k-1]->profTime : top[k-1]->profCalls) < key) { top[k] = top[k-1]; top_cl[k] = top_cl[k-1]; k--; }
             top[k] = m; top_cl[k] = cl;
         }
+    }
+    if(vmProfNatives) {
+        Printf("Native methods by time (ms, calls; wall time, all tasks):\n");
+        for(i = 0; i < n; i++)
+            Printf("  %6ld %6ld  %s.%s%s\n", (LONG)VmProfMs(top[i]->profTime), (LONG)top[i]->profCalls, (LONG)top_cl[i]->className, (LONG)top[i]->name, (LONG)top[i]->type);
+        return;
     }
     Printf("Most called methods:\n");
     for(i = 0; i < n; i++)

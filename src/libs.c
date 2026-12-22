@@ -150,6 +150,25 @@ int RegisterLibrary(JavaVM *vm, char *name) {
 		while((p = strstr(osName, ":/"))) memmove(p + 1, p + 2, strlen(p + 2) + 1);
 	}
 
+	// Every class with natives calls System.loadLibrary() in its static
+	// initializer: open each library only once (OpenLibrary() with a path
+	// goes through the file system every time)
+	{
+		struct JNIInvokeInterface *invInt = (struct JNIInvokeInterface *)*vm;
+		struct LibraryContainer *libs = ((struct VMInfo *)invInt->reserved2)->libs;
+		int i, found = 0;
+		if(libs) {
+			JAmigaLock(&(libs->lock));
+			for(i = 0; i < libs->openLibraries && !found; i++)
+				if(libs->libraries[i].name && !strcmp(libs->libraries[i].name, osName)) found = 1;
+			JAmigaUnlock(&(libs->lock));
+			if(found) {
+				ReleaseHeapMem(invInt, h);
+				return JNI_OK;
+			}
+		}
+	}
+
 	// Open library
 	myLib = OpenLibrary(osName, 0);
 	if(!myLib) {
@@ -168,7 +187,8 @@ int RegisterLibrary(JavaVM *vm, char *name) {
 		return JNI_ERR;
 	}
 
-	return RegisterLibraryInfo(vm, name, nativeInfo, myLib);
+	// osName stays allocated (name is the caller's, freed after the call)
+	return RegisterLibraryInfo(vm, osName, nativeInfo, myLib);
 }
 
 /**
