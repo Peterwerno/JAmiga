@@ -759,7 +759,7 @@ static struct Val EmitBinary(struct Emit *e, int op, struct Val a, struct Val b)
 
 /* idiv and irem with a constant power of two >= 2; other divisors: -1 */
 static int EmitDivPow2(struct Emit *e, int isRem, struct Val a, int k) {
-	int ra = ToOwnReg(e, a), t;
+	int ra = ToOwnReg(e, a), t = ra;
 	unsigned int mask = (1u << k) - 1;
 
 	if(isRem) {
