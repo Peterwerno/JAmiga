@@ -50,10 +50,17 @@ extern int lockCount;
  * @param info (const char *) additional information
  */
 void RaiseException(JNIEnv *env, const char *clName, const char *info) {
-	jclass clazz = (*env)->FindClass(env, clName);
+	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+	jclass clazz;
 
-	if(!clazz) return;
-	(*env)->ThrowNew(env, clazz, info);
+	// No frame for a call: too many of them (see CreateNewFrame)
+	if(thrd->heapFrames >= VMTHREAD_MAX_FRAMES && !strcmp(clName, "java/lang/OutOfMemoryError"))
+		clName = "java/lang/StackOverflowError";
+	// Making the exception takes some frames as well
+	thrd->heapFrames -= 100;
+	clazz = (*env)->FindClass(env, clName);
+	if(clazz) (*env)->ThrowNew(env, clazz, info);
+	thrd->heapFrames += 100;
 }
 
 /*
@@ -157,6 +164,10 @@ void Jop_GetField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
     fieldRef = (struct FieldInfo *)refCP->reference;
     obj = (jobject)frame->stack[--frame->stackPointer];
     objInf = GetHeapAddress(*vm, (HEAPHANDLE)obj);
+    if(!objInf) {
+        RaiseException(env, "java/lang/NullPointerException", NULL);
+        return;
+    }
     addr = ((unsigned long *)((int)objInf + objInf->instanceVarStart + fieldRef->position));
     switch(fieldRef->type[0]) {
         case 'Z':
@@ -264,6 +275,10 @@ void Jop_PutField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
     else
        obj = (jobject)frame->stack[frame->stackPointer-2];
     objInf = GetHeapAddress(*vm, (HEAPHANDLE)obj);
+    if(!objInf) {
+        RaiseException(env, "java/lang/NullPointerException", NULL);
+        return;
+    }
     addr = ((unsigned long *)((int)objInf + objInf->instanceVarStart + fieldRef->position));
     switch(fieldRef->type[0]) {
         case 'Z':
@@ -593,6 +608,10 @@ unsigned long Jop_ArrayLoad(JNIEnv *env, jarray array, int index) {
 	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)array);
 	unsigned long retVal = 0;
 
+	if(!arrInf) {
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return 0;
+	}
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         JA_DEBUGTRACE("Interpreter.exception.23\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
@@ -642,6 +661,10 @@ unsigned long long Jop_ArrayLoad64(JNIEnv *env, jarray array, int index) {
 	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)array);
 	unsigned long long retVal = 0;
 
+	if(!arrInf) {
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return 0;
+	}
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         JA_DEBUGTRACE("Interpreter.exception.25\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
@@ -675,6 +698,10 @@ void Jop_ArrayStore(JNIEnv *env, jarray array, int index, unsigned long value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)array);
 
+	if(!arrInf) {
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         JA_DEBUGTRACE("Interpreter.exception.27\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
@@ -722,6 +749,10 @@ void Jop_ArrayStore64(JNIEnv *env, jarray array, int index, unsigned long long v
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ArrayObjectInfo *arrInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)array);
 
+	if(!arrInf) {
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return;
+	}
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         JA_DEBUGTRACE("Interpreter.exception.29\n");
 		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
@@ -1911,7 +1942,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			else if(method->jitState == 0) {
 				if(frame->pc == 0) method->jitCount++;
 				if(method->jitCount >= JIT_THRESHOLD) {
-					JitCompile(method);
+					JitCompile(env, method);
 					if(method->jitCode) continue;
 				}
 			}
@@ -3724,7 +3755,8 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
                                 }
 				else {
 					addr = frame->stack[--frame->stackPointer];
-					frame->stack[frame->stackPointer++] = (*env)->GetArrayLength(env, (jarray)addr);
+					if(!addr) RaiseException(env, "java/lang/NullPointerException", NULL);
+					else frame->stack[frame->stackPointer++] = (*env)->GetArrayLength(env, (jarray)addr);
 				}
 				frame->pc++;
 				break;

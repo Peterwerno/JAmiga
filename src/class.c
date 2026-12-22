@@ -713,6 +713,7 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 	jmethodID clInitMethod;
 	jthrowable safeExc;
 	struct MethodFrame *oldFrame;
+	char *oldFloor;
         struct Task *myTask = FindTask(NULL);
 	int i;
 
@@ -786,6 +787,8 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 			clInitMethod = (jmethodID)&clazz->methods[i];
 			safeExc = (*env)->ExceptionOccurred(env);
 			oldFrame = thrd->currentFrame;
+			oldFloor = thrd->frameFloor;
+			if(oldFrame) thrd->frameFloor = oldFrame->end;
 			thrd->currentFrame = NULL;
 		        {
 		            unsigned long profStart = vmProfNatives ? VmProfTicks() : 0;
@@ -802,6 +805,7 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 				(*env)->Throw(env, safeExc);
 
 			thrd->currentFrame = oldFrame;
+			thrd->frameFloor = oldFloor;
 			break;
 		}
 	}

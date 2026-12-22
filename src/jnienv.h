@@ -65,6 +65,10 @@ struct MethodFrame;
 
 #define VMTHREAD_FRAME_CACHE 8
 
+// Bytes of a thread's frame area. Deeper calls take their frames from the heap.
+#define VMTHREAD_FRAME_AREA 16384
+#define VMTHREAD_MAX_FRAMES 4000
+
 struct VMThread {
 	HEAPHANDLE javaThread;	// A pointer to the JAVA Thread
 
@@ -80,6 +84,15 @@ struct VMThread {
 	// Stores the first frame (a linked list)
 	struct MethodFrame *currentFrame;
 
+	// Frame area: method frames live one behind the other in one block
+	// per thread (see CreateNewFrame). frameFloor is where the next frame
+	// goes while there is no current frame (thread start, <clinit>).
+	// The JIT's native code uses currentFrame and frameLimit (jitemit.h).
+	char *frameLimit;
+	char *frameFloor;
+	char *frameArea;
+	HEAPHANDLE frameAreaHandle;
+
 	// Stores the internal stack bottom. A stack error will be raised if it is hit
 	void *internalStackBottom;
 
@@ -90,10 +103,14 @@ struct VMThread {
 
         HEAPHANDLE currentLock;
 
-        // Released method frames kept for reuse (see CreateNewFrame), so
-        // a method call needs no heap allocation in the common case
+        // Released heap frames kept for reuse (calls too deep for the
+        // frame area, see CreateNewFrame)
         struct MethodFrame *frameCache[VMTHREAD_FRAME_CACHE];
         int frameCacheCount;
+
+        // Heap frames in use; more than VMTHREAD_MAX_FRAMES of them are a
+        // StackOverflowError (endless recursion used to fill all memory)
+        int heapFrames;
 
         // Calls the JIT code made through nested interpreters (jit68k.c)
         int jitDepth;
@@ -102,6 +119,9 @@ struct VMThread {
         // main ends the thread there and lets main end the VM
         void *exitJump;
 };
+
+// Allocates the frame area of a new thread (runtime.c)
+void InitFrameArea(JavaVM *vm, struct VMThread *thrd);
 
 /*
  * System.exit() from another thread than main (e.g. windowClosing in the
@@ -140,7 +160,7 @@ struct ArrayObjectInfo {
 	int flags;
 	HEAPHANDLE elementClass;
 	int arrayLength;
-	int arrayStartOffset;
+	int arrayStartOffset;       // always sizeof(struct ArrayObjectInfo), the JIT relies on it
 };
 
 // Initialization functions

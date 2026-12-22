@@ -878,6 +878,10 @@ JNIEnv *CreateEnvironment(JavaVM *vm) {
     thrd->next = NULL;
     thrd->frameCacheCount = 0;
     thrd->exitJump = NULL;
+    // finalizers are short: their frames come from the heap
+    thrd->frameArea = thrd->frameFloor = thrd->frameLimit = NULL;
+    thrd->frameAreaHandle = NULL;
+    thrd->heapFrames = 0;
 
     (*retVal)->reserved1 = (void *)thrd;
 
@@ -1128,6 +1132,19 @@ static void RunGCInner(JNIEnv *env) {
             thrd = (struct VMThread *)heap->entryList[i].address;
             if(IsHeapEntry(heap, (int)thrd->javaThread)) {
                 TagAsReached(heap, (struct JavaHeapEntry *)thrd->javaThread);
+            }
+            // Its frame area up to the end of the current frame. All longs
+            // in there, not frame by frame: the thread may be anywhere in a
+            // call or return, and in native code the arguments of a call
+            // are the locals of the callee. Other values than references
+            // (frame headers) are no heap entries.
+            if(thrd->frameArea) {
+                unsigned long *p = (unsigned long *)thrd->frameArea;
+                frame = thrd->currentFrame;
+                while((char *)p < (frame ? frame->end : thrd->frameFloor)) {
+                    if(IsHeapEntry(heap, *p)) TagAsReached(heap, (struct JavaHeapEntry *)*p);
+                    p++;
+                }
             }
         }
         if(heap->entryList[i].status & MEM_STATUS_CLASS) {

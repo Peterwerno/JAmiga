@@ -45,12 +45,44 @@
 #include "gc.h"
 #include "jnienv.h"
 #include "interpreter.h"
+#include "vmprof.h"
 
-/* the generated code uses these frame offsets */
-typedef char jitCheckPc[(offsetof(struct MethodFrame, pc) == JIT_FRAME_PC) ? 1 : -1];
-typedef char jitCheckSp[(offsetof(struct MethodFrame, stackPointer) == JIT_FRAME_STACKPTR) ? 1 : -1];
-typedef char jitCheckStack[(offsetof(struct MethodFrame, stack) == JIT_FRAME_STACK) ? 1 : -1];
-typedef char jitCheckHandle[(offsetof(struct JavaHeapEntry, address) == 0) ? 1 : -1];
+/* Offsets in the generated code and the stubs below (JIT_... in jitemit.h).
+   A wrong one stops the compiler here. */
+#define JIT_CHECK(name, cond) typedef char jitCheck##name[(cond) ? 1 : -1]
+JIT_CHECK(Prev, offsetof(struct MethodFrame, prev) == JIT_FRAME_PREV);
+JIT_CHECK(Own, offsetof(struct MethodFrame, ownHandle) == JIT_FRAME_HANDLE);
+JIT_CHECK(Pc, offsetof(struct MethodFrame, pc) == JIT_FRAME_PC);
+JIT_CHECK(Sp, offsetof(struct MethodFrame, stackPointer) == JIT_FRAME_STACKPTR);
+JIT_CHECK(Locals, offsetof(struct MethodFrame, locals) == JIT_FRAME_LOCALS);
+JIT_CHECK(Stack, offsetof(struct MethodFrame, stack) == JIT_FRAME_STACK);
+/* the direct entry (EmitDirectEntry) writes the whole frame in order */
+JIT_CHECK(Order, offsetof(struct MethodFrame, runningMethod) == 0 && offsetof(struct MethodFrame, flags) == 12 &&
+          offsetof(struct MethodFrame, localSize) == 20 && offsetof(struct MethodFrame, stackSize) == 24 &&
+          offsetof(struct MethodFrame, caller) == 40 && offsetof(struct MethodFrame, end) == 44);
+JIT_CHECK(Size, sizeof(struct MethodFrame) == JIT_FRAME_SIZE);
+JIT_CHECK(Flag, METHODFRAME_FLAG_RETURN == 1);
+JIT_CHECK(ThrFrame, offsetof(struct VMThread, currentFrame) == JIT_THREAD_FRAME);
+JIT_CHECK(ThrLimit, offsetof(struct VMThread, frameLimit) == JIT_THREAD_LIMIT);
+JIT_CHECK(Handle, offsetof(struct JavaHeapEntry, address) == 0);
+JIT_CHECK(Class, offsetof(struct ObjectInfo, clazz) == 0);
+/* only used by the stubs */
+#define JIT_ENV_THREAD       4   /* struct JNINativeInterface: reserved1 */
+#define JIT_REF_REFERENCE    4   /* struct ConstPoolRefContent */
+#define JIT_REF_CACHECLASS   8
+#define JIT_REF_CACHEMETHOD 12
+#define JIT_REF_SPECIAL     16
+#define JIT_CLASS_PASS      10   /* struct ConstPoolClassContent */
+#define JIT_CLASS_FAIL      14
+#define JIT_METHOD_DIRECT   60   /* struct MethodInfo: jitDirect */
+JIT_CHECK(EnvThread, offsetof(struct JNINativeInterface, reserved1) == JIT_ENV_THREAD);
+JIT_CHECK(Ref, offsetof(struct ConstPoolRefContent, reference) == JIT_REF_REFERENCE);
+JIT_CHECK(CacheClass, offsetof(struct ConstPoolRefContent, cacheClass) == JIT_REF_CACHECLASS);
+JIT_CHECK(CacheMethod, offsetof(struct ConstPoolRefContent, cacheMethod) == JIT_REF_CACHEMETHOD);
+JIT_CHECK(Special, offsetof(struct ConstPoolRefContent, specialMethod) == JIT_REF_SPECIAL);
+JIT_CHECK(CastPass, offsetof(struct ConstPoolClassContent, castPass) == JIT_CLASS_PASS);
+JIT_CHECK(CastFail, offsetof(struct ConstPoolClassContent, castFail) == JIT_CLASS_FAIL);
+JIT_CHECK(Direct, offsetof(struct MethodInfo, jitDirect) == JIT_METHOD_DIRECT);
 
 extern struct ExecBase *SysBase;
 extern int debug;
@@ -60,12 +92,9 @@ static int jitVerbose = 0;
 
 static struct JitTarget jitTarget;
 static struct SignalSemaphore jitSem;
+static JNIEnv *jitEnv;			// of the thread that translates a method
 static long jitCacheUsed = 0;
-static long jitCacheMax = 128 * 1024;
-
-typedef long (*JitEnterFunc)(void *code, unsigned long *locals,
-                             unsigned long *stackTop, struct MethodFrame *frame,
-                             void *env);
+static long jitCacheMax = 0;		// 0: depends on the free memory, see JitInit()
 
 struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int index);
 struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int index);
@@ -78,11 +107,293 @@ double Jop_Drem(JNIEnv *env, double value1, double value2);
 jobject Jop_New(JNIEnv *env, struct MethodInfo *method, int index);
 jobjectArray Jop_AnewArray(JNIEnv *env, struct MethodInfo *method, int index, int length);
 int Jop_CheckCast(JNIEnv *env, struct MethodInfo *method, int classIndex, jobject object);
+void Jop_GetField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int fieldDesc);
+void Jop_PutField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int fieldDesc);
+void Jop_GetStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int fieldDesc);
+void Jop_PutStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int fieldDesc);
+void Jop_MultiANewArray(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int index, int dimensions);
 
 /* Nested calls from native code use the C stack (JitInvoke, InterpretMethod,
    jitEnter per level): keep this much free, and nest at most JIT_MAXDEPTH */
 #define JIT_STACK_RESERVE 16384
 #define JIT_MAXDEPTH      200
+
+/*
+ * Stubs: the fixed code between the VM and the generated code. Registers as
+ * described in jitemit.h: A2 locals, A3 operand stack, A4 frame, A5 env,
+ * A6 thread. 68000 instructions only.
+ *
+ * Calls. A call in native code jumps to JitCallVirtual/Special/Static with
+ * A1 = constant pool entry, D0.W = pc, D1 = object. The entry knows the
+ * method once the VM made the call for the first time (inline cache for
+ * virtual calls, then the table jitMethodCache). If the method has native
+ * code, the stub calls its direct entry, which creates the frame. All the
+ * rest goes through JitInvoke() below: first calls, native and synchronized
+ * methods, methods that are not translated.
+ */
+struct JitCacheEntry {
+	void *clazz;
+	void *ref;
+	struct MethodInfo *method;
+};
+
+/* Methods of virtual and interface calls by class and constant pool entry,
+   for calls that see more than one class. The entries never change once
+   they are in the table (another thread may be reading them); a slot gets
+   a new entry instead. */
+#define JIT_CACHE_SLOTS   256
+#define JIT_CACHE_ENTRIES 1024
+struct JitCacheEntry *jitMethodCache[JIT_CACHE_SLOTS];
+static int jitCacheEntries = 0;
+
+static void *JitConstPool(void *ctx, int cpIndex, int type);
+long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc);
+long JitFinish(JNIEnv *env, struct MethodFrame *frame);
+long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc);
+long JitEnterStub(void *code, unsigned long *locals, unsigned long *stackTop,
+                  struct MethodFrame *frame, JNIEnv *env);
+extern char JitExitStub[], JitOpStub[], JitNoRoomStub[], JitCastStub[], JitInstanceStub[];
+extern char JitCallVirtual[], JitCallSpecial[], JitCallStatic[];
+
+#define JSTR2(x) #x
+#define JSTR(x) JSTR2(x)
+#define F_PREV    JSTR(JIT_FRAME_PREV) "(a4)"
+#define F_PC      JSTR(JIT_FRAME_PC) "(a4)"
+#define F_SP      JSTR(JIT_FRAME_STACKPTR) "(a4)"
+#define F_LOCALS  JSTR(JIT_FRAME_LOCALS) "(a4)"
+#define F_STACK   JSTR(JIT_FRAME_STACK) "(a4)"
+#define T_FRAME   JSTR(JIT_THREAD_FRAME) "(a6)"
+
+/* frame->stackPointer = A3 (changes D1) */
+#define SAVE_SP \
+	"	move.l	a3,d1\n" \
+	"	sub.l	" F_STACK ",d1\n" \
+	"	asr.l	#2,d1\n" \
+	"	move.l	d1," F_SP "\n"
+
+__asm__(
+	"	.text\n"
+	"	.even\n"
+	"	.globl	_JitEnterStub, _JitExitStub, _JitOpStub, _JitNoRoomStub\n"
+	"	.globl	_JitCallVirtual, _JitCallSpecial, _JitCallStatic\n"
+	"	.globl	_JitCastStub, _JitInstanceStub\n"
+
+/* C calls native code: 11 registers saved (44 bytes) + return address */
+	"_JitEnterStub:\n"
+	"	movem.l	d2-d7/a2-a6,-(sp)\n"
+	"	move.l	48(sp),a0\n"
+	"	move.l	52(sp),a2\n"
+	"	move.l	56(sp),a3\n"
+	"	move.l	60(sp),a4\n"
+	"	move.l	64(sp),a5\n"
+	"	move.l	(a5),a6\n"
+	"	move.l	" JSTR(JIT_ENV_THREAD) "(a6),a6\n"
+	"	jsr	(a0)\n"
+	"	tst.l	d0\n"
+	"	bmi	.Lje2\n"		/* frame is up to date */
+	"	beq	.Lje1\n"
+	"	move.l	d1,(a3)+\n"		/* the result, as the interpreter's return expects it */
+	"	subq.l	#1,d0\n"
+	"	beq	.Lje0\n"
+	"	move.l	d2,(a3)+\n"
+	".Lje0:	moveq	#0,d0\n"
+	".Lje1:\n"
+	SAVE_SP
+	".Lje2:	movem.l	(sp)+,d2-d7/a2-a6\n"
+	"	rts\n"
+
+/* D0.W = pc: to the interpreter */
+	"_JitExitStub:\n"
+	"	ext.l	d0\n"
+	"	move.l	d0," F_PC "\n"
+	SAVE_SP
+	"	moveq	#-1,d0\n"
+	"	rts\n"
+
+/* checkcast, instanceof: A1 = the class entry. Null or the same class as
+   last time needs no work */
+	"_JitCastStub:\n"
+	"	move.l	-4(a3),d1\n"
+	"	beq	.Ljcast\n"
+	"	move.l	d1,a0\n"
+	"	move.l	(a0),a0\n"
+	"	move.l	(a0),d1\n"			/* its class */
+	"	cmp.l	" JSTR(JIT_CLASS_PASS) "(a1),d1\n"
+	"	bne	_JitOpStub\n"
+	".Ljcast:	rts\n"
+	"_JitInstanceStub:\n"
+	"	move.l	-4(a3),d1\n"
+	"	beq	.Ljcast\n"
+	"	move.l	d1,a0\n"
+	"	move.l	(a0),a0\n"
+	"	move.l	(a0),d1\n"
+	"	cmp.l	" JSTR(JIT_CLASS_PASS) "(a1),d1\n"
+	"	bne	.Ljinst\n"
+	"	moveq	#1,d1\n"
+	"	move.l	d1,-4(a3)\n"
+	"	rts\n"
+	".Ljinst:\n"
+	"	cmp.l	" JSTR(JIT_CLASS_FAIL) "(a1),d1\n"
+	"	bne	_JitOpStub\n"
+	"	clr.l	-4(a3)\n"
+	"	rts\n"
+
+/* A byte code done by JitSlowOp() */
+	"_JitOpStub:\n"
+	"	ext.l	d0\n"
+	SAVE_SP
+	"	move.l	d0,-(sp)\n"
+	"	move.l	a4,-(sp)\n"
+	"	move.l	a5,-(sp)\n"
+	"	jsr	_JitSlowOp\n"
+	"	lea	12(sp),sp\n"
+	"	tst.l	d0\n"
+	"	bne	.Ljleave\n"
+	"	move.l	" F_STACK ",a3\n"
+	"	move.l	" F_SP ",d0\n"
+	"	lsl.l	#2,d0\n"
+	"	add.l	d0,a3\n"
+	"	rts\n"
+/* exception (or a call for the interpreter): the frame is up to date,
+   return from the native code instead of to it */
+	".Ljleave:\n"
+	"	addq.l	#4,sp\n"
+	"	moveq	#-1,d0\n"
+	"	rts\n"
+
+	"_JitCallVirtual:\n"
+	"	tst.l	d1\n"
+	"	beq	.Ljslow0\n"			/* null */
+	"	ext.l	d0\n"
+	"	move.l	d1,a0\n"
+	"	move.l	(a0),a0\n"
+	"	move.l	(a0),d1\n"			/* its class */
+	"	cmp.l	" JSTR(JIT_REF_CACHECLASS) "(a1),d1\n"
+	"	bne	.Ljmiss\n"
+	"	move.l	" JSTR(JIT_REF_CACHEMETHOD) "(a1),a0\n"
+	".Ljcall:\n"
+	"	move.l	" JSTR(JIT_METHOD_DIRECT) "(a0),d1\n"
+	"	beq	.Ljslow\n"
+	"	move.l	d1,a0\n"
+	"	jsr	(a0)\n"
+/* Back from a method; its frame is still in A4, its locals (A2) are where
+   the caller's operand stack goes on */
+	"	tst.l	d0\n"
+	"	bmi	.Ljfinish\n"
+	"	move.l	a2,a3\n"
+	"	move.l	" F_PREV ",a4\n"
+	"	move.l	" F_LOCALS ",a2\n"
+	"	move.l	a4," T_FRAME "\n"
+	"	rts\n"
+
+	"_JitCallSpecial:\n"
+	"	ext.l	d0\n"
+	"	tst.l	d1\n"
+	"	beq	.Ljslow\n"
+	"	move.l	" JSTR(JIT_REF_SPECIAL) "(a1),d1\n"
+	"	beq	.Ljslow\n"
+	"	move.l	d1,a0\n"
+	"	bra	.Ljcall\n"
+
+	"_JitCallStatic:\n"
+	"	ext.l	d0\n"
+	"	move.l	" JSTR(JIT_REF_REFERENCE) "(a1),d1\n"
+	"	beq	.Ljslow\n"
+	"	move.l	d1,a0\n"
+	"	bra	.Ljcall\n"
+
+/* Another class than the first one: jitMethodCache, see JitCacheSlot() */
+	".Ljmiss:\n"
+	"	move.l	a1,d2\n"
+	"	add.l	d2,d2\n"
+	"	move.l	d1,d3\n"
+	"	lsr.l	#2,d3\n"
+	"	eor.l	d3,d2\n"
+	"	and.l	#1020,d2\n"
+	"	lea	_jitMethodCache,a0\n"
+	"	move.l	0(a0,d2.l),d2\n"
+	"	beq	.Ljslow\n"
+	"	move.l	d2,a0\n"
+	"	cmp.l	(a0)+,d1\n"
+	"	bne	.Ljslow\n"
+	"	cmp.l	(a0)+,a1\n"
+	"	bne	.Ljslow\n"
+	"	move.l	(a0),a0\n"
+	"	bra	.Ljcall\n"
+
+/* From the direct entry of a method: no room in the frame area */
+	"_JitNoRoomStub:\n"
+	"	addq.l	#4,sp\n"
+/* The VM makes the call. JitInvoke returns the slots of the result, which
+   is on the operand stack, or -1 */
+	".Ljslow0:\n"
+	"	ext.l	d0\n"
+	".Ljslow:\n"
+	SAVE_SP
+	"	move.l	d0,-(sp)\n"
+	"	move.l	a4,-(sp)\n"
+	"	move.l	a5,-(sp)\n"
+	"	jsr	_JitInvoke\n"
+	"	lea	12(sp),sp\n"
+	".Ljdone:\n"
+	"	move.l	d0,d3\n"
+	"	bmi	.Ljleave\n"
+	"	move.l	" F_STACK ",a3\n"
+	"	move.l	" F_SP ",d0\n"
+	"	lsl.l	#2,d0\n"
+	"	add.l	d0,a3\n"
+	"	subq.l	#1,d3\n"
+	"	bmi	.Ljret\n"
+	"	beq	.Ljone\n"
+	"	move.l	-(a3),d2\n"
+	".Ljone:	move.l	-(a3),d1\n"
+	".Ljret:	rts\n"
+
+/* The method's native code stopped (D0 = -1): the interpreter runs the
+   rest of it, then as after JitInvoke */
+	".Ljfinish:\n"
+	"	move.l	" F_PREV ",-(sp)\n"
+	"	move.l	a4,-(sp)\n"
+	"	move.l	a5,-(sp)\n"
+	"	jsr	_JitFinish\n"
+	"	addq.l	#8,sp\n"
+	"	move.l	(sp)+,a4\n"
+	"	move.l	" F_LOCALS ",a2\n"
+	"	bra	.Ljdone\n"
+);
+
+static int JitCacheSlot(void *ref, void *clazz) {
+	return ((((unsigned long)ref << 1) ^ ((unsigned long)clazz >> 2)) & 1020) >> 2;
+}
+
+/* Remembers the method a virtual or interface call found */
+static void JitCacheMethod(struct MethodInfo *method, int index, struct MethodFrame *newFrame) {
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(NULL, method->clazz);
+	struct ConstPoolRefContent *ref = (struct ConstPoolRefContent *)clInfo->constPool[index].content;
+	struct ObjectInfo *obj = (struct ObjectInfo *)GetHeapAddress(NULL, (HEAPHANDLE)newFrame->locals[0]);
+	struct JitCacheEntry *e, **slot;
+
+	if(!obj || ref->cacheClass == (void *)obj->clazz) return;
+	if(!ref->cacheClass) {
+		Forbid();
+		if(!ref->cacheClass) {
+			ref->cacheMethod = newFrame->runningMethod;
+			ref->cacheClass = (void *)obj->clazz;
+		}
+		Permit();
+		return;
+	}
+	slot = &jitMethodCache[JitCacheSlot(ref, obj->clazz)];
+	e = *slot;
+	if((e && e->clazz == (void *)obj->clazz && e->ref == (void *)ref) || jitCacheEntries >= JIT_CACHE_ENTRIES) return;
+	e = ClassMemAlloc(sizeof(struct JitCacheEntry));
+	if(!e) return;
+	e->clazz = (void *)obj->clazz;
+	e->ref = (void *)ref;
+	e->method = newFrame->runningMethod;
+	jitCacheEntries++;
+	*slot = e;
+}
 
 /* 68000: division helpers called by the generated code (divisor != 0) */
 static long JitIDiv(long a, long b) {
@@ -95,18 +406,57 @@ static long JitIRem(long a, long b) {
 	return a % b;
 }
 
+/* Takes a finished callee's frame away and puts its result onto the
+   caller's operand stack. Returns the slots of the result, or -1 if an
+   exception is pending. */
+static long JitReturn(JNIEnv *env, struct VMThread *thrd, struct MethodFrame *frame,
+                      struct MethodFrame *newFrame) {
+	int slots = newFrame->runningMethod->returnType;
+	unsigned long v1 = 0, v2 = 0;
+
+	if(thrd->exception)
+		slots = -1;
+	else if(slots) {
+		v1 = newFrame->stack[newFrame->stackPointer - slots];
+		if(slots == 2) v2 = newFrame->stack[newFrame->stackPointer - 1];
+	}
+	RemoveAndPrev(env, newFrame);
+	if(slots > 0) {
+		frame->stack[frame->stackPointer++] = v1;
+		if(slots == 2) frame->stack[frame->stackPointer++] = v2;
+	}
+	thrd->currentFrame = frame;
+	return slots;
+}
+
 /*
- * Method call from native code (see invokeHelper in jitemit.h). Does what
+ * The native code of a method called from native code left to the
+ * interpreter: runs the rest. The arguments were on the caller's operand
+ * stack, where the callee's locals are.
+ */
+long JitFinish(JNIEnv *env, struct MethodFrame *frame) {
+	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+	struct MethodFrame *caller = frame->prev;
+
+	thrd->jitDepth++;
+	InterpretMethodAt(env, frame->runningMethod, frame, 1);
+	thrd->jitDepth--;
+	caller->stackPointer = frame->locals - caller->stack;
+	return JitReturn(env, thrd, caller, frame);
+}
+
+/*
+ * Method call from native code that the stubs cannot make. Does what
  * the interpreter does for the invoke byte code, then runs a Java callee to
  * its return in a nested interpreter (which enters the callee's native code
  * where there is some) and pushes the result. The callee frame carries
  * METHODFRAME_FLAG_RETURN, so the nested interpreter stops at its return
  * or at an exception it does not catch, and the frame chain stays intact
  * for stack walks.
- * Returns 0 when the call is done, 1 when the interpreter continues at
+ * Returns the slots of the result, or -1 when the interpreter continues at
  * frame->pc (exception pending, or the call was left to the interpreter).
  */
-static long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
+long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
 	struct MethodInfo *method = frame->runningMethod;
 	struct MethodFrame *newFrame;
@@ -114,14 +464,13 @@ static long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 	struct Task *task = thrd->systemTask;
 	unsigned char *ip = method->code + pc;
 	int index = (ip[1] << 8) | ip[2];
-	unsigned long v1, v2;
 	char here;
 
 	if(thrd->jitDepth >= JIT_MAXDEPTH ||
 	   (task && task->tc_SPLower && (char *)task->tc_SPLower < &here &&
 	    &here - (char *)task->tc_SPLower < JIT_STACK_RESERVE)) {
 		frame->pc = pc;			// let the interpreter make the call
-		return 1;
+		return -1;
 	}
 
 	switch(ip[0]) {
@@ -142,20 +491,22 @@ static long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			newFrame = Jop_InvokeInterface(env, method, frame, index);
 			break;
 	}
-	if(!newFrame || newFrame == frame) return 1;
+	if(!newFrame || newFrame == frame) return -1;
 
 	newMethod = newFrame->runningMethod;
 	if(!newMethod) {
 		RemoveFrame(env, newFrame);
 		thrd->currentFrame = frame;
 		if(!thrd->exception) RaiseException(env, "java/lang/NoSuchMethodException", NULL);
-		return 1;
+		return -1;
 	}
 	if(thrd->exception) {
 		RemoveAndPrev(env, newFrame);
 		thrd->currentFrame = frame;
-		return 1;
+		return -1;
 	}
+
+	if(ip[0] == 0xB6 || ip[0] == 0xB9) JitCacheMethod(method, index, newFrame);
 
 	thrd->currentFrame = newFrame;
 	if(newMethod->flags & METHOD_FLAG_NATIVE)
@@ -180,32 +531,22 @@ static long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 		thrd->jitDepth--;
 	}
 
-	if(thrd->exception)
-		RemoveAndPrev(env, newFrame);
-	else switch(newMethod->returnType) {
-		case 1:
-			v1 = newFrame->stack[newFrame->stackPointer - 1];
-			RemoveAndPrev(env, newFrame);
-			frame->stack[frame->stackPointer++] = v1;
-			break;
-		case 2:
-			v1 = newFrame->stack[newFrame->stackPointer - 2];
-			v2 = newFrame->stack[newFrame->stackPointer - 1];
-			RemoveAndPrev(env, newFrame);
-			frame->stack[frame->stackPointer++] = v1;
-			frame->stack[frame->stackPointer++] = v2;
-			break;
-		default:
-			RemoveAndPrev(env, newFrame);
-			break;
-	}
-	thrd->currentFrame = frame;
-	return thrd->exception ? 1 : 0;
+	return JitReturn(env, thrd, frame, newFrame);
+}
+
+/* Remembers the result of checkcast/instanceof for JitCastStub (-1: none) */
+static void JitCacheCast(JavaVM vm, struct MethodInfo *method, int index, unsigned long object, int result) {
+	struct ConstPoolClassContent *cl = JitConstPool(method, index, CONSTPOOL_TYPE_CLASS);
+	struct ObjectInfo *obj = (struct ObjectInfo *)GetHeapAddress(vm, (HEAPHANDLE)object);
+
+	if(!cl || !obj || result < 0) return;
+	if(result) cl->castPass = (void *)obj->clazz;
+	else cl->castFail = (void *)obj->clazz;
 }
 
 /*
- * Byte codes the native code hands over (opHelper, see IsHelperOp in
- * jitemit.c). Does exactly what the interpreter does for them and sets
+ * Byte codes the native code hands over (JitOpStub, see IsHelperOp
+ * in jitemit.c). Does exactly what the interpreter does for them and sets
  * frame->pc behind the byte code. Returns 1 if an exception is pending.
  */
 #define S(i)  (frame->stack[frame->stackPointer - (i)])
@@ -213,7 +554,7 @@ static long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 #define SD(i) (((double *)&frame->stack[frame->stackPointer - (i)])[0])
 #define SL(i) (((signed long long *)&frame->stack[frame->stackPointer - (i)])[0])
 
-static long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
+long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
 	struct MethodInfo *method = frame->runningMethod;
@@ -313,6 +654,29 @@ static long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			frame->stackPointer -= 3;
 			break;
 
+		case 0xB2:	/* getstatic, putstatic, getfield, putfield: field not resolved
+		      	   when the method was translated */
+			frame->pc = pc + 3;
+			Jop_GetStatic(env, method, frame, index);
+			break;
+		case 0xB3:
+			frame->pc = pc + 3;
+			Jop_PutStatic(env, method, frame, index);
+			break;
+		case 0xB4:
+			frame->pc = pc + 3;
+			Jop_GetField(env, method, frame, index);
+			break;
+		case 0xB5:
+			frame->pc = pc + 3;
+			Jop_PutField(env, method, frame, index);
+			break;
+
+		case 0xC5:	/* multianewarray */
+			frame->pc = pc + 4;
+			Jop_MultiANewArray(env, method, frame, index, ip[3]);
+			break;
+
 		case 0xBB:	/* new */
 			frame->pc = pc + 3;
 			a = (unsigned long)Jop_New(env, method, index);
@@ -350,12 +714,21 @@ static long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			break;
 		case 0xC0:	/* checkcast */
 			frame->pc = pc + 3;
-			if(S(1) && !Jop_CheckCast(env, method, index, (jobject)S(1)))
-				RaiseException(env, "java/lang/ClassCastException", NULL);
+			a = S(1);
+			if(a) {
+				if(Jop_CheckCast(env, method, index, (jobject)a))
+					JitCacheCast(*vm, method, index, a, thrd->exception ? -1 : 1);
+				else
+					RaiseException(env, "java/lang/ClassCastException", NULL);
+			}
 			break;
 		case 0xC1:	/* instanceof */
 			frame->pc = pc + 3;
-			if(S(1)) S(1) = Jop_CheckCast(env, method, index, (jobject)S(1));
+			a = S(1);
+			if(a) {
+				S(1) = Jop_CheckCast(env, method, index, (jobject)a);
+				JitCacheCast(*vm, method, index, a, thrd->exception ? -1 : (int)S(1));
+			}
 			break;
 		case 0xC2:	/* monitorenter */
 			a = frame->stack[--frame->stackPointer];
@@ -384,44 +757,118 @@ static long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 #undef SL
 
 /*
- * Constant pool access for the code generator: only entries the interpreter
- * already resolved are used, so translating never loads or initializes a
- * class. A field the method has not touched yet stays with the interpreter.
+ * Constant pool access for the code generator. Translating never loads or
+ * initializes a class: entries that would need it are not resolved here,
+ * the generated code then calls the VM (JitSlowOp).
  */
-static int JitResolveField(void *ctx, int cpIndex, int isStatic, struct JitField *field) {
+static void *JitConstPool(void *ctx, int cpIndex, int type) {
 	struct MethodInfo *method = (struct MethodInfo *)ctx;
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(NULL, method->clazz);
-	struct ConstPoolRefContent *ref;
-	struct FieldInfo *fi;
 
 	if(!clInfo || cpIndex <= 0 || cpIndex >= clInfo->constPoolCount ||
-	   clInfo->constPool[cpIndex].type != CONSTPOOL_TYPE_FIELDREF)
-		return 0;
-	ref = (struct ConstPoolRefContent *)clInfo->constPool[cpIndex].content;
-	if(!ref || !ref->reference) return 0;
+	   clInfo->constPool[cpIndex].type != type)
+		return NULL;
+	return clInfo->constPool[cpIndex].content;
+}
+
+/* Finds a field of a class that is already loaded (and initialized) */
+static struct FieldInfo *JitFindField(void *ctx, struct ConstPoolRefContent *ref, int isStatic) {
+	struct ConstPoolClassContent *classCP = JitConstPool(ctx, ref->classIndex, CONSTPOOL_TYPE_CLASS);
+	struct ConstPoolNameAndTypeContent *nt = JitConstPool(ctx, ref->nameAndTypeIndex, CONSTPOOL_TYPE_NAMEANDTYPE);
+	char *className, *name, *type;
+	struct ClassInfo *cl;
+	int i;
+
+	if(!classCP || !nt) return NULL;
+	className = JitConstPool(ctx, classCP->nameIndex, CONSTPOOL_TYPE_UTF8);
+	name = JitConstPool(ctx, nt->nameIndex, CONSTPOOL_TYPE_UTF8);
+	type = JitConstPool(ctx, nt->descriptorIndex, CONSTPOOL_TYPE_UTF8);
+	if(!className || !name || !type) return NULL;
+	cl = (struct ClassInfo *)GetHeapAddress(NULL, FindHeapClass(*(JavaVM *)(*jitEnv)->reserved0, className, NULL));
+	for(; cl; cl = (struct ClassInfo *)GetHeapAddress(NULL, cl->superClass)) {
+		struct FieldInfo *f = isStatic ? cl->classVars : cl->instanceVars;
+		int n = isStatic ? cl->classVarCount : cl->instanceVarCount;
+		if(!(cl->status & CLASS_STATUS_NUMBERED)) return NULL;
+		if(isStatic && !(cl->status & CLASS_STATUS_INITIALIZED)) return NULL;
+		for(i = 0; i < n; i++)
+			if(!strcmp(f[i].name, name) && !strcmp(f[i].type, type)) return &f[i];
+	}
+	return NULL;
+}
+
+static int JitResolveField(void *ctx, int cpIndex, int isStatic, struct JitField *field) {
+	struct ConstPoolRefContent *ref = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_FIELDREF);
+	struct FieldInfo *fi;
+
+	if(!ref) return 0;
 	fi = (struct FieldInfo *)ref->reference;
-	if(!fi->type) return 0;
+	if(!fi) fi = JitFindField(ctx, ref, isStatic);
+	if(!fi || !fi->type) return 0;
 	field->type = fi->type[0];
 	if(isStatic)
 		field->addr = (unsigned long)&fi->value;
-	else
-		field->addr = (unsigned long)fi->position;
+	else {
+		// The fields of all objects start at the same offset, except in
+		// Class objects (struct ClassInfo)
+		struct ConstPoolClassContent *classCP = JitConstPool(ctx, ref->classIndex, CONSTPOOL_TYPE_CLASS);
+		char *className = classCP ? JitConstPool(ctx, classCP->nameIndex, CONSTPOOL_TYPE_UTF8) : NULL;
+		if(!className || !strcmp(className, "java/lang/Class")) return 0;
+		field->addr = sizeof(struct ObjectInfo) + fi->position;
+	}
 	return 1;
 }
 
 static int JitResolveConst(void *ctx, int cpIndex, unsigned long *value) {
-	struct MethodInfo *method = (struct MethodInfo *)ctx;
-	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(NULL, method->clazz);
+	void *c;
 
-	if(!clInfo || cpIndex <= 0 || cpIndex >= clInfo->constPoolCount) return 0;
-	switch(clInfo->constPool[cpIndex].type) {
-		case CONSTPOOL_TYPE_INTEGER:
-		case CONSTPOOL_TYPE_FLOAT:
-			if(!clInfo->constPool[cpIndex].content) return 0;
-			*value = (unsigned long)((struct ConstPoolIntegerContent *)clInfo->constPool[cpIndex].content)->intValue;
-			return 1;
+	if((c = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_INTEGER)) != NULL ||
+	   (c = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_FLOAT)) != NULL) {
+		value[0] = ((struct ConstPoolIntegerContent *)c)->intValue;
+		return 1;
+	}
+	if((c = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_LONG)) != NULL ||
+	   (c = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_DOUBLE)) != NULL) {
+		value[0] = (unsigned long)(((struct ConstPoolLongContent *)c)->longValue >> 32);
+		value[1] = (unsigned long)((struct ConstPoolLongContent *)c)->longValue;
+		return 2;
+	}
+	// a literal the method already used: interned Strings stay forever
+	if((c = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_STRING)) != NULL &&
+	   ((struct ConstPoolStringContent *)c)->string) {
+		value[0] = (unsigned long)((struct ConstPoolStringContent *)c)->string;
+		return 1;
 	}
 	return 0;
+}
+
+/* The entry of a class, for JitCastStub */
+static unsigned long JitResolveClass(void *ctx, int cpIndex) {
+	return (unsigned long)JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_CLASS);
+}
+
+/* Slots of the arguments and the result of a call */
+static int JitResolveCall(void *ctx, int cpIndex, struct JitCall *call) {
+	struct ConstPoolRefContent *ref = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_METHODREF);
+	struct ConstPoolNameAndTypeContent *nt;
+	char *p;
+
+	if(!ref) ref = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_INTERFACEMETHODREF);
+	if(!ref) return 0;
+	nt = JitConstPool(ctx, ref->nameAndTypeIndex, CONSTPOOL_TYPE_NAMEANDTYPE);
+	p = nt ? JitConstPool(ctx, nt->descriptorIndex, CONSTPOOL_TYPE_UTF8) : NULL;
+	if(!p || *p != '(') return 0;
+	call->ref = (unsigned long)ref;
+	call->args = 0;
+	for(p++; *p && *p != ')'; p++) {
+		call->args += (*p == 'J' || *p == 'D') ? 2 : 1;
+		while(*p == '[') p++;
+		if(*p == 'L') while(*p && *p != ';') p++;
+		if(!*p) return 0;
+	}
+	if(!*p) return 0;
+	p++;
+	call->result = (*p == 'V') ? 0 : (*p == 'J' || *p == 'D') ? 2 : 1;
+	return 1;
 }
 
 void JitInit(void) {
@@ -448,15 +895,34 @@ void JitInit(void) {
 
 	InitSemaphore(&jitSem);
 	jitTarget.cpu020 = (!force000 && (SysBase->AttnFlags & AFF_68020)) ? 1 : 0;
+	// the 68060 has no 32x32 -> 64 bit multiplication
+	jitTarget.mul64 = (jitTarget.cpu020 && !(SysBase->AttnFlags & (1 << 7))) ? 1 : 0;
 	jitTarget.idivHelper = (unsigned long)&JitIDiv;
 	jitTarget.iremHelper = (unsigned long)&JitIRem;
-	jitTarget.ivarStartOffset = offsetof(struct ObjectInfo, instanceVarStart);
 	jitTarget.arrayLengthOffset = offsetof(struct ArrayObjectInfo, arrayLength);
-	jitTarget.arrayStartOffset = offsetof(struct ArrayObjectInfo, arrayStartOffset);
+	jitTarget.arrayDataOffset = sizeof(struct ArrayObjectInfo);
 	jitTarget.resolveField = JitResolveField;
 	jitTarget.resolveConst = JitResolveConst;
-	jitTarget.invokeHelper = noInvoke ? 0 : (unsigned long)&JitInvoke;
-	jitTarget.opHelper = (noInvoke || noOps) ? 0 : (unsigned long)&JitSlowOp;
+	jitTarget.resolveCall = JitResolveCall;
+	jitTarget.exitStub = (unsigned long)JitExitStub;
+	jitTarget.noRoomStub = (unsigned long)JitNoRoomStub;
+	if(!noInvoke) {
+		jitTarget.callStub[0] = jitTarget.callStub[3] = (unsigned long)JitCallVirtual;
+		jitTarget.callStub[1] = (unsigned long)JitCallSpecial;
+		jitTarget.callStub[2] = (unsigned long)JitCallStatic;
+		if(!noOps) {
+			jitTarget.opStub = (unsigned long)JitOpStub;
+			jitTarget.castStub[0] = (unsigned long)JitCastStub;
+			jitTarget.castStub[1] = (unsigned long)JitInstanceStub;
+			jitTarget.resolveClass = JitResolveClass;
+		}
+	}
+	if(jitCacheMax <= 0) {
+		// 1/16 of the free memory, 96 to 512 KB; only used as needed
+		jitCacheMax = AvailMem(MEMF_ANY) / 16;
+		if(jitCacheMax < 96 * 1024) jitCacheMax = 96 * 1024;
+		if(jitCacheMax > 512 * 1024) jitCacheMax = 512 * 1024;
+	}
 	jitEnabled = 1;
 }
 
@@ -464,11 +930,11 @@ void JitInit(void) {
  * Translates a method. Called by the interpreter once the method reached
  * JIT_THRESHOLD; any thread may call it, the semaphore makes it happen once.
  */
-void JitCompile(struct MethodInfo *method) {
+void JitCompile(void *env, struct MethodInfo *method) {
 	unsigned char *buf, *code;
 	unsigned short *entry;
 	struct JitStats stats;
-	int est, scr, size, i, enter;
+	int est, scr, size, i, enter, isStatic = method->flags & METHOD_FLAG_STATIC;
 
 	ObtainSemaphore(&jitSem);
 	if(method->jitState != 0) {
@@ -494,7 +960,15 @@ void JitCompile(struct MethodInfo *method) {
 		return;
 	}
 
+	jitEnv = (JNIEnv *)env;
 	jitTarget.ctx = method;
+	// No direct entry for synchronized methods (JitInvoke locks and
+	// unlocks), nor when the profiler counts the calls
+	jitTarget.method = ((method->flags & METHOD_FLAG_SYNCHRONIZED) || vmProfMethods) ? 0 : (unsigned long)method;
+	jitTarget.argSlots = method->parameterCount + (isStatic ? 0 : 1);
+	jitTarget.maxLocals = method->maxLocals;
+	jitTarget.maxStack = method->maxStack;
+	jitTarget.isInstance = isStatic ? 0 : 1;
 	size = JitEmit(method->code, method->codeLength, &jitTarget, buf, est, entry, buf + est, &stats);
 
 	// Only keep code that can be entered somewhere
@@ -513,7 +987,9 @@ void JitCompile(struct MethodInfo *method) {
 		jitCacheUsed += size + method->codeLength * 2;
 		method->jitEntry = entry;
 		method->jitState = 1;
+		method->jitReturnPc = stats.returnPc < 0 ? 0 : stats.returnPc;
 		method->jitCode = code;		// last: the interpreter tests jitCode
+		if(stats.directEntry >= 0 && jitTarget.callStub[0]) method->jitDirect = code + stats.directEntry;
 		if(debug || jitVerbose) {
 			Printf("JIT: %s%s: %ld bytes byte code -> %ld bytes, %ld native, %ld exits, cache %ld\n",
 			       method->name, method->type, (long)method->codeLength, (long)size,
@@ -527,12 +1003,17 @@ void JitCompile(struct MethodInfo *method) {
 	ReleaseSemaphore(&jitSem);
 }
 
-/* Runs native code from frame->pc on; updates frame->pc and frame->stackPointer */
+/*
+ * Runs native code from frame->pc on; updates frame->pc and
+ * frame->stackPointer. When the method returned, frame->pc is at a return
+ * byte code with the result on the operand stack.
+ */
 void JitRun(void *env, struct MethodInfo *method, struct MethodFrame *frame) {
 	unsigned char *code = (unsigned char *)method->jitCode;
 
-	((JitEnterFunc)code)(code + JIT_OFFSET(method->jitEntry[frame->pc]),
-	                     frame->locals, frame->stack + frame->stackPointer, frame, env);
+	if(JitEnterStub(code + JIT_OFFSET(method->jitEntry[frame->pc]), frame->locals,
+	                frame->stack + frame->stackPointer, frame, (JNIEnv *)env) >= 0)
+		frame->pc = method->jitReturnPc;
 }
 
 #endif

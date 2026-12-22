@@ -90,6 +90,9 @@ struct ConstPoolClassContent {	// Structure for constPool "CLASS" entries
         struct ClassInfo *clInfo;
         // new: the class (jclass) once it is completely loaded
         void * volatile classHandle;
+        // JIT, checkcast and instanceof: the last class that passed/failed
+        void * volatile castPass;
+        void * volatile castFail;
 };
 
 struct ConstPoolRefContent {		// Structure for constPool Reference entries
@@ -215,10 +218,12 @@ struct MethodInfo {
 	void *address;					// Pointer to the code OR to a native method!
 
 	// JIT compiler (jit.h); zero until the method gets translated
+	void *jitDirect;				// entry for calls from native code (offset: see jit68k.c)
 	void *jitCode;					// native code block
 	unsigned short *jitEntry;		// native code offset per byte code pc
 	short jitState;					// 0 not tried, 1 translated, -1 not translatable
 	unsigned short jitCount;		// calls + backward branches
+	unsigned short jitReturnPc;		// pc of a return byte code
 	unsigned long profCalls;		// calls, counted with JAMIGAPROF=methods (and natives)
 	unsigned long profTime;		// JAMIGAPROF=natives: E-clock ticks in this native method
 };

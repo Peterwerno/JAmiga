@@ -128,6 +128,17 @@ jobs:
               diff bench-68000-off.txt bench-$cpu-$jit.txt
             done
           done
+      - name: Calls, exceptions and GC in native code (ci/JitTest.java)
+        run: |
+          mkdir -p jittest
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/JitTest.java
+          for run in "68020 on" "68020 off" "68020 68000" "68000 on" "68020 noop" "68020 noinv"; do
+            set -- $run
+            timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ JitTest 2>&1 | grep -v mem_alloc > jittest.txt
+            echo "== $run"; grep -v '^ok' jittest.txt
+            grep -q '^ALL OK' jittest.txt
+          done
       - name: Profile the VM (sampling, informational)
         continue-on-error: true
         run: |

@@ -99,6 +99,7 @@ startThread(void) {
     thrd->currentLock = NULL;
     thrd->frameCacheCount = 0;
     thrd->exitJump = NULL;
+    InitFrameArea(vm, thrd);
 
     (*env)->reserved1 = (void *)thrd;
     vmThrdCl = (*env)->FindClass(env, "java/lang/VMThread");
