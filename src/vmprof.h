@@ -44,12 +44,21 @@
 
 extern int vmProfOn;
 extern int vmProfClasses;
+/* JAMIGAPROF=natives: classes, native calls and static initializers of
+   20 ms or more, time per native method, and CPU samples per task */
+extern int vmProfNatives;
+long VmProfNow(void);		/* ms since the VM started (profiling on) */
+unsigned long VmProfTicks(void);	/* E-clock now */
+unsigned long VmProfMs(unsigned long ticks);
+struct MethodInfo;
+void VmProfNativeDone(struct MethodInfo *m, const char *cls, unsigned long startTicks);
 extern int vmProfMethods;	/* JAMIGAPROF=methods: count calls per method */
-void VmProfReportMethods(void *javaVM);	/* in gc.c */	/* JAMIGAPROF=classes: print each class read */
+void VmProfReportMethods(void *javaVM);	/* in gc.c */
 
 void VmProfInit(void);
 int VmProfSwitch(int category);		/* returns the previous category */
 void VmProfReport(void);
+void VmProfClassLog(const char *name);	/* JAMIGAPROF=classes: time, task, class */
 
 /* Cheap when profiling is off: one test of a global */
 #define PROF_ENTER(cat, save) int save = vmProfOn ? VmProfSwitch(cat) : 0

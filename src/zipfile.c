@@ -120,10 +120,15 @@ void ZipFreeIndex(struct ZipIndex *zip) {
 	free(zip);
 }
 
+unsigned long zipReads = 0, zipSeeks = 0, zipReadBytes = 0;	/* JAMIGAPROF statistics */
+
 /* Reads len bytes at pos, skipping the Seek() when the file is there already */
 static int readAt(struct ZipIndex *zip, long pos, void *buf, int len) {
 	int got;
+	zipReads++;
+	zipReadBytes += len;
 	if(zip->filePos != pos) {
+		zipSeeks++;
 		if(!zSeek(zip->file, pos)) { zip->filePos = -1; return -1; }
 	}
 	got = zRead(zip->file, buf, len);
@@ -355,8 +360,12 @@ int ZipEntrySize(struct ZipIndex *zip, const char *entryName) {
 
 /*
  * Makes sure that the read-ahead buffer holds [pos, pos + len) as far as
- * it fits. A read at or a little behind the buffer (start-up order)
- * fills the whole buffer, any other only what is needed. Returns 0 on read errors.
+ * it fits. Only a read that goes on from the buffer (start-up order, see
+ * ci/class-order.txt) fills the whole buffer; any other reads just
+ * what is needed. Reading ahead after a jump mostly fetched classes that
+ * were never used, and every byte costs: on AROS the file system copies
+ * block by block (an AWT start read 2.4 MB for 0.5 MB of classes).
+ * Returns 0 on read errors.
  */
 static int fillBuffer(struct ZipIndex *zip, long pos, int len) {
 	int want, got;
@@ -364,7 +373,7 @@ static int fillBuffer(struct ZipIndex *zip, long pos, int len) {
 
 	if(pos >= zip->rbufPos && pos + len <= end) return 1;
 	if(len > ZIP_READ_AHEAD) len = ZIP_READ_AHEAD;
-	want = (pos >= zip->rbufPos && pos < end + ZIP_READ_AHEAD) ? ZIP_READ_AHEAD : len;
+	want = (pos >= zip->rbufPos && pos <= end) ? ZIP_READ_AHEAD : len;
 	got = readAt(zip, pos, zip->rbuf, want);
 	zip->rbufPos = pos;
 	zip->rbufLen = got > 0 ? got : 0;
@@ -376,8 +385,8 @@ static int readEntry(struct ZipIndex *zip, struct ZipEntry *e, unsigned char *bu
 	long data, have;
 	int nameLen = (int)strlen(e->name);
 
-	/* local header + name + a little for the extra field and the data */
-	if(!fillBuffer(zip, (long)e->localOffset, 30 + nameLen + 64)) {
+	/* local header + name + a little for the extra field, and the data */
+	if(!fillBuffer(zip, (long)e->localOffset, 30 + nameLen + 64 + bufLen)) {
 		if(zip->rbufLen < 30 + nameLen || zip->rbufPos != (long)e->localOffset) return -1;
 	}
 	lh = zip->rbuf + (e->localOffset - zip->rbufPos);

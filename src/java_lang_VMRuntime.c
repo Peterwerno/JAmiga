@@ -309,22 +309,20 @@ void JAmiga_java_lang_VMRuntime_nativeLoad(JNIEnv *env, struct MethodFrame *fram
  */
 void JAmiga_java_lang_VMRuntime_nativeGetLibname(JNIEnv *env, struct MethodFrame *frame) {
     jstring fileName = (jstring)frame->locals[1];
+    const char *name = fileName ? (*env)->GetStringUTFChars(env, fileName, NULL) : NULL;
+    char buf[128];
+    jstring result = NULL;
 
-    jstring append = (*env)->NewStringUTF(env, ".library");
-    jclass clSB = (*env)->FindClass(env, "java/lang/StringBuffer");
-    jmethodID methodID = (*env)->GetMethodID(env, clSB, "<init>", "(Ljava/lang/String;)V");
-    jobject strBuf = (*env)->NewObject(env, clSB, methodID, fileName);
-
-    // now append ".library"
-    methodID = (*env)->GetMethodID(env, clSB, "append", "(Ljava/lang/String;)Ljava/lang/StringBuffer;");
-    strBuf = (*env)->CallObjectMethod(env, strBuf, methodID, append);
-
-    // Transfer to a normal string
-    methodID = (*env)->GetMethodID(env, clSB, "toString", "()Ljava/lang/String;");
-    fileName = (*env)->CallObjectMethod(env, strBuf, methodID);
-
-    // Return the full filename
-    frame->stack[frame->stackPointer++] = (unsigned long)fileName;
+    // name + ".library", built here: through StringBuffer it took 30 ms
+    if(name) {
+        if(strlen(name) < sizeof(buf) - 9) {
+            strcpy(buf, name);
+            strcat(buf, ".library");
+            result = (*env)->NewStringUTF(env, buf);
+        }
+        (*env)->ReleaseStringUTFChars(env, fileName, name);
+    }
+    frame->stack[frame->stackPointer++] = (unsigned long)result;
 }
 
 /**

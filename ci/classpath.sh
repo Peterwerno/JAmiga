@@ -152,6 +152,21 @@ s = s.replace(old, """    Component focusOwner = getGlobalPermanentFocusOwner ()
 
     if (focusOwner != null)
       redispatchEvent(focusOwner, e);""", 1)
+# The TreeSet of delayed key events is made when first needed: creating it
+# in the constructor loaded TreeSet, TreeMap and three more classes at
+# every AWT start, before the first window could open.
+old = "  private SortedSet delayRequests = new TreeSet ();"
+assert old in s
+s = s.replace(old, """  private SortedSet delayRequests;
+
+  private synchronized SortedSet delayRequests ()
+  {
+    if (delayRequests == null)
+      delayRequests = new TreeSet ();
+    return delayRequests;
+  }""", 1)
+assert s.count("delayRequests.") == 9
+s = s.replace("delayRequests.", "delayRequests ().")
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
@@ -497,7 +512,7 @@ for f in LocaleInformation LocaleInformation_en LocaleInformation_en_US LocaleIn
   ROOTS="$ROOTS $CP/gnu/java/locale/$f.java"
 done
 ROOTS="$ROOTS $(ls "$CP"/java/util/regex/*.java)"
-javac -nowarn -source 1.4 -target 1.4 -encoding ISO-8859-1 \
+javac -nowarn -g:none -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS 2>&1 | grep -v '^Note:' | tail -40
 # Resources read through ClassLoader.getResource()
 for r in gnu/regexp/MessagesBundle.properties java/util/iso3166.properties java/util/iso639.properties \

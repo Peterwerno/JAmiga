@@ -1,7 +1,9 @@
 # Classes in the order the VM loads them at start-up: HelloWorld and Bench
-# (vamos), then what TestFrame and TestGraphics load on top (FS-UAE,
-# JAMIGAPROF=classes). ci/classpath.sh stores these first in classes.zip,
-# so start-up reads the ZIP front to back (forward seeks are cheap on FFS).
+# (vamos), then what an AWT program loads in all its threads (main, event
+# thread, window listener; FS-UAE, JAMIGAPROF=classes): a small frame with
+# a button, then what TestFrame and TestGraphics load on top.
+# ci/classpath.sh stores these first in classes.zip, so start-up reads the
+# ZIP front to back (src/zipfile.c reads ahead only then).
 org/jamiga/io/IOInfo.class
 java/lang/Class.class
 java/lang/Object.class
@@ -103,6 +105,18 @@ java/lang/Long.class
 Bench$Box.class
 Bench$Shape.class
 TestFrame.class
+java/awt/Toolkit.class
+org/jamiga/intuition/peer/IntuiToolkit.class
+java/lang/reflect/Modifier.class
+java/awt/EventQueue.class
+java/awt/AWTEvent.class
+java/util/EventObject.class
+java/awt/EventDispatchThread.class
+java/util/WeakHashMap$WeakBucket$WeakEntry.class
+java/lang/VMObject.class
+java/util/AbstractList$1.class
+java/util/Iterator.class
+java/beans/PropertyChangeSupport.class
 java/awt/Frame.class
 java/awt/Window.class
 java/awt/Container.class
@@ -138,18 +152,9 @@ java/awt/event/HierarchyListener.class
 java/awt/event/HierarchyBoundsListener.class
 java/awt/event/MouseWheelListener.class
 java/awt/event/ComponentEvent.class
-java/awt/AWTEvent.class
-java/util/EventObject.class
-java/awt/Toolkit.class
-org/jamiga/intuition/peer/IntuiToolkit.class
-java/lang/reflect/Modifier.class
-java/awt/EventQueue.class
-java/awt/EventDispatchThread.class
-java/util/WeakHashMap$WeakBucket$WeakEntry.class
-java/lang/VMObject.class
-java/util/AbstractList$1.class
-java/util/Iterator.class
-java/beans/PropertyChangeSupport.class
+java/awt/KeyboardFocusManager.class
+java/awt/KeyEventDispatcher.class
+java/awt/KeyEventPostProcessor.class
 org/jamiga/intuition/peer/IntuiFramePeer.class
 org/jamiga/intuition/peer/IntuiWindowPeer.class
 org/jamiga/intuition/peer/IntuiContainerPeer.class
@@ -158,31 +163,79 @@ java/awt/peer/ComponentPeer.class
 java/awt/peer/ContainerPeer.class
 java/awt/peer/WindowPeer.class
 java/awt/peer/FramePeer.class
+java/util/HashSet.class
 java/awt/Rectangle.class
 java/awt/geom/Rectangle2D.class
 java/awt/geom/RectangularShape.class
 java/awt/Shape.class
+java/util/HashMap.class
 java/awt/peer/LightweightPeer.class
+java/util/HashMap$HashEntry.class
 java/awt/Insets.class
 java/awt/Dimension.class
 java/awt/geom/Dimension2D.class
+java/awt/AWTKeyStroke.class
 org/jamiga/intuition/Window.class
 org/jamiga/intuition/Drawable.class
+java/awt/AWTKeyStroke$1.class
+java/util/LinkedHashMap.class
 org/jamiga/intuition/Screen.class
+java/util/LinkedHashMap$LinkedHashEntry.class
 org/jamiga/intuition/peer/IntuiWindowPeer$WindowPortListener.class
+java/util/Collections$UnmodifiableSet.class
+java/util/Collections$UnmodifiableCollection.class
+org/jamiga/intuition/WindowMessagePort.class
+org/jamiga/msg/MessagePort.class
+java/awt/DefaultKeyboardFocusManager.class
+java/awt/event/PaintEvent.class
+org/jamiga/msg/Message.class
+java/beans/VetoableChangeSupport.class
+org/jamiga/intuition/IntuiMessage.class
+java/util/TreeSet.class
+java/util/SortedSet.class
+org/jamiga/intuition/Gadget.class
+java/util/TreeMap.class
+java/util/SortedMap.class
+java/awt/event/InvocationEvent.class
+java/awt/ActiveEvent.class
+java/util/TreeMap$Node.class
+org/jamiga/intuition/peer/IntuiWindowPeer$WindowPortListener$1.class
+java/awt/event/WindowEvent.class
 java/util/HashMap$2.class
+java/awt/event/FocusEvent.class
 java/util/HashMap$HashIterator.class
+java/awt/event/KeyEvent.class
+java/awt/event/InputEvent.class
 java/util/HashMap$1.class
+java/awt/event/ActionEvent.class
 java/beans/PropertyChangeEvent.class
+org/jamiga/intuition/peer/IntuiWindowGfx.class
+java/awt/Graphics.class
 java/awt/DefaultFocusTraversalPolicy.class
 java/awt/ContainerOrderFocusTraversalPolicy.class
 java/awt/FocusTraversalPolicy.class
 java/awt/Canvas.class
+java/awt/Color.class
+java/awt/Paint.class
+java/awt/Transparency.class
 java/awt/Panel.class
+org/jamiga/intuition/RastPort.class
 java/awt/Label.class
+org/jamiga/intuition/ViewPort.class
 java/awt/ScrollPane.class
+org/jamiga/intuition/Pen.class
 java/awt/Scrollbar.class
 java/awt/Adjustable.class
+java/awt/Container$GfxPaintVisitor.class
+java/awt/Container$GfxVisitor.class
+java/awt/Button.class
+java/awt/GraphicsEnvironment.class
+java/awt/event/ContainerEvent.class
+gnu/java/awt/peer/GLightweightPeer.class
+java/lang/InterruptedException.class
+java/lang/Exception.class
+java/lang/Throwable.class
+java/lang/VMThrowable.class
 TestGraphics.class
 TestGraphics$1.class
 java/util/Random.class
@@ -205,9 +258,6 @@ java/security/AllPermissionCollection.class
 java/security/ProtectionDomain.class
 java/security/Principal.class
 java/security/AccessControlContext.class
-java/util/HashSet.class
-java/util/HashMap.class
-java/util/HashMap$HashEntry.class
 java/util/LinkedList.class
 java/util/AbstractSequentialList.class
 java/util/LinkedList$Entry.class
@@ -221,11 +271,3 @@ java/net/URL.class
 java/lang/ClassLoader$1.class
 Setting
 java/util/HashMap$1.Setting
-org/jamiga/intuition/peer/IntuiWindowGfx.class
-java/awt/Graphics.class
-java/awt/Color.class
-java/awt/Paint.class
-java/awt/Transparency.class
-org/jamiga/intuition/RastPort.class
-org/jamiga/intuition/ViewPort.class
-org/jamiga/intuition/Pen.class
