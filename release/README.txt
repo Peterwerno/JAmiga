@@ -51,8 +51,8 @@ Test run
   CD Work:JAmiga
   Execute Testlauf
 
-The test run takes a few minutes on an A1200 and longer on a 68000. At the
-end it opens a window for a short time. Everything goes to the file
+The test run takes about 3 minutes on an A1200 and about 10 minutes on a
+68000 at 7 MHz. At the end it opens a window for a short time. Everything goes to the file
 Testbericht.txt. Please send that file back and add:
 
   - which Amiga, which accelerator, how much memory

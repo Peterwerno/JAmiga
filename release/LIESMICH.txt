@@ -52,8 +52,8 @@ Testlauf
   CD Work:JAmiga
   Execute Testlauf
 
-Der Testlauf dauert auf einem A1200 einige Minuten, auf einem 68000
-länger. Er öffnet zum Schluss kurz ein Fenster und schreibt alles in die
+Der Testlauf dauert auf einem A1200 etwa 3 Minuten, auf einem 68000 mit
+7 MHz etwa 10 Minuten. Er öffnet zum Schluss kurz ein Fenster und schreibt alles in die
 Datei Testbericht.txt. Bitte schicke diese Datei zurück und schreibe
 dazu:
 
