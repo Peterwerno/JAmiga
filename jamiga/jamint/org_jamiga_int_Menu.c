@@ -29,6 +29,7 @@
 
 #include "org_jamiga_int_Menu.h"
 #include "jni.h"
+#include "jamint.h"
 
 #include <proto/exec.h>
 #include <proto/dos.h>
@@ -43,83 +44,72 @@ extern struct GfxBase *GfxBase;
 extern struct GadToolsBase *GadToolsBase;
 
 
-char *getMenuLabel(JNIEnv *env, jobject menuItem) {
+/*
+ * A string field of org.jamiga.intuition.MenuItem in the Amiga's character
+ * set (AllocVec memory), NULL when it is null or empty
+ */
+static STRPTR getMenuString(JNIEnv *env, jobject menuItem, const char *name) {
     jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/MenuItem");
-    jfieldID field = (*env)->GetFieldID(env, clazz, "label", "Ljava/lang/String;");
-    jstring str = (*env)->GetObjectField(env, menuItem, field);
+    jfieldID field = (*env)->GetFieldID(env, clazz, name, "Ljava/lang/String;");
+    jstring str = field ? (*env)->GetObjectField(env, menuItem, field) : NULL;
 
-    int i, length = (*env)->GetStringUTFLength(env, str);
-    char *retVal;
-    char *buffer;
-
-    retVal = AllocVec(length+1, MEMF_PUBLIC);
-    if(!retVal) return NULL;
-
-    buffer = (char *)((*env)->GetStringUTFChars(env, str, NULL));
-
-    for(i=0; i<length; i++) retVal[i] = buffer[i];
-    retVal[length] = 0;
-
-    (*env)->ReleaseStringUTFChars(env, str, buffer);
-
-    return retVal;
+    if(!str || (*env)->GetStringLength(env, str) == 0) return NULL;
+    return JamintLatin1(env, str);
 }
 
-char *getMenuKey(JNIEnv *env, jobject menuItem) {
+static int getMenuInt(JNIEnv *env, jobject menuItem, const char *name) {
     jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/MenuItem");
-    jfieldID field = (*env)->GetFieldID(env, clazz, "key", "Ljava/lang/String;");
-    jstring str = (*env)->GetObjectField(env, menuItem, field);
+    jfieldID field = (*env)->GetFieldID(env, clazz, name, "I");
 
-    int i, length = (*env)->GetStringUTFLength(env, str);
-    char *retVal;
-    char *buffer;
-
-    retVal = AllocVec(length+1, MEMF_PUBLIC);
-    if(!retVal) return NULL;
-
-    buffer = (char *)((*env)->GetStringUTFChars(env, str, NULL));
-
-    for(i=0; i<length; i++) retVal[i] = buffer[i];
-    retVal[length] = 0;
-
-    (*env)->ReleaseStringUTFChars(env, str, buffer);
-
-    return retVal;
+    return field ? (*env)->GetIntField(env, menuItem, field) : 0;
 }
 
-int getMenuExclude(JNIEnv *env, jobject menuItem) {
-    jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/MenuItem");
-    jfieldID field = (*env)->GetFieldID(env, clazz, "mutualExclude", "I");
+/* Fills one NewMenu entry; the label "-" is a separator line (as in AWT) */
+static void FillEntry(JNIEnv *env, struct NewMenu *nm, jobject item, int level) {
+    STRPTR label = getMenuString(env, item, "label");
 
-    return (*env)->GetIntField(env, menuItem, field);
+    nm->nm_Type = level;
+    nm->nm_CommKey = NULL;
+    nm->nm_Flags = getMenuInt(env, item, "flags");
+    nm->nm_MutualExclude = getMenuInt(env, item, "mutualExclude");
+    nm->nm_UserData = NULL;
+    if(level != NM_TITLE && label && label[0] == '-' && !label[1]) {
+        FreeVec(label);
+        nm->nm_Label = NM_BARLABEL;
+        nm->nm_Flags = 0;
+    }
+    else {
+        nm->nm_Label = label;
+        if(level != NM_TITLE) nm->nm_CommKey = getMenuString(env, item, "key");
+    }
 }
 
-int FillChildren(JNIEnv *env, struct NewMenu *newMenu, int count, jobject item, int level) {
+static int FillChildren(JNIEnv *env, struct NewMenu *newMenu, int count, jobject item, int level) {
     jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/MenuItem");
     jmethodID method = (*env)->GetMethodID(env, clazz, "getMenuItems", "()[Lorg/jamiga/intuition/MenuItem;");
-
     jobjectArray arr = (*env)->CallObjectMethod(env, item, method);
-    jobject subItem;
-    int i, arrayLength = (*env)->GetArrayLength(env, arr);
-
-    if(level > 3) return count;
-
+    int i, arrayLength = arr ? (*env)->GetArrayLength(env, arr) : 0;
 
     for(i=0; i<arrayLength; i++) {
-        subItem = (*env)->GetObjectArrayElement(env, arr, i);
+        jobject subItem = (*env)->GetObjectArrayElement(env, arr, i);
 
-        newMenu[count].nm_Type = level;
-        newMenu[count].nm_Label = getMenuLabel(env, subItem);
-        newMenu[count].nm_CommKey = getMenuKey(env, subItem);
-        newMenu[count].nm_Flags = 0;
-        newMenu[count].nm_MutualExclude = getMenuExclude(env, subItem);
-        newMenu[count].nm_UserData = subItem;
-        count++;
-
-        count = FillChildren(env, newMenu, count, subItem, level+1);
+        FillEntry(env, &newMenu[count++], subItem, level);
+        // Intuition has titles, items and one level of sub-items
+        if(level == NM_ITEM) count = FillChildren(env, newMenu, count, subItem, NM_SUB);
     }
 
     return count;
+}
+
+static void FreeNewMenu(struct NewMenu *newMenu, int count) {
+    int i;
+
+    if(!newMenu) return;
+    for(i=0; i<count; i++) {
+        if(newMenu[i].nm_Label && newMenu[i].nm_Label != NM_BARLABEL) FreeVec((APTR)newMenu[i].nm_Label);
+        if(newMenu[i].nm_CommKey) FreeVec((APTR)newMenu[i].nm_CommKey);
+    }
+    FreeVec(newMenu);
 }
 
 /**
@@ -137,64 +127,56 @@ int FillChildren(JNIEnv *env, struct NewMenu *newMenu, int count, jobject item, 
  */
 JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Menu_nativeShowMenu(JNIEnv *env, jobject obj, jint windowPtr, jint vi) {
     struct Window *win = (struct Window *)windowPtr;
-    int i, count = 0;
+    int i, count, arrayLength;
     jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/Menu");
     jmethodID method = (*env)->GetMethodID(env, clazz, "countMenuItems", "()I");
-    struct NewMenu *newMenu, *help;
+    struct NewMenu *newMenu;
     jobjectArray menuItems;
-    jobject item;
-    int arrayLength;
     struct Menu *menu;
     jfieldID field;
+    struct TagItem tags[] = { { GTMN_NewLookMenus, TRUE }, { TAG_END, 0 } };
 
     if(!method || !clazz || !win) return 0;
 
+    // The number counts every level, so it is always enough. MEMF_CLEAR:
+    // the entry after the last one is NM_END.
     count = (*env)->CallIntMethod(env, obj, method);
-
-    Printf("Creating menu of size %ld\n", count);
-
-    // Now create and fill the newmenu array
-    newMenu = AllocVec(sizeof(struct NewMenu) * (count + 1), MEMF_PUBLIC);
-    if(!newMenu) return 0;
-    Printf("First alloc went OK: %lx\n", (int)newMenu);
-
-    help = newMenu;
-
-    // Load the initial array
-    method = (*env)->GetMethodID(env, clazz, "getMenuItems", "()[Lorg/jamiga/intuition/MenuItem;");
-    if(!method) {
-        FreeVec(newMenu);
-        return 0;
+    {
+        // (no multiplication in a library, see Mul16 in RastPort.c)
+        ULONG size = sizeof(struct NewMenu);
+        for(i=0; i<count; i++) size += sizeof(struct NewMenu);
+        newMenu = AllocVec(size, MEMF_PUBLIC | MEMF_CLEAR);
     }
-    menuItems = (*env)->CallObjectMethod(env, obj, method);
-    arrayLength = (*env)->GetArrayLength(env, menuItems);
+    if(!newMenu) return 0;
+
+    method = (*env)->GetMethodID(env, clazz, "getMenuItems", "()[Lorg/jamiga/intuition/MenuItem;");
+    menuItems = method ? (*env)->CallObjectMethod(env, obj, method) : NULL;
+    arrayLength = menuItems ? (*env)->GetArrayLength(env, menuItems) : 0;
 
     count = 0;
     for(i=0; i<arrayLength; i++) {
-        item = (*env)->GetObjectArrayElement(env, menuItems, i);
-        newMenu[count].nm_Type = NM_TITLE;
-        newMenu[count].nm_Label = getMenuLabel(env, item);
-        newMenu[count].nm_CommKey = getMenuKey(env, item);
-        newMenu[count].nm_Flags = 0;
-        newMenu[count].nm_MutualExclude = getMenuExclude(env, item);
-        newMenu[count].nm_UserData = item;
-        count++;
+        jobject item = (*env)->GetObjectArrayElement(env, menuItems, i);
 
-        count = FillChildren(env, newMenu, count, item, 2);
+        FillEntry(env, &newMenu[count++], item, NM_TITLE);
+        count = FillChildren(env, newMenu, count, item, NM_ITEM);
     }
-
     newMenu[count].nm_Type = NM_END;
 
-    menu = CreateMenusA(newMenu, NULL);
+    menu = count > 0 ? CreateMenusA(newMenu, NULL) : NULL;
+    if(menu && !LayoutMenusA(menu, (APTR)vi, tags)) {
+        FreeMenus(menu);
+        menu = NULL;
+    }
+    if(!menu) {
+        FreeNewMenu(newMenu, count);
+        return 0;
+    }
 
-    Printf("new menu pointer: %lx\n", (int)menu);
     field = (*env)->GetFieldID(env, clazz, "newWinArr", "I");
     (*env)->SetIntField(env, obj, field, (jint)newMenu);
     field = (*env)->GetFieldID(env, clazz, "newWinArrCount", "I");
     (*env)->SetIntField(env, obj, field, count);
 
-    // now placing menu in screen/window
-    LayoutMenusA(menu, (APTR)vi, NULL);
     // A window without menu has WFLG_RMBTRAP (see IntuiFramePeer): give the
     // right mouse button back to Intuition, or the menu would never show
     Forbid();
@@ -222,25 +204,75 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Menu_nativeRemoveMenu(JNIEnv *e
     jclass clazz = ((*env)->FindClass)(env, "org/jamiga/intuition/Menu");
     jfieldID field;
     struct NewMenu *newMenu;
-    int i, count;
+    int count;
 
-    ClearMenuStrip((struct Window *)windowPtr);
+    if(!menuPtr) return;
+    if(windowPtr) ClearMenuStrip((struct Window *)windowPtr);
     FreeMenus((struct Menu *)menuPtr);
 
-    // Free the newwinstructures
+    // The strings belong to the NewMenu array
     field = (*env)->GetFieldID(env, clazz, "newWinArrCount", "I");
     count = (*env)->GetIntField(env, obj, field);
     field = (*env)->GetFieldID(env, clazz, "newWinArr", "I");
     newMenu = (struct NewMenu *)((*env)->GetIntField(env, obj, field));
-
-    for(i=0; i<count; i++) {
-        if(newMenu[i].nm_Label) FreeVec(newMenu[i].nm_Label);
-        if(newMenu[i].nm_CommKey) FreeVec(newMenu[i].nm_CommKey);
-    }
-
-    FreeVec(newMenu);
+    (*env)->SetIntField(env, obj, field, 0);
+    FreeNewMenu(newMenu, count);
 }
 
+/**
+ * This method enables or disables a menu, item or sub-item and sets or
+ * clears its check mark, without building the menu again
+ *
+ * Class:   org_jamiga_int_Menu
+ * Method:  nativeSetItem
+ * Type:    (IIIZZ)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the Menu class
+ * @param menuPtr (jint)
+ * @param windowPtr (jint)
+ * @param number (jint) the menu number as in IDCMP_MENUPICK
+ * @param enabled (jboolean)
+ * @param checked (jboolean)
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Menu_nativeSetItem(JNIEnv *env, jclass clazz, jint menuPtr, jint windowPtr, jint number, jboolean enabled, jboolean checked) {
+    struct Window *win = (struct Window *)windowPtr;
+    struct MenuItem *item;
 
+    if(!menuPtr || !win) return;
+    if(ITEMNUM(number) != NOITEM) {
+        item = ItemAddress((struct Menu *)menuPtr, number);
+        if(!item) return;
+        if(item->Flags & CHECKIT) {
+            // Wait until the menu is not in use, then change the mark
+            ClearMenuStrip(win);
+            if(checked) item->Flags |= CHECKED;
+            else item->Flags &= ~CHECKED;
+            ResetMenuStrip(win, (struct Menu *)menuPtr);
+        }
+    }
+    if(enabled) OnMenu(win, number);
+    else OffMenu(win, number);
+}
 
+/**
+ * This method returns the number of the next menu item chosen in the same
+ * menu operation (several can be picked with the left button)
+ *
+ * Class:   org_jamiga_int_Menu
+ * Method:  nativeNextSelect
+ * Type:    (II)I
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the Menu class
+ * @param menuPtr (jint)
+ * @param number (jint) the menu number
+ * @return the next number, 0xFFFF (MENUNULL) after the last one
+ */
+JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Menu_nativeNextSelect(JNIEnv *env, jclass clazz, jint menuPtr, jint number) {
+    struct MenuItem *item;
 
+    if(!menuPtr || (number & 0xFFFF) == MENUNULL) return MENUNULL;
+    item = ItemAddress((struct Menu *)menuPtr, number);
+    return item ? (jint)item->NextSelect : MENUNULL;
+}

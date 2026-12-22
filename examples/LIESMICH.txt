@@ -16,6 +16,13 @@ Spiele und Grafik (Fenster schliessen = Programm beenden):
   Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
   Schlange      Cursortasten oder W A S D, Leertaste = neues Spiel
 
+Menüs, Dialoge und Bedienelemente:
+  Bedienelemente  ein Fenster mit allen Bedienelementen; das Feld rechts
+                zeigt an, was benutzt wurde. Das Menü "Dynamisch" fügt
+                Menüpunkte hinzu und nimmt sie wieder weg. Tab wechselt
+                zum nächsten Element, rechte Amiga-Taste + Buchstabe
+                wählt einen Menüpunkt.
+
 Programme in der Shell:
   Rechner       Taschenrechner, z.B.  2*(3+4)^2  oder  x = sqrt(2)
                 leere Zeile beendet

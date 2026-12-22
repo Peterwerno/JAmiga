@@ -33,6 +33,7 @@
 #include <graphics/gfxmacros.h>
 #include <graphics/rastport.h>
 #include <graphics/layers.h>
+#include <proto/layers.h>
 #include <proto/exec.h>
 
 #include "jni.h"
@@ -41,6 +42,7 @@
 extern struct SysBase *SysBase;
 extern struct IntuitionBase *IntuitionBase;
 extern struct GfxBase *GfxBase;
+extern struct Library *LayersBase;
 
 /**
  * This method sets the drawing color in the rastport
@@ -235,20 +237,103 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDrawEllipse(JNIE
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDrawString(JNIEnv *env, jclass clazz, jint rastPortPtr, jstring text, jint x, jint y) {
     struct RastPort *rp = (struct RastPort *)rastPortPtr;
-    char *textContent;
-    int length;
+    const jchar *chars;
+    char buf[128];
+    int length, done, n, i;
 
-    if(!rp) return;
+    if(!rp || !text) return;
 
-    length = (*env)->GetStringUTFLength(env, text);
-    textContent = (char *)((*env)->GetStringUTFChars(env, text, NULL));
+    length = (*env)->GetStringLength(env, text);
+    chars = (*env)->GetStringChars(env, text, NULL);
+    if(!chars) return;
 
     // AWT draws only the letters, not a box behind them
     SetDrMd(rp, JAM1);
     Move(rp, x, y);
-    Text(rp, (CONST_STRPTR)textContent, length);
+    // Text() takes the Amiga's character set (ISO 8859-1), not UTF-8
+    for(done = 0; done < length; done += n) {
+        n = length - done;
+        if(n > sizeof(buf)) n = sizeof(buf);
+        for(i = 0; i < n; i++) buf[i] = chars[done + i] < 256 ? (char)chars[done + i] : '?';
+        Text(rp, (CONST_STRPTR)buf, n);
+    }
 
-    (*env)->ReleaseStringUTFChars(env, text, textContent);
+    (*env)->ReleaseStringChars(env, text, chars);
+}
+
+/**
+ * This method limits all drawing to a rectangle. The clip region belongs
+ * to the window's layer, so it must be taken away again (xmax < xmin)
+ * before anything else is drawn and before the window closes.
+ *
+ * Class:   org_jamiga_int_RastPort
+ * Method:  nativeSetClip
+ * Type:    (IIIII)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the RastPort class
+ * @param rastPortPtr (jint) a pointer to the rastport
+ * @param xmin (jint)
+ * @param ymin (jint)
+ * @param xmax (jint)
+ * @param ymax (jint)
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeSetClip(JNIEnv *env, jclass clazz, jint rastPortPtr, jint xmin, jint ymin, jint xmax, jint ymax) {
+    struct RastPort *rp = (struct RastPort *)rastPortPtr;
+    struct Region *region = NULL, *old;
+
+    if(!rp || !rp->Layer || !LayersBase) return;
+    if(xmax >= xmin && ymax >= ymin) {
+        struct Rectangle rect;
+        rect.MinX = xmin;
+        rect.MinY = ymin;
+        rect.MaxX = xmax;
+        rect.MaxY = ymax;
+        region = NewRegion();
+        if(!region) return;
+        if(!OrRectRegion(region, &rect)) {
+            DisposeRegion(region);
+            return;
+        }
+    }
+    old = InstallClipRegion(rp->Layer, region);
+    if(old) DisposeRegion(old);
+}
+
+/**
+ * This method draws the dot pattern of disabled gadgets over a rectangle
+ *
+ * Class:   org_jamiga_int_RastPort
+ * Method:  nativeGhost
+ * Type:    (IIIIII)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the RastPort class
+ * @param rastPortPtr (jint) a pointer to the rastport
+ * @param pen (jint) the pen for the dots
+ * @param xmin (jint)
+ * @param ymin (jint)
+ * @param xmax (jint)
+ * @param ymax (jint)
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeGhost(JNIEnv *env, jclass clazz, jint rastPortPtr, jint pen, jint xmin, jint ymin, jint xmax, jint ymax) {
+    // The blitter reads the pattern, so it must be in chip memory
+    static const UWORD dots[2] = { 0x4444, 0x1111 };
+    struct RastPort *rp = (struct RastPort *)rastPortPtr;
+    UWORD *pattern;
+
+    if(!rp) return;
+    pattern = AllocVec(sizeof(dots), MEMF_CHIP);
+    if(!pattern) return;
+    pattern[0] = dots[0];
+    pattern[1] = dots[1];
+    SetAPen(rp, pen);
+    SetDrMd(rp, JAM1);
+    SetAfPt(rp, pattern, 1);
+    RectFill(rp, xmin, ymin, xmax, ymax);
+    SetAfPt(rp, NULL, 0);
+    WaitBlit();
+    FreeVec(pattern);
 }
 
 /**

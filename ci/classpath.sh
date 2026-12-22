@@ -170,6 +170,254 @@ s = s.replace("delayRequests.", "delayRequests ().")
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# java.awt: what the controls and dialogs need.
+# - Container.paint() painted heavyweight children as well (the Intuition
+#   peers do that, in the right place and with their own clip), and
+#   getComponent() took the tree lock, which a thread that waits for a
+#   window's listener can hold.
+# - Dialog.show() waited for a modal dialog with the dialog's monitor and
+#   started a second event queue with its own thread for the time. Now the
+#   event thread goes on with its queue inside show(): one process less,
+#   and events stay in one thread.
+# - Component.getGraphics() of a closed dialog drew into the owner window,
+#   Window.requestFocus() ended in a NullPointerException.
+# - TextComponent.select() compared with the old end of the selection.
+# - A Checkbox that is created or set "on" becomes the selected one of its
+#   group; Button.setLabel() leaves a chosen action command alone, and a
+#   new text invalidates the layout; MenuBar.getMenu() knows the help menu, which getMenuCount()
+#   counts; EventQueue.peekEvent(int) looped forever.
+python3 - "$CP/java/awt" <<'PY'
+import sys
+def patch(name, reps):
+    p = sys.argv[1] + '/' + name
+    s = open(p, encoding='latin-1').read()
+    for old, new in reps:
+        assert old in s, old
+        s = s.replace(old, new, 1)
+    open(p, 'w', encoding='latin-1').write(s)
+
+patch('Container.java', [
+("""    synchronized (getTreeLock ())
+      {
+        if (n < 0 || n >= ncomponents)
+          throw new ArrayIndexOutOfBoundsException("no such component");
+
+        return component[n];
+      }
+""", """    if (n < 0 || n >= ncomponents)
+      throw new ArrayIndexOutOfBoundsException("no such component");
+
+    return component[n];
+"""),
+("""    // Visit heavyweights as well, in case they were
+    // erased when we cleared the background for this container.
+    visitChildren(g, GfxPaintVisitor.INSTANCE, false);""",
+"""    // The peer paints the heavyweight children.
+    visitChildren(g, GfxPaintVisitor.INSTANCE, true);""")])
+
+patch('Component.java', [
+("""        if (parent != null)
+          {
+            gfx = parent.getGraphics();
+            Rectangle bounds""", """        if (parent != null && isLightweight())
+          {
+            gfx = parent.getGraphics();
+            if (gfx == null)
+              return null;
+            Rectangle bounds"""),
+("""  public void requestFocus ()
+  {
+    if (isDisplayable ()""", """  public void requestFocus ()
+  {
+    if (this instanceof Window)
+      {
+        if (peer != null && isShowing ())
+          peer.requestFocus ();
+        return;
+      }
+
+    if (isDisplayable ()""")])
+
+patch('TextComponent.java', [
+("  if (selectionStart > getSelectionEnd())", "  if (selectionStart > selectionEnd)")])
+
+patch('Checkbox.java', [
+("""  this.label = label;
+  if (peer != null)""", """  this.label = label;
+  invalidate();
+  if (peer != null)"""),
+("""  this.group = group;
+}
+""", """  this.group = group;
+  if (state && group != null)
+    group.setSelectedCheckbox (this);
+}
+"""),
+("""setState(boolean state)
+{
+""", """setState(boolean state)
+{
+  if (state && group != null && group.getSelectedCheckbox () != this)
+    {
+      // turns the old one off and calls this method again
+      group.setSelectedCheckbox (this);
+      return;
+    }
+""")])
+
+patch('Button.java', [
+("""  this.label = label;
+  actionCommand = label;
+  if (peer != null)
+    {""", """  this.label = label;
+  invalidate();
+  if (peer != null)
+    {"""),
+("""  this.label = label;
+  actionCommand = label;
+""", """  this.label = label;
+"""),
+("  return(actionCommand);", "  return(actionCommand == null ? label : actionCommand);")])
+
+patch('Label.java', [
+("""  this.text = text;
+
+  if (peer != null)""", """  this.text = text;
+  invalidate();
+
+  if (peer != null)""")])
+
+patch('MenuBar.java', [
+("  return((Menu)menus.elementAt(index));", """  if (helpMenu != null && index == menus.size())
+    return(helpMenu);
+  return((Menu)menus.elementAt(index));""")])
+
+patch('EventQueue.java', [
+("""        if (qevt.id == id)
+          return qevt;
+""", """        if (qevt.id == id)
+          return qevt;
+        if (++i == queue.length)
+          i = 0;
+"""),
+("""  /**
+   * Return the event currently being dispatched""", """  /**
+   * Handles events until a modal dialog is closed; called by the dispatch
+   * thread, which waits for the dialog in Dialog.show().
+   */
+  static void pumpEvents(Dialog dialog)
+  {
+    AWTEvent current = getCurrentEvent();
+    EventDispatchThread t = (EventDispatchThread) Thread.currentThread();
+    t.pump(dialog);
+    EventQueue eq = Toolkit.getDefaultToolkit().getSystemEventQueue();
+    while (eq.next != null)
+      eq = eq.next;
+    eq.currentEvent = current;
+  }
+
+  /**
+   * Return the event currently being dispatched""")])
+
+patch('EventDispatchThread.java', [
+("""  public void run()
+  {
+    while (true)
+""", """  public void run()
+  {
+    pump(null);
+  }
+
+  /** Handles events: all of them, or until a modal dialog is closed. */
+  void pump(Dialog dialog)
+  {
+    while (dialog == null || dialog.isBlocked())
+"""),
+("""	catch (InterruptedException ie)
+	{
+""", """	catch (InterruptedException ie)
+	{
+	  if (dialog != null)
+	    interrupt();
+""")])
+
+p = sys.argv[1] + '/Dialog.java'
+s = open(p, encoding='latin-1').read()
+a = s.index("public synchronized void\nshow()")
+b = s.index("/*************************************************************************/", a)
+s = s[:a] + """public void
+show()
+{
+  synchronized (this)
+    {
+      // If already shown (and blocked) just return
+      if (blocked)
+        return;
+      blocked = modal;
+    }
+
+  super.show();
+
+  if (!isBlocked ())
+    return;
+
+  if (EventQueue.isDispatchThread ())
+    EventQueue.pumpEvents (this);
+  else
+    synchronized (this)
+      {
+        try
+          {
+            while (blocked)
+              wait ();
+          }
+        catch (InterruptedException e)
+          {
+            Thread.currentThread ().interrupt ();
+          }
+      }
+  synchronized (this)
+    {
+      blocked = false;
+    }
+}
+
+/** True while show() waits for this modal dialog to be closed. */
+synchronized boolean
+isBlocked()
+{
+  return blocked;
+}
+
+/** Lets show() return. */
+private void
+unblock()
+{
+  synchronized (this)
+    {
+      if (!blocked)
+        return;
+      blocked = false;
+      notifyAll ();
+    }
+  // The dispatch thread may wait for the next event
+  EventQueue.invokeLater (new Runnable ()
+    {
+      public void run ()
+      {
+      }
+    });
+}
+
+""" + s[b:]
+for m in ("hide", "dispose"):
+    old = "public synchronized void \n" + m + " ()\n{\n  if (blocked)\n    {\n      notifyAll ();\n    }\n\n  super." + m + "();\n"
+    assert old in s, m
+    s = s.replace(old, "public void\n" + m + " ()\n{\n  super." + m + "();\n  unblock ();\n")
+s = s.replace("private EventQueue eq2 = null;", "")
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 # java.awt.AWTKeyStroke: the static initializer filled a table of all
 # VK_ names by reflection over KeyEvent (getFields() and Field.get() for
 # 240 fields). On an A1200 that took 28 s, and every AWT program paid it

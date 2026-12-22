@@ -78,9 +78,16 @@ public class Schlange extends Frame implements Runnable {
         }
     }
 
-    public void update(Graphics g) { paint(g); }
+    // repaint() ends here: only what changed is drawn
+    public void update(Graphics g) { draw(g); }
 
+    // The window is new or was cleared (size changed): draw everything
     public synchronized void paint(Graphics g) {
+        redrawAll = true;
+        draw(g);
+    }
+
+    synchronized void draw(Graphics g) {
         Insets in = getInsets();
         int l = in.left, t = in.top;
         if (redrawAll) {

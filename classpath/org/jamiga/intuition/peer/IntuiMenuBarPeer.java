@@ -18,6 +18,8 @@ import java.awt.peer.*;
  * @author  Peter Werno
  */
 public class IntuiMenuBarPeer extends IntuiMenuComponentPeer implements MenuBarPeer {
+    /** The frame that shows this menu bar, set by IntuiFramePeer */
+    IntuiFramePeer framePeer;
     
     /** Creates a new instance of IntuiMenuBarPeer */
     public IntuiMenuBarPeer(java.awt.MenuBar menuBar) {
@@ -30,9 +32,11 @@ public class IntuiMenuBarPeer extends IntuiMenuComponentPeer implements MenuBarP
      * @param menu (Menu) the help menu
      */
     public void addHelpMenu(java.awt.Menu menu) {
+        rebuild();
     }
     
     public void addMenu(java.awt.Menu menu) {
+        rebuild();
     }
     
     /**
@@ -41,5 +45,6 @@ public class IntuiMenuBarPeer extends IntuiMenuComponentPeer implements MenuBarP
      * @param index (int) the menu index
      */
     public void delMenu(int index) {
+        rebuild();
     }
 }

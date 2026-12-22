@@ -10,13 +10,16 @@ import org.jamiga.intuition.*;
 import org.jamiga.msg.*;
 import java.awt.*;
 import java.awt.peer.*;
+import gnu.java.awt.ClasspathToolkit;
+import gnu.java.awt.peer.ClasspathFontPeer;
+import gnu.java.awt.peer.ClasspathTextLayoutPeer;
 
 /**
  * IntuiToolkit.java - the Toolkit that returns Intuition objects
  *
  * @author  peter
  */
-public class IntuiToolkit extends Toolkit {
+public class IntuiToolkit extends ClasspathToolkit {
     public static IntuiToolkit baseKit;
     public static EventQueue systemEventQueue = new EventQueue();
     
@@ -37,27 +40,27 @@ public class IntuiToolkit extends Toolkit {
     }
     
     protected ButtonPeer createButton(Button target) {
-        return null;    // COME BACK !!!!
+        return new IntuiButtonPeer(target);
     }
     
     protected CanvasPeer createCanvas(Canvas target) {
-        return null;    // COME BACK !!!!
+        return new IntuiCanvasPeer(target);
     }
     
     protected CheckboxPeer createCheckbox(Checkbox target) {
-        return null;    // COME BACK !!!!
+        return new IntuiCheckboxPeer(target);
     }
     
     protected CheckboxMenuItemPeer createCheckboxMenuItem(CheckboxMenuItem target) {
-        return null;    // COME BACK !!!!
+        return new IntuiCheckboxMenuItemPeer(target);
     }
     
     protected ChoicePeer createChoice(Choice target) {
-        return null;    // COME BACK !!!!
+        return new IntuiChoicePeer(target);
     }
     
     protected DialogPeer createDialog(Dialog target) {
-        return null;    // COME BACK !!!!
+        return new IntuiDialogPeer(target);
     }
     
     public java.awt.dnd.peer.DragSourceContextPeer createDragSourceContextPeer(java.awt.dnd.DragGestureEvent e) {
@@ -95,11 +98,11 @@ public class IntuiToolkit extends Toolkit {
     }
     
     protected LabelPeer createLabel(Label target) {
-        return null;    // COME BACK !!!!
+        return new IntuiLabelPeer(target);
     }
     
     protected ListPeer createList(List target) {
-        return null;    // COME BACK !!!!
+        return new IntuiListPeer(target);
     }
     
     /**
@@ -136,7 +139,7 @@ public class IntuiToolkit extends Toolkit {
     }
     
     protected PanelPeer createPanel(Panel target) {
-        return null;    // COME BACK !!!!
+        return new IntuiPanelPeer(target);
     }
     
     protected PopupMenuPeer createPopupMenu(PopupMenu target) {
@@ -148,15 +151,15 @@ public class IntuiToolkit extends Toolkit {
     }
     
     protected ScrollbarPeer createScrollbar(Scrollbar target) {
-        return null;    // COME BACK !!!!
+        return new IntuiScrollbarPeer(target);
     }
     
     protected TextAreaPeer createTextArea(TextArea target) {
-        return null;    // COME BACK !!!!
+        return new IntuiTextAreaPeer(target);
     }
     
     protected TextFieldPeer createTextField(TextField target) {
-        return null;    // COME BACK !!!!
+        return new IntuiTextFieldPeer(target);
     }
     
     /**
@@ -174,11 +177,28 @@ public class IntuiToolkit extends Toolkit {
     }
     
     public String[] getFontList() {
-        return null;    // COME BACK !!!!
+        // all drawn in the window's font for now
+        return new String[] { "Dialog", "SansSerif", "Serif", "Monospaced", "DialogInput" };
     }
     
     public FontMetrics getFontMetrics(java.awt.Font name) {
-        return null;    // COME BACK !!!!
+        return new IntuiFontMetrics(name);
+    }
+    
+    public ClasspathFontPeer getClasspathFontPeer(String name, java.util.Map attrs) {
+        return new IntuiFontPeer(name, attrs);
+    }
+    
+    public ClasspathTextLayoutPeer getClasspathTextLayoutPeer(java.text.AttributedString str, java.awt.font.FontRenderContext frc) {
+        throw new UnsupportedOperationException();
+    }
+    
+    public java.awt.Font createFont(int format, java.io.InputStream stream) {
+        throw new UnsupportedOperationException();
+    }
+    
+    public GraphicsEnvironment getLocalGraphicsEnvironment() {
+        throw new UnsupportedOperationException();  // COME BACK !!!!
     }
     
     protected FontPeer getFontPeer(String name, int style) {

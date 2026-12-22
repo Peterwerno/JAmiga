@@ -34,6 +34,7 @@
 #include <proto/gadtools.h>
 
 #include "jni.h"
+#include "jamint.h"
 #include "org_jamiga_int_Window.h"
 
 extern struct SysBase *SysBase;
@@ -57,11 +58,8 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_openWindow(JNIEnv *env, 
     jfieldID field;
     struct NewWindow newWin;
     char *title;
-    char *ttlsrc;
-    int length;
     jstring jttl;
     struct Window *win;
-    int i;
     struct Gadget *mainGadget;
     struct Gadget *list = NULL;
 
@@ -69,13 +67,7 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_openWindow(JNIEnv *env, 
     field = (*env)->GetFieldID(env, winCl, "title", "Ljava/lang/String;");
     jttl = (*env)->GetObjectField(env, obj, field);
 
-    length = (*env)->GetStringUTFLength(env, jttl);
-    title = AllocVec(length+1, MEMF_PUBLIC);
-    ttlsrc = (char *)((*env)->GetStringUTFChars(env, jttl, NULL));
-    for(i=0; i<length; i++) title[i] = ttlsrc[i];
-    title[length] = 0;
-
-    (*env)->ReleaseStringUTFChars(env, jttl, ttlsrc);
+    title = JamintLatin1(env, jttl);
 
     (*env)->SetIntField(env, obj, ttlPtr, (int)title);
 
@@ -117,6 +109,7 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_openWindow(JNIEnv *env, 
     {
         struct TagItem tags[] = {
             { WA_AutoAdjust, TRUE },
+            { WA_NewLookMenus, TRUE },
             { TAG_END, 0 }
         };
         win = OpenWindowTagList(&newWin, tags);
@@ -505,16 +498,9 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_nativeSetTitle(JNIEnv *e
     struct Window *win = (struct Window *)windowPtr;
     char *oldTitle = (char *)(titlePtr);
     char *newTitle;
-    int i, length;
-    char *buffer;
 
     // Create new "native" title
-    length = (*env)->GetStringUTFLength(env, title);
-    newTitle = AllocVec(length + 1, MEMF_PUBLIC);
-    buffer = (char *)((*env)->GetStringUTFChars(env, title, NULL));
-    for(i=0; i<length; i++) newTitle[i] = buffer[i];
-    newTitle[length] = 0;
-    (*env)->ReleaseStringUTFChars(env, title, buffer);
+    newTitle = JamintLatin1(env, title);
 
     // Change window title
     SetWindowTitles(win, newTitle, (char *)~0);
@@ -526,6 +512,17 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_nativeSetTitle(JNIEnv *e
     return (jint)newTitle;
 }
 
-
-
-
+/**
+ * This method makes the window the active one, which gets the keys
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeActivate
+ * Type:    (I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeActivate(JNIEnv *env, jobject obj, jint windowPtr) {
+    if(windowPtr) ActivateWindow((struct Window *)windowPtr);
+}

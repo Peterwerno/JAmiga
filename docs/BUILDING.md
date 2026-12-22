@@ -143,6 +143,14 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   time; once a method lookup in the event thread still failed without
   breaking the test. The CI job does not fail the workflow until it has
   been green for a while.
+- **AWT menus, dialogs and controls:** menus with shortcuts, check marks
+  and one level of submenus are Intuition menus; items can be added and
+  removed while the window is open (the strip is taken off, built again
+  and set). Label, Button, Checkbox, Choice, List, Scrollbar, TextField,
+  TextArea, Panel and Canvas are drawn by the peers in the Workbench's
+  pens, not GadTools gadgets, which cannot be moved, resized or removed
+  one by one. Try them with `examples/Bedienelemente.java`. Missing:
+  FileDialog, ScrollPane, PopupMenu, images, clipboard.
 - **AmigaOS 4:** does not build yet. The library code uses the early OS4
   interface style (`IDOS` in the library manager, one-argument `Open`,
   `mathieeedoub*` libraries that OS4 no longer has). The CI job runs but

@@ -286,6 +286,13 @@ public class Window implements Drawable {
     }
     
     /**
+     * Makes this the active window, which gets the keys
+     */
+    public synchronized void activate() {
+        if(this.windowPtr != 0) nativeActivate(this.windowPtr);
+    }
+    
+    /**
      * This method starts a refresh run on the window
      */
     public synchronized void beginRefresh() throws IntuitionException {
@@ -835,4 +842,9 @@ public class Window implements Drawable {
         super.finalize();
         if(windowPtr != 0) close();
     }
+
+    /**
+     * Makes the window the active one
+     */
+    protected native void nativeActivate(int windowPtr);
 }

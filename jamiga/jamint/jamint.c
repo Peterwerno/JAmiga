@@ -76,6 +76,7 @@ struct DOSBase *DOSBase = NULL;
 struct ExecBase *SysBase = NULL;
 struct IntuitionBase *IntuitionBase = NULL;
 struct GfxBase *GfxBase = NULL;
+struct Library *LayersBase = NULL;
 struct GadToolsBase *GadToolsBase = NULL;
 struct DiskfontBase *DiskfontBase = NULL;
 #endif
@@ -100,6 +101,25 @@ LIBPROTO(GetLibraryContent, struct JNINativeLibrary *) {
 }
 
 #endif /* JA_TARGETOS == JA_AMIGAOS4 */
+
+/*
+ * A Java String as a C string in the Amiga's character set (ISO 8859-1).
+ * GetStringUTFChars() turned umlauts into two wrong characters each.
+ */
+char *JamintLatin1(JNIEnv *env, jstring str) {
+	int i, length = str ? (*env)->GetStringLength(env, str) : 0;
+	const jchar *chars = str ? (*env)->GetStringChars(env, str, NULL) : NULL;
+	char *result;
+
+	if(!chars) length = 0;
+	result = AllocVec(length + 1, MEMF_PUBLIC);
+	if(result) {
+		for(i=0; i<length; i++) result[i] = chars[i] < 256 ? (char)chars[i] : '?';
+		result[length] = 0;
+	}
+	if(chars) (*env)->ReleaseStringChars(env, str, chars);
+	return result;
+}
 
 // Finally, the REALimplementation of the library functions:
 
@@ -354,6 +374,7 @@ static struct LibraryHeader * LIBFUNC LibInit(REG(a0, BPTR librarySegment), REG(
         DOSBase = (struct DOSBase *)OpenLibrary("dos.library", 0);
         IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library", 0);
         GfxBase = (struct GfxBase *)OpenLibrary("graphics.library", 0);
+        LayersBase = OpenLibrary("layers.library", 0);
         GadToolsBase = (struct GadToolsBase *)OpenLibrary("gadtools.library", 0);
         DiskfontBase = (struct DiskfontBase *)OpenLibrary("diskfont.library", 0);
 	return(base);
@@ -383,6 +404,7 @@ static BPTR LIBFUNC LibExpunge(REG(a6, struct LibraryHeader *base)) {
 
         if(IntuitionBase) CloseLibrary((struct Library *)IntuitionBase);
         if(GfxBase) CloseLibrary((struct Library *)GfxBase);
+        if(LayersBase) CloseLibrary(LayersBase);
         if(GadToolsBase) CloseLibrary((struct Library *)GadToolsBase);
         if(DiskfontBase) CloseLibrary((struct Library *)DiskfontBase);
         if(DOSBase) CloseLibrary((struct Library *)DOSBase);
@@ -809,6 +831,57 @@ static struct JNINativeMethod vmNativeMethodList[] = {
         "nativeCloseFont",
         "(I)V",
         &Java_org_jamiga_intuition_Font_nativeCloseFont,
+        0
+    },
+
+/* AWT controls, menus: clipping, ghosting, font sizes, pens */
+    {
+        "org/jamiga/intuition/Window",
+        "nativeActivate",
+        "(I)V",
+        &Java_org_jamiga_intuition_Window_nativeActivate,
+        0
+    },
+    {
+        "org/jamiga/intuition/Menu",
+        "nativeSetItem",
+        "(IIIZZ)V",
+        &Java_org_jamiga_intuition_Menu_nativeSetItem,
+        0
+    },
+    {
+        "org/jamiga/intuition/Menu",
+        "nativeNextSelect",
+        "(II)I",
+        &Java_org_jamiga_intuition_Menu_nativeNextSelect,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeSetClip",
+        "(IIIII)V",
+        &Java_org_jamiga_intuition_RastPort_nativeSetClip,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeGhost",
+        "(IIIIII)V",
+        &Java_org_jamiga_intuition_RastPort_nativeGhost,
+        0
+    },
+    {
+        "org/jamiga/intuition/Font",
+        "nativeDefaultMetrics",
+        "([I)V",
+        &Java_org_jamiga_intuition_Font_nativeDefaultMetrics,
+        0
+    },
+    {
+        "org/jamiga/intuition/Screen",
+        "nativeGetDrawPens",
+        "(I[I)V",
+        &Java_org_jamiga_intuition_Screen_nativeGetDrawPens,
         0
     },
 };

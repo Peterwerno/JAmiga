@@ -268,4 +268,29 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_nativeFreeVisualInfo(JNI
     FreeVisualInfo((APTR)vi);
 }
 
+/**
+ * This method returns the pens for text, light and dark edges, filled and
+ * background areas that the user chose for the screen
+ *
+ * Class:   org_jamiga_int_Screen
+ * Method:  nativeGetDrawPens
+ * Type:    (I[I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param screenPtr (jint) a pointer to the screen
+ * @param pens (jintArray) receives text, shine, shadow, fill, fill text
+ *                         and background pen
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_nativeGetDrawPens(JNIEnv *env, jobject obj, jint screenPtr, jintArray pens) {
+    static const UBYTE which[6] = { TEXTPEN, SHINEPEN, SHADOWPEN, FILLPEN, FILLTEXTPEN, BACKGROUNDPEN };
+    struct Screen *scr = (struct Screen *)screenPtr;
+    struct DrawInfo *di = scr ? GetScreenDrawInfo(scr) : NULL;
+    jint result[6];
+    int i;
 
+    if(!di) return;
+    for(i = 0; i < 6; i++) result[i] = which[i] < di->dri_NumPens ? di->dri_Pens[which[i]] : 0;
+    FreeScreenDrawInfo(scr, di);
+    (*env)->SetIntArrayRegion(env, pens, 0, 6, result);
+}

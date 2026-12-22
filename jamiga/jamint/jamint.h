@@ -35,6 +35,10 @@
 
 extern struct JNINativeLibrary vmLibrary;
 
+/* A Java String as a C string in the Amiga's character set (ISO 8859-1,
+ * other characters become '?'). AllocVec memory, NULL when there is none. */
+char *JamintLatin1(JNIEnv *env, jstring str);
+
 #endif /* JAMIGA_JAVA_UTIL_H */
 
 
