@@ -33,6 +33,7 @@
 #include "natives.h"
 #include "gc.h"
 #include "libs.h"
+#include "fileio.h"
 #include "vmprof.h"
 #include <stdlib.h>
 #include <string.h>
@@ -343,6 +344,23 @@ void AddProperty(JNIEnv *env, jobject props, char *name, char *value) {
     (*env)->CallObjectMethod(env, props, methodID, propName, propValue);
 }
 
+/*
+ * The default for java.library.path: the drawer Libs next to java, if
+ * JAmiga's libraries are in there, else LIBS: like any Amiga library. The
+ * full path is used because PROGDIR: is not the same in every process.
+ */
+static char *DefaultLibraryPath(char *buf, int size) {
+#if JA_TARGETOS == JA_CLASSIC
+    BPTR dir;
+
+    if((dir = GetProgramDir()) && NameFromLock(dir, (STRPTR)buf, size) &&
+       AddPart((STRPTR)buf, (STRPTR)"Libs", size) &&
+       FileExists("PROGDIR:Libs/javalang.library"))
+        return buf;   // Runtime.loadLibrary() appends the "/"
+#endif
+    return "LIBS:";
+}
+
 /**
  * Add all required System properties
  *
@@ -356,6 +374,7 @@ void AddProperty(JNIEnv *env, jobject props, char *name, char *value) {
  */
 void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct MethodFrame *frame) {
     char *libPath = getenv("JAMIGALIBPATH");
+    char pathBuf[256];
     jobject props = (jobject)frame->locals[0];
 
     AddProperty(env, props, "java.version", "1.4");
@@ -373,8 +392,7 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     AddProperty(env, props, "java.specification.name", "Java");
     AddProperty(env, props, "java.class.version", "48.0");
     AddProperty(env, props, "java.class.path", "");
-    // Without JAMIGALIBPATH, look in LIBS: like any Amiga library
-    AddProperty(env, props, "java.library.path", (libPath && *libPath)?libPath:"LIBS:");
+    AddProperty(env, props, "java.library.path", (libPath && *libPath)?libPath:DefaultLibraryPath(pathBuf, sizeof(pathBuf)));
     AddProperty(env, props, "java.io.tmpdir", "T:");
     AddProperty(env, props, "java.compiler", "JAmiga JIT");
     AddProperty(env, props, "java.ext.dirs", "");

@@ -82,8 +82,10 @@ For Intuition, AWT and anything multithreaded you need a real AmigaOS:
 - **Sharing files:** in FS-UAE, add the repository folder (or `build/`) as a
   hard drive folder (`hard_drive_1 = /path/to/JAmiga/build`); it shows up
   as a volume in Workbench.
-- **Install:** run the `build/Install` script (Installer) or copy by hand.
-  Set `CLASSPATH` and `JAMIGALIBPATH` as described in `README`.
+- **Install:** unpack the release archive (see below), no variables needed:
+  `java` finds `classes.zip` and the drawer `Libs` next to itself and gets
+  a 64 KB stack on its own. (`build/Install` is from 0.0.5 and expects
+  the old layout.)
 - JAmiga needs **GNU Classpath 0.12** compiled to `.class` files, see
   `README` section 1.2.
 
@@ -110,6 +112,20 @@ with `ci/fs-uae/jamiga.fs-uae` and your own kickstart. `accuracy = -1`
 in that file makes the emulation fast enough (HelloWorld in about 2
 seconds instead of 2 minutes); FS-UAE's JIT does not work on 64-bit
 hosts.
+
+## 4. Release archive for real Amigas
+
+`ci/make-release.sh <out-dir> classpath-0.12.tar.gz` packs
+`JAmiga-<version>-68k.lha` from `src/java`, `build/libs`, `classes.zip`
+(built with `WITH_AWT=1`) and `examples/jars/examples.jar`. The version
+comes from `config.h`; the guides (German and English) and the test run
+script `Testlauf` are in `release/`. Testers run `Execute Testlauf` and
+send back `Testbericht.txt`. `jlha` writes level 2 headers, which
+`ci/lha-level0.py` turns into level 0 for old LhA versions.
+
+Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
+(4 MB with AWT). The GitHub release should also carry
+`classpath-0.12.tar.gz`, the source of most of `classes.zip`.
 
 ## Known state (December 2026)
 

@@ -1,0 +1,127 @@
+JAmiga @VERSION@ - Java für den Amiga
+==============================
+
+JAmiga führt Java-Programme (Java 1.4) auf klassischen Amigas aus, auch
+mit eigenen Fenstern (AWT). Das hier ist eine Testversion: Sie lief
+bisher nur in Emulatoren mit dem freien AROS-Kickstart. Auf echten Amigas
+mit AmigaOS ist sie noch NICHT erprobt. Genau dafür ist dieses Paket da.
+Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
+
+
+Was du brauchst
+---------------
+  - Prozessor 68000 oder besser. Eine FPU wird nicht benutzt.
+  - AmigaOS 3.0 oder neuer (Kickstart 39 oder höher)
+  - 3 MB freier Speicher für Programme in der Shell, 4 MB für Programme
+    mit Fenster, mehr ist besser. Ein A1200 ohne Speichererweiterung
+    reicht nicht.
+  - etwa 4 MB Platz auf der Festplatte
+
+Ein A1200 mit 14 MHz braucht für HelloWorld etwa 6 Sekunden, für ein
+Programm mit Fenster etwa 15 Sekunden (im Emulator gemessen). Ein 68000
+mit 7 MHz ist deutlich langsamer, also bitte etwas Geduld.
+
+
+Auspacken
+---------
+In der Shell, zum Beispiel nach Work:
+
+  lha x @ARCHIVE@ Work:
+
+Es entsteht die Schublade Work:JAmiga. Eine Installation ist nicht nötig:
+JAmiga ändert nichts am System. Zum Entfernen einfach die Schublade
+löschen. (Die Schublade hat kein Icon. Auf der Workbench siehst du sie,
+wenn du dir im Menü "Fenster" alle Dateien anzeigen lässt.)
+
+"java", "classes.zip" und "Libs" müssen zusammen in einer Schublade
+bleiben.
+
+
+Erster Start
+------------
+  CD Work:JAmiga
+  java -version
+  java HelloWorld
+
+HelloWorld fragt nach deinem Namen und begrüßt dich. Einen größeren
+Stack brauchst du nicht einzustellen, das macht JAmiga selbst.
+
+
+Testlauf
+--------
+  CD Work:JAmiga
+  Execute Testlauf
+
+Der Testlauf dauert auf einem A1200 etwa 3 Minuten, auf einem 68000 mit
+7 MHz etwa 10 Minuten. Er öffnet zum Schluss kurz ein Fenster und schreibt alles in die
+Datei Testbericht.txt. Bitte schicke diese Datei zurück und schreibe
+dazu:
+
+  - welcher Amiga, welche Turbokarte, wie viel Speicher
+  - AmigaOS-Version und ob Zusätze laufen (MUI, Picasso96, ...)
+  - was nicht ging, am besten mit dem genauen Text der Meldung
+    (bei einem Guru bitte die Nummer)
+
+Bleibt der Testlauf hängen oder stürzt der Rechner ab, ist der
+angefangene Testbericht.txt trotzdem nützlich.
+
+
+Beispielprogramme
+-----------------
+  CD Work:JAmiga/Programs
+  Execute TicTacToe
+
+  TicTacToe     Feld anklicken, der Amiga antwortet mit O
+  MineSweeper   linke Maustaste öffnet, rechte setzt eine Fahne
+                Tasten 1 2 3 = Stufe, N = neues Spiel
+  Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
+  Schlange      Cursortasten oder W A S D, Leertaste = neues Spiel
+  Rechner       Taschenrechner in der Shell, leere Zeile beendet
+
+Programme mit Fenster beendest du über das Schließsymbol.
+
+
+Eigene Programme
+----------------
+Kompiliert wird auf einem PC oder Mac mit JDK 8:
+
+  javac -source 1.4 -target 1.4 -bootclasspath classes.zip Hallo.java
+
+Hallo.class auf den Amiga kopieren und dort in der Shell starten:
+
+  Work:JAmiga/java Hallo
+
+JAR-Dateien müssen ohne Kompression gepackt sein (jar cf0M oder zip -0).
+Mehrere Einträge im Klassenpfad trennt ein Komma:
+
+  java -cp prog.jar,lib.jar Main
+
+
+Wenn etwas nicht geht
+---------------------
+  - Abstürze oder falsche Ergebnisse: bitte einmal ohne den
+    JIT-Compiler versuchen und berichten, ob es dann geht:
+      SetEnv JAMIGAJIT off
+    Wieder einschalten:  UnSetEnv JAMIGAJIT
+  - Nach dem Wechsel auf eine andere JAmiga-Version bitte den Amiga neu
+    starten, damit keine alten Bibliotheken im Speicher bleiben.
+  - Hattest du früher schon JAmiga installiert? Dann entferne die alten
+    Variablen:  UnSetEnv CLASSPATH  und  UnSetEnv JAMIGALIBPATH
+
+
+Bekannte Grenzen
+----------------
+  - Java 1.4, nur ein Teil der Klassenbibliothek; kein Netzwerk, kein
+    Swing, kein javac auf dem Amiga
+  - Fließkomma-Rechnung ist langsam
+  - AWT benutzt die vier Farben der Workbench
+
+
+Quelltext und Lizenz
+--------------------
+JAmiga: Peter Werno <pwerno@gmx.de>, GNU LGPL 2.1 oder neuer
+  https://github.com/Peterwerno/JAmiga
+classes.zip enthält Teile von GNU Classpath 0.12 (GNU GPL mit Ausnahme
+für das Linken), angepasst für JAmiga durch ci/classpath.sh im Quelltext.
+Die Lizenztexte liegen in der Schublade Licenses, die Quellen beider
+Teile sind bei der Release auf GitHub zu finden.

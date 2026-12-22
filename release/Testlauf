@@ -1,0 +1,42 @@
+; JAmiga-Testlauf: CD in die Schublade JAmiga, dann  Execute Testlauf
+; Schreibt Testbericht.txt
+FailAt 30
+Echo "JAmiga-Testlauf, bitte einige Minuten Geduld ..."
+Echo >Testbericht.txt "=== JAmiga-Testbericht"
+Date >>Testbericht.txt
+Echo >>Testbericht.txt "=== System"
+Version >>Testbericht.txt
+If EXISTS C:CPU
+  C:CPU >>Testbericht.txt
+EndIf
+Avail >>Testbericht.txt
+Echo "1/7 Version"
+Echo >>Testbericht.txt "=== 1 java -version"
+java >>Testbericht.txt -version
+Echo "2/7 HelloWorld"
+Echo >>Testbericht.txt "=== 2 HelloWorld"
+Date >>Testbericht.txt
+Echo >T:jamiga-name "Amiga"
+java >>Testbericht.txt <T:jamiga-name HelloWorld
+Date >>Testbericht.txt
+Echo "3/7 Sprachtest"
+Echo >>Testbericht.txt "=== 3 Sprachtest"
+java >>Testbericht.txt -cp Programs/examples.jar Sprachtest
+Echo "4/7 Bibliothek"
+Echo >>Testbericht.txt "=== 4 Bibliothek"
+java >>Testbericht.txt -cp Programs/examples.jar Bibliothek
+Echo "5/7 Threads"
+Echo >>Testbericht.txt "=== 5 TestThreads"
+java >>Testbericht.txt TestThreads
+Echo "6/7 Geschwindigkeit"
+Echo >>Testbericht.txt "=== 6 Bench"
+java >>Testbericht.txt Bench 2000
+Echo "7/7 Fenster (schliesst sich selbst)"
+Echo >>Testbericht.txt "=== 7 TestFrame"
+Date >>Testbericht.txt
+java >>Testbericht.txt TestFrame
+Date >>Testbericht.txt
+Avail >>Testbericht.txt
+Echo >>Testbericht.txt "=== Ende"
+Delete >NIL: T:jamiga-name
+Echo "Fertig. Bitte Testbericht.txt zurueckschicken."

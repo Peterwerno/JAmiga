@@ -25,7 +25,11 @@
 #ifndef JAMIGA_CONFIG_H
 #define JAMIGA_CONFIG_H
 
-#define JAMIGA_VERSION "JAmiga 0.0.5 (C) 2003-2004 Peter Werno"
+// The one place for the version: java -version, "Version java" in the Shell
+// and the file names of ci/make-release.sh come from here
+#define JAMIGA_VERSION_NUMBER "0.0.6"
+#define JAMIGA_VERSION_DATE "22.12.2026"
+#define JAMIGA_VERSION "JAmiga " JAMIGA_VERSION_NUMBER " (C) 2003-2026 Peter Werno"
 
 #define JA_CLASSIC 	1
 #define JA_AMIGAOS4 	2
