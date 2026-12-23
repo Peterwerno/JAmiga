@@ -867,6 +867,8 @@ PY
 # - IndexColorModel ignored the transparent colour, returned wrong single
 #   colours and needed BigInteger for each new one; DirectColorModel had
 #   transparent pixels when there is no alpha.
+# - The first ColorModel made the ICC profile of sRGB, tables with thousands
+#   of floating point powers: more than 15 s on an A1200, minutes on an A500.
 python3 - "$CP/java/awt" <<'PY'
 import sys
 def load(name):
@@ -1478,6 +1480,41 @@ rep("    return new DirectColorModel(32, 0xff0000, 0xff00, 0xff, 0xff000000);", 
         return rgbDefault;
       }""")
 rep("  int[] bits;\n", "  private static ColorModel rgbDefault;\n\n  int[] bits;\n")
+save()
+
+load('color/ColorSpace.java')
+rep("            ICC_Profile profile = new ICC_Profile(colorspace);\n", "")
+rep("new ICC_ColorSpace(profile);", """colorspace == CS_sRGB
+              ? new ICC_ColorSpace()
+              : new ICC_ColorSpace(new ICC_Profile(colorspace));""")
+save()
+
+load('color/ICC_ColorSpace.java')
+rep("    converter = getConverter(profile);\n    thisProfile = profile;\n    nComponents = profile.getNumComponents();\n    type = profile.getColorSpaceType();\n    makeArrays();\n  }\n",
+    "    converter = getConverter(profile);\n    thisProfile = profile;\n    nComponents = profile.getNumComponents();\n    type = profile.getColorSpaceType();\n    makeArrays();\n  }\n" """
+  /** sRGB: its profile is only made when a program asks for it */
+  ICC_ColorSpace()
+  {
+    super(TYPE_RGB, 3);
+    converter = new SrgbConverter();
+    nComponents = 3;
+    type = TYPE_RGB;
+    makeArrays();
+  }
+
+  private void writeObject(java.io.ObjectOutputStream s) throws IOException
+  {
+    getProfile();
+    s.defaultWriteObject();
+  }
+""")
+body("  public ICC_Profile getProfile()", """
+  public synchronized ICC_Profile getProfile()
+  {
+    if (thisProfile == null)
+      thisProfile = new ICC_Profile(CS_sRGB);
+    return thisProfile;
+  }""")
 save()
 
 load('image/DirectColorModel.java')
