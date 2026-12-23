@@ -44,7 +44,7 @@ done
 # The example programs (Java 1.4, against JAmiga's class library)
 TMP=$(mktemp -d)
 # The AWT programs only when classes.zip was built with WITH_AWT=1
-SRC="$ROOT/ci/SyncTest.java"
+SRC="$ROOT/ci/SyncTest.java $ROOT/ci/ObjectTest.java"
 HAVE_AWT=$(python3 -c "import sys, zipfile; print(int('java/awt/Frame.class' in zipfile.ZipFile(sys.argv[1]).namelist()))" "$ROOT/classes.zip")
 for f in "$ROOT"/examples/*.java; do
   if [ "$HAVE_AWT" = 1 ] || ! grep -q '^import java\.awt' "$f"; then SRC="$SRC $f"; fi

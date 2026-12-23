@@ -27,12 +27,14 @@
  * java.lang.VMObject
  */
 
+#include <string.h>
 #include "config.h"
 #include "java_lang_VMObject.h"
 #include "natives.h"
 #include "jnienv.h"
 #include "gc.h"
 #include "locking.h"
+#include "interpreter.h"
 
 /**
  * this method clones an object into a new object
@@ -53,103 +55,26 @@ void JAmiga_java_lang_VMObject_clone(JNIEnv *env, struct MethodFrame *frame) {
     struct ObjectInfo *oiSrc;
     struct ObjectInfo *oiDest;
     struct JavaHeapEntry *jhe = (struct JavaHeapEntry *)obj;
-    int i;
+    int i, shift;
     unsigned long *ptrSrc;
     unsigned long *ptrDest;
     struct ArrayObjectInfo *aoiSrc;
-    struct ArrayObjectInfo *aoiDest = NULL;
+    struct ArrayObjectInfo *aoiDest;
 
     if(jhe->status & MEM_STATUS_ARRAY) {
         aoiSrc = LockHeapMem(*vm, (HEAPHANDLE)obj);
         switch (aoiSrc->flags) {
-            case ARRAY_TYPE_REF:
-            case ARRAY_TYPE_INT:
-            case ARRAY_TYPE_FLOAT:
-                newObj = (jobject)RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + aoiSrc->arrayLength * 4, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
-                aoiDest = LockHeapMem(*vm, (HEAPHANDLE)newObj);
-
-                aoiDest->object.clazz = aoiSrc->object.clazz;
-                InitializeLock(vm, &(aoiDest->object.lock));
-                aoiDest->object.isFinalized = 0;
-                aoiDest->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-                aoiDest->object.instanceVarCount = 0;
-                aoiDest->flags = aoiSrc->flags;
-                aoiDest->elementClass = aoiSrc->elementClass;
-                aoiDest->arrayLength = aoiSrc->arrayLength;
-                aoiDest->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-
-                for(i=0; i<aoiDest->arrayLength; i++) {
-                    ((unsigned long *)((int)aoiDest + aoiDest->arrayStartOffset))[i] = ((unsigned long *)((int)aoiSrc + aoiSrc->arrayStartOffset))[i];
-                }
-                break;
-
-            case ARRAY_TYPE_BOOLEAN:
-            case ARRAY_TYPE_BYTE:
-                newObj = (jobject)RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + aoiSrc->arrayLength, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
-                aoiDest = LockHeapMem(*vm, (HEAPHANDLE)newObj);
-
-                aoiDest->object.clazz = aoiSrc->object.clazz;
-                InitializeLock(vm, &(aoiDest->object.lock));
-                aoiDest->object.isFinalized = 0;
-                aoiDest->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-                aoiDest->object.instanceVarCount = 0;
-                aoiDest->flags = aoiSrc->flags;
-                aoiDest->elementClass = aoiSrc->elementClass;
-                aoiDest->arrayLength = aoiSrc->arrayLength;
-                aoiDest->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-
-                for(i=0; i<aoiDest->arrayLength; i++) {
-                    ((unsigned char *)((int)aoiDest + aoiDest->arrayStartOffset))[i] = ((unsigned char *)((int)aoiSrc + aoiSrc->arrayStartOffset))[i];
-                }
-                break;
-
-            case ARRAY_TYPE_SHORT:
-            case ARRAY_TYPE_CHAR:
-                newObj = (jobject)RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + aoiSrc->arrayLength * 2, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
-                aoiDest = LockHeapMem(*vm, (HEAPHANDLE)newObj);
-
-                aoiDest->object.clazz = aoiSrc->object.clazz;
-                InitializeLock(vm, &(aoiDest->object.lock));
-                aoiDest->object.isFinalized = 0;
-                aoiDest->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-                aoiDest->object.instanceVarCount = 0;
-                aoiDest->flags = aoiSrc->flags;
-                aoiDest->elementClass = aoiSrc->elementClass;
-                aoiDest->arrayLength = aoiSrc->arrayLength;
-                aoiDest->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-
-                for(i=0; i<aoiDest->arrayLength; i++) {
-                    ((unsigned short *)((int)aoiDest + aoiDest->arrayStartOffset))[i] = ((unsigned short *)((int)aoiSrc + aoiSrc->arrayStartOffset))[i];
-                }
-                break;
-
-            case ARRAY_TYPE_LONG:
-            case ARRAY_TYPE_DOUBLE:
-                newObj = (jobject)RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + aoiSrc->arrayLength * 8, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
-                aoiDest = LockHeapMem(*vm, (HEAPHANDLE)newObj);
-
-                aoiDest->object.clazz = aoiSrc->object.clazz;
-                InitializeLock(vm, &(aoiDest->object.lock));
-                aoiDest->object.isFinalized = 0;
-                aoiDest->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-                aoiDest->object.instanceVarCount = 0;
-                aoiDest->flags = aoiSrc->flags;
-                aoiDest->elementClass = aoiSrc->elementClass;
-                aoiDest->arrayLength = aoiSrc->arrayLength;
-                aoiDest->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-
-                for(i=0; i<(aoiDest->arrayLength*2); i++) {
-                    ((unsigned long *)((int)aoiDest + aoiDest->arrayStartOffset))[i] = ((unsigned long *)((int)aoiSrc + aoiSrc->arrayStartOffset))[i];
-                }
-                break;
+            case ARRAY_TYPE_BOOLEAN: case ARRAY_TYPE_BYTE: shift = 0; break;
+            case ARRAY_TYPE_CHAR: case ARRAY_TYPE_SHORT: shift = 1; break;
+            case ARRAY_TYPE_LONG: case ARRAY_TYPE_DOUBLE: shift = 3; break;
+            default: shift = 2; break;
         }
-
-        for(i=0; i<(aoiDest->object.instanceVarCount/4);i++) {
-            ((unsigned long *)((int)aoiDest + aoiDest->object.instanceVarStart))[i] = ((unsigned long *)((int)aoiSrc + aoiSrc->object.instanceVarStart))[i];
+        newObj = (jobject)NewArrayObject(vm, aoiSrc->object.clazz, aoiSrc->flags, aoiSrc->elementClass, aoiSrc->arrayLength, shift, 0);
+        if(newObj) {
+            aoiDest = GetHeapAddress(*vm, (HEAPHANDLE)newObj);
+            memcpy((char *)aoiDest + sizeof(struct ArrayObjectInfo), (char *)aoiSrc + sizeof(struct ArrayObjectInfo), aoiSrc->arrayLength << shift);
         }
-
-        oiSrc = (struct ObjectInfo *)aoiSrc;
-        oiDest = (struct ObjectInfo *)aoiDest;
+        else RaiseException(env, "java/lang/OutOfMemoryError", NULL);
     }
     else {
         newObj = (*env)->AllocObject(env, cls);

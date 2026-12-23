@@ -988,6 +988,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 	h = RequestHeapMem(vm, sizeof(struct JNINativeInterface), MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_DONOTLOCK);
 	if(!h) {
 		DestructHeap(vm);
+		OSFreeAllMemory();
 		return JNI_ERR;
 	}
 	env = (struct JNINativeInterface **)h;
@@ -1011,6 +1012,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 	h = RequestHeapMem(vm, sizeof(struct VMThread), MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_DONOTLOCK | MEM_STATUS_THREAD);
 	if(!h) {
 		DestructHeap(vm);
+		OSFreeAllMemory();
 		return JNI_ERR;
 	}
 

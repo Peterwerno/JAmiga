@@ -138,6 +138,10 @@ struct JitTarget {
 
 	/* monitorenter, monitorexit: called like opStub, 0 = opStub */
 	unsigned long monitorStub[2];
+
+	/* new, newarray, anewarray: called like opStub. A1 = resolveClass(),
+	   newarray: the type code. 0 or no entry: opStub. */
+	unsigned long newStub[3];
 };
 
 struct JitStats {

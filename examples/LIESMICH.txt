@@ -47,6 +47,9 @@ Programme in der Shell:
   SyncTest      misst synchronized-Methoden, StringBuffer und Hashtable
                 (2000 Aufrufe je Zeile); SyncTest threads = Test mit
                 mehreren Threads an denselben Sperren
+  ObjectTest    misst, wie lange neue Objekte und Arrays dauern (2000 je
+                Zeile); ObjectTest check prüft sie, ObjectTest threads
+                legt sie in mehreren Threads an
   JUnitTest     JUnit 3.8.1 testet den Rechner
   BeanShell     startet das BeanShell-Skript hallo.bsh
   Rhino         startet das JavaScript hallo.js

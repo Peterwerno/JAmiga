@@ -73,6 +73,7 @@ enum {
 	OP_LMUL = 0x69, OP_LSHL = 0x79, OP_LSHR = 0x7B, OP_LUSHR = 0x7D,
 	OP_IRETURN = 0xAC, OP_LRETURN = 0xAD, OP_FRETURN = 0xAE, OP_DRETURN = 0xAF,
 	OP_ARETURN = 0xB0, OP_RETURN = 0xB1, OP_ATHROW = 0xBF,
+	OP_NEW = 0xBB, OP_NEWARRAY = 0xBC, OP_ANEWARRAY = 0xBD,
 	OP_CHECKCAST = 0xC0, OP_INSTANCEOF = 0xC1, OP_RET = 0xA9,
 	OP_MONITORENTER = 0xC2, OP_MONITOREXIT = 0xC3,
 	OP_LADD = 0x61, OP_LSUB = 0x65, OP_LNEG = 0x75, OP_LAND = 0x7F, OP_LOR = 0x81,
@@ -1915,10 +1916,14 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 					if((op == OP_CHECKCAST || op == OP_INSTANCEOF) &&
 					   target->castStub[op - OP_CHECKCAST] && target->resolveClass)
 						ref = target->resolveClass(target->ctx, (code[pc + 1] << 8) | code[pc + 2]);
+					else if(op == OP_NEWARRAY && target->newStub[1])
+						ref = code[pc + 1];
+					else if((op == OP_NEW || op == OP_ANEWARRAY) && target->newStub[0] && target->resolveClass)
+						ref = target->resolveClass(target->ctx, (code[pc + 1] << 8) | code[pc + 2]);
 					Flush(e);
 					if(ref) {
 						w16(e, 0x227C); w32(e, ref);             /* movea.l #ref,a1 */
-						stub = target->castStub[op - OP_CHECKCAST];
+						stub = op >= OP_CHECKCAST ? target->castStub[op - OP_CHECKCAST] : target->newStub[op - OP_NEW];
 					}
 					if((op == OP_MONITORENTER || op == OP_MONITOREXIT) && target->monitorStub[op - OP_MONITORENTER])
 						stub = target->monitorStub[op - OP_MONITORENTER];

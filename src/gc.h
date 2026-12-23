@@ -121,6 +121,8 @@ void DestructHeap(struct JNIInvokeInterface *vm);
 // Methods for allocating, deallocating and locking the heap mem
 
 HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attributes);
+HEAPHANDLE NewHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int size, int attributes);
+HEAPHANDLE FastHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int size, int attributes);
 void ReleaseHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address);
 void *FindHeapClass(struct JNIInvokeInterface *vm, char *className, void *loader);
 void RegisterHeapClass(struct JNIInvokeInterface *vm, HEAPHANDLE h);

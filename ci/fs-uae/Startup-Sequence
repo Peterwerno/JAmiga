@@ -11,6 +11,7 @@ C:Version LIBS:mathieeedoubbas.library FULL >DH0:out/version.txt
 java <DH0:in.txt >DH0:out/hello.txt HelloWorld
 java >DH0:out/threads.txt TestThreads
 java >DH0:out/sync.txt -cp DH0:test/ SyncTest threads
+java >DH0:out/objects.txt -cp DH0:test/ ObjectTest threads
 java >DH0:out/image.txt -cp DH0:test/ ImageTest DH0:bilder/
 java >DH0:out/frame.txt TestFrame
 C:Avail >DH0:out/avail.txt

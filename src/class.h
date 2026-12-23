@@ -171,6 +171,9 @@ struct ClassInfo {
 	// Does the class override Object.finalize()? 0 = not known yet,
 	// 1 = no, 2 = yes (the GC asks for every dead object)
 	unsigned char finalizerState;
+
+	// The class of arrays of this class, once there is one
+	HEAPHANDLE volatile arrayClass;
 };
 
 // Structure(s) that store information about fields
