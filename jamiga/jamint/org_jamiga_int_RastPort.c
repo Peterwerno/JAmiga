@@ -301,39 +301,27 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeSetClip(JNIEnv *
 }
 
 /**
- * This method draws the dot pattern of disabled gadgets over a rectangle
+ * This method moves the content of a rectangle up or down; the part that
+ * comes free is cleared
  *
  * Class:   org_jamiga_int_RastPort
- * Method:  nativeGhost
+ * Method:  nativeScroll
  * Type:    (IIIIII)V
  *
  * @param env (JNIEnv *) the environment
  * @param clazz (jclass) the RastPort class
  * @param rastPortPtr (jint) a pointer to the rastport
- * @param pen (jint) the pen for the dots
+ * @param dy (jint) by how many lines, up when positive
  * @param xmin (jint)
  * @param ymin (jint)
  * @param xmax (jint)
  * @param ymax (jint)
  */
-JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeGhost(JNIEnv *env, jclass clazz, jint rastPortPtr, jint pen, jint xmin, jint ymin, jint xmax, jint ymax) {
-    // The blitter reads the pattern, so it must be in chip memory
-    static const UWORD dots[2] = { 0x4444, 0x1111 };
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeScroll(JNIEnv *env, jclass clazz, jint rastPortPtr, jint dy, jint xmin, jint ymin, jint xmax, jint ymax) {
     struct RastPort *rp = (struct RastPort *)rastPortPtr;
-    UWORD *pattern;
 
     if(!rp) return;
-    pattern = AllocVec(sizeof(dots), MEMF_CHIP);
-    if(!pattern) return;
-    pattern[0] = dots[0];
-    pattern[1] = dots[1];
-    SetAPen(rp, pen);
-    SetDrMd(rp, JAM1);
-    SetAfPt(rp, pattern, 1);
-    RectFill(rp, xmin, ymin, xmax, ymax);
-    SetAfPt(rp, NULL, 0);
-    WaitBlit();
-    FreeVec(pattern);
+    ScrollRaster(rp, 0, dy, xmin, ymin, xmax, ymax);
 }
 
 /**

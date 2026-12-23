@@ -320,7 +320,8 @@ public class Font {
      *
      * @return height, baseline and the widths of the characters 0 - 255
      */
-    public static synchronized int[] getDefaultMetrics() {
+    public static int[] getDefaultMetrics() {
+        // (not synchronized: asked for often, and the same for all)
         if(defaultMetrics == null) {
             int[] m = new int[258];
             nativeDefaultMetrics(m);

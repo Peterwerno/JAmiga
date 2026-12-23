@@ -6,6 +6,7 @@
 
 package org.jamiga.intuition.peer;
 
+import org.jamiga.intuition.DrawList;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.peer.*;
@@ -34,19 +35,9 @@ public class IntuiButtonPeer extends IntuiControlPeer implements ButtonPeer {
         String s = ((Button)component).getLabel();
         int w = getWidth(), h = getHeight();
         if(down) fill(g, FILL, 2, 1, w - 4, h - 2);
-        else g.clearRect(2, 1, w - 4, h - 2);
         bevel(g, 0, 0, w, h, !down);
-        if(s != null) {
-            int tw = IntuiFontMetrics.width(s), th = IntuiFontMetrics.height();
-            int x = (w - tw) / 2, y = (h - th) / 2;
-            text(g, down ? FILLTEXT : textPen(g), s, x, y);
-            // The focus: a line under the text
-            if(focused) {
-                g.setPen(down ? FILLTEXT : textPen(g));
-                g.fillRect(x, Math.min(y + th, h - 2), tw, 1);
-            }
-        }
-        ghostIfDisabled(g);
+        // The focus: a line under the text
+        if(s != null) g.label(down ? FILLTEXT : textPen(g), s, DrawList.CENTER | DrawList.MIDDLE | (focused ? DrawList.UNDERLINE : 0), 2, 0, 0, w, h);
     }
 
     protected void mousePressed(MouseEvent e) {

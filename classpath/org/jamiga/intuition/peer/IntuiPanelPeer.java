@@ -14,4 +14,17 @@ public class IntuiPanelPeer extends IntuiContainerPeer implements PanelPeer {
     public IntuiPanelPeer(Panel target) {
         super(target);
     }
+
+    /**
+     * Whether the panel and its controls can be drawn in one go: there is
+     * no paint() of the program for the panel or for lightweight
+     * components, and a layout that keeps the children side by side
+     */
+    boolean drawsAll() {
+        Panel panel = (Panel)component;
+        if(!plain || panel.getLayout() == null) return false;
+        for(int i = panel.getComponentCount(); --i >= 0; )
+            if(!(panel.getComponent(i).getPeer() instanceof IntuiComponentPeer)) return false;
+        return true;
+    }
 }

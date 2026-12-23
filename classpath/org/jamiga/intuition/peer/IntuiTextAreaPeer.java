@@ -86,6 +86,11 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
         laidOut = w;
         int pos = line == 0 ? 0 : starts[line];
         lines = line;
+        // The characters from there on: charAt() of a StringBuffer is slow
+        int off = pos;
+        char[] chars = new char[n - off];
+        text.getChars(off, n, chars, 0);
+        int[] metrics = org.jamiga.intuition.Font.getDefaultMetrics();
         while(true) {
             if(lines == starts.length) {
                 int[] s = new int[2 * lines];
@@ -96,9 +101,9 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
             int x = 0, space = -1, i = pos;
             boolean wrapped = false;
             for(; i < n; i++) {
-                char c = text.charAt(i);
+                char c = chars[i - off];
                 if(c == '\n') break;
-                x += IntuiFontMetrics.width(c);
+                x += metrics[2 + (c < 256 ? c : '?')];
                 if(hbar == null && x > w && i > pos) {
                     wrapped = true;
                     break;
@@ -164,6 +169,8 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
     }
 
     protected void textChanged(int from) {
+        // What is on the screen before this position stays
+        for(int i = shownEnd.length; --i >= 0; ) if(shownEnd[i] >= from) shownEnd[i] = -2;
         if(getWidth() > 0) layout(from);
         else laidOut = -1;
     }
@@ -214,61 +221,151 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
             repaintAll();
             return;
         }
-        IntuiWindowGfx g = (IntuiWindowGfx)getGraphics();
-        if(g != null) {
-            drawText(g);
-            drawBars(g);
+        redraw();
+    }
+
+    /**
+     * What each row in sight shows: the text from shownStart to shownEnd
+     * (-1: nothing, -2: not known) and the marks, from shownMark to
+     * shownMarkEnd (the same: the cursor, -1: none)
+     */
+    private int[] shownStart = new int[0], shownEnd = shownStart, shownMark = shownStart, shownMarkEnd = shownStart;
+    private int shownTop, shownLeft;
+
+    /**
+     * Notes what a row has to show
+     *
+     * @param row (int) the row on the screen
+     * @param from (int) the start of the selection
+     * @param to (int) its end
+     * @param caretLine (int) the line with the cursor, -1 when not shown
+     * @return false when it is on the screen already
+     */
+    private boolean look(int row, int from, int to, int caretLine) {
+        int l = top + row, s = -1, e = -1, m = -1, me = -1;
+        if(l < lines) {
+            s = starts[l];
+            e = endOf(l);
+            if(l == caretLine) m = me = caret;
+            else if(from < e && to > s) {
+                m = from > s ? from : s;
+                me = to < e ? to : e;
+            }
         }
+        if(shownStart[row] == s && shownEnd[row] == e && shownMark[row] == m && shownMarkEnd[row] == me) return false;
+        shownStart[row] = s;
+        shownEnd[row] = e;
+        shownMark[row] = m;
+        shownMarkEnd[row] = me;
+        return true;
+    }
+
+    private int caretLine() {
+        return focused && caret == anchor ? lineOf(caret) : -1;
+    }
+
+    private void limitTop() {
+        if(top > lines - rows()) top = Math.max(0, lines - rows());
     }
 
     protected synchronized void drawPeer(IntuiWindowGfx g) {
+        int n = rows(), w = frameWidth(), h = frameHeight();
         checkLayout();
-        ridge(g, 0, 0, frameWidth(), frameHeight());
-        drawText(g);
-        drawBars(g);
-        if(vbar != null && hbar != null)
-            g.clearRect(frameWidth(), frameHeight(), IntuiScroller.THICK_V, IntuiScroller.THICK_H);
-        ghostIfDisabled(g);
+        limitTop();
+        ridge(g, 0, 0, w, h);
+        setBars();
+        if(vbar != null) vbar.draw(g);
+        if(hbar != null) hbar.draw(g);
+        if(shownStart.length != n) {
+            shownStart = new int[n];
+            shownEnd = new int[n];
+            shownMark = new int[n];
+            shownMarkEnd = new int[n];
+        }
+        shownTop = top;
+        shownLeft = left;
+        g.limit(4, 2, w - 8, h - 4);
+        int from = getSelectionStart(), to = getSelectionEnd(), cl = caretLine();
+        if(from == to) from = to = -1;
+        for(int i = 0; i < n; i++) {
+            look(i, from, to, cl);
+            drawRow(g, i);
+        }
+        g.limit(0, 0, getWidth(), getHeight());
     }
 
-    private void drawText(IntuiWindowGfx g) {
-        int n = rows(), th = IntuiFontMetrics.height(), w = frameWidth(), h = frameHeight();
-        if(top > lines - n) top = Math.max(0, lines - n);
-        IntuiWindowGfx c = (IntuiWindowGfx)g.create();
-        c.clipRect(4, 2, w - 8, h - 4);
-        int cl = lineOf(caret);
-        g.clearRect(4, 2, w - 8, TOP - 2);
-        for(int i = 0; i < n; i++) {
-            int l = top + i, y = TOP + i * th;
-            g.clearRect(4, y, w - 8, th);
-            if(l < lines) {
-                // Only the characters in sight: a long line would need the
-                // clip region for every call
-                int a = starts[l], e = endOf(l), x = -left;
-                while(a < e && x + IntuiFontMetrics.width(text.charAt(a)) <= 0) x += IntuiFontMetrics.width(text.charAt(a++));
-                int b = a, xb = x;
-                while(b < e && xb < w - 2 * LEFT) xb += IntuiFontMetrics.width(text.charAt(b++));
-                drawPiece(c, text.substring(a, b), a, LEFT + x, y, l == cl);
+    /** Draws only the rows that have changed */
+    protected synchronized void redraw() {
+        int n = rows(), th = IntuiFontMetrics.height();
+        checkLayout();
+        if(shownStart.length != n || !component.isEnabled() || !EventQueue.isDispatchThread()) {
+            super.redraw();
+            return;
+        }
+        IntuiWindowGfx g = (IntuiWindowGfx)getGraphics();
+        if(g == null) return;
+        int w = frameWidth();
+        limitTop();
+        int d = top - shownTop, m = d < 0 ? n + d : n - d;
+        boolean all = left != shownLeft;
+        if(d != 0) {
+            if(!all && m > 0 && g.scroll(d * th, 4, TOP, w - 8, n * th)) {
+                moved(shownStart, d, m);
+                moved(shownEnd, d, m);
+                moved(shownMark, d, m);
+                moved(shownMarkEnd, d, m);
+                for(int i = d > 0 ? m : 0, e = d > 0 ? n : -d; i < e; i++) shownEnd[i] = -2;
             }
         }
-        int y = TOP + n * th;
-        if(y < h - 2) g.clearRect(4, y, w - 8, h - 2 - y);
+        shownTop = top;
+        shownLeft = left;
+        int from = getSelectionStart(), to = getSelectionEnd(), cl = caretLine();
+        if(from == to) from = to = -1;
+        for(int i = 0; i < n; i++) {
+            if(!look(i, from, to, cl) && !all) continue;
+            g.begin(4, TOP + i * th, w - 8, th);
+            drawRow(g, i);
+            g.end();
+        }
+        setBars();
+        if(vbar != null) vbar.redraw(g);
+        if(hbar != null) hbar.redraw(g);
     }
 
-    private void drawBars(IntuiWindowGfx g) {
+    private static void moved(int[] a, int d, int m) {
+        System.arraycopy(a, d > 0 ? d : 0, a, d > 0 ? 0 : -d, m);
+    }
+
+    private void drawRow(IntuiWindowGfx g, int row) {
+        int a = shownStart[row], e = shownEnd[row], x = 0;
+        if(a < 0) return;
+        String s = text.substring(a, e);
+        if(hbar != null) {
+            // Only the characters in sight
+            int[] cw = IntuiFontMetrics.widths(s);
+            int i = 0, w = frameWidth() - 2 * LEFT;
+            x = -left;
+            while(i < cw.length && x + cw[i] <= 0) x += cw[i++];
+            int k = i, xk = x;
+            while(k < cw.length && xk < w) xk += cw[k++];
+            s = s.substring(i, k);
+            a += i;
+        }
+        drawPiece(g, s, a, LEFT + x, TOP + row * IntuiFontMetrics.height(), shownMark[row] >= 0);
+    }
+
+    private void setBars() {
         int w = frameWidth(), h = frameHeight();
         if(vbar != null) {
             vbar.setBounds(w, 0, IntuiScroller.THICK_V, h);
             vbar.block = Math.max(1, rows() - 1);
             vbar.setValues(top, rows(), 0, lines);
-            vbar.draw(g);
         }
         if(hbar != null) {
             hbar.setBounds(0, h, w, IntuiScroller.THICK_H);
             hbar.unit = IntuiFontMetrics.width('n');
             hbar.block = Math.max(1, laidOut / 2);
             hbar.setValues(left, laidOut, 0, Math.max(widest + IntuiFontMetrics.width('n'), left + laidOut));
-            hbar.draw(g);
         }
     }
 

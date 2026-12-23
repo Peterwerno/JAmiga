@@ -217,7 +217,9 @@ public abstract class IntuiTextPeer extends IntuiControlPeer implements TextComp
         int n = s.length(), th = IntuiFontMetrics.height(), pen = textPen(g);
         int a = Math.max(0, Math.min(n, getSelectionStart() - from));
         int b = Math.max(0, Math.min(n, getSelectionEnd() - from));
-        if(a >= b) text(g, pen, s, x, y);
+        if(a >= b) {
+            if(n > 0) text(g, pen, s, x, y);
+        }
         else {
             String m = s.substring(a, b);
             int xa = x + IntuiFontMetrics.width(s.substring(0, a)), xb = xa + IntuiFontMetrics.width(m);

@@ -220,6 +220,7 @@ java/awt/Paint.class
 java/awt/Transparency.class
 java/awt/Panel.class
 org/jamiga/intuition/RastPort.class
+org/jamiga/intuition/DrawList.class
 java/awt/Label.class
 org/jamiga/intuition/ViewPort.class
 java/awt/ScrollPane.class

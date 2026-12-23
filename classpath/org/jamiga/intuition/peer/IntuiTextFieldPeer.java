@@ -79,31 +79,38 @@ public class IntuiTextFieldPeer extends IntuiTextPeer implements TextFieldPeer {
             return;
         }
         IntuiWindowGfx g = (IntuiWindowGfx)getGraphics();
-        if(g != null) drawText(g);
+        if(g == null) return;
+        if(!component.isEnabled()) {
+            draw(g);
+            return;
+        }
+        // only the inside of the frame
+        g.begin(4, 2, getWidth() - 8, getHeight() - 4);
+        drawText(g);
+        g.end();
     }
 
     protected synchronized void drawPeer(IntuiWindowGfx g) {
         ridge(g, 0, 0, getWidth(), getHeight());
         drawText(g);
-        ghostIfDisabled(g);
     }
 
     private void drawText(IntuiWindowGfx g) {
         String s = shown();
-        int w = getWidth() - 2 * LEFT, h = getHeight();
+        int w = getWidth() - 2 * LEFT, h = getHeight(), n = s.length();
+        int[] cw = IntuiFontMetrics.widths(s);
         // The cursor (and the space after the last character) stays visible
-        if(first > s.length()) first = s.length();
+        if(first > n) first = n;
         if(caret < first) first = caret;
-        int right = IntuiFontMetrics.width(s.substring(first, caret)) +
-                    (caret < s.length() ? IntuiFontMetrics.width(s.charAt(caret)) : IntuiFontMetrics.width(' '));
-        while(first < caret && right > w) right -= IntuiFontMetrics.width(s.charAt(first++));
+        int right = caret < n ? cw[caret] : IntuiFontMetrics.width(' ');
+        for(int i = first; i < caret; i++) right += cw[i];
+        while(first < caret && right > w) right -= cw[first++];
         int end = first, tw = 0;
-        while(end < s.length()) {
-            tw += IntuiFontMetrics.width(s.charAt(end));
+        while(end < n) {
+            tw += cw[end];
             if(tw > w) break;
             end++;
         }
-        g.clearRect(4, 2, getWidth() - 8, h - 4);
         drawPiece(g, s.substring(first, end), first, LEFT, (h - IntuiFontMetrics.height()) / 2, true);
     }
 

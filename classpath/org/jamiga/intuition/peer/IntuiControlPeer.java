@@ -6,6 +6,7 @@
 
 package org.jamiga.intuition.peer;
 
+import org.jamiga.intuition.DrawList;
 import org.jamiga.intuition.Screen;
 import java.awt.*;
 import java.awt.event.*;
@@ -51,7 +52,7 @@ public abstract class IntuiControlPeer extends IntuiComponentPeer {
             return;
         }
         IntuiWindowGfx g = (IntuiWindowGfx)getGraphics();
-        if(g != null) drawPeer(g);
+        if(g != null) draw(g);
     }
 
     protected void focusChanged(boolean gained) {
@@ -79,12 +80,7 @@ public abstract class IntuiControlPeer extends IntuiComponentPeer {
      * they are high.
      */
     static void bevel(IntuiWindowGfx g, int x, int y, int w, int h, boolean raised) {
-        g.setPen(raised ? SHINE : SHADOW);
-        g.fillRect(x, y, w - 1, 1);
-        g.fillRect(x, y, 2, h);
-        g.setPen(raised ? SHADOW : SHINE);
-        g.fillRect(x + w - 2, y + 1, 2, h - 1);
-        g.fillRect(x + 1, y + h - 1, w - 1, 1);
+        g.bevel(raised ? SHINE : SHADOW, raised ? SHADOW : SHINE, x, y, w, h);
     }
 
     /** Draws the double frame of a text gadget */
@@ -95,13 +91,21 @@ public abstract class IntuiControlPeer extends IntuiComponentPeer {
 
     /** Draws a text with a pen, y is the top of the letters */
     static void text(IntuiWindowGfx g, int pen, String s, int x, int y) {
-        if(s == null || s.length() == 0) return;
-        g.setPen(pen);
-        g.drawString(s, x, y + IntuiFontMetrics.baseline());
+        g.label(pen, s, 0, 0, x, y, 0, 0);
     }
 
-    /** Draws the dots over a disabled control */
-    protected void ghostIfDisabled(IntuiWindowGfx g) {
+    /**
+     * Draws the control: all of it appears at once, on its background
+     */
+    void draw(IntuiWindowGfx g) {
+        g.begin(0, 0, getWidth(), getHeight());
+        drawCommands(g);
+        g.end();
+    }
+
+    void drawCommands(IntuiWindowGfx g) {
+        drawPeer(g);
+        // The dots over a disabled control
         if(!component.isEnabled()) g.ghost(TEXT, 0, 0, getWidth(), getHeight());
     }
 

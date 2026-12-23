@@ -6,6 +6,7 @@
 
 package org.jamiga.intuition.peer;
 
+import org.jamiga.intuition.DrawList;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.peer.*;
@@ -47,9 +48,8 @@ public class IntuiCheckboxPeer extends IntuiControlPeer implements CheckboxPeer 
     protected void drawPeer(IntuiWindowGfx g) {
         Checkbox box = (Checkbox)component;
         String s = box.getLabel();
-        int w = getWidth(), h = getHeight(), th = IntuiFontMetrics.height();
+        int w = getWidth(), h = getHeight();
         int bw, y;
-        g.clearRect(0, 0, w, h);
         if(isRadio()) {
             boolean on = box.getState();
             bw = RADIO;
@@ -76,20 +76,13 @@ public class IntuiCheckboxPeer extends IntuiControlPeer implements CheckboxPeer 
             y = (h - 11) / 2;
             bevel(g, 0, y, BOX, 11, true);
             if(box.getState()) {
-                g.setPen(textPen(g));
-                for(int i = 0; i < 2; i++)
-                    g.drawPolyline(new int[] { 7 + i, 10 + i, 17 + i }, new int[] { y + 5, y + 8, y + 2 }, 3);
+                for(int i = 0; i < 2; i++) {
+                    g.line(textPen(g), 7 + i, y + 5, 10 + i, y + 8);
+                    g.line(textPen(g), 10 + i, y + 8, 17 + i, y + 2);
+                }
             }
         }
-        if(s != null) {
-            int ty = (h - th) / 2;
-            text(g, textPen(g), s, bw + 6, ty);
-            if(focused) {
-                g.setPen(textPen(g));
-                g.fillRect(bw + 6, Math.min(ty + th, h - 1), IntuiFontMetrics.width(s), 1);
-            }
-        }
-        ghostIfDisabled(g);
+        if(s != null) g.label(textPen(g), s, DrawList.MIDDLE | (focused ? DrawList.UNDERLINE : 0), 1, bw + 6, 0, w - bw - 6, h);
     }
 
     protected void mousePressed(MouseEvent e) {

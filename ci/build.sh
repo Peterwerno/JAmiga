@@ -40,6 +40,13 @@ for part in src java-lang java-io java-nio java-util jamiga/jamint jamiga/jammsg
     status=1
   fi
 done
+# jamint.library must not use libnix's 32 bit multiply and divide: they call
+# utility.library, which the library does not open, and crash
+if [ "${TARGET#m68k-}" != "$TARGET" ] &&
+   "$TARGET-nm" -A "$ROOT"/jamiga/jamint/*.o | grep -E ' U ___(u?div|u?mod|mul)si3'; then
+  echo "FAIL jamiga/jamint: 32 bit multiply or divide" | tee -a "$ROOT/out/summary-$TARGET.txt"
+  status=1
+fi
 # Symbol list of the VM for ci/vamos-prof.py: link once more without -s
 case "$TARGET" in
   m68k-*)

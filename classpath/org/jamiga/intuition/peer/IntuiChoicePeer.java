@@ -6,6 +6,7 @@
 
 package org.jamiga.intuition.peer;
 
+import org.jamiga.intuition.DrawList;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.peer.*;
@@ -58,11 +59,10 @@ public class IntuiChoicePeer extends IntuiControlPeer implements ChoicePeer {
 
     protected void drawPeer(IntuiWindowGfx g) {
         Choice c = (Choice)component;
-        int w = getWidth(), h = getHeight(), th = IntuiFontMetrics.height();
+        int w = getWidth(), h = getHeight();
         int sel = c.getSelectedIndex();
         int pen = down ? FILLTEXT : textPen(g);
         if(down) fill(g, FILL, 2, 1, w - 4, h - 2);
-        else g.clearRect(2, 1, w - 4, h - 2);
         bevel(g, 0, 0, w, h, !down);
         // The cycle arrow: an open ring with a tip
         int y = (h - 9) / 2;
@@ -77,17 +77,9 @@ public class IntuiChoicePeer extends IntuiControlPeer implements ChoicePeer {
         // The groove between arrow and text
         fill(g, SHADOW, ICON, 2, 1, h - 4);
         fill(g, SHINE, ICON + 1, 2, 1, h - 4);
-        if(sel >= 0 && sel < c.getItemCount()) {
-            String s = c.getItem(sel);
-            int tw = IntuiFontMetrics.width(s);
-            int x = ICON + 2 + Math.max(2, (w - ICON - 4 - tw) / 2), ty = (h - th) / 2;
-            text(g, pen, s, x, ty);
-            if(focused) {
-                g.setPen(pen);
-                g.fillRect(x, Math.min(ty + th, h - 2), tw, 1);
-            }
-        }
-        ghostIfDisabled(g);
+        if(sel >= 0 && sel < c.getItemCount())
+            g.label(pen, c.getItem(sel), DrawList.CENTER | DrawList.MIDDLE | DrawList.FIT | (focused ? DrawList.UNDERLINE : 0), 2,
+                    ICON + 4, 0, w - ICON - 8, h);
     }
 
     protected void mousePressed(MouseEvent e) {
