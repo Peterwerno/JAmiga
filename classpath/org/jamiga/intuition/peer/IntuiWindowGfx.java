@@ -45,8 +45,11 @@ public class IntuiWindowGfx extends Graphics {
      */
     boolean clipped;
     int clipX1, clipY1, clipX2, clipY2;
-    /** The component's own area, which setClip() cannot leave (null: the window) */
-    private int[] area;
+    /** The component's own area, which setClip() cannot leave (only with "hasArea") */
+    private boolean hasArea;
+    private int areaX1, areaY1, areaX2, areaY2;
+    /** The commands of a control between begin() and end(), else null */
+    private DrawList list;
     /** The font set with setFont(); text is drawn in the window's font */
     java.awt.Font font;
     
@@ -76,6 +79,148 @@ public class IntuiWindowGfx extends Graphics {
     }
 
     /**
+     * Copies all but the clip rectangle and the font
+     */
+    private IntuiWindowGfx(IntuiWindowGfx g) {
+        drawable = g.drawable;
+        rastPort = g.rastPort;
+        viewPort = g.viewPort;
+        tx0 = g.tx0;
+        ty0 = g.ty0;
+        tx = g.tx;
+        ty = g.ty;
+        activeColor = g.activeColor;
+        pen = g.pen;
+        backPen = g.backPen;
+        textPen = g.textPen;
+        hasArea = g.hasArea;
+        areaX1 = g.areaX1;
+        areaY1 = g.areaY1;
+        areaX2 = g.areaX2;
+        areaY2 = g.areaY2;
+    }
+
+    /**
+     * Makes the Graphics of a component from that of its container, as
+     * long as the program has not changed that one
+     *
+     * @param c (Component) the component
+     * @param g (IntuiWindowGfx) an object to use again, or null
+     * @return the Graphics; null when nothing of the component is in sight
+     */
+    IntuiWindowGfx child(Component c, IntuiWindowGfx g) {
+        int x = tx + c.getX(), y = ty + c.getY(), x2 = x + c.getWidth() - 1, y2 = y + c.getHeight() - 1;
+        int x1 = x, y1 = y;
+        if(hasArea) {
+            if(x1 < areaX1) x1 = areaX1;
+            if(y1 < areaY1) y1 = areaY1;
+            if(x2 > areaX2) x2 = areaX2;
+            if(y2 > areaY2) y2 = areaY2;
+        }
+        if(x1 > x2 || y1 > y2) return null;
+        if(g == null) g = new IntuiWindowGfx(this);
+        else {
+            g.activeColor = activeColor;
+            g.pen = pen;
+            g.backPen = backPen;
+            g.font = null;
+        }
+        g.tx = x;
+        g.ty = y;
+        g.areaX1 = g.clipX1 = x1;
+        g.areaY1 = g.clipY1 = y1;
+        g.areaX2 = g.clipX2 = x2;
+        g.areaY2 = g.clipY2 = y2;
+        g.hasArea = g.clipped = true;
+        if(c.isForegroundSet()) g.setColor(c.getForeground());
+        if(c.isBackgroundSet()) g.setBackPen(c.getBackground());
+        g.textPen = g.pen;
+        return g;
+    }
+
+    /* ----- controls: commands that are carried out all at once ----- */
+
+    /** The list that is not in use (the event thread needs only one) */
+    private static DrawList spare;
+
+    private static synchronized DrawList takeList() {
+        DrawList l = spare;
+        spare = null;
+        return l == null ? new DrawList() : l;
+    }
+
+    /**
+     * Starts drawing a part of a control. It is filled with the background
+     * colour, and all that is drawn until end() appears at once. Only the
+     * methods a control needs work in between: fillRect(), bevel(),
+     * label(), line(), ghost() and limit().
+     */
+    void begin(int x, int y, int width, int height) {
+        DrawList l = takeList();
+        if(clipped) l.start(tx, ty, clipX1, clipY1, clipX2, clipY2);
+        else l.start(tx, ty, 0, 0, 32767, 32767);
+        l.region(backPen, x, y, width, height);
+        list = l;
+    }
+
+    /**
+     * Draws this control, which is in the container g, together with it:
+     * the commands go to the list that g has begun
+     */
+    void join(IntuiWindowGfx g, int width, int height) {
+        DrawList l = list = g.list;
+        l.origin(tx, ty);
+        l.clip(clipX1 - tx, clipY1 - ty, clipX2 - clipX1 + 1, clipY2 - clipY1 + 1);
+        if(backPen != g.backPen) l.fill(backPen, 0, 0, width, height);
+    }
+
+    void end() {
+        DrawList l = list;
+        list = null;
+        rastPort.paint(l);
+        spare = l;
+    }
+
+    void bevel(int leftTop, int rightBottom, int x, int y, int width, int height) {
+        list.bevel(leftTop, rightBottom, x, y, width, height);
+    }
+
+    /** A text in a box, see DrawList.text() */
+    void label(int p, String s, int flags, int underline, int x, int y, int width, int height) {
+        list.text(p, s, flags, underline, x, y, width, height);
+    }
+
+    void line(int p, int x1, int y1, int x2, int y2) {
+        list.line(p, x1, y1, x2, y2);
+    }
+
+    void ghost(int p, int x, int y, int width, int height) {
+        list.ghost(p, x, y, width, height);
+    }
+
+    /** Limits what follows to a rectangle */
+    void limit(int x, int y, int width, int height) {
+        // never more than what is in sight
+        int x1 = Math.max(x, clipX1 - tx), y1 = Math.max(y, clipY1 - ty);
+        int x2 = Math.min(x + width - 1, clipX2 - tx), y2 = Math.min(y + height - 1, clipY2 - ty);
+        list.clip(x1, y1, x2 - x1 + 1, y2 - y1 + 1);
+    }
+
+    /**
+     * Moves the content of a rectangle up (dy > 0) or down
+     *
+     * @return false when that is not possible: it must be drawn again
+     */
+    boolean scroll(int dy, int x, int y, int width, int height) {
+        x += tx;
+        y += ty;
+        int x2 = x + width - 1, y2 = y + height - 1;
+        if(x < 0 || y < 0 || where(x, y, x2, y2) != INSIDE) return false;
+        rastPort.scroll(dy, x, y, x2, y2);
+        return true;
+    }
+
+    /**
      * Limits this object to a rectangle (RastPort coordinates) in addition
      * to the clip it has already
      */
@@ -101,7 +246,11 @@ public class IntuiWindowGfx extends Graphics {
      * @param y2 (int) lower edge, exclusive
      */
     void setArea(int x, int y, int x1, int y1, int x2, int y2) {
-        area = new int[] { x1 + tx, y1 + ty, x2 + tx - 1, y2 + ty - 1 };
+        areaX1 = x1 + tx;
+        areaY1 = y1 + ty;
+        areaX2 = x2 + tx - 1;
+        areaY2 = y2 + ty - 1;
+        hasArea = true;
         tx += x;
         ty += y;
         noClip();
@@ -110,7 +259,7 @@ public class IntuiWindowGfx extends Graphics {
     /** Back to the component's area, or no clip at all in a window */
     private void noClip() {
         clipped = false;
-        if(area != null) clipTo(area[0], area[1], area[2], area[3]);
+        if(hasArea) clipTo(areaX1, areaY1, areaX2, areaY2);
     }
 
     /** Results of where() */
@@ -208,18 +357,9 @@ public class IntuiWindowGfx extends Graphics {
      */
     public Graphics create() {
         // A copy: translate() on it must not move this one
-        IntuiWindowGfx g = new IntuiWindowGfx(drawable);
-        g.tx = tx;
-        g.ty = ty;
-        g.tx0 = tx0;
-        g.ty0 = ty0;
-        g.activeColor = activeColor;
-        g.pen = pen;
-        g.backPen = backPen;
-        g.textPen = textPen;
+        IntuiWindowGfx g = new IntuiWindowGfx(this);
         g.font = font;
         g.clipped = clipped;
-        g.area = area;
         g.clipX1 = clipX1;
         g.clipY1 = clipY1;
         g.clipX2 = clipX2;
@@ -619,6 +759,10 @@ public class IntuiWindowGfx extends Graphics {
      * @param  height (int)
      */
     public void fillRect(int x, int y, int width, int height) {
+        if(list != null) {
+            list.fill(pen, x, y, width, height);
+            return;
+        }
         x += tx; y += ty;
         // RectFill() draws nothing at all with a negative corner
         if(x < 0) { width += x; x = 0; }
@@ -648,19 +792,6 @@ public class IntuiWindowGfx extends Graphics {
         this.pen = p;
     }
 
-    /** Draws the dots of a disabled control */
-    void ghost(int p, int x, int y, int width, int height) {
-        int x1 = x + tx, y1 = y + ty, x2 = x1 + width - 1, y2 = y1 + height - 1;
-        if(x1 < 0) x1 = 0;
-        if(y1 < 0) y1 = 0;
-        if(clipped) {
-            if(x1 < clipX1) x1 = clipX1;
-            if(y1 < clipY1) y1 = clipY1;
-            if(x2 > clipX2) x2 = clipX2;
-            if(y2 > clipY2) y2 = clipY2;
-        }
-        rastPort.ghost(p, x1, y1, x2, y2);
-    }
     
     /**
      * This method draws a filled rectangle with rounded edges. For details

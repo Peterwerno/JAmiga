@@ -865,9 +865,16 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     },
     {
         "org/jamiga/intuition/RastPort",
-        "nativeGhost",
+        "nativeScroll",
         "(IIIIII)V",
-        &Java_org_jamiga_intuition_RastPort_nativeGhost,
+        &Java_org_jamiga_intuition_RastPort_nativeScroll,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativePaint",
+        "(I[II[Ljava/lang/String;)V",
+        &Java_org_jamiga_intuition_RastPort_nativePaint,
         0
     },
     {

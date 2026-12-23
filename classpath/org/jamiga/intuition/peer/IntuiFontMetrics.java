@@ -31,12 +31,26 @@ public class IntuiFontMetrics extends FontMetrics {
         return org.jamiga.intuition.Font.getDefaultMetrics()[2 + (c < 256 ? c : '?')];
     }
 
+    /** The width of a text */
     static int width(String s) {
         int[] m = org.jamiga.intuition.Font.getDefaultMetrics();
+        char[] chars = s.toCharArray();
         int w = 0;
-        for(int i = s.length(); --i >= 0; ) {
-            char c = s.charAt(i);
+        for(int i = chars.length; --i >= 0; ) {
+            char c = chars[i];
             w += m[2 + (c < 256 ? c : '?')];
+        }
+        return w;
+    }
+
+    /** The width of each character of a text */
+    static int[] widths(String s) {
+        int[] m = org.jamiga.intuition.Font.getDefaultMetrics();
+        char[] chars = s.toCharArray();
+        int[] w = new int[chars.length];
+        for(int i = w.length; --i >= 0; ) {
+            char c = chars[i];
+            w[i] = m[2 + (c < 256 ? c : '?')];
         }
         return w;
     }

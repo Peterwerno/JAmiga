@@ -6,6 +6,7 @@
 
 package org.jamiga.intuition.peer;
 
+import org.jamiga.intuition.DrawList;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.peer.*;
@@ -40,12 +41,8 @@ public class IntuiLabelPeer extends IntuiControlPeer implements LabelPeer {
     protected void drawPeer(IntuiWindowGfx g) {
         Label label = (Label)component;
         String s = label.getText();
-        int w = getWidth(), h = getHeight(), x = 4;
-        g.clearRect(0, 0, w, h);
-        if(s == null) return;
-        if(label.getAlignment() == Label.CENTER) x = (w - IntuiFontMetrics.width(s)) / 2;
-        else if(label.getAlignment() == Label.RIGHT) x = w - 4 - IntuiFontMetrics.width(s);
-        text(g, textPen(g), s, x, (h - IntuiFontMetrics.height()) / 2);
-        ghostIfDisabled(g);
+        int a = label.getAlignment();
+        if(s != null) g.label(textPen(g), s, DrawList.MIDDLE | (a == Label.CENTER ? DrawList.CENTER : a == Label.RIGHT ? DrawList.RIGHT : 0), 0,
+                              4, 0, getWidth() - 8, getHeight());
     }
 }

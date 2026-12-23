@@ -6,6 +6,7 @@
 
 package org.jamiga.intuition.peer;
 
+import org.jamiga.intuition.DrawList;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.peer.*;
@@ -52,7 +53,7 @@ public class IntuiListPeer extends IntuiControlPeer implements ListPeer {
         System.arraycopy(chosen, index, chosen, index + 1, count - index);
         chosen[index] = false;
         count++;
-        repaintAll();
+        changed();
     }
 
     public void addItem(String item, int index) {
@@ -66,7 +67,7 @@ public class IntuiListPeer extends IntuiControlPeer implements ListPeer {
         count -= end - start + 1;
         for(int i = count; i < chosen.length; i++) chosen[i] = false;
         if(cursor >= count) cursor = Math.max(0, count - 1);
-        repaintAll();
+        changed();
     }
 
     public void clear() {
@@ -76,7 +77,7 @@ public class IntuiListPeer extends IntuiControlPeer implements ListPeer {
     public synchronized void removeAll() {
         count = top = cursor = 0;
         chosen = new boolean[8];
-        repaintAll();
+        changed();
     }
 
     public synchronized int[] getSelectedIndexes() {
@@ -155,38 +156,74 @@ public class IntuiListPeer extends IntuiControlPeer implements ListPeer {
         return getPreferredSize(((List)component).getRows());
     }
 
+    /** What each row in sight shows (see look()), and the first of them */
+    private int[] shown = new int[0];     // -1: nothing, -2: not known
+    private int shownTop;
+
+    /** What a row has to show: its item, and how it is marked */
+    private int look(int i) {
+        if(i >= count || i >= ((List)component).getItemCount()) return -1;
+        return i << 2 | (chosen[i] ? 1 : 0) | (focused && i == cursor ? 2 : 0);
+    }
+
     protected synchronized void drawPeer(IntuiWindowGfx g) {
         int w = getWidth() - IntuiScroller.THICK_V, h = getHeight(), n = rows();
         limitTop();
         bevel(g, 0, 0, w, h, true);
-        for(int i = 0; i < n; i++) drawRow(g, top + i, w);
-        // the rest below the last row
-        int y = 2 + n * rowHeight();
-        if(y < h - 1) g.clearRect(2, y, w - 4, h - 1 - y);
-        g.clearRect(2, 1, w - 4, 1);
+        if(shown.length != n) shown = new int[n];
+        shownTop = top;
+        for(int i = 0; i < n; i++) drawRow(g, i, shown[i] = look(top + i), w);
         bar.setBounds(w, 0, IntuiScroller.THICK_V, h);
         bar.block = Math.max(1, n - 1);
         bar.setValues(top, n, 0, count);
         bar.draw(g);
-        ghostIfDisabled(g);
     }
 
-    private void drawRow(IntuiWindowGfx g, int i, int w) {
-        int y = 2 + (i - top) * rowHeight(), h = rowHeight();
-        if(y + h > getHeight() - 1) h = getHeight() - 1 - y;
-        boolean on = i < count && chosen[i];
-        if(on) fill(g, FILL, 2, y, w - 4, h);
-        else g.clearRect(2, y, w - 4, h);
-        if(i >= count || i >= ((List)component).getItemCount()) return;
-        // Only as much text as fits
-        String s = ((List)component).getItem(i);
-        int len = s.length();
-        while(len > 0 && IntuiFontMetrics.width(s) > w - 12) s = s.substring(0, --len);
-        text(g, on ? FILLTEXT : textPen(g), s, 6, y);
-        if(focused && i == cursor) {
-            g.setPen(on ? FILLTEXT : textPen(g));
-            g.fillRect(6, y + rowHeight() - 1, Math.max(8, IntuiFontMetrics.width(s)), 1);
+    /** Draws only the rows that have changed */
+    protected synchronized void redraw() {
+        int n = rows(), rh = rowHeight();
+        if(shown.length != n || !component.isEnabled() || !EventQueue.isDispatchThread()) {
+            super.redraw();
+            return;
         }
+        IntuiWindowGfx g = (IntuiWindowGfx)getGraphics();
+        if(g == null) return;
+        int w = getWidth() - IntuiScroller.THICK_V;
+        limitTop();
+        int d = top - shownTop, m = d < 0 ? n + d : n - d;
+        if(d != 0 && m > 0 && g.scroll(d * rh, 2, 2, w - 4, n * rh)) {
+            System.arraycopy(shown, d > 0 ? d : 0, shown, d > 0 ? 0 : -d, m);
+            for(int i = d > 0 ? m : 0, e = d > 0 ? n : -d; i < e; i++) shown[i] = -2;
+        }
+        shownTop = top;
+        for(int i = 0; i < n; i++) {
+            int l = look(top + i);
+            if(l == shown[i]) continue;
+            shown[i] = l;
+            g.begin(2, 2 + i * rh, w - 4, rh);
+            drawRow(g, i, l, w);
+            g.end();
+        }
+        bar.setValues(top, n, 0, count);
+        bar.redraw(g);
+    }
+
+    /** The items have changed: nothing on the screen can stay */
+    private void changed() {
+        shown = new int[0];
+        repaintAll();
+    }
+
+    private void drawRow(IntuiWindowGfx g, int row, int look, int w) {
+        if(look < 0) return;
+        int y = 2 + row * rowHeight(), h = rowHeight();
+        boolean on = (look & 1) != 0;
+        int pen = on ? FILLTEXT : textPen(g);
+        String s = ((List)component).getItem(look >> 2);
+        if(on) fill(g, FILL, 2, y, w - 4, Math.min(h, getHeight() - 1 - y));
+        // Only as much text as fits
+        g.label(pen, s, DrawList.FIT | ((look & 2) != 0 ? DrawList.UNDERLINE : 0), 1, 6, y, w - 12, h);
+        if((look & 2) != 0 && s.length() == 0) fill(g, pen, 6, y + h - 1, 8, 1);
     }
 
     /* ----- input ----- */

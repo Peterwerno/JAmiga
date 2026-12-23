@@ -107,6 +107,11 @@ without a screen and without Amiga Forever files:
   tesseract; screenshots and outputs are in the `gui-screenshots`
   artifact.
 
+`ci/DrawTest.java` measures how long the AWT controls take to draw (whole
+window, each control, typical input). Compile it together with
+`examples/Bedienelemente.java` against `classes.zip` and run it in an
+emulated A1200 at real speed (no `uae_cpu_speed`, no `accuracy` line).
+
 You can run `ci/gui-test.sh` on Linux the same way; on a Mac use FS-UAE
 with `ci/fs-uae/jamiga.fs-uae` and your own kickstart. `accuracy = -1`
 in that file makes the emulation fast enough (HelloWorld in about 2

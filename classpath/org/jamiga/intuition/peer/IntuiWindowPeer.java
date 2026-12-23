@@ -712,9 +712,19 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
     }
     
     /** A Graphics for the whole window, null while it is not open */
+    private IntuiWindowGfx graphics;
+
     IntuiWindowGfx windowGraphics() {
         if(this.win == null) return null;
-        IntuiWindowGfx g = new IntuiWindowGfx(this.win);
-        return g.rastPort == null ? null : g;
+        IntuiWindowGfx g = graphics;
+        try {
+            // A window that was opened again has a new RastPort
+            if(g == null || g.rastPort != win.getRastPort()) graphics = g = new IntuiWindowGfx(this.win);
+        }
+        catch(IntuitionException e) {
+            return null;    // not open
+        }
+        // a copy of its own for the caller
+        return g.rastPort == null ? null : (IntuiWindowGfx)g.create();
     }
 }

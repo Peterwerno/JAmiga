@@ -13,6 +13,8 @@ import java.awt.peer.*;
 /** Draws a java.awt.Scrollbar and sends its AdjustmentEvents */
 public class IntuiScrollbarPeer extends IntuiControlPeer implements ScrollbarPeer {
     private final IntuiScroller bar;
+    /** Drawn before: changes need only draw what is different */
+    private boolean shown;
 
     public IntuiScrollbarPeer(Scrollbar target) {
         super(target);
@@ -43,9 +45,16 @@ public class IntuiScrollbarPeer extends IntuiControlPeer implements ScrollbarPee
         redraw();
     }
 
+    protected void redraw() {
+        if(!shown || !component.isEnabled() || !EventQueue.isDispatchThread()) super.redraw();
+        else {
+            IntuiWindowGfx g = (IntuiWindowGfx)getGraphics();
+            if(g != null) bar.redraw(g);
+        }
+    }
+
     protected void drawPeer(IntuiWindowGfx g) {
         int w = getWidth(), h = getHeight();
-        g.clearRect(0, 0, w, h);
         // As thick as usual, in the middle of the space the layout gives
         if(bar.vertical) {
             int t = Math.min(w, IntuiScroller.THICK_V);
@@ -56,7 +65,7 @@ public class IntuiScrollbarPeer extends IntuiControlPeer implements ScrollbarPee
             bar.setBounds(0, (h - t) / 2, w, t);
         }
         bar.draw(g);
-        ghostIfDisabled(g);
+        shown = true;
     }
 
     protected void mousePressed(MouseEvent e) {

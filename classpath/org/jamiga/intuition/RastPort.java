@@ -245,11 +245,23 @@ public class RastPort {
         nativeDrawString(rastPortPtr, text, x, y);
     }
 
-    /** Draws the dots of a disabled gadget over a rectangle */
-    public synchronized void ghost(int pen, int xmin, int ymin, int xmax, int ymax) {
-        if(rastPortPtr == 0 || xmax < xmin || ymax < ymin) return;
-        nativeGhost(rastPortPtr, pen, xmin, ymin, xmax, ymax);
-        currentPen = pen;
+    /**
+     * Draws a control from a list of commands, all at once
+     *
+     * @param list (DrawList) the commands
+     */
+    public synchronized void paint(DrawList list) {
+        if(rastPortPtr == 0) return;
+        nativePaint(rastPortPtr, list.list, list.commands, list.texts);
+        currentPen = -1;
+    }
+
+    /**
+     * Moves the content of a rectangle up (dy > 0) or down and clears the
+     * part that comes free
+     */
+    public synchronized void scroll(int dy, int xmin, int ymin, int xmax, int ymax) {
+        if(rastPortPtr != 0) nativeScroll(rastPortPtr, dy, xmin, ymin, xmax, ymax);
     }
 
     /**
@@ -570,7 +582,12 @@ public class RastPort {
     protected static native void nativeSetClip(int rastPortPtr, int xmin, int ymin, int xmax, int ymax);
 
     /**
-     * Draws the dot pattern of disabled gadgets
+     * Moves the content of a rectangle
      */
-    protected static native void nativeGhost(int rastPortPtr, int pen, int xmin, int ymin, int xmax, int ymax);
+    protected static native void nativeScroll(int rastPortPtr, int dy, int xmin, int ymin, int xmax, int ymax);
+
+    /**
+     * Carries out the commands of a DrawList
+     */
+    protected static native void nativePaint(int rastPortPtr, int[] list, int n, String[] texts);
 }

@@ -29,6 +29,8 @@ public class IntuiComponentPeer implements ComponentPeer {
     protected Color backGround = null;
     /** Stores the object's visibility */
     protected boolean visible = false;
+    /** A class of java.awt, not one of the program with a paint() of its own */
+    final boolean plain;
     
     /**
      * Creates a new instance of IntuiComponentPeer
@@ -37,6 +39,7 @@ public class IntuiComponentPeer implements ComponentPeer {
      */
     public IntuiComponentPeer(Component component) {
         this.component = component;
+        this.plain = component.getClass().getName().startsWith("java.awt.");
         
         Rectangle rect = component.getBounds();
         
@@ -275,41 +278,115 @@ public class IntuiComponentPeer implements ComponentPeer {
     protected void drawPeer(IntuiWindowGfx g) {}
     
     /**
-     * Draws a component and everything in it. All components of a window
-     * share the window's RastPort, so one that is cleared takes the ones
-     * on top of it away.
+     * Draws what the peer has to show, before the component's paint()
+     */
+    void draw(IntuiWindowGfx g) {
+        drawPeer(g);
+    }
+
+    /**
+     * Draws a component and what is in it (event thread): the peers draw
+     * the controls, paint() the rest
      *
-     * @param c (Component)
-     * @param update (boolean) clear the background first (Component.update())
+     * @param c (Component) the component
+     * @param update (boolean) call update() of the component, not paint()
      */
     static void paintTree(Component c, boolean update) {
         if(!c.isVisible()) return;
         Object p = c.getPeer();
         if(p instanceof IntuiComponentPeer) {
-            IntuiComponentPeer peer = (IntuiComponentPeer)p;
-            Graphics g = c.getGraphics();
-            if(g == null) return;
-            try {
-                peer.drawPeer((IntuiWindowGfx)g);
-                // Controls draw their background themselves
-                if(update && !(peer instanceof IntuiControlPeer)) c.update(g);
-                else {
-                    ((IntuiWindowGfx)g).setPen(((IntuiWindowGfx)g).textPen);
-                    c.paint(g);
-                }
-            }
-            finally {
-                g.dispose();
-            }
+            IntuiWindowGfx g = (IntuiWindowGfx)((IntuiComponentPeer)p).getGraphics();
+            if(g != null) paint(c, g, update);
         }
-        // Lightweight components were drawn by their container's paint()
-        if(c instanceof Container) {
+        else if(c instanceof Container) {
             Container k = (Container)c;
-            // the first one is on top
             for(int i = k.getComponentCount(); --i >= 0; ) paintTree(k.getComponent(i), false);
         }
     }
-    
+
+    private static void paint(Component c, IntuiWindowGfx g, boolean update) {
+        Container k = c instanceof Container && ((Container)c).getComponentCount() > 0 ? (Container)c : null;
+        Object p = c.getPeer();
+        if(p instanceof IntuiPanelPeer && ((IntuiPanelPeer)p).drawsAll()) {
+            g.begin(0, 0, c.getWidth(), c.getHeight());
+            record((Container)c, g);
+            g.end();
+            paintOthers((Container)c, g);
+            return;
+        }
+        // What the children need, before paint() can change it
+        IntuiWindowGfx own = k == null ? null : (IntuiWindowGfx)g.create();
+        if(p instanceof IntuiComponentPeer) {
+            IntuiComponentPeer peer = (IntuiComponentPeer)p;
+            peer.draw(g);
+            if(peer instanceof IntuiControlPeer) {
+                // Controls draw their background themselves
+                if(!peer.plain) {
+                    g.setPen(g.textPen);
+                    c.paint(g);
+                }
+            }
+            else if(update) c.update(g);
+            else {
+                g.setPen(g.textPen);
+                c.paint(g);
+            }
+        }
+        // Lightweight components were drawn by their container's paint()
+        if(k == null) return;
+        IntuiWindowGfx shared = null;
+        // the first one is on top
+        for(int i = k.getComponentCount(); --i >= 0; ) {
+            Component child = k.getComponent(i);
+            if(!child.isVisible()) continue;
+            // One object is enough for all controls; other components can
+            // have a paint() that keeps its Graphics
+            boolean control = child.getPeer() instanceof IntuiControlPeer;
+            IntuiWindowGfx cg = own.child(child, control ? shared : null);
+            if(cg == null) continue;
+            if(control) shared = cg;
+            paint(child, cg, false);
+        }
+    }
+
+    /**
+     * Puts the controls of a panel and of the panels in it into the
+     * panel's list of commands
+     */
+    private static void record(Container k, IntuiWindowGfx g) {
+        IntuiWindowGfx cg = null;
+        for(int i = k.getComponentCount(); --i >= 0; ) {
+            Component child = k.getComponent(i);
+            Object p = child.getPeer();
+            if(!child.isVisible() || !(p instanceof IntuiComponentPeer)) continue;
+            IntuiComponentPeer peer = (IntuiComponentPeer)p;
+            boolean control = peer.plain && peer instanceof IntuiControlPeer;
+            if(!control && !(peer instanceof IntuiPanelPeer && ((IntuiPanelPeer)peer).drawsAll())) continue;
+            IntuiWindowGfx next = g.child(child, cg);
+            if(next == null) continue;
+            cg = next;
+            cg.join(g, child.getWidth(), child.getHeight());
+            if(control) ((IntuiControlPeer)peer).drawCommands(cg);
+            else {
+                record((Container)child, cg);
+                cg = null;
+            }
+        }
+    }
+
+    /** Draws what record() has left out, on top of it */
+    private static void paintOthers(Container k, IntuiWindowGfx g) {
+        for(int i = k.getComponentCount(); --i >= 0; ) {
+            Component child = k.getComponent(i);
+            Object p = child.getPeer();
+            if(!child.isVisible() || (p instanceof IntuiControlPeer && ((IntuiControlPeer)p).plain)) continue;
+            IntuiWindowGfx cg = g.child(child, null);
+            if(cg == null) continue;
+            if(p instanceof IntuiPanelPeer && ((IntuiPanelPeer)p).drawsAll()) paintOthers((Container)child, cg);
+            else paint(child, cg, false);
+        }
+    }
+
     /** Draws the component again soon */
     protected void repaintAll() {
         IntuiWindowPeer w = windowPeer();

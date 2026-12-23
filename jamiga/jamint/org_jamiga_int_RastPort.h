@@ -48,7 +48,9 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDrawEllipse(JNIE
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDrawString(JNIEnv *env, jclass clazz, jint rastPortPtr, jstring text, jint x, jint y);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeSetFont(JNIEnv *env, jclass clazz, jint rastPortPtr, jint textFontPtr);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeSetClip(JNIEnv *env, jclass clazz, jint rastPortPtr, jint xmin, jint ymin, jint xmax, jint ymax);
-JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeGhost(JNIEnv *env, jclass clazz, jint rastPortPtr, jint pen, jint xmin, jint ymin, jint xmax, jint ymax);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeScroll(JNIEnv *env, jclass clazz, jint rastPortPtr, jint dy, jint xmin, jint ymin, jint xmax, jint ymax);
+// in drawlist.c
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativePaint(JNIEnv *env, jclass clazz, jint rastPortPtr, jintArray list, jint n, jobjectArray texts);
 
 // Area functions
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeReleaseAreaBuffer(JNIEnv *env, jclass clazz, jint areaBuffer);

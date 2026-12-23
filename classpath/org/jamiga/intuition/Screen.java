@@ -310,7 +310,8 @@ public class Screen implements Drawable {
      *
      * @return pen numbers, see PEN_TEXT and the others (int[])
      */
-    public synchronized int[] getDrawPens() {
+    public int[] getDrawPens() {
+        // (not synchronized: asked for often, and always the same)
         if(drawPens == null) {
             int[] pens = { 1, 2, 1, 3, 1, 0 };
             nativeGetDrawPens(this.screenPtr, pens);
