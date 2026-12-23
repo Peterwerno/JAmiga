@@ -52,15 +52,19 @@ extern int lockCount;
 void RaiseException(JNIEnv *env, const char *clName, const char *info) {
 	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
 	jclass clazz;
+	int noMemory = !strcmp(clName, "java/lang/OutOfMemoryError");
 
+	// The exception itself needs some memory
+	if(noMemory) osMemEmergency++;
 	// No frame for a call: too many of them (see CreateNewFrame)
-	if(thrd->heapFrames >= VMTHREAD_MAX_FRAMES && !strcmp(clName, "java/lang/OutOfMemoryError"))
+	if(thrd->heapFrames >= VMTHREAD_MAX_FRAMES && noMemory)
 		clName = "java/lang/StackOverflowError";
 	// Making the exception takes some frames as well
 	thrd->heapFrames -= 100;
 	clazz = (*env)->FindClass(env, clName);
 	if(clazz) (*env)->ThrowNew(env, clazz, info);
 	thrd->heapFrames += 100;
+	if(noMemory) osMemEmergency--;
 }
 
 /*
