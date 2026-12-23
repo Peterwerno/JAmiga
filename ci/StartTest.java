@@ -33,6 +33,18 @@ import java.io.*;
 public class StartTest {
     static int fails = 0;
     static void check(String what, boolean ok) { System.out.println((ok ? "ok   " : "FAIL ") + what); if (!ok) fails++; }
+    /** Is ClassNotFoundException what comes for a class that is not there? */
+    static boolean missing(String name, boolean withLoader, ClassLoader loader) {
+        try {
+            if (withLoader) Class.forName(name, true, loader); else Class.forName(name);
+            return false;
+        } catch (ClassNotFoundException e) { return true;
+        } catch (Throwable e) { System.out.println("     " + e); return false; }
+    }
+    static class Context extends SecurityManager {
+        Class[] get() { return get2(); }
+        Class[] get2() { return getClassContext(); }
+    }
     public static void main(String[] a) throws Exception {
         check("java.version", "1.4".equals(System.getProperty("java.version")));
         check("file.encoding", "8859_1".equals(System.getProperty("file.encoding")));
@@ -65,6 +77,14 @@ public class StartTest {
         check("set context loader null", Thread.currentThread().getContextClassLoader() == null);
         check("app class loader", StartTest.class.getClassLoader() == sys);
         check("forName", Class.forName("java.util.Vector") != null);
+        String[] none = { "Missing", "no.such.Name", "java.util.Missing" };
+        for (int i = 0; i < none.length; i++) {
+            check("forName " + none[i], missing(none[i], false, null));
+            check("forName " + none[i] + ", boot loader", missing(none[i], true, null));
+            check("forName " + none[i] + ", system loader", missing(none[i], true, sys));
+        }
+        Class[] ctx = new Context().get();
+        check("class context", ctx.length == 3 && ctx[0] == Context.class && ctx[1] == Context.class && ctx[2] == StartTest.class);
         String s = "\u00e4bc\u4e2d" + 'x';
         check("string literal unicode", s.length() == 5 && s.charAt(3) == '\u4e2d');
         check("intern", "abc" == ("ab" + "c").intern());

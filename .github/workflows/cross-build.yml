@@ -81,6 +81,12 @@ jobs:
         run: |
           vamos -- src/java -version | tee version.txt
           grep -q 'JAmiga - Java for Amiga' version.txt
+      - name: Start the VM without classes.zip (a message, no crash)
+        run: |
+          mkdir empty
+          (cd empty && timeout 60 vamos -m 8192 -s 64 -- ../src/java -cp none/ HelloWorld 2>&1 | tee ../noclasses.txt) || true
+          grep -q 'classes.zip not found' noclasses.txt
+          ! grep -q 'failed with' noclasses.txt
       - name: Run HelloWorld
         run: |
           # The VM looks for classes in ./classpath/ and for its libraries
