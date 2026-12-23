@@ -186,7 +186,8 @@ void JAmiga_java_lang_VMRuntime_traceInstructions(JNIEnv *env, struct MethodFram
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMRuntime_traceMethodCalls(JNIEnv *env, struct MethodFrame *frame) {
-    // JAmiga will not implement this feature
+    // Only with JAMIGAPROF=samples: samples where the time goes
+    VmProfSampling(frame->locals[0]);
 }
 
 /**
@@ -223,6 +224,7 @@ void JaExitVM(JNIEnv *env, int code) {
     StopAllTasks(*vm);
     VmProfReport();
     VmProfReportMethods(*vm);
+    VmProfReportSamples(*vm);
 
     // Release memory
     CallFinalizersForExit(env);

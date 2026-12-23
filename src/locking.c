@@ -34,6 +34,7 @@
 
 #include "config.h"
 #include "locking.h"
+#include "fastsem.h"
 #include "gc.h"
 
 int init = 1;
@@ -93,8 +94,6 @@ int ReleaseLock(JavaVM *vm, JAMIGALOCK *lock) {
 	return LOCK_OK;
 }
 
-int lockCount = 0;
-
 /**
  * This method locks on a semaphore/mutex
  *
@@ -109,10 +108,7 @@ int JAmigaLock(JAMIGALOCK *lock) {
             Printf("Trying to obtain Semaphore that is held by different Process\n");
         }
 */
-	ObtainSemaphore(&(lock->semaphore));
-        // Only for the debug trace; no Forbid()/Permit() pair per lock
-        lockCount++;
-//        Printf(">>Lock Count is: %ld\n", lockCount);
+	SemObtain(&(lock->semaphore));
 #endif
 	return LOCK_OK;
 }
@@ -127,9 +123,7 @@ int JAmigaUnlock(JAMIGALOCK *lock) {
 	int retVal = pthread_mutex_unlock(&(lock->mutex));
 	if(retVal) return LOCK_NOLOCKERROR;
 #else
-	ReleaseSemaphore(&(lock->semaphore));
-        lockCount--;
-//        Printf(">>lock Count is: %ld\n", lockCount);
+	SemRelease(&(lock->semaphore));
 #endif
 	return LOCK_OK;
 }
@@ -195,7 +189,7 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 	SetSignal(0L, SIGBREAKF_CTRL_F | SIGBREAKF_CTRL_E);
 	if(timerOpen) SendIO((struct IORequest *)timerReq);
 	nest = lock->semaphore.ss_NestCount;
-	for(i=0; i<nest; i++) ReleaseSemaphore(&(lock->semaphore));
+	for(i=0; i<nest; i++) SemRelease(&(lock->semaphore));
 
 	if(milliseconds >= 0 && !timerOpen) {
 		// No timer: at least do not block forever
@@ -204,7 +198,7 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 	}
 	else sig = Wait(waitMask);
 
-	for(i=0; i<nest; i++) ObtainSemaphore(&(lock->semaphore));
+	for(i=0; i<nest; i++) SemObtain(&(lock->semaphore));
 
 	// Remove this task from the list again (if nobody else did)
 	for(i=0; i<lock->waitCount; i++) {

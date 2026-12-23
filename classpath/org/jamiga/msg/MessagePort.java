@@ -112,6 +112,18 @@ public class MessagePort {
     }
     
     /**
+     * Waits for the next message of Intuition and replies to it at once.
+     * Movements of the mouse that were not read yet are merged.
+     *
+     * @param data (int[]) gets class, code, qualifier, mouse x, mouse y and
+     *             the pointer to the window
+     */
+    protected void waitIntuiMsg(int[] data) throws MessagingException, InterruptedException {
+        if(portPtr == 0) throw new MessagingException("Port not open");
+        nativeWaitIntuiMsg(portPtr, data);
+    }
+    
+    /**
      * closes the port
      */
     public synchronized void close() throws MessagingException {
@@ -157,6 +169,14 @@ public class MessagePort {
      * @param portPtr (int) the port pointer
      */
     protected static native void nativeWaitPort(int portPtr);
+    
+    /**
+     * waits for a message of Intuition, see waitIntuiMsg()
+     *
+     * @param portPtr (int) the port pointer
+     * @param data (int[]) gets the parts of the message
+     */
+    protected static native void nativeWaitIntuiMsg(int portPtr, int[] data) throws InterruptedException;
     
     /**
      * sends a message to a port

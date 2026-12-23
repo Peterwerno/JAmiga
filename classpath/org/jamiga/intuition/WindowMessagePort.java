@@ -55,4 +55,18 @@ public class WindowMessagePort extends MessagePort {
         
         return retVal;
     }
+    
+    /** What waitMsg() puts into its array */
+    public static final int CLASS = 0, CODE = 1, QUALIFIER = 2, MOUSE_X = 3, MOUSE_Y = 4, WINDOW = 5;
+    
+    /**
+     * Waits for the next message and replies to it, without an object for
+     * it: getMsg() makes four, too many for each movement of the mouse.
+     * Movements that nobody has read yet become one.
+     *
+     * @param data (int[]) six values, see CLASS and the others
+     */
+    public void waitMsg(int[] data) throws MessagingException, InterruptedException {
+        waitIntuiMsg(data);
+    }
 }

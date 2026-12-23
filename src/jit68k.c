@@ -88,6 +88,7 @@ extern struct ExecBase *SysBase;
 extern int debug;
 
 int jitEnabled = 0;
+int jitThreshold = JIT_THRESHOLD;
 static int jitVerbose = 0;
 
 static struct JitTarget jitTarget;
@@ -928,7 +929,7 @@ void JitInit(void) {
 
 /*
  * Translates a method. Called by the interpreter once the method reached
- * JIT_THRESHOLD; any thread may call it, the semaphore makes it happen once.
+ * jitThreshold; any thread may call it, the semaphore makes it happen once.
  */
 void JitCompile(void *env, struct MethodInfo *method) {
 	unsigned char *buf, *code;
@@ -985,6 +986,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 		CopyMem(buf, code, size);
 		if(SysBase->LibNode.lib_Version >= 37) CacheClearU();
 		jitCacheUsed += size + method->codeLength * 2;
+		if(jitCacheUsed > jitCacheMax / 2) jitThreshold = JIT_THRESHOLD_LATE;
 		method->jitEntry = entry;
 		method->jitState = 1;
 		method->jitReturnPc = stats.returnPc < 0 ? 0 : stats.returnPc;

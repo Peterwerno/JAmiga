@@ -265,6 +265,7 @@ void JAmiga_java_lang_VMObject_wait(JNIEnv *env, struct MethodFrame *frame) {
     jclass excCl;
     jmethodID methodID;
 
+    IdleGC(env);
     thrd->currentLock = obj;
 //    Printf(">>>>>>Now entering WAIT on %lx process: %lx<<<<<\n", (int)obj, (int)FindTask(NULL));
     if(objInfo) {

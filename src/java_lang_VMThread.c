@@ -245,16 +245,16 @@ void JAmiga_java_lang_VMThread_isInterrupted(JNIEnv *env, struct MethodFrame *fr
     struct VMThread *thrd;
     jobject vmThread = (jobject)frame->locals[0];
     jobject thread;
-    jclass vmtCls;
-    jfieldID fieldID;
+    static jfieldID fieldID = 0;    // the event thread asks after every event
 
     // Find underlying thread object first
-    vmtCls = (*env)->GetObjectClass(env, vmThread);
-    fieldID = (*env)->GetFieldID(env, vmtCls, "thread", "Ljava/lang/Thread;");
+    if(!fieldID)
+        fieldID = (*env)->GetFieldID(env, (*env)->GetObjectClass(env, vmThread), "thread", "Ljava/lang/Thread;");
     thread = (*env)->GetObjectField(env, vmThread, fieldID);
 
-    // find thread and return interrupted flag
-    thrd = FindThreadMem(*vm, thread);
+    // find thread (usually the one that asks) and return interrupted flag
+    thrd = (struct VMThread *)(*env)->reserved1;
+    if(thrd->javaThread != thread) thrd = FindThreadMem(*vm, thread);
     frame->stack[frame->stackPointer++] = (thrd)?thrd->interrupted:JNI_TRUE;
 }
 

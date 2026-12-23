@@ -557,9 +557,17 @@ public class IntuiComponentPeer implements ComponentPeer {
         if(this instanceof IntuiControlPeer) repaintAll();
     }
     
+    /**
+     * Tells which events the component (or a lightweight one in it) has
+     * listeners for or has enabled
+     */
     public void setEventMask(long mask) {
-        // COME BACK !!!!
+        mouseWanted = (mask & AWTEvent.MOUSE_EVENT_MASK) != 0;
+        motionWanted = (mask & AWTEvent.MOUSE_MOTION_EVENT_MASK) != 0;
     }
+    
+    /** See setEventMask(); read by the listener of the window */
+    volatile boolean mouseWanted, motionWanted;
     
     public void setFont(java.awt.Font font) {
         // COME BACK !!!!

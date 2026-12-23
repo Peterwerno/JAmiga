@@ -64,6 +64,8 @@
 #define MEM_STATUS_UNREACHED		512	// The last GC did not reach this object: freed if the next one doesn't either
 #define MEM_STATUS_FINALIZE			1024	// Waits for its finalize() method, see RunFinalizers
 
+#define MEM_STATUS_DEAD				2048	// Garbage, freed soon by RequestHeapMem
+
 #define MEM_ALIGNMENT	4		// Make sure, addresses are aligned on 4 bytes
 
 // This structure defines an entry in the heap. This is a chained list of
@@ -73,7 +75,7 @@ struct JavaHeapEntry {
 	void *address;
 	int status;
 	int size;
-	int lockCount;
+	int lockCount;		// (of a dead object: the next one, see FreeDead)
 };
 
 // This structure represents an entity in a java class, e.g. a method
@@ -153,6 +155,7 @@ void CallFinalizersForExit(JNIEnv *env);
 void CallFinalizersForExitVM(JavaVM *vm);
 void RunGC(JNIEnv *env);
 void RunVMGC(JavaVM *vm);
+void IdleGC(JNIEnv *env);
 
 // Methods that handle the class's methods and variables into numbers
 int NumberEntity(JavaVM *vm, char *name, char *type);

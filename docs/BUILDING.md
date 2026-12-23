@@ -112,6 +112,16 @@ window, each control, typical input). Compile it together with
 `examples/Bedienelemente.java` against `classes.zip` and run it in an
 emulated A1200 at real speed (no `uae_cpu_speed`, no `accuracy` line).
 
+`ci/EventTest.java` measures how long a click, a key or a movement of the
+mouse takes until the program has handled it, and the pauses of the garbage
+collector; compile and run it the same way. The first events (byte code
+still interpreted) and the later ones are listed separately.
+
+`JAMIGAPROF=samples` shows where the time goes in an AWT program with all
+its threads: a timer looks every 3 ms at the running task, while
+`Runtime.traceMethodCalls(true)` is on (EventTest does that). Redirect the
+output to a file and run `ci/samples.py <file> out/java.syms`.
+
 You can run `ci/gui-test.sh` on Linux the same way; on a Mac use FS-UAE
 with `ci/fs-uae/jamiga.fs-uae` and your own kickstart. `accuracy = -1`
 in that file makes the emulation fast enough (HelloWorld in about 2
@@ -154,6 +164,14 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `finalize()` method). The VM leaves the system 256 KB and throws an
   `OutOfMemoryError` instead. `ci/GarbageTest.java` tests this, also with
   several threads (in FS-UAE; vamos has no threads).
+- **Pauses:** a round only marks and lists the garbage; each request for
+  memory then frees four of the dead objects (`FreeDead` in `src/gc.c`). A
+  thread that is about to wait runs a round early if nothing else wants the
+  CPU (`IdleGC`), so an AWT program collects between two clicks.
+- **Events:** the listener of a window reads messages with
+  `WindowMessagePort.waitMsg()`, which makes no objects and merges
+  movements of the mouse that pile up. Peers learn from `setEventMask()`
+  which mouse events somebody wants; the others are not posted.
 - **AWT menus, dialogs and controls:** menus with shortcuts, check marks
   and one level of submenus are Intuition menus; items can be added and
   removed while the window is open (the strip is taken off, built again
