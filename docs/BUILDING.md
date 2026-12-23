@@ -129,6 +129,9 @@ still interpreted) and the later ones are listed separately.
 its threads: a timer looks every 3 ms at the running task, while
 `Runtime.traceMethodCalls(true)` is on (EventTest does that). Redirect the
 output to a file and run `ci/samples.py <file> out/java.syms`.
+`JAMIGAPROF=tree` looks every 10 ms and notes the whole chain of callers:
+`ci/samples.py` then also lists each Java method with everything it calls,
+and prints a tree (needs 1 MB more).
 
 You can run `ci/gui-test.sh` on Linux the same way; on a Mac use FS-UAE
 with `ci/fs-uae/jamiga.fs-uae` and your own kickstart. `accuracy = -1`
@@ -242,6 +245,8 @@ of `classes.zip` and `swing.zip`.
   go, so there is no second buffer. Its classes are in `swing.zip`: a
   program without Swing does not open that file. `JEditorPane` does not show
   HTML; labels, buttons and tooltips know the simple tags (`HtmlText`).
+  The section "speed" at the end of `ci/swing.py` takes out work that costs
+  too much on a 68020 (key bindings, repaint regions, sizes).
   Needs about 4 MB of fast RAM, better 6. Try it with
   `examples/Adressen.java`.
 - **Clipboard** (`IntuiClipboard`, `Clip`): text goes to unit 0 of

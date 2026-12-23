@@ -133,9 +133,15 @@ static void SampleNow(void) {
  * high-priority process notes every 3 ms which task has the CPU, at which
  * address, and in which Java method. VmProfReportSamples() prints the raw
  * samples; ci/samples.py adds them up.
+ *
+ * JAMIGAPROF=tree: the same every 10 ms, with the methods that led there,
+ * so that ci/samples.py can print a tree.
  */
 #define SAMPLES_MAX 16384
 #define SAMPLES_MICROS 3000
+#define CHAINS_MAX 4096
+#define CHAINS_MICROS 10000
+#define CHAIN_DEPTH 64
 struct ProfSample {
 	struct Task *task;
 	unsigned long pc;
@@ -144,6 +150,8 @@ struct ProfSample {
 	struct MethodInfo *caller;
 };
 static struct ProfSample *samples = NULL;
+static struct MethodInfo *(*chains)[CHAIN_DEPTH] = NULL;	/* for each sample: the callers of its caller */
+static long samplesMax = SAMPLES_MAX;
 static volatile long samplesUsed = 0;
 static volatile int samplesOn = 0;
 static struct Task *sampleThreadTask[SAMPLE_TASKS];
@@ -181,7 +189,7 @@ static void SampleAddress(void) {
 	unsigned short *p, *end;
 	unsigned long v, vm = (unsigned long)VmProfInit;
 	int i;
-	if(!samplesOn || samplesUsed >= SAMPLES_MAX) return;
+	if(!samplesOn || samplesUsed >= samplesMax) return;
 	s = &samples[samplesUsed];
 	Disable();
 	t = (struct Task *)SysBase->TaskReady.lh_Head;
@@ -209,6 +217,10 @@ static void SampleAddress(void) {
 		if(f) {
 			s->method = f->runningMethod;
 			if(f->caller) s->caller = f->caller->runningMethod;
+			if(chains && (f = f->caller)) {
+				int d = 0;
+				while((f = f->caller) && d < CHAIN_DEPTH) chains[samplesUsed][d++] = f->runningMethod;
+			}
 		}
 		break;
 	}
@@ -224,7 +236,7 @@ static void TaskSampler(void) {
 		while(!samplerStop) {
 			req->tr_node.io_Command = TR_ADDREQUEST;
 			req->tr_time.tv_secs = 0;
-			req->tr_time.tv_micro = vmProfSamples ? SAMPLES_MICROS : 10000;
+			req->tr_time.tv_micro = chains ? CHAINS_MICROS : vmProfSamples ? SAMPLES_MICROS : 10000;
 			DoIO((struct IORequest *)req);
 			if(vmProfSamples) SampleAddress();
 			else SampleNow();
@@ -249,8 +261,12 @@ void VmProfInit(void) {
 	vmProfNatives = (var[0] == 'n');	// JAMIGAPROF=natives: slow native calls too
 	vmProfClasses = (var[0] == 'c') || vmProfNatives;	// JAMIGAPROF=classes: list loaded classes
 	vmProfMethods = (var[0] == 'm');
-	vmProfSamples = (var[0] == 's');
-	if(vmProfSamples) samples = AllocVec(SAMPLES_MAX * sizeof(struct ProfSample), MEMF_PUBLIC);
+	vmProfSamples = (var[0] == 's' || var[0] == 't');
+	if(var[0] == 't') {
+		chains = AllocVec(CHAINS_MAX * sizeof(*chains), MEMF_PUBLIC | MEMF_CLEAR);
+		samplesMax = CHAINS_MAX;
+	}
+	if(vmProfSamples) samples = AllocVec(samplesMax * sizeof(struct ProfSample), MEMF_PUBLIC);
 	if(OpenDevice(TIMERNAME, UNIT_ECLOCK, (struct IORequest *)&profReq, 0)) return;
 	TimerBase = profReq.tr_node.io_Device;
 	profFreq = ReadEClock(&ev);
@@ -387,6 +403,14 @@ void VmProfReportSamples(void *javaVM) {
 		if(samples[i].method) MethodProfile(samples[i].method)->calls = 1;
 		if(samples[i].caller) MethodProfile(samples[i].caller)->calls = 1;
 		Printf("s %lx %lx %lx %lx %lx\n", (ULONG)samples[i].task, samples[i].pc, samples[i].from, (ULONG)samples[i].method, (ULONG)samples[i].caller);
+		if(chains) {
+			Printf("c");
+			for(j = 0; j < CHAIN_DEPTH && chains[i][j]; j++) {
+				MethodProfile(chains[i][j])->calls = 1;
+				Printf(" %lx", (ULONG)chains[i][j]);
+			}
+			Printf("\n");
+		}
 	}
 	for(i = 0; i < heap->entryCount; i++) {
 		struct ClassInfo *cl = (struct ClassInfo *)HeapEntryAt(heap, i)->address;
@@ -398,5 +422,7 @@ void VmProfReportSamples(void *javaVM) {
 	Printf("END\n");
 	FreeVec(samples);
 	samples = NULL;
+	FreeVec(chains);
+	chains = NULL;
 }
 #endif

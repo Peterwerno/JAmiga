@@ -47,6 +47,7 @@
 #include "interpreter.h"
 #include "vmprof.h"
 #include "java_lang_VMSystem.h"
+#include "java_lang_VMThread.h"
 
 /* Offsets in the generated code and the stubs below (JIT_... in jitemit.h).
    A wrong one stops the compiler here. */
@@ -64,6 +65,7 @@ JIT_CHECK(Order, offsetof(struct MethodFrame, runningMethod) == 0 && offsetof(st
 JIT_CHECK(Size, sizeof(struct MethodFrame) == JIT_FRAME_SIZE);
 JIT_CHECK(Flag, METHODFRAME_FLAG_RETURN == 1);
 JIT_CHECK(ThrFrame, offsetof(struct VMThread, currentFrame) == JIT_THREAD_FRAME);
+JIT_CHECK(ThrJava, offsetof(struct VMThread, javaThread) == JIT_THREAD_JAVA);
 JIT_CHECK(ThrLimit, offsetof(struct VMThread, frameLimit) == JIT_THREAD_LIMIT);
 JIT_CHECK(Handle, offsetof(struct JavaHeapEntry, address) == 0);
 JIT_CHECK(Class, offsetof(struct ObjectInfo, clazz) == 0);
@@ -158,14 +160,16 @@ struct JitCacheEntry {
 	void *clazz;
 	void *ref;
 	struct MethodInfo *method;
+	struct JitCacheEntry *next;
 };
 
 /* Methods of virtual and interface calls by class and constant pool entry,
-   for calls that see more than one class. The entries never change once
-   they are in the table (another thread may be reading them); a slot gets
-   a new entry instead. */
-#define JIT_CACHE_SLOTS   256
-#define JIT_CACHE_ENTRIES 1024
+   for calls that see more than one class: a hash table, new entries come
+   first in their slot. The entries never change once they are in the table
+   (another thread may be reading them). A Swing program needs a few
+   thousand of them. */
+#define JIT_CACHE_SLOTS   1024
+#define JIT_CACHE_ENTRIES 8192
 struct JitCacheEntry *jitMethodCache[JIT_CACHE_SLOTS];
 static int jitCacheEntries = 0;
 
@@ -178,7 +182,7 @@ long JitEnterStub(void *code, unsigned long *locals, unsigned long *stackTop,
 extern char JitExitStub[], JitOpStub[], JitNoRoomStub[], JitCastStub[], JitInstanceStub[];
 extern char JitCallVirtual[], JitCallSpecial[], JitCallStatic[];
 extern char JitNewStub[], JitNewArrayStub[], JitAnewArrayStub[], JitEmptyStub[];
-extern char JitSyncStub[], JitEnterMonitor[], JitExitMonitor[], JitCopyStub[];
+extern char JitSyncStub[], JitEnterMonitor[], JitExitMonitor[], JitCopyStub[], JitThreadStub[], JitHashStub[];
 
 /* The locks of the stubs below when another task has or wants them */
 void JitLockSlow(struct ObjectInfo *obj) {
@@ -285,7 +289,7 @@ __asm__(
 	"	.globl	_JitCallVirtual, _JitCallSpecial, _JitCallStatic\n"
 	"	.globl	_JitCastStub, _JitInstanceStub\n"
 	"	.globl	_JitNewStub, _JitNewArrayStub, _JitAnewArrayStub, _JitEmptyStub\n"
-	"	.globl	_JitSyncStub, _JitEnterMonitor, _JitExitMonitor, _JitCopyStub\n"
+	"	.globl	_JitSyncStub, _JitEnterMonitor, _JitExitMonitor, _JitCopyStub, _JitThreadStub, _JitHashStub\n"
 
 /* C calls native code: 11 registers saved (44 bytes) + return address */
 	"_JitEnterStub:\n"
@@ -550,17 +554,21 @@ __asm__(
 	"	move.l	d1,d3\n"
 	"	lsr.l	#2,d3\n"
 	"	eor.l	d3,d2\n"
-	"	and.l	#1020,d2\n"
+	"	and.l	#4092,d2\n"
 	"	lea	_jitMethodCache,a0\n"
 	"	move.l	0(a0,d2.l),d2\n"
+	".Ljentry:\n"
 	"	beq	.Ljslow\n"
 	"	move.l	d2,a0\n"
-	"	cmp.l	(a0)+,d1\n"
-	"	bne	.Ljslow\n"
-	"	cmp.l	(a0)+,a1\n"
-	"	bne	.Ljslow\n"
-	"	move.l	(a0),a0\n"
+	"	cmp.l	(a0),d1\n"
+	"	bne	.Ljnext\n"
+	"	cmp.l	4(a0),a1\n"
+	"	bne	.Ljnext\n"
+	"	move.l	8(a0),a0\n"
 	"	bra	.Ljcall\n"
+	".Ljnext:\n"
+	"	move.l	12(a0),d2\n"
+	"	bra	.Ljentry\n"
 
 /* The direct entry of System.arraycopy's native method: needs no frame.
    Back to the native code that called the call stub */
@@ -574,6 +582,17 @@ __asm__(
 	"	tst.l	d1\n"
 	"	beq	_JitNoRoomStub\n"
 	"	lea	-20(a3),a3\n"
+	"	addq.l	#4,sp\n"
+	"	rts\n"
+
+/* The same for VMThread.currentThread() and VMSystem.identityHashCode().
+   The result goes back in D1 */
+	"_JitThreadStub:\n"
+	"	move.l	" JSTR(JIT_THREAD_JAVA) "(a6),d1\n"
+	"	addq.l	#4,sp\n"
+	"	rts\n"
+	"_JitHashStub:\n"
+	"	move.l	-(a3),d1\n"
 	"	addq.l	#4,sp\n"
 	"	rts\n"
 
@@ -619,7 +638,7 @@ __asm__(
 );
 
 static int JitCacheSlot(void *ref, void *clazz) {
-	return ((((unsigned long)ref << 1) ^ ((unsigned long)clazz >> 2)) & 1020) >> 2;
+	return ((((unsigned long)ref << 1) ^ ((unsigned long)clazz >> 2)) & 4092) >> 2;
 }
 
 /* Remembers the method a virtual or interface call found */
@@ -640,15 +659,20 @@ static void JitCacheMethod(struct MethodInfo *method, int index, struct MethodFr
 		return;
 	}
 	slot = &jitMethodCache[JitCacheSlot(ref, obj->clazz)];
-	e = *slot;
-	if((e && e->clazz == (void *)obj->clazz && e->ref == (void *)ref) || jitCacheEntries >= JIT_CACHE_ENTRIES) return;
+	for(e = *slot; e; e = e->next)
+		if(e->clazz == (void *)obj->clazz && e->ref == (void *)ref) return;
+	if(jitCacheEntries >= JIT_CACHE_ENTRIES) return;
 	e = ClassMemAlloc(sizeof(struct JitCacheEntry));
 	if(!e) return;
 	e->clazz = (void *)obj->clazz;
 	e->ref = (void *)ref;
 	e->method = newFrame->runningMethod;
-	jitCacheEntries++;
+	// (two threads can add the same method, that does no harm)
+	Forbid();
+	e->next = *slot;
 	*slot = e;
+	jitCacheEntries++;
+	Permit();
 }
 
 /* 68000: division helpers called by the generated code (divisor != 0) */
@@ -768,8 +792,11 @@ long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 	if(newMethod->flags & METHOD_FLAG_NATIVE) {
 		RunMethod(env, newMethod, newFrame);
 		// the next calls do without a frame
-		if(newMethod->address == (void *)JAmiga_java_lang_VMSystem_arraycopy && !newMethod->jitDirect && !vmProfMethods && !vmProfNatives)
-			newMethod->jitDirect = JitCopyStub;
+		if(!newMethod->jitDirect && !vmProfMethods && !vmProfNatives) {
+			if(newMethod->address == (void *)JAmiga_java_lang_VMSystem_arraycopy) newMethod->jitDirect = JitCopyStub;
+			else if(newMethod->address == (void *)JAmiga_java_lang_VMThread_currentThread) newMethod->jitDirect = JitThreadStub;
+			else if(newMethod->address == (void *)JAmiga_java_lang_VMSystem_identityHashCode) newMethod->jitDirect = JitHashStub;
+		}
 	}
 	else {
 		newFrame->flags |= METHODFRAME_FLAG_RETURN;

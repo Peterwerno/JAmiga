@@ -56,7 +56,7 @@ extern int vmProfMethods;	/* JAMIGAPROF=methods: count calls per method */
 void VmProfReportMethods(void *javaVM);
 void VmProfResetMethods(void *javaVM);	/* in gc.c */
 
-extern int vmProfSamples;	/* JAMIGAPROF=samples: see SampleAddress() */
+extern int vmProfSamples;	/* JAMIGAPROF=samples, tree: see SampleAddress() */
 void VmProfSampling(int on);
 void VmProfReportSamples(void *javaVM);
 

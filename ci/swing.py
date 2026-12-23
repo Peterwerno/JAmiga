@@ -1237,6 +1237,8 @@ patch('java/awt/AWTKeyStroke.java', [
                            extend(modifiers), released);
 """),
 ])
+# (searched from the start: what menus and text fields ask for comes first)
+COMMON = ['ESCAPE', 'ENTER', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'KP_UP', 'KP_DOWN', 'KP_LEFT', 'KP_RIGHT', 'SPACE', 'TAB']
 write('java/awt/KeyNames.java', """package java.awt;
 
 /* Made by ci/swing.py from the constants in KeyEvent */
@@ -1258,7 +1260,7 @@ final class KeyNames
     return Integer.parseInt(NAMES.substring(i, NAMES.indexOf(' ', i)));
   }
 }
-""" % ''.join(' %s=%d' % x for x in VK.items() if len(x[0]) > 1))
+""" % ''.join(' %s=%d' % (k, VK[k]) for k in COMMON + [k for k in VK if len(k) > 1 and k not in COMMON]))
 patch('javax/swing/KeyStroke.java', [
     ('    AWTKeyStroke.registerSubclass(KeyStroke.class);\n', """    AWTKeyStroke.registerFactory(new KeyStroke());
   }
@@ -1909,3 +1911,445 @@ patch('javax/swing/plaf/basic/BasicComboPopup.java', [
 patch('javax/swing/JLayeredPane.java', [
     ('    super.addImpl(comp, layerConstraint, newIdx);\n', '    super.addImpl(comp, layerConstraint, newIdx);\n    if (getPeer() != null && comp.getPeer() == null)\n      comp.addNotify();\n'),
 ])
+
+# ---------------------------------------------------------------- speed
+#
+# What a click or a key does many times over. Measured with
+# JAMIGAPROF=tree (ci/samples.py) on the example Adressen.
+
+# These only called the ones of Component
+s = read('javax/swing/JComponent.java')
+for m in ('X', 'Y', 'Width', 'Height'):
+    code = '  public int get%s()\n  {\n    return super.get%s();\n  }\n' % (m, m)
+    assert s.count(code) == 1, m
+    s = s.replace(code, '')
+write('javax/swing/JComponent.java', s)
+
+patch('javax/swing/JComponent.java', [
+    # From here up to the window, in one loop and without new objects
+    ("""    Component c = getParent();
+    if (c != null && c instanceof JComponent)
+      {
+        ((JComponent) c).computeVisibleRect(rect);
+        rect.translate(-getX(), -getY());
+        rect = SwingUtilities.computeIntersection(0, 0, getWidth(),
+                                                  getHeight(), rect);
+      }
+    else
+      rect.setRect(0, 0, getWidth(), getHeight());
+""", """    int x1 = 0, y1 = 0, x2 = getWidth(), y2 = getHeight();
+    // The upper left corner of c, seen from here
+    int x = 0, y = 0;
+    Component c = this;
+    while (true)
+      {
+        Component p = c.getParent();
+        if (! (p instanceof JComponent))
+          break;
+        x -= c.getX();
+        y -= c.getY();
+        int right = x + p.getWidth(), bottom = y + p.getHeight();
+        if (x > x1)
+          x1 = x;
+        if (y > y1)
+          y1 = y;
+        if (right < x2)
+          x2 = right;
+        if (bottom < y2)
+          y2 = bottom;
+        c = p;
+      }
+    if (x1 >= x2 || y1 >= y2)
+      x1 = y1 = x2 = y2 = 0;
+    rect.x = x1;
+    rect.y = y1;
+    rect.width = x2 - x1;
+    rect.height = y2 - y1;
+"""),
+    # The Graphics of the window, moved here in one step
+    ("""  public Graphics getGraphics()
+  {
+    return super.getGraphics();
+  }
+""", """  public Graphics getGraphics()
+  {
+    if (! isDisplayable())
+      return null;
+    int x = 0, y = 0;
+    Component c = this;
+    while (c instanceof JComponent)
+      {
+        x += c.getX();
+        y += c.getY();
+        c = c.getParent();
+      }
+    Graphics g = c == null ? null : c.getGraphics();
+    if (g != null)
+      {
+        g.translate(x, y);
+        g.setClip(0, 0, getWidth(), getHeight());
+      }
+    return g;
+  }
+"""),
+    # Only components with such bindings have to do with the KeyboardManager
+    ("""    KeyboardManager km = KeyboardManager.getManager();
+    km.clearBindingsForComp(this);
+    km.registerEntireMap((ComponentInputMap)
+                         this.getInputMap(WHEN_IN_FOCUSED_WINDOW));
+    super.addNotify();
+""", """    if (inputMap_whenInFocusedWindow != null)
+      {
+        KeyboardManager km = KeyboardManager.getManager();
+        km.clearBindingsForComp(this);
+        km.registerEntireMap(inputMap_whenInFocusedWindow);
+      }
+    enableEvents(AWTEvent.KEY_EVENT_MASK);
+    super.addNotify();
+"""),
+    ("""    KeyboardManager.getManager().clearBindingsForComp(this);
+""", """    if (inputMap_whenInFocusedWindow != null)
+      KeyboardManager.getManager().clearBindingsForComp(this);
+"""),
+    # Looking for a key needs no new empty map
+    ("        InputMap map = getInputMap(condition);\n", """        InputMap map = condition == WHEN_FOCUSED ? inputMap_whenFocused
+          : condition == WHEN_ANCESTOR_OF_FOCUSED_COMPONENT
+          ? inputMap_whenAncestorOfFocused : inputMap_whenInFocusedWindow;
+"""),
+])
+
+patch('java/awt/Component.java', [
+    ("""    newEventsOnly = true;
+    enableEventsImpl(eventsToEnable);
+""", """    newEventsOnly = true;
+    if ((eventMask & eventsToEnable) != eventsToEnable)
+      enableEventsImpl(eventsToEnable);
+"""),
+    ("""    if (! visible || peer == null)
+      return false;
+
+    return parent == null ? true : parent.isShowing();
+""", """    Component c = this;
+    // (Window has one of its own)
+    while (c.visible && c.peer != null)
+      {
+        if (c.parent == null)
+          return true;
+        c = c.parent;
+        if (c instanceof Window)
+          return c.isShowing();
+      }
+    return false;
+"""),
+])
+
+# Two regions of a component that lie far apart (the old and the new row of
+# a table) are painted one by one, and what is dirty already costs nothing
+patch('javax/swing/RepaintManager.java', [
+    ("  private HashMap dirtyComponentsWork;\n", """  private HashMap dirtyComponentsWork;
+
+  /** A second region of some of the dirtyComponents, away from the first */
+  private HashMap dirtyApart = new HashMap();
+"""),
+    ("""    if (w <= 0 || h <= 0 || !component.isShowing())
+      return;
+
+    Component parent = component.getParent();
+    
+""", """    if (w <= 0 || h <= 0)
+      return;
+    if (x < 0)
+      {
+        w += x;
+        x = 0;
+      }
+    if (y < 0)
+      {
+        h += y;
+        y = 0;
+      }
+    w = Math.min(w, component.getWidth() - x);
+    h = Math.min(h, component.getHeight() - y);
+    if (w <= 0 || h <= 0)
+      return;
+    Rectangle old = (Rectangle) dirtyComponents.get(component);
+    if (old != null && x >= old.x && y >= old.y
+        && x + w <= old.x + old.width && y + h <= old.y + old.height)
+      return;
+    if (! component.isShowing())
+      return;
+
+"""),
+    ("""        if (dirtyComponents.containsKey(component))
+          {
+            SwingUtilities.computeUnion(rectCache.x, rectCache.y,
+                                        rectCache.width, rectCache.height,
+                                   (Rectangle) dirtyComponents.get(component));
+          }
+""", """        if (old != null)
+          {
+            Rectangle apart = (Rectangle) dirtyApart.get(component);
+            if (apart != null)
+              {
+                // To the one that grows less
+                if (growth(apart, rectCache) < growth(old, rectCache))
+                  old = apart;
+              }
+            else if (growth(old, rectCache)
+                     > 2 * rectCache.width * rectCache.height)
+              {
+                synchronized (dirtyComponents)
+                  {
+                    dirtyApart.put(component, rectCache.getBounds());
+                  }
+                old = null;
+              }
+            if (old != null)
+              SwingUtilities.computeUnion(rectCache.x, rectCache.y,
+                                          rectCache.width, rectCache.height,
+                                          old);
+          }
+"""),
+    ("""    if (dirty == null)
+      dirty = new Rectangle();
+    return dirty;
+""", """    if (dirty == null)
+      dirty = new Rectangle();
+    Rectangle apart = (Rectangle) dirtyApart.get(component);
+    return apart == null ? dirty : dirty.union(apart);
+"""),
+    ("""        dirtyComponents.remove(component);
+""", """        dirtyComponents.remove(component);
+        dirtyApart.remove(component);
+"""),
+    ("""        dirtyComponentsWork = swap;
+      }
+""", """        dirtyComponentsWork = swap;
+        if (dirtyApart.size() > 0)
+          {
+            apart = dirtyApart;
+            dirtyApart = new HashMap();
+          }
+      }
+
+    // A second region counts only if nothing around the component is painted
+    if (apart != null)
+      for (Iterator i = apart.entrySet().iterator(); i.hasNext();)
+        {
+          Map.Entry e = (Map.Entry) i.next();
+          Component c = (Component) e.getKey();
+          while ((c = c.getParent()) instanceof JComponent)
+            if (dirtyComponentsWork.containsKey(c))
+              {
+                Rectangle r = (Rectangle) e.getValue();
+                SwingUtilities.computeUnion(r.x, r.y, r.width, r.height,
+                                            (Rectangle) dirtyComponentsWork
+                                            .get(e.getKey()));
+                i.remove();
+                break;
+              }
+        }
+"""),
+    ("""    // Swap dirtyRegions with dirtyRegionsWork to avoid locking.
+""", """    HashMap apart = null;
+    // Swap dirtyRegions with dirtyRegionsWork to avoid locking.
+"""),
+    ("""        comp.paintImmediately(damaged);
+      }
+""", """        comp.paintImmediately(damaged);
+        damaged = apart == null ? null : (Rectangle) apart.get(comp);
+        if (damaged != null)
+          comp.paintImmediately(damaged);
+        // A scrolled viewport only moved its old picture: what is dirty in
+        // it (the old and the new row of a table) is still to be painted
+        if (comp instanceof JViewport && ((JViewport) comp).moved)
+          for (Iterator j = dirtyComponentsWork.entrySet().iterator();
+               j.hasNext();)
+            {
+              Map.Entry e = (Map.Entry) j.next();
+              JComponent c = (JComponent) e.getKey();
+              if (SwingUtilities.isDescendingFrom(c, comp))
+                c.paintImmediately((Rectangle) e.getValue());
+            }
+      }
+"""),
+])
+end_of('javax/swing/RepaintManager.java', """
+  /** How many pixels more r has when it covers s too */
+  private static int growth(Rectangle r, Rectangle s)
+  {
+    int w = Math.max(r.x + r.width, s.x + s.width) - Math.min(r.x, s.x);
+    int h = Math.max(r.y + r.height, s.y + s.height) - Math.min(r.y, s.y);
+    return w * h - r.width * r.height;
+  }
+""")
+
+patch('javax/swing/JViewport.java', [
+    ("""  void paintBlit(Graphics g)
+  {
+""", """  void paintBlit(Graphics g)
+  {
+    moved = false;
+"""),
+    ("""    if (canBlit && isPaintRoot)
+      {
+""", """    if (canBlit && isPaintRoot)
+      {
+        moved = true;
+"""),
+])
+end_of('javax/swing/JViewport.java', """
+  /** The last paint moved the old picture and painted only the new part */
+  boolean moved;
+""")
+
+# Key bindings: menus make theirs again each time they open
+patch('javax/swing/InputMap.java', [
+    ("""    Set set = new HashSet();
+
+    if (parent != null)
+      {
+        Object[] parentKeys = parent.allKeys();
+        if (parentKeys != null)
+          set.addAll(Arrays.asList(parentKeys));
+      }
+""", """    KeyStroke[] parentKeys = parent == null ? null : parent.allKeys();
+    if (inputMap == null || inputMap.size() == 0)
+      return parentKeys;
+    if (parentKeys == null)
+      return keys();
+
+    Set set = new HashSet();
+    set.addAll(Arrays.asList(parentKeys));
+"""),
+])
+
+patch('javax/swing/KeyboardManager.java', [
+    ("""    Enumeration keys = keyToComponent.keys();
+    Object temp;
+
+    // Iterate through the keys and remove any key whose value is comp
+    while (keys.hasMoreElements())
+      {
+        temp = keys.nextElement();
+        if (comp == (JComponent)keyToComponent.get(temp))
+          keyToComponent.remove(temp);          
+      }
+""", """    for (Iterator i = keyToComponent.values().iterator(); i.hasNext();)
+      if (i.next() == comp)
+        i.remove();
+"""),
+    ("""    KeyStroke[] keys = map.allKeys();
+    if (keys == null)
+      return;
+""", ""),
+    ("""    for (int i = 0; i < keys.length; i++)
+      keyToComponent.put(keys[i], comp);
+""", """    for (InputMap m = map; m != null; m = m.getParent())
+      {
+        KeyStroke[] keys = m.keys();
+        for (int i = 0; keys != null && i < keys.length; i++)
+          keyToComponent.put(keys[i], comp);
+      }
+"""),
+    ("""    Enumeration keys = keyToComponent.keys();
+    JComponent target""", "    JComponent target"),
+    ("import java.util.Enumeration;\n", ""),
+    ("import java.util.Hashtable;\n", "import java.util.Hashtable;\nimport java.util.Iterator;\n"),
+])
+
+patch('javax/swing/plaf/basic/BasicPopupMenuUI.java', [
+    ("""    InputMap inputMap = LookAndFeel.makeComponentInputMap(popupMenu, bindings);
+""", """    if (keys == null || keysFrom != bindings)
+      {
+        keys = LookAndFeel.makeComponentInputMap(popupMenu, bindings);
+        keysFrom = bindings;
+      }
+    InputMap inputMap = keys;
+"""),
+])
+end_of('javax/swing/plaf/basic/BasicPopupMenuUI.java', """
+  /** What installKeyboardActionsImpl() made the last time, and from what */
+  private InputMap keys;
+  private Object[] keysFrom;
+""")
+
+s = read('javax/swing/KeyStroke.java')
+a = s.index('  public static KeyStroke getKeyStroke(String str)')
+b = s.index('  {\n', a) + 4
+s = s[:b] + """    KeyStroke known = str == null ? null : (KeyStroke) strokes.get(str);
+    if (known == null)
+      {
+        known = parse(str);
+        if (known != null)
+          strokes.put(str, known);
+      }
+    return known;
+  }
+
+  /** What getKeyStroke(String) returned: each menu asks for the same ones */
+  private static final java.util.Hashtable strokes = new java.util.Hashtable();
+
+  private static KeyStroke parse(String str)
+  {
+""" + s[b:]
+write('javax/swing/KeyStroke.java', s)
+
+# Only the thumb moves
+patch('javax/swing/plaf/basic/BasicScrollBarUI.java', [
+    ("""      calculatePreferredSize();
+      updateThumbRect();
+      scrollbar.repaint();
+""", """      Rectangle t = thumbRect;
+      int x = t.x, y = t.y, right = x + t.width, bottom = y + t.height;
+      updateThumbRect();
+      if (x == t.x && y == t.y && right == x + t.width
+          && bottom == y + t.height)
+        return;
+      x = Math.min(x, t.x);
+      y = Math.min(y, t.y);
+      scrollbar.repaint(x, y, Math.max(right, t.x + t.width) - x,
+                        Math.max(bottom, t.y + t.height) - y);
+"""),
+])
+
+# A new text of the same size changes no layout
+s = read('javax/swing/text/PlainView.java')
+s, n = re.subn(r'( +)preferenceChanged\(null, maxLineLength != oldMaxLength, (linesAdded|true|false)\);',
+               lambda m: m.group(0) if m.group(2) == 'true' else
+               '%sif (maxLineLength != oldMaxLength%s)\n%s  preferenceChanged(null, maxLineLength != oldMaxLength, %s);'
+               % (m.group(1), ' || linesAdded' if m.group(2) == 'linesAdded' else '', m.group(1), m.group(2)), s)
+assert n == 3
+write('javax/swing/text/PlainView.java', s)
+
+patch('javax/swing/JLabel.java', [
+    ("      setDisplayedMnemonicIndex(text.toUpperCase().indexOf(displayedMnemonic));\n",
+     """      setDisplayedMnemonicIndex(displayedMnemonic == 0 ? -1
+        : text.toUpperCase().indexOf(displayedMnemonic));
+"""),
+])
+
+# Asked for each time something is painted
+s = read('javax/swing/JLayeredPane.java')
+a = s.index('    int numChildren = getComponentCount();\n', s.index('  public boolean isOptimizedDrawingEnabled()'))
+b = s.index('    return result;\n', a) + len('    return result;\n')
+s = s[:a] + """    for (int i = getComponentCount() - 1; i > 0; i--)
+      {
+        Component a = getComponent(i);
+        if (! a.isVisible())
+          continue;
+        int x = a.getX(), y = a.getY(), w = a.getWidth(), h = a.getHeight();
+        if (w <= 0 || h <= 0)
+          continue;
+        for (int j = i - 1; j >= 0; j--)
+          {
+            Component c = getComponent(j);
+            if (c.isVisible() && c.getWidth() > 0 && c.getHeight() > 0
+                && c.getX() < x + w && x < c.getX() + c.getWidth()
+                && c.getY() < y + h && y < c.getY() + c.getHeight())
+              return false;
+          }
+      }
+    return true;
+""" + s[b:]
+write('javax/swing/JLayeredPane.java', s)
