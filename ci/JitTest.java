@@ -141,6 +141,35 @@ public class JitTest {
     static int endless(int n) { depth = n; return endless(n + 1) + 1; }
     static int overflow() { try { return endless(0); } catch (StackOverflowError e) { return depth > 50 ? 1 : 0; } }
 
+    // --- a call that sees many classes, and native methods called directly
+    static class E extends A { int area(int f) { return f + 1; } }
+    static class F extends B { int area(int f) { return f + 2; } }
+    static class G extends Shape { int area(int f) { return f + 3; } }
+    static class H extends G { }
+    static class I extends H { int area(int f) { return twice(f) == 0 ? 0 : 4; } int twice(int f) { return f; } }
+
+    static long manyClasses() {
+        Shape[] s = { new A(), new B(), new C(), new D(), new E(), new F(), new G(), new H(), new I() };
+        long l = 0;
+        for (int i = 0; i < 3000; i++) {
+            int n = (i * 7 + i / 9) % s.length;
+            l = l * 3 + s[n].area(i) + (n + 1) * s[n].twice(i & 15);
+            l ^= l >>> 20;
+        }
+        return l;
+    }
+
+    static int directNatives(Object o) {
+        int wrong = 0, hash = System.identityHashCode(o);
+        Thread t = Thread.currentThread();
+        for (int i = 0; i < 500; i++) {
+            if (System.identityHashCode(o) != hash || o.hashCode() != hash) wrong++;
+            if (System.identityHashCode(null) != 0) wrong++;
+            if (Thread.currentThread() != t || i + System.identityHashCode(o) - i != hash) wrong++;
+        }
+        return wrong;
+    }
+
     public static void main(String[] args) {
         long l = 0;
         double d = 0;
@@ -154,6 +183,14 @@ public class JitTest {
         check("mutual recursion", k, 30);
         check("long recursion", fibl(18), 2584);
         check("nested calls", ack(2, 9), 21);
+        l = manyClasses();
+        check("many classes", l, -1885520238850916243L);
+        check("direct native methods", directNatives(new Object()), 0);
+        final int[] other = { 1 };
+        Thread th = new Thread() { public void run() { other[0] = Thread.currentThread() == this ? directNatives(this) : 2; } };
+        th.start();
+        try { th.join(); } catch (InterruptedException e) { }
+        check("direct native methods in a thread", other[0], 0);
 
         Shape[] s = { new A(), new B(), new C(), new D() };
         for (i = k = 0; i < 400; i++) k += s[i & 3].twice(i) + s[(i >> 4) & 3].area(3);

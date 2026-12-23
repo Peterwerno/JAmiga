@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adds up the output of a run with JAMIGAPROF=samples.
+"""Adds up the output of a run with JAMIGAPROF=samples or JAMIGAPROF=tree.
 
 Usage: ci/samples.py <program output> <out/java.syms> [lines per table]
 Prints the shares of the tasks, of the VM's C functions (other code: the
@@ -18,7 +18,7 @@ for line in open(sys.argv[2]):
         syms.append((int(f[0], 16), f[2].lstrip("_")))
 syms.sort()
 end = max(a for a, _ in syms) + 4096
-tasks, methods, rom, samples = {}, {}, [], []
+tasks, methods, rom, samples, chains = {}, {}, [], [], []
 base = 0
 for line in lines:
     f = line.split(" ", 2)
@@ -30,6 +30,8 @@ for line in lines:
         rom.append((int(f[1], 16), f[2]))
     elif f[0] == "s" and len(line.split()) == 6:
         samples.append((f[1], *f[2].split()))
+    elif f[0] == "c":
+        chains.append(line.split()[1:])
     elif f[0] == "method":
         methods[f[1]] = f[2]
 rom.sort()
@@ -68,3 +70,27 @@ table("C functions; ROM modules and libraries with the function that called them
       collections.Counter(place(s[1], s[2]) for s in threads))
 table("Java methods (the method running, or calling C code) and their callers",
       collections.Counter(java(s[3], s[4]) for s in threads))
+
+if chains:
+    # Whole call chains: how much time was spent in and below each method,
+    # and a tree of the ones that took at least 1.5 %
+    below, tree = collections.Counter(), collections.Counter()
+    for s, c in zip(samples, chains):
+        if s[0] not in tasks or s[3] == "0":
+            continue
+        path = [methods.get(m, "-").replace("java/awt/", "").replace("javax/swing/", "")
+                for m in [s[3], s[4]] + c if m != "0"][::-1]
+        below.update(set(path))
+        for i in range(len(path)):
+            tree[tuple(path[:i + 1])] += 1
+    table("Java methods with everything they call", below)
+    print("\nTree")
+
+    def show(path, indent):
+        kids = [p for p in tree if len(p) == len(path) + 1 and p[:-1] == path]
+        for p in sorted(kids, key=lambda p: -tree[p]):
+            if tree[p] * 1000 >= 15 * len(samples):
+                print("%s%5.1f %s" % (" " * indent, 100.0 * tree[p] / len(samples), p[-1]))
+                show(p, indent + 1)
+
+    show((), 0)
