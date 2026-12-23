@@ -24,7 +24,7 @@
 
 /*
  * This method collects the native methods that are in the package
- * org.jamiga.intuition
+ * de.jamiga.intuition
  */
 
 #include "config.h"
@@ -53,16 +53,16 @@
 #include "SDI_lib.h"
 #include "SDI_stdarg.h"
 
-#include "org_jamiga_int_Window.h"
-#include "org_jamiga_int_Screen.h"
-#include "org_jamiga_int_RastPort.h"
-#include "org_jamiga_int_ViewPort.h"
-#include "org_jamiga_int_Gadget.h"
-#include "org_jamiga_int_Menu.h"
-#include "org_jamiga_int_Font.h"
-#include "org_jamiga_int_FileReq.h"
-#include "org_jamiga_int_BitMap.h"
-#include "org_jamiga_int_Clip.h"
+#include "de_jamiga_int_Window.h"
+#include "de_jamiga_int_Screen.h"
+#include "de_jamiga_int_RastPort.h"
+#include "de_jamiga_int_ViewPort.h"
+#include "de_jamiga_int_Gadget.h"
+#include "de_jamiga_int_Menu.h"
+#include "de_jamiga_int_Font.h"
+#include "de_jamiga_int_FileReq.h"
+#include "de_jamiga_int_BitMap.h"
+#include "de_jamiga_int_Clip.h"
 
 #define VERSION		1
 #define REVISION		0
@@ -463,666 +463,666 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 }
 
 static struct JNINativeMethod vmNativeMethodList[] = {
-/* Native methods of org.jamiga.intuition.Window */
+/* Native methods of de.jamiga.intuition.Window */
     {
-	"org/jamiga/intuition/Window",
+	"de/jamiga/intuition/Window",
 	"openWindow",
 	"()I",
-	&Java_org_jamiga_intuition_Window_openWindow,
+	&Java_de_jamiga_intuition_Window_openWindow,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "closeWindow",
         "(I)V",
-        &Java_org_jamiga_intuition_Window_closeWindow,
+        &Java_de_jamiga_intuition_Window_closeWindow,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "getMessagePort",
-        "(I)Lorg/jamiga/msg/MessagePort;",
-        &Java_org_jamiga_intuition_Window_getMessagePort,
+        "(I)Lde/jamiga/msg/MessagePort;",
+        &Java_de_jamiga_intuition_Window_getMessagePort,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeSetMessagePort",
-        "(ILorg/jamiga/msg/MessagePort;)V",
-        &Java_org_jamiga_intuition_Window_nativeSetMessagePort,
+        "(ILde/jamiga/msg/MessagePort;)V",
+        &Java_de_jamiga_intuition_Window_nativeSetMessagePort,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeGetRastPort",
-        "(I)Lorg/jamiga/intuition/RastPort;",
-        &Java_org_jamiga_intuition_Window_nativeGetRastPort,
+        "(I)Lde/jamiga/intuition/RastPort;",
+        &Java_de_jamiga_intuition_Window_nativeGetRastPort,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeGetViewPort",
-        "(I)Lorg/jamiga/intuition/ViewPort;",
-        &Java_org_jamiga_intuition_Window_nativeGetViewPort,
+        "(I)Lde/jamiga/intuition/ViewPort;",
+        &Java_de_jamiga_intuition_Window_nativeGetViewPort,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeSetEvents",
         "(II)V",
-        &Java_org_jamiga_intuition_Window_nativeSetEvents,
+        &Java_de_jamiga_intuition_Window_nativeSetEvents,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeUpdateCoordinates",
         "(I)V",
-        &Java_org_jamiga_intuition_Window_nativeUpdateCoordinates,
+        &Java_de_jamiga_intuition_Window_nativeUpdateCoordinates,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeBeginRefresh",
         "(I)V",
-        &Java_org_jamiga_intuition_Window_nativeBeginRefresh,
+        &Java_de_jamiga_intuition_Window_nativeBeginRefresh,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeEndRefresh",
         "(I)V",
-        &Java_org_jamiga_intuition_Window_nativeEndRefresh,
+        &Java_de_jamiga_intuition_Window_nativeEndRefresh,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeToFront",
         "(I)V",
-        &Java_org_jamiga_intuition_Window_nativeToFront,
+        &Java_de_jamiga_intuition_Window_nativeToFront,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeToBack",
         "(I)V",
-        &Java_org_jamiga_intuition_Window_nativeToBack,
+        &Java_de_jamiga_intuition_Window_nativeToBack,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeSetWindowSize",
         "(IIIII)V",
-        &Java_org_jamiga_intuition_Window_nativeSetWindowSize,
+        &Java_de_jamiga_intuition_Window_nativeSetWindowSize,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeAddGadget",
         "(II)V",
-        &Java_org_jamiga_intuition_Window_nativeAddGadget,
+        &Java_de_jamiga_intuition_Window_nativeAddGadget,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeRemoveGadget",
         "(II)V",
-        &Java_org_jamiga_intuition_Window_nativeRemoveGadget,
+        &Java_de_jamiga_intuition_Window_nativeRemoveGadget,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeSetWindowLimits",
         "(IIIII)V",
-        &Java_org_jamiga_intuition_Window_nativeSetWindowLimits,
+        &Java_de_jamiga_intuition_Window_nativeSetWindowLimits,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeSetTitle",
         "(IILjava/lang/String;)I",
-        &Java_org_jamiga_intuition_Window_nativeSetTitle,
+        &Java_de_jamiga_intuition_Window_nativeSetTitle,
         0
     },
 
-/* Native methods of org.jamiga.intuition.Screen */
+/* Native methods of de.jamiga.intuition.Screen */
     {
-        "org/jamiga/intuition/Screen",
+        "de/jamiga/intuition/Screen",
         "obtainWorkbenchScreen",
         "()V",
-        &Java_org_jamiga_intuition_Screen_obtainWorkbenchScreen,
+        &Java_de_jamiga_intuition_Screen_obtainWorkbenchScreen,
         0
     },
     {
-        "org/jamiga/intuition/Screen",
+        "de/jamiga/intuition/Screen",
         "openScreen",
         "()I",
-        &Java_org_jamiga_intuition_Screen_openScreen,
+        &Java_de_jamiga_intuition_Screen_openScreen,
         0
     },
     {
-        "org/jamiga/intuition/Screen",
+        "de/jamiga/intuition/Screen",
         "closeScreen",
         "(I)V",
-        &Java_org_jamiga_intuition_Screen_closeScreen,
+        &Java_de_jamiga_intuition_Screen_closeScreen,
         0
     },
     {
-        "org/jamiga/intuition/Screen",
+        "de/jamiga/intuition/Screen",
         "nativeGetRastPort",
-        "(I)Lorg/jamiga/intuition/RastPort;",
-        &Java_org_jamiga_intuition_Screen_nativeGetRastPort,
+        "(I)Lde/jamiga/intuition/RastPort;",
+        &Java_de_jamiga_intuition_Screen_nativeGetRastPort,
         0
     },
     {
-        "org/jamiga/intuition/Screen",
+        "de/jamiga/intuition/Screen",
         "nativeGetViewPort",
-        "(I)Lorg/jamiga/intuition/ViewPort;",
-        &Java_org_jamiga_intuition_Screen_nativeGetViewPort,
+        "(I)Lde/jamiga/intuition/ViewPort;",
+        &Java_de_jamiga_intuition_Screen_nativeGetViewPort,
         0
     },
     {
-        "org/jamiga/intuition/Screen",
+        "de/jamiga/intuition/Screen",
         "nativeDisplayBeep",
         "(I)V",
-        &Java_org_jamiga_intuition_Screen_nativeDisplayBeep,
+        &Java_de_jamiga_intuition_Screen_nativeDisplayBeep,
         0
     },
     {
-        "org/jamiga/intuition/Screen",
+        "de/jamiga/intuition/Screen",
         "nativeGetVisualInfo",
         "(I)I",
-        &Java_org_jamiga_intuition_Screen_nativeGetVisualInfo,
+        &Java_de_jamiga_intuition_Screen_nativeGetVisualInfo,
         0
     },
     {
-        "org/jamiga/intuition/Screen",
+        "de/jamiga/intuition/Screen",
         "nativeFreeVisualInfo",
         "(I)V",
-        &Java_org_jamiga_intuition_Screen_nativeFreeVisualInfo,
+        &Java_de_jamiga_intuition_Screen_nativeFreeVisualInfo,
         0
     },
 
-/* Native methods of org.jamiga.intuition.RastPort */
+/* Native methods of de.jamiga.intuition.RastPort */
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeSetColor",
         "(II)V",
-        &Java_org_jamiga_intuition_RastPort_nativeSetColor,
+        &Java_de_jamiga_intuition_RastPort_nativeSetColor,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeMove",
         "(III)V",
-        &Java_org_jamiga_intuition_RastPort_nativeMove,
+        &Java_de_jamiga_intuition_RastPort_nativeMove,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeDraw",
         "(III)V",
-        &Java_org_jamiga_intuition_RastPort_nativeDraw,
+        &Java_de_jamiga_intuition_RastPort_nativeDraw,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativePolyDraw",
         "(I[II)V",
-        &Java_org_jamiga_intuition_RastPort_nativePolyDraw,
+        &Java_de_jamiga_intuition_RastPort_nativePolyDraw,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeEraseRect",
         "(IIIII)V",
-        &Java_org_jamiga_intuition_RastPort_nativeEraseRect,
+        &Java_de_jamiga_intuition_RastPort_nativeEraseRect,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeFlood",
         "(III)V",
-        &Java_org_jamiga_intuition_RastPort_nativeFlood,
+        &Java_de_jamiga_intuition_RastPort_nativeFlood,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeRectFill",
         "(IIIII)V",
-        &Java_org_jamiga_intuition_RastPort_nativeRectFill,
+        &Java_de_jamiga_intuition_RastPort_nativeRectFill,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeDrawEllipse",
         "(IIIII)V",
-        &Java_org_jamiga_intuition_RastPort_nativeDrawEllipse,
+        &Java_de_jamiga_intuition_RastPort_nativeDrawEllipse,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeDrawString",
         "(ILjava/lang/String;II)V",
-        &Java_org_jamiga_intuition_RastPort_nativeDrawString,
+        &Java_de_jamiga_intuition_RastPort_nativeDrawString,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeSetXor",
         "(II)V",
-        &Java_org_jamiga_intuition_RastPort_nativeSetXor,
+        &Java_de_jamiga_intuition_RastPort_nativeSetXor,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeDrawStyled",
         "(IIILjava/lang/String;II)V",
-        &Java_org_jamiga_intuition_RastPort_nativeDrawStyled,
+        &Java_de_jamiga_intuition_RastPort_nativeDrawStyled,
         0
     },
     {
-        "org/jamiga/intuition/Font",
+        "de/jamiga/intuition/Font",
         "nativeGetStyle",
         "(I)I",
-        &Java_org_jamiga_intuition_Font_nativeGetStyle,
+        &Java_de_jamiga_intuition_Font_nativeGetStyle,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeSetFont",
         "(II)V",
-        &Java_org_jamiga_intuition_RastPort_nativeSetFont,
+        &Java_de_jamiga_intuition_RastPort_nativeSetFont,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeReleaseAreaBuffer",
         "(I)V",
-        &Java_org_jamiga_intuition_RastPort_nativeReleaseAreaBuffer,
+        &Java_de_jamiga_intuition_RastPort_nativeReleaseAreaBuffer,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeAreaInit",
         "(II)I",
-        &Java_org_jamiga_intuition_RastPort_nativeAreaInit,
+        &Java_de_jamiga_intuition_RastPort_nativeAreaInit,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeAreaMove",
         "(III)V",
-        &Java_org_jamiga_intuition_RastPort_nativeAreaMove,
+        &Java_de_jamiga_intuition_RastPort_nativeAreaMove,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeAreaDraw",
         "(III)V",
-        &Java_org_jamiga_intuition_RastPort_nativeAreaDraw,
+        &Java_de_jamiga_intuition_RastPort_nativeAreaDraw,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeAreaEllipse",
         "(IIIII)V",
-        &Java_org_jamiga_intuition_RastPort_nativeAreaEllipse,
+        &Java_de_jamiga_intuition_RastPort_nativeAreaEllipse,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeAreaEnd",
         "(I)V",
-        &Java_org_jamiga_intuition_RastPort_nativeAreaEnd,
+        &Java_de_jamiga_intuition_RastPort_nativeAreaEnd,
         0
     },
 
-/* Native methods of org.jamiga.intuition.ViewPort */
+/* Native methods of de.jamiga.intuition.ViewPort */
     {
-        "org/jamiga/intuition/ViewPort",
+        "de/jamiga/intuition/ViewPort",
         "nativeGetPen",
-        "(IIII)Lorg/jamiga/intuition/Pen;",
-        &Java_org_jamiga_intuition_ViewPort_nativeGetPen,
+        "(IIII)Lde/jamiga/intuition/Pen;",
+        &Java_de_jamiga_intuition_ViewPort_nativeGetPen,
         0
     },
 
-/* Native methods of org.jamiga.intuition.Gadget */
+/* Native methods of de.jamiga.intuition.Gadget */
     {
-        "org/jamiga/intuition/Gadget",
+        "de/jamiga/intuition/Gadget",
         "nativeCreateGadget",
         "(II)I",
-        &Java_org_jamiga_intuition_Gadget_nativeCreateGadget,
+        &Java_de_jamiga_intuition_Gadget_nativeCreateGadget,
         0
     },
     {
-        "org/jamiga/intuition/Gadget",
+        "de/jamiga/intuition/Gadget",
         "nativeDeleteGadget",
         "(I)V",
-        &Java_org_jamiga_intuition_Gadget_nativeDeleteGadget,
+        &Java_de_jamiga_intuition_Gadget_nativeDeleteGadget,
         0
     },
     {
-        "org/jamiga/intuition/Gadget",
+        "de/jamiga/intuition/Gadget",
         "nativeDisable",
         "(II)V",
-        &Java_org_jamiga_intuition_Gadget_nativeDisable,
+        &Java_de_jamiga_intuition_Gadget_nativeDisable,
         0
     },
     {
-        "org/jamiga/intuition/Gadget",
+        "de/jamiga/intuition/Gadget",
         "nativeEnable",
         "(II)V",
-        &Java_org_jamiga_intuition_Gadget_nativeEnable,
+        &Java_de_jamiga_intuition_Gadget_nativeEnable,
         0
     },
 
-/* Native methods of org.jamiga.intuition.Menu */
+/* Native methods of de.jamiga.intuition.Menu */
     {
-        "org/jamiga/intuition/Menu",
+        "de/jamiga/intuition/Menu",
         "nativeShowMenu",
         "(II)I",
-        &Java_org_jamiga_intuition_Menu_nativeShowMenu,
+        &Java_de_jamiga_intuition_Menu_nativeShowMenu,
         0
     },
     {
-        "org/jamiga/intuition/Menu",
+        "de/jamiga/intuition/Menu",
         "nativeRemoveMenu",
         "(II)V",
-        &Java_org_jamiga_intuition_Menu_nativeRemoveMenu,
+        &Java_de_jamiga_intuition_Menu_nativeRemoveMenu,
         0
     },
 
-/* Native methods of org.jamiga.intuition.Font */
+/* Native methods of de.jamiga.intuition.Font */
     {
-        "org/jamiga/intuition/Font",
+        "de/jamiga/intuition/Font",
         "nativeGetAvailableFonts",
-        "(I)[Lorg/jamiga/intuition/Font;",
-        &Java_org_jamiga_intuition_Font_nativeGetAvailableFonts,
+        "(I)[Lde/jamiga/intuition/Font;",
+        &Java_de_jamiga_intuition_Font_nativeGetAvailableFonts,
         0
     },
     {
-        "org/jamiga/intuition/Font",
+        "de/jamiga/intuition/Font",
         "nativeOpenFont",
         "(Ljava/lang/String;III)I",
-        &Java_org_jamiga_intuition_Font_nativeOpenFont,
+        &Java_de_jamiga_intuition_Font_nativeOpenFont,
         0
     },
     {
-        "org/jamiga/intuition/Font",
+        "de/jamiga/intuition/Font",
         "nativeOpenDiskFont",
         "(Ljava/lang/String;III)I",
-        &Java_org_jamiga_intuition_Font_nativeOpenDiskFont,
+        &Java_de_jamiga_intuition_Font_nativeOpenDiskFont,
         0
     },
     {
-        "org/jamiga/intuition/Font",
+        "de/jamiga/intuition/Font",
         "nativeCloseFont",
         "(I)V",
-        &Java_org_jamiga_intuition_Font_nativeCloseFont,
+        &Java_de_jamiga_intuition_Font_nativeCloseFont,
         0
     },
 
 /* AWT controls, menus: clipping, ghosting, font sizes, pens */
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeActivate",
         "(I)V",
-        &Java_org_jamiga_intuition_Window_nativeActivate,
+        &Java_de_jamiga_intuition_Window_nativeActivate,
         0
     },
     {
-        "org/jamiga/intuition/Menu",
+        "de/jamiga/intuition/Menu",
         "nativeSetItem",
         "(IIIZZ)V",
-        &Java_org_jamiga_intuition_Menu_nativeSetItem,
+        &Java_de_jamiga_intuition_Menu_nativeSetItem,
         0
     },
     {
-        "org/jamiga/intuition/Menu",
+        "de/jamiga/intuition/Menu",
         "nativeNextSelect",
         "(II)I",
-        &Java_org_jamiga_intuition_Menu_nativeNextSelect,
+        &Java_de_jamiga_intuition_Menu_nativeNextSelect,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeSetClip",
         "(IIIII)V",
-        &Java_org_jamiga_intuition_RastPort_nativeSetClip,
+        &Java_de_jamiga_intuition_RastPort_nativeSetClip,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeScroll",
         "(IIIIIII)V",
-        &Java_org_jamiga_intuition_RastPort_nativeScroll,
+        &Java_de_jamiga_intuition_RastPort_nativeScroll,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativePaint",
         "(I[II[Ljava/lang/String;)V",
-        &Java_org_jamiga_intuition_RastPort_nativePaint,
+        &Java_de_jamiga_intuition_RastPort_nativePaint,
         0
     },
     {
-        "org/jamiga/intuition/Font",
+        "de/jamiga/intuition/Font",
         "nativeMetrics",
         "(I[I)V",
-        &Java_org_jamiga_intuition_Font_nativeMetrics,
+        &Java_de_jamiga_intuition_Font_nativeMetrics,
         0
     },
     {
-        "org/jamiga/intuition/Screen",
+        "de/jamiga/intuition/Screen",
         "nativeGetDrawPens",
         "(I[I)V",
-        &Java_org_jamiga_intuition_Screen_nativeGetDrawPens,
+        &Java_de_jamiga_intuition_Screen_nativeGetDrawPens,
         0
     },
     {
-        "org/jamiga/intuition/Screen",
+        "de/jamiga/intuition/Screen",
         "nativeGetBorders",
         "(I[I)V",
-        &Java_org_jamiga_intuition_Screen_nativeGetBorders,
+        &Java_de_jamiga_intuition_Screen_nativeGetBorders,
         0
     },
 
 /* File requester, popup menus */
     {
-        "org/jamiga/intuition/FileRequester",
+        "de/jamiga/intuition/FileRequester",
         "nativeCreate",
         "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZII)I",
-        &Java_org_jamiga_intuition_FileRequester_nativeCreate,
+        &Java_de_jamiga_intuition_FileRequester_nativeCreate,
         0
     },
     {
-        "org/jamiga/intuition/FileRequester",
+        "de/jamiga/intuition/FileRequester",
         "nativeRequest",
         "(I)Z",
-        &Java_org_jamiga_intuition_FileRequester_nativeRequest,
+        &Java_de_jamiga_intuition_FileRequester_nativeRequest,
         0
     },
     {
-        "org/jamiga/intuition/FileRequester",
+        "de/jamiga/intuition/FileRequester",
         "nativeResult",
         "(IZ)Ljava/lang/String;",
-        &Java_org_jamiga_intuition_FileRequester_nativeResult,
+        &Java_de_jamiga_intuition_FileRequester_nativeResult,
         0
     },
     {
-        "org/jamiga/intuition/FileRequester",
+        "de/jamiga/intuition/FileRequester",
         "nativeAbort",
         "(I)V",
-        &Java_org_jamiga_intuition_FileRequester_nativeAbort,
+        &Java_de_jamiga_intuition_FileRequester_nativeAbort,
         0
     },
     {
-        "org/jamiga/intuition/FileRequester",
+        "de/jamiga/intuition/FileRequester",
         "nativeFree",
         "(I)V",
-        &Java_org_jamiga_intuition_FileRequester_nativeFree,
+        &Java_de_jamiga_intuition_FileRequester_nativeFree,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeSharePort",
         "(III)V",
-        &Java_org_jamiga_intuition_Window_nativeSharePort,
+        &Java_de_jamiga_intuition_Window_nativeSharePort,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeUnsharePort",
         "(I)V",
-        &Java_org_jamiga_intuition_Window_nativeUnsharePort,
+        &Java_de_jamiga_intuition_Window_nativeUnsharePort,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeCreatePointer",
         "([I)I",
-        &Java_org_jamiga_intuition_Window_nativeCreatePointer,
+        &Java_de_jamiga_intuition_Window_nativeCreatePointer,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeSetPointer",
         "(IIIII)V",
-        &Java_org_jamiga_intuition_Window_nativeSetPointer,
+        &Java_de_jamiga_intuition_Window_nativeSetPointer,
         0
     },
     {
-        "org/jamiga/intuition/Window",
+        "de/jamiga/intuition/Window",
         "nativeTrapRightButton",
         "(IZ)V",
-        &Java_org_jamiga_intuition_Window_nativeTrapRightButton,
+        &Java_de_jamiga_intuition_Window_nativeTrapRightButton,
         0
     },
     {
-        "org/jamiga/intuition/RastPort",
+        "de/jamiga/intuition/RastPort",
         "nativeCopy",
         "(IIIIIII)V",
-        &Java_org_jamiga_intuition_RastPort_nativeCopy,
+        &Java_de_jamiga_intuition_RastPort_nativeCopy,
         0
     },
-/* Native methods of org.jamiga.intuition.BitMap and Clip */
+/* Native methods of de.jamiga.intuition.BitMap and Clip */
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeCreate",
         "(II)I",
-        &Java_org_jamiga_intuition_BitMap_nativeCreate,
+        &Java_de_jamiga_intuition_BitMap_nativeCreate,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeCreateOffscreen",
         "(IIZ)I",
-        &Java_org_jamiga_intuition_BitMap_nativeCreateOffscreen,
+        &Java_de_jamiga_intuition_BitMap_nativeCreateOffscreen,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeFree",
         "(I)V",
-        &Java_org_jamiga_intuition_BitMap_nativeFree,
+        &Java_de_jamiga_intuition_BitMap_nativeFree,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeRastPort",
         "(IZ)I",
-        &Java_org_jamiga_intuition_BitMap_nativeRastPort,
+        &Java_de_jamiga_intuition_BitMap_nativeRastPort,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeSize",
         "([BI[I)Z",
-        &Java_org_jamiga_intuition_BitMap_nativeSize,
+        &Java_de_jamiga_intuition_BitMap_nativeSize,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeDecode",
         "(I[BIZ)I",
-        &Java_org_jamiga_intuition_BitMap_nativeDecode,
+        &Java_de_jamiga_intuition_BitMap_nativeDecode,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeDecodePixels",
         "([BI[III)Z",
-        &Java_org_jamiga_intuition_BitMap_nativeDecodePixels,
+        &Java_de_jamiga_intuition_BitMap_nativeDecodePixels,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeStart",
         "(IIIZ)Z",
-        &Java_org_jamiga_intuition_BitMap_nativeStart,
+        &Java_de_jamiga_intuition_BitMap_nativeStart,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeFinish",
         "(I)V",
-        &Java_org_jamiga_intuition_BitMap_nativeFinish,
+        &Java_de_jamiga_intuition_BitMap_nativeFinish,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativePixels",
         "(IIIII[I[B[III)V",
-        &Java_org_jamiga_intuition_BitMap_nativePixels,
+        &Java_de_jamiga_intuition_BitMap_nativePixels,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeDraw",
         "(IIIIIIIIZ)V",
-        &Java_org_jamiga_intuition_BitMap_nativeDraw,
+        &Java_de_jamiga_intuition_BitMap_nativeDraw,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeDrawScaled",
         "(II[IZ)V",
-        &Java_org_jamiga_intuition_BitMap_nativeDrawScaled,
+        &Java_de_jamiga_intuition_BitMap_nativeDrawScaled,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeGetPixels",
         "(I[I)Z",
-        &Java_org_jamiga_intuition_BitMap_nativeGetPixels,
+        &Java_de_jamiga_intuition_BitMap_nativeGetPixels,
         0
     },
     {
-        "org/jamiga/intuition/BitMap",
+        "de/jamiga/intuition/BitMap",
         "nativeScreenColours",
         "([I)I",
-        &Java_org_jamiga_intuition_BitMap_nativeScreenColours,
+        &Java_de_jamiga_intuition_BitMap_nativeScreenColours,
         0
     },
     {
-        "org/jamiga/intuition/Clip",
+        "de/jamiga/intuition/Clip",
         "nativeWrite",
         "(Ljava/lang/String;)I",
-        &Java_org_jamiga_intuition_Clip_nativeWrite,
+        &Java_de_jamiga_intuition_Clip_nativeWrite,
         0
     },
     {
-        "org/jamiga/intuition/Clip",
+        "de/jamiga/intuition/Clip",
         "nativeCurrent",
         "()I",
-        &Java_org_jamiga_intuition_Clip_nativeCurrent,
+        &Java_de_jamiga_intuition_Clip_nativeCurrent,
         0
     },
     {
-        "org/jamiga/intuition/Clip",
+        "de/jamiga/intuition/Clip",
         "nativeRead",
         "()Ljava/lang/String;",
-        &Java_org_jamiga_intuition_Clip_nativeRead,
+        &Java_de_jamiga_intuition_Clip_nativeRead,
         0
     },
 };

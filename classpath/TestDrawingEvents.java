@@ -4,8 +4,8 @@
  * Created on 26. Februar 2005, 11:30
  */
 
-import org.jamiga.intuition.*;
-import org.jamiga.msg.*;
+import de.jamiga.intuition.*;
+import de.jamiga.msg.*;
 
 /**
  *

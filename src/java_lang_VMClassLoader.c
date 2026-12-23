@@ -129,7 +129,7 @@ void JAmiga_java_lang_VMClassLoader_getPrimitiveClass(JNIEnv *env, struct Method
  * class path in JAmiga). Used for ClassLoader.getResource() URLs, see
  * gnu.java.net.protocol.jres.Handler.
  *
- * Class:   org.jamiga.io.Resources
+ * Class:   de.jamiga.io.Resources
  * Method:  read
  * Type:    (Ljava/lang/String;)[B
  * STATICMETHOD
@@ -137,7 +137,7 @@ void JAmiga_java_lang_VMClassLoader_getPrimitiveClass(JNIEnv *env, struct Method
  * @param env (JNIEnv *) the environment
  * @param frame (struct MethodFrame *)
  */
-void JAmiga_org_jamiga_io_Resources_read(JNIEnv *env, struct MethodFrame *frame) {
+void JAmiga_de_jamiga_io_Resources_read(JNIEnv *env, struct MethodFrame *frame) {
     jstring name = (jstring)frame->locals[0];
     const char *content;
     jbyteArray retVal = NULL;

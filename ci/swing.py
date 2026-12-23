@@ -93,7 +93,7 @@ patch('javax/swing/plaf/basic/BasicOptionPaneUI.java', [
     ('remainder.contains("\\n")', 'remainder.indexOf(\'\\n\') >= 0'),
 ])
 patch('javax/swing/plaf/basic/BasicHTML.java', [
-    ('(s != null) && s.contains("<") && s.contains(">")', 'org.jamiga.swing.HtmlText.is(s)'),
+    ('(s != null) && s.contains("<") && s.contains(">")', 'de.jamiga.swing.HtmlText.is(s)'),
 ])
 patch('javax/swing/Timer.java', [
     ('new java.util.Timer("swing.Timer",\n\t\t\t\t\t\t\t     true)', 'new java.util.Timer(true)'),
@@ -1412,11 +1412,11 @@ end_of(F, """
 # No regular expressions for a new line
 patch('javax/swing/text/PlainDocument.java', [('str.replaceAll("\\n", " ")', "str.replace('\\n', ' ')")])
 
-# The look and feel that programs get: org.jamiga.swing.AmigaLookAndFeel.
+# The look and feel that programs get: de.jamiga.swing.AmigaLookAndFeel.
 # (Metal is made for more colours and a faster computer.)
 s = read('javax/swing/UIManager.java')
-s = s.replace('new LookAndFeelInfo("Metal",', 'new LookAndFeelInfo("Amiga", "org.jamiga.swing.AmigaLookAndFeel"),\n    new LookAndFeelInfo("Metal",')
-s = s.replace('setLookAndFeel(new MetalLookAndFeel())', 'setLookAndFeel(new org.jamiga.swing.AmigaLookAndFeel())')
+s = s.replace('new LookAndFeelInfo("Metal",', 'new LookAndFeelInfo("Amiga", "de.jamiga.swing.AmigaLookAndFeel"),\n    new LookAndFeelInfo("Metal",')
+s = s.replace('setLookAndFeel(new MetalLookAndFeel())', 'setLookAndFeel(new de.jamiga.swing.AmigaLookAndFeel())')
 s = re.sub(r'import javax\.swing\.plaf\.metal\.\w+;\n', '', s)
 assert 'new MetalLookAndFeel' not in s
 write('javax/swing/UIManager.java', s)
@@ -1477,7 +1477,7 @@ F = 'javax/swing/JComponent.java'
 s = read(F)
 a = s.index('    RepaintManager rm = RepaintManager.currentManager(this);\n', s.index('  public void paint(Graphics g)'))
 b = s.index('        if (getClientProperty("bufferedDragging") != null', a)
-s = s[:a] + """    boolean collect = org.jamiga.intuition.peer.IntuiWindowGfx.beginPaint(g);
+s = s[:a] + """    boolean collect = de.jamiga.intuition.peer.IntuiWindowGfx.beginPaint(g);
     try
       {
 """ + s[b:]
@@ -1488,7 +1488,7 @@ s = s[:b] + """            paintChildren(g2);
     finally
       {
         if (collect)
-          org.jamiga.intuition.peer.IntuiWindowGfx.endPaint(g);
+          de.jamiga.intuition.peer.IntuiWindowGfx.endPaint(g);
       }
   }
 """ + s[b + len('            paintChildren(g2);\n          }\n      }\n  }\n'):]
@@ -1631,7 +1631,7 @@ patch('javax/swing/LookAndFeel.java', [
 ])
 
 # File chooser: the requester of the system where it is enough (see
-# org.jamiga.swing.FileRequest). The parts of the Swing one are made when
+# de.jamiga.swing.FileRequest). The parts of the Swing one are made when
 # somebody needs them.
 F = 'javax/swing/JFileChooser.java'
 patch(F, [
@@ -1642,30 +1642,30 @@ patch(F, [
 """),
     ('choosableFilters.add(getUI().getAcceptAllFileFilter(this));', 'choosableFilters.add(getAcceptAllFileFilter());'),
     ('    return getUI().getAcceptAllFileFilter(this);\n', """    if (acceptAll == null)
-      acceptAll = new org.jamiga.swing.FileRequest();
+      acceptAll = new de.jamiga.swing.FileRequest();
     return acceptAll;
 """),
     ("""    JDialog d = createDialog(parent);
 
-    // FIXME""", """    int answer = org.jamiga.swing.FileRequest.show(this, parent, dialogTitle, false);
-    if (answer != org.jamiga.swing.FileRequest.NOT_POSSIBLE)
+    // FIXME""", """    int answer = de.jamiga.swing.FileRequest.show(this, parent, dialogTitle, false);
+    if (answer != de.jamiga.swing.FileRequest.NOT_POSSIBLE)
       return answer;
     JDialog d = createDialog(parent);
 
     // FIXME"""),
     ("""    JDialog d = createDialog(parent);
     setDialogType(SAVE_DIALOG);
-""", """    int answer = org.jamiga.swing.FileRequest.show(this, parent, dialogTitle, true);
-    if (answer != org.jamiga.swing.FileRequest.NOT_POSSIBLE)
+""", """    int answer = de.jamiga.swing.FileRequest.show(this, parent, dialogTitle, true);
+    if (answer != de.jamiga.swing.FileRequest.NOT_POSSIBLE)
       return answer;
     JDialog d = createDialog(parent);
     d.setTitle(dialogTitle != null ? dialogTitle : "Save");
     setDialogType(SAVE_DIALOG);
 """),
     ("""    JDialog d = createDialog(parent);
-    setApproveButtonText(""", """    int answer = org.jamiga.swing.FileRequest.show(this, parent,
+    setApproveButtonText(""", """    int answer = de.jamiga.swing.FileRequest.show(this, parent,
       dialogTitle != null ? dialogTitle : approveButtonText, false);
-    if (answer != org.jamiga.swing.FileRequest.NOT_POSSIBLE)
+    if (answer != de.jamiga.swing.FileRequest.NOT_POSSIBLE)
       return answer;
     JDialog d = createDialog(parent);
     d.setTitle(dialogTitle != null ? dialogTitle : approveButtonText);
@@ -1786,15 +1786,15 @@ patch('javax/swing/plaf/basic/BasicOptionPaneUI.java', [
 """),
 ])
 
-# Labels, buttons and tool tips with <html>, see org.jamiga.swing.HtmlText
+# Labels, buttons and tool tips with <html>, see de.jamiga.swing.HtmlText
 patch('javax/swing/SwingUtilities.java', [
     ("""    else
       {
         int fromIndex = 0;
         textR.width = fm.stringWidth(text);
-""", """    else if (org.jamiga.swing.HtmlText.is(text))
+""", """    else if (de.jamiga.swing.HtmlText.is(text))
       {
-        org.jamiga.swing.HtmlText html = org.jamiga.swing.HtmlText.get(text);
+        de.jamiga.swing.HtmlText html = de.jamiga.swing.HtmlText.get(text);
         textR.width = html.getWidth(fm);
         textR.height = html.getHeight(fm);
       }
@@ -1809,10 +1809,10 @@ s = s.replace('BasicHTML.updateRenderer(c, c.getText());', '').replace('BasicHTM
 write('javax/swing/plaf/basic/BasicLabelUI.java', s)
 patch('javax/swing/plaf/basic/BasicLabelUI.java', [
     ("""            if (b.isEnabled())
-              paintEnabledText""", """            if (org.jamiga.swing.HtmlText.is(text))
+              paintEnabledText""", """            if (de.jamiga.swing.HtmlText.is(text))
               {
                 g.setColor(b.isEnabled() ? b.getForeground() : javax.swing.UIManager.getColor("Label.disabledForeground"));
-                org.jamiga.swing.HtmlText.get(text).paint(g, fm, tr.x, tr.y);
+                de.jamiga.swing.HtmlText.get(text).paint(g, fm, tr.x, tr.y);
               }
             else if (b.isEnabled())
               paintEnabledText"""),
@@ -1825,11 +1825,11 @@ patch('javax/swing/plaf/basic/BasicButtonUI.java', [
 """, """    g.setFont(f);
     FontMetrics fm = g.getFontMetrics(f);
 
-    if (org.jamiga.swing.HtmlText.is(text))
+    if (de.jamiga.swing.HtmlText.is(text))
       {
         g.setColor(b.isEnabled() ? b.getForeground()
                    : UIManager.getColor(getPropertyPrefix() + "disabledText"));
-        org.jamiga.swing.HtmlText.get(text).paint(g, fm, textRect.x, textRect.y);
+        de.jamiga.swing.HtmlText.get(text).paint(g, fm, textRect.x, textRect.y);
       }
     else if (b.isEnabled())
 """),
@@ -1840,8 +1840,8 @@ patch('javax/swing/plaf/basic/BasicToolTipUI.java', [
     g.drawString(text, vr.x, vr.y + ascent); 
 """, """    g.setColor(tip.getForeground());
 
-    if (org.jamiga.swing.HtmlText.is(text))
-      org.jamiga.swing.HtmlText.get(text).paint(g, fm, vr.x, vr.y);
+    if (de.jamiga.swing.HtmlText.is(text))
+      de.jamiga.swing.HtmlText.get(text).paint(g, fm, vr.x, vr.y);
     else
       g.drawString(text, vr.x, vr.y + ascent);
 """),

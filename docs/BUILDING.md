@@ -237,7 +237,10 @@ of `classes.zip` and `swing.zip`.
 - **Mouse pointers and wheel** (`IntuiCursor`, `IntuiWindowPeer`): all
   predefined pointers and own ones; the wheel comes as raw keys 0x7A and
   0x7B, as NewMouse and others send it.
-- **Swing** (`ci/swing.py`, `classpath/org/jamiga/swing`): javax.swing of
+- **Package names:** JAmiga's own classes are in `de.jamiga.*`. Up to release
+  0.0.8 they were in `org.jamiga.*`; programs that use them directly must
+  change their imports and be compiled again.
+- **Swing** (`ci/swing.py`, `classpath/de/jamiga/swing`): javax.swing of
   GNU Classpath 0.92, the last one written for Java 1.4, on top of the AWT
   of 0.12, with a look and feel of its own that uses the colours and
   borders of the Workbench. All drawing of one repaint is collected

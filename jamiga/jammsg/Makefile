@@ -24,7 +24,7 @@
 
 #
 # MakeFile for jamint.library which contains native methods for the
-# org.jamiga.msg package
+# de.jamiga.msg package
 #
 
 CFLAGS = -O2 -c -Wall -I. -I../../include/ -I../../src/ -I../../ -I../../include/SDI/ -D __USE_INLINE__ -D __NOLIBBASE__
@@ -40,17 +40,17 @@ DDIR = ../../build/libs/
 LIBNAME = jammsg.library
 
 # examplefuncsgcc.o
-$(DDIR)$(LIBNAME): jammsg.o org_jamiga_msg_MessagePort.o org_jamiga_msg_Message.o
+$(DDIR)$(LIBNAME): jammsg.o de_jamiga_msg_MessagePort.o de_jamiga_msg_Message.o
 	gcc $(LFLAGS) -o $@ *.o $(LIBFLAGS)
 	
 jammsg.o: jammsg.c jammsg.h
 	gcc $(CFLAGS) -o $@ jammsg.c
 
-org_jamiga_msg_MessagePort.o: org_jamiga_msg_MessagePort.c org_jamiga_msg_MessagePort.h
-	gcc $(CFLAGS) -o $@ org_jamiga_msg_MessagePort.c
+de_jamiga_msg_MessagePort.o: de_jamiga_msg_MessagePort.c de_jamiga_msg_MessagePort.h
+	gcc $(CFLAGS) -o $@ de_jamiga_msg_MessagePort.c
 
-org_jamiga_msg_Message.o: org_jamiga_msg_Message.c org_jamiga_msg_Message.h
-	gcc $(CFLAGS) -o $@ org_jamiga_msg_Message.c
+de_jamiga_msg_Message.o: de_jamiga_msg_Message.c de_jamiga_msg_Message.h
+	gcc $(CFLAGS) -o $@ de_jamiga_msg_Message.c
 
 clean:
 	rm *.o

@@ -481,10 +481,10 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
 	{
-		"org/jamiga/io/Resources",
+		"de/jamiga/io/Resources",
 		"read",
 		"(Ljava/lang/String;)[B",
-		&JAmiga_org_jamiga_io_Resources_read,
+		&JAmiga_de_jamiga_io_Resources_read,
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
 /* Native methods of java.lang.VMObject */
@@ -1007,7 +1007,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 	InitializeNativeInterface(((JavaVM *)&vm->reserved1), *env);
 
         // Now, store the standard in & out:
-        vmIOCls = (*env)->FindClass(env, "org/jamiga/io/IOInfo");
+        vmIOCls = (*env)->FindClass(env, "de/jamiga/io/IOInfo");
         if(vmIOCls) {
             fieldID = (*env)->GetStaticFieldID(env, vmIOCls, "STDIN", "I");
             if(fieldID) (*env)->SetStaticIntField(env, vmIOCls, fieldID, (int)myArgs->stdIn);
@@ -1087,7 +1087,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
         SetGCEnvironment(*p_vm, *p_env);
 
         // Start Garbage Collection Thread
-/*        gcThrCl = (*env)->FindClass(env, "org/jamiga/gc/GCThread");
+/*        gcThrCl = (*env)->FindClass(env, "de/jamiga/gc/GCThread");
         methodID = (*env)->GetMethodID(env, gcThrCl, "<init>", "()V");
         gcThr = (*env)->NewObject(env, gcThrCl, methodID);
 

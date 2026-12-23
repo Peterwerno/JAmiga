@@ -1,7 +1,7 @@
 import java.awt.*;
 import java.awt.datatransfer.*;
 import java.awt.image.*;
-import org.jamiga.intuition.Clip;
+import de.jamiga.intuition.Clip;
 
 /**
  * Tests images and the clipboard on an (emulated) Amiga: draws into

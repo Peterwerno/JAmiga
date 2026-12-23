@@ -396,7 +396,7 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
 
     AddProperty(env, props, "java.version", "1.4");
     AddProperty(env, props, "java.vendor", "JAmiga");
-    AddProperty(env, props, "java.vendor.url", "https://github.com/Peterwerno/JAmiga");
+    AddProperty(env, props, "java.vendor.url", "https://jamiga.de/");
     AddProperty(env, props, "java.home", "Java:");
     AddProperty(env, props, "java.vm.specification.version", "1.4");
     AddProperty(env, props, "java.vm.specification.vendor", "Sun Microsystems");
@@ -474,7 +474,7 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
         AddProperty(env, props, "user.home", "SYS:");
     }
 #if JA_GUI == JA_INTUITION
-    AddProperty(env, props, "awt.toolkit", "org.jamiga.intuition.peer.IntuiToolkit");
+    AddProperty(env, props, "awt.toolkit", "de.jamiga.intuition.peer.IntuiToolkit");
 #elif JA_GUI == JA_REACTION
 #elif JA_GUI == JA_MUI
 #elif JA_GUI == JA_AQUA
