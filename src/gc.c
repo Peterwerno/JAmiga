@@ -714,46 +714,49 @@ static __inline__ void InitObject(struct ObjectInfo *obj, HEAPHANDLE clazz, int 
  * Classic AmigaOS: thousands of small AllocVec() calls make the system's
  * free list long and every allocation slow on a 68000. Small blocks come
  * from exec memory pools (V39+) instead. Each block has two longs in front:
- * its size, and for a block of up to SMALL_MAX bytes its chunk.
+ * its size, and for a block of up to BLOCK_MAX bytes its chunk.
  */
 static APTR memPool = NULL;		/* cleared memory */
 static APTR chunkPool = NULL;		/* chunks, not cleared */
 static int memPoolReady = 0;
 
 /*
- * Blocks of up to 512 bytes (in steps of 16) are cut from chunks of 2 KB
- * and kept in free lists by size: AllocPooled() and FreePooled() cost about
- * 0.4 and 1 to 2 ms per object on a 14 MHz 68020 (AROS). A free block has
- * the next one behind its chunk. When there is too much in the lists or a
- * pool runs dry, SmallFlush() gives the chunks back that are not in use.
- * Blocks between 512 and 3968 bytes (buffers, longer strings) come from the
- * pool one by one, but wait in lists too when they are freed.
+ * Blocks of up to 512 bytes (in steps of 16) and up to 3968 bytes (in steps
+ * of 128) are cut from chunks and kept in free lists by size: AllocPooled()
+ * and FreePooled() cost about 0.4 and 1 to 2 ms per object on a 14 MHz 68020
+ * (AROS). The first chunks of a size are small, each new one is twice as
+ * large up to a limit. A free block has the next one behind its chunk. When
+ * there is too much in the lists or a pool runs dry, FlushChunks() gives
+ * the chunks back that are not in use.
  */
 #define SMALL_STEP	16
 #define SMALL_MAX	512
 #define SMALL_LISTS	(SMALL_MAX / SMALL_STEP)
-#define SMALL_KEEP_BYTES (1024L * 1024L)
-#define CHUNK_BYTES	2048
+#define MEDIUM_STEP	128
+#define BLOCK_MAX	(31 * MEDIUM_STEP)	/* below OS_LARGE */
+#define BLOCK_LISTS	(SMALL_LISTS + (BLOCK_MAX - SMALL_MAX) / MEDIUM_STEP)
+#define BLOCK_LIST(full) ((full) <= SMALL_MAX ? ((full) + SMALL_STEP - 1) / SMALL_STEP - 1 : \
+			  SMALL_LISTS + ((full) - SMALL_MAX + MEDIUM_STEP - 1) / MEDIUM_STEP - 1)
+#define BLOCK_SIZE(list) ((list) < SMALL_LISTS ? ((list) + 1) * SMALL_STEP : \
+			  SMALL_MAX + ((list) - SMALL_LISTS + 1) * MEDIUM_STEP)
+#define KEEP_BYTES	(1024L * 1024L)
+#define CHUNK_FIRST	512
+#define CHUNK_SMALL	2048
+#define CHUNK_MEDIUM	8192
 
 struct Chunk {
-	struct Chunk *next;	/* only used by SmallFlush() */
+	struct Chunk *next;	/* only used by FlushChunks() */
 	ULONG size;
 	short count;		/* blocks */
-	short unused;		/* 0, only used by SmallFlush() */
+	short unused;		/* 0, only used by FlushChunks() */
 	ULONG pad;
 };
 
-static ULONG *smallFree[SMALL_LISTS];
-static long smallBytes = 0;
-
-#define MEDIUM_STEP	128
-#define MEDIUM_MAX	(31 * MEDIUM_STEP)	/* below OS_LARGE */
-#define MEDIUM_LIST(full) ((full) / MEDIUM_STEP - SMALL_MAX / MEDIUM_STEP - 1)
-#define MEDIUM_LISTS	(MEDIUM_LIST(MEDIUM_MAX) + 1)
-
-static ULONG *mediumFree[MEDIUM_LISTS];	/* the next one is in the second long */
-static long mediumBytes = 0;
-static long smallLimit = SMALL_KEEP_BYTES;
+static ULONG *freeBlocks[BLOCK_LISTS];
+static unsigned char nextCount[BLOCK_LISTS];	/* blocks of the next chunk, 0: none yet */
+static long freeBytes = 0;			/* in the lists */
+static long chunkBytes = 0;
+static long keepLimit = KEEP_BYTES;
 
 /*
  * The VM never takes the last memory: AmigaOS has no memory protection and
@@ -766,7 +769,7 @@ static long smallLimit = SMALL_KEEP_BYTES;
 #define OS_CHECK_BYTES		8192
 
 int osMemEmergency = 0;
-static long osLargeUse = 0;		/* bytes of blocks above SMALL_MAX, for JAMIGAPROF */
+static long osLargeUse = 0;		/* bytes of blocks above BLOCK_MAX, for JAMIGAPROF */
 static long osUnchecked = 0;		/* taken from the pool since the last look */
 
 /* May the pool take this many bytes more? memPoolSem must be held.
@@ -790,12 +793,12 @@ static int OSRoomFor(struct PoolUse *use, long full) {
 
 /* Bytes handed out, for JAMIGAPROF */
 static long OSMemoryInUse(void) {
-	return osLargeUse + chunkPoolUse.now - smallBytes;
+	return osLargeUse + chunkBytes - freeBytes;
 }
 
 /* Memory the heap can still take, about */
 static long OSFreeEstimate(void) {
-	return (long)AvailMem(MEMF_ANY) - OS_RESERVE + smallBytes + mediumBytes;
+	return (long)AvailMem(MEMF_ANY) - OS_RESERVE + freeBytes;
 }
 
 static void *PoolTake(APTR *pool, struct PoolUse *use, ULONG flags, long full) {
@@ -811,26 +814,16 @@ static void *PoolTake(APTR *pool, struct PoolUse *use, ULONG flags, long full) {
 	return p;
 }
 
-/* Gives the free medium blocks back, and the chunks of which no block is in
-   use; memPoolSem must be held */
-static void SmallFlush(void) {
+/* Gives the chunks back of which no block is in use; memPoolSem must be held */
+static void FlushChunks(void) {
 	struct Chunk *c, *empty;
 	ULONG *p, **link;
 	int i;
 
-	for(i = 0; i < MEDIUM_LISTS; i++) {
-		while((p = mediumFree[i]) != NULL) {
-			mediumFree[i] = (ULONG *)p[1];
-			memPoolUse.now -= p[0];
-			FreePooled(memPool, p, p[0]);
-		}
-	}
-	mediumBytes = 0;
-
-	for(i = 0; i < SMALL_LISTS; i++) {
+	for(i = 0; i < BLOCK_LISTS; i++) {
 		empty = NULL;
-		for(p = smallFree[i]; p; p = (ULONG *)p[2]) ((struct Chunk *)p[1])->unused++;
-		for(link = &smallFree[i]; (p = *link) != NULL; ) {
+		for(p = freeBlocks[i]; p; p = (ULONG *)p[2]) ((struct Chunk *)p[1])->unused++;
+		for(link = &freeBlocks[i]; (p = *link) != NULL; ) {
 			c = (struct Chunk *)p[1];
 			if(c->unused == c->count) {
 				c->unused = -1;
@@ -839,38 +832,52 @@ static void SmallFlush(void) {
 			}
 			if(c->unused < 0) {
 				*link = (ULONG *)p[2];
-				smallBytes -= p[0];
+				freeBytes -= p[0];
 			}
 			else link = (ULONG **)&p[2];
 		}
-		for(p = smallFree[i]; p; p = (ULONG *)p[2]) ((struct Chunk *)p[1])->unused = 0;
+		for(p = freeBlocks[i]; p; p = (ULONG *)p[2]) ((struct Chunk *)p[1])->unused = 0;
 		while((c = empty) != NULL) {
 			empty = c->next;
-			chunkPoolUse.now -= c->size;
+			chunkBytes -= c->size;
+			if(c->size < OS_LARGE) chunkPoolUse.now -= c->size;
 			FreePooled(chunkPool, c, c->size);
 		}
+		nextCount[i] = 0;
 	}
-	smallLimit = smallBytes + SMALL_KEEP_BYTES / 2;
-	if(smallLimit < SMALL_KEEP_BYTES) smallLimit = SMALL_KEEP_BYTES;
+	keepLimit = freeBytes + KEEP_BYTES / 2;
+	if(keepLimit < KEEP_BYTES) keepLimit = KEEP_BYTES;
 }
 
 /* Cuts a new chunk into free blocks; memPoolSem must be held */
 static int NewChunk(int list) {
-	long full = (list + 1) * SMALL_STEP;
-	int n = (CHUNK_BYTES - sizeof(struct Chunk)) / full;
-	struct Chunk *c = PoolTake(&chunkPool, &chunkPoolUse, MEMF_PUBLIC, sizeof(struct Chunk) + n * full);
+	long full = BLOCK_SIZE(list), size;
+	int n = nextCount[list], max = ((full <= SMALL_MAX ? CHUNK_SMALL : CHUNK_MEDIUM) - sizeof(struct Chunk)) / full;
+	struct Chunk *c;
 	ULONG *p;
 
+	if(!n) n = (CHUNK_FIRST - sizeof(struct Chunk)) / full;
+	if(!n) n = 1;
+	if(n > max) n = max;
+	size = sizeof(struct Chunk) + n * full;
+	c = PoolTake(&chunkPool, &chunkPoolUse, MEMF_PUBLIC, size);
+	if(!c && n > 1) {
+		n = 1;
+		size = sizeof(struct Chunk) + full;
+		c = PoolTake(&chunkPool, &chunkPoolUse, MEMF_PUBLIC, size);
+	}
 	if(!c) return 0;
-	c->size = sizeof(struct Chunk) + n * full;
+	nextCount[list] = n * 2;	// (n is at most 127)
+	c->size = size;
 	c->count = n;
 	c->unused = 0;
-	smallBytes += n * full;
+	chunkBytes += size;
+	freeBytes += n * full;
 	for(p = (ULONG *)(c + 1); n > 0; n--) {
 		p[0] = full;
 		p[1] = (ULONG)c;
-		p[2] = (ULONG)smallFree[list];
-		smallFree[list] = p;
+		p[2] = (ULONG)freeBlocks[list];
+		freeBlocks[list] = p;
 		p = (ULONG *)((char *)p + full);
 	}
 	return 1;
@@ -906,46 +913,34 @@ static void *PoolAllocMemory(int size) {
 		if(!memPoolReady) { InitSemaphore(&memPoolSem); memPoolReady = 1; }
 		Permit();
 	}
-	if(full <= SMALL_MAX) {
-		list = (full + SMALL_STEP - 1) / SMALL_STEP - 1;
+	if(full <= BLOCK_MAX) {
+		list = BLOCK_LIST(full);
 		SemObtain(&memPoolSem);
-		if(!smallFree[list] && !NewChunk(list)) {
+		if(!freeBlocks[list] && !NewChunk(list)) {
 			// no room for a chunk: a larger block will do
-			for(i = list + 1; i < SMALL_LISTS && !smallFree[i]; i++);
-			if(i < SMALL_LISTS) list = i;
-			else if(smallBytes + mediumBytes) {
-				SmallFlush();
+			for(i = list + 1; i < BLOCK_LISTS && !freeBlocks[i]; i++);
+			if(i < BLOCK_LISTS) list = i;
+			else if(freeBytes) {
+				FlushChunks();
 				NewChunk(list);
 			}
 		}
-		p = smallFree[list];
+		p = freeBlocks[list];
 		if(!p) {
 			SemRelease(&memPoolSem);
 			return NULL;
 		}
-		smallFree[list] = (ULONG *)p[2];
-		smallBytes -= p[0];
+		freeBlocks[list] = (ULONG *)p[2];
+		freeBytes -= p[0];
 		SemRelease(&memPoolSem);
-		ClearSmall(p, p[0]);
+		if(p[0] <= SMALL_MAX) ClearSmall(p, p[0]);
+		else memset(p + 2, 0, p[0] - 8);
 	}
 	else {
-		list = -1;
-		if(full <= MEDIUM_MAX) {
-			full = (full + MEDIUM_STEP - 1) & ~(MEDIUM_STEP - 1);
-			list = MEDIUM_LIST(full);
-		}
 		SemObtain(&memPoolSem);
-		if(list >= 0 && (p = mediumFree[list]) != NULL) {
-			mediumFree[list] = (ULONG *)p[1];
-			mediumBytes -= full;
-			osLargeUse += full;
-			SemRelease(&memPoolSem);
-			memset(p + 2, 0, full - 8);
-			return (void *)(p + 2);
-		}
 		p = PoolTake(&memPool, &memPoolUse, MEMF_PUBLIC | MEMF_CLEAR, full);
-		if(!p && smallBytes + mediumBytes) {
-			SmallFlush();
+		if(!p && freeBytes) {
+			FlushChunks();
 			p = PoolTake(&memPool, &memPoolUse, MEMF_PUBLIC | MEMF_CLEAR, full);
 		}
 		if(p) {
@@ -972,12 +967,12 @@ void OSFreeAllMemory(void) {
         DeletePool(chunkPool);
         chunkPool = NULL;
     }
-    for(i = 0; i < SMALL_LISTS; i++)
-        smallFree[i] = NULL;
-    smallBytes = mediumBytes = 0;
-    for(i = 0; i < MEDIUM_LISTS; i++)
-        mediumFree[i] = NULL;
-    smallLimit = SMALL_KEEP_BYTES;
+    for(i = 0; i < BLOCK_LISTS; i++) {
+        freeBlocks[i] = NULL;
+        nextCount[i] = 0;
+    }
+    freeBytes = chunkBytes = 0;
+    keepLimit = KEEP_BYTES;
     osLargeUse = osUnchecked = 0;
     memPoolUse.now = memPoolUse.max = chunkPoolUse.now = chunkPoolUse.max = 0;
 }
@@ -986,22 +981,15 @@ void OSFreeAllMemory(void) {
 static void PoolFreeLocked(void *mem) {
 	ULONG *p = ((ULONG *)mem) - 2, **slot;
 
-	if(p[0] <= SMALL_MAX) {
-		slot = &smallFree[p[0] / SMALL_STEP - 1];
+	if(p[0] <= BLOCK_MAX) {
+		slot = &freeBlocks[BLOCK_LIST(p[0])];
 		p[2] = (ULONG)*slot;
 		*slot = p;
-		smallBytes += p[0];
-		if(smallBytes >= smallLimit) SmallFlush();
+		freeBytes += p[0];
+		if(freeBytes >= keepLimit) FlushChunks();
 	}
 	else {
 		osLargeUse -= p[0];
-		if(p[0] <= MEDIUM_MAX && smallBytes + mediumBytes + (long)p[0] < smallLimit) {
-			slot = &mediumFree[MEDIUM_LIST(p[0])];
-			p[1] = (ULONG)*slot;
-			*slot = p;
-			mediumBytes += p[0];
-			return;
-		}
 		if(p[0] < OS_LARGE) memPoolUse.now -= p[0];
 		FreePooled(memPool, p, p[0]);
 	}
@@ -1049,12 +1037,12 @@ HEAPHANDLE FastHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int s
 		e = &heap->entryList[deadHead];
 		obj = (struct ObjectInfo *)e->address;
 		p = (ULONG *)obj - 2;
-		// a large block, or somebody waited for the object
-		if(p[0] > SMALL_MAX || obj->lock.taskList || smallBytes >= smallLimit) goto slow;
-		slot = &smallFree[p[0] / SMALL_STEP - 1];
+		// a very large block, or somebody waited for the object
+		if(p[0] > BLOCK_MAX || obj->lock.taskList || freeBytes >= keepLimit) goto slow;
+		slot = &freeBlocks[BLOCK_LIST(p[0])];
 		p[2] = (ULONG)*slot;
 		*slot = p;
-		smallBytes += p[0];
+		freeBytes += p[0];
 		e->address = NULL;
 		e->status = 0;
 		e->size = heap->freeHead;
@@ -1064,7 +1052,7 @@ HEAPHANDLE FastHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int s
 		heap->usedEntries--;
 	}
 
-	slot = &smallFree[full / SMALL_STEP - 1];
+	slot = &freeBlocks[full / SMALL_STEP - 1];
 	p = *slot;
 	if(!p) goto slow;
 	if(heap->freeHead >= 0) {
@@ -1077,7 +1065,7 @@ HEAPHANDLE FastHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int s
 	}
 	else goto slow;
 	*slot = (ULONG *)p[2];
-	smallBytes -= full;
+	freeBytes -= full;
 	heap->usedEntries++;
 	gcBytes += size;
 	gcHandles++;
