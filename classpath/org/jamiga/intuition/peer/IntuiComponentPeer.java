@@ -9,6 +9,7 @@ package org.jamiga.intuition.peer;
 import org.jamiga.intuition.*;
 import org.jamiga.msg.*;
 import java.awt.*;
+import java.awt.event.*;
 import java.awt.peer.*;
 
 /**
@@ -45,6 +46,10 @@ public class IntuiComponentPeer implements ComponentPeer {
         }
         this.width = component.getWidth();
         this.height = component.getHeight();
+        
+        Container parent = component.getParent();
+        if(parent != null && parent.getPeer() instanceof IntuiContainerPeer)
+            ((IntuiContainerPeer)parent.getPeer()).childAdded = true;
     }
     
     public boolean canDetermineObscurity() {
@@ -83,8 +88,10 @@ public class IntuiComponentPeer implements ComponentPeer {
         // COME BACK !!!!
     }
     
+    /** The component is removed from its window */
     public void dispose() {
-        // COME BACK !!!!
+        IntuiWindowPeer w = windowPeer();
+        if(w != null) w.forget(component);
     }
     
     public void enable() {
@@ -104,11 +111,70 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     public FontMetrics getFontMetrics(java.awt.Font f) {
-        return null;    // COME BACK !!!!
+        return new IntuiFontMetrics(f);
     }
     
+    /**
+     * Finds the peer of the window that this component is in
+     *
+     * @return the peer, null when there is none
+     */
+    protected IntuiWindowPeer windowPeer() {
+        Component c = component;
+        while(c != null && !(c instanceof java.awt.Window)) c = c.getParent();
+        Object p = c == null ? null : c.getPeer();
+        return p instanceof IntuiWindowPeer ? (IntuiWindowPeer)p : null;
+    }
+    
+    /**
+     * Returns a Graphics that draws into the window, moved to this
+     * component and clipped to the part of it that its parents show
+     */
     public Graphics getGraphics() {
-        return null;    // COME BACK !!!!
+        // the visible part, in coordinates of c
+        int x1 = 0, y1 = 0, x2 = component.getWidth(), y2 = component.getHeight();
+        int px = 0, py = 0;
+        Component c = component;
+        while(!(c instanceof java.awt.Window)) {
+            int cx = c.getX(), cy = c.getY();
+            px += cx; x1 += cx; x2 += cx;
+            py += cy; y1 += cy; y2 += cy;
+            c = c.getParent();
+            if(c == null) return null;
+            if(x1 < 0) x1 = 0;
+            if(y1 < 0) y1 = 0;
+            if(x2 > c.getWidth()) x2 = c.getWidth();
+            if(y2 > c.getHeight()) y2 = c.getHeight();
+        }
+        Object p = c.getPeer();
+        if(!(p instanceof IntuiWindowPeer)) return null;
+        IntuiWindowGfx g = ((IntuiWindowPeer)p).windowGraphics();
+        if(g == null) return null;
+        g.setArea(px, py, x1, y1, x2, y2);
+        setColors(g);
+        return g;
+    }
+    
+    /** Colours that the program set for this component or one around it */
+    protected void setColors(IntuiWindowGfx g) {
+        boolean fg = false, bg = false;
+        for(Component c = component; c != null && !(fg && bg); c = c.getParent()) {
+            if(!fg && c.isForegroundSet()) {
+                g.setColor(c.getForeground());
+                fg = true;
+            }
+            if(!bg && c.isBackgroundSet()) {
+                g.setBackPen(c.getBackground());
+                bg = true;
+            }
+            if(c instanceof java.awt.Window) break;     // its parent is its owner
+        }
+        g.textPen = g.pen;
+    }
+    
+    /** The pen for the text of a control */
+    static int textPen(IntuiWindowGfx g) {
+        return g.textPen;
     }
     
     public GraphicsConfiguration getGraphicsConfiguration() {
@@ -116,7 +182,13 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     public Point getLocationOnScreen() {
-        return null;    // COME BACK !!!!
+        int px = 0, py = 0;
+        for(Component c = component; c != null; c = c.getParent()) {
+            px += c.getX();
+            py += c.getY();
+            if(c instanceof java.awt.Window) break;
+        }
+        return new Point(px, py);
     }
     
     /**
@@ -130,12 +202,12 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     /**
-     * returns the preferred dimension for this object
+     * returns the preferred dimension for this object: the size it has
      *
      * @return the preferred dimension (Dimension)
      */
     public Dimension getPreferredSize() {
-        return new Dimension(1, 1);
+        return new Dimension(Math.max(1, component.getWidth()), Math.max(1, component.getHeight()));
     }
     
     /**
@@ -148,25 +220,109 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     /**
-     * Paint events end here (after the listeners): the component draws
-     * itself into the window
+     * Events end here after the listeners, unless they consumed them:
+     * paint events draw the component, input goes to the control
      *
      * @param e (AWTEvent)
      */
     public void handleEvent(AWTEvent e) {
-        if(e.getID() == java.awt.event.PaintEvent.PAINT || e.getID() == java.awt.event.PaintEvent.UPDATE) {
-            Graphics g = component.getGraphics();
+        switch(e.getID()) {
+            case PaintEvent.PAINT:
+                paintTree(component, false);
+                break;
+            case PaintEvent.UPDATE:
+                paintTree(component, true);
+                break;
+            case MouseEvent.MOUSE_PRESSED:
+                if(component.isEnabled()) mousePressed((MouseEvent)e);
+                break;
+            case MouseEvent.MOUSE_DRAGGED:
+                if(component.isEnabled()) mouseDragged((MouseEvent)e);
+                break;
+            case MouseEvent.MOUSE_RELEASED:
+                if(component.isEnabled()) mouseReleased((MouseEvent)e);
+                break;
+            case KeyEvent.KEY_PRESSED:
+                if(component.isEnabled()) keyPressed((KeyEvent)e);
+                break;
+            case KeyEvent.KEY_TYPED:
+                if(component.isEnabled()) keyTyped((KeyEvent)e);
+                break;
+            case FocusEvent.FOCUS_GAINED:
+                focusChanged(true);
+                break;
+            case FocusEvent.FOCUS_LOST:
+                focusChanged(false);
+                break;
+            case ComponentEvent.COMPONENT_SHOWN:
+                if(!(component instanceof java.awt.Window)) repaintAll();
+                break;
+            case ComponentEvent.COMPONENT_HIDDEN:
+                if(!(component instanceof java.awt.Window)) repaintParent();
+                break;
+        }
+    }
+    
+    /* What the controls do with their events (event thread) */
+    protected void mousePressed(MouseEvent e) {}
+    protected void mouseDragged(MouseEvent e) {}
+    protected void mouseReleased(MouseEvent e) {}
+    protected void keyPressed(KeyEvent e) {}
+    protected void keyTyped(KeyEvent e) {}
+    protected void focusChanged(boolean gained) {}
+    
+    /** Draws the control itself, before the program's paint() */
+    protected void drawPeer(IntuiWindowGfx g) {}
+    
+    /**
+     * Draws a component and everything in it. All components of a window
+     * share the window's RastPort, so one that is cleared takes the ones
+     * on top of it away.
+     *
+     * @param c (Component)
+     * @param update (boolean) clear the background first (Component.update())
+     */
+    static void paintTree(Component c, boolean update) {
+        if(!c.isVisible()) return;
+        Object p = c.getPeer();
+        if(p instanceof IntuiComponentPeer) {
+            IntuiComponentPeer peer = (IntuiComponentPeer)p;
+            Graphics g = c.getGraphics();
             if(g == null) return;
             try {
-                if(e.getID() == java.awt.event.PaintEvent.PAINT)
-                    component.paint(g);
-                else
-                    component.update(g);
+                peer.drawPeer((IntuiWindowGfx)g);
+                // Controls draw their background themselves
+                if(update && !(peer instanceof IntuiControlPeer)) c.update(g);
+                else {
+                    ((IntuiWindowGfx)g).setPen(((IntuiWindowGfx)g).textPen);
+                    c.paint(g);
+                }
             }
             finally {
                 g.dispose();
             }
         }
+        // Lightweight components were drawn by their container's paint()
+        if(c instanceof Container) {
+            Container k = (Container)c;
+            // the first one is on top
+            for(int i = k.getComponentCount(); --i >= 0; ) paintTree(k.getComponent(i), false);
+        }
+    }
+    
+    /** Draws the component again soon */
+    protected void repaintAll() {
+        IntuiWindowPeer w = windowPeer();
+        if(w == null || !w.canPaint()) return;
+        IntuiToolkit.systemEventQueue.postEvent(
+            new PaintEvent(component, PaintEvent.UPDATE, new Rectangle(0, 0, component.getWidth(), component.getHeight())));
+    }
+    
+    /** The component left a place in its container: draw that again */
+    protected void repaintParent() {
+        Container k = component.getParent();
+        while(k != null && !(k.getPeer() instanceof IntuiComponentPeer)) k = k.getParent();
+        if(k != null) ((IntuiComponentPeer)k.getPeer()).repaintAll();
     }
     
     public boolean handlesWheelScrolling() {
@@ -190,7 +346,7 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     public Dimension minimumSize() {
-        return null;    // COME BACK !!!!
+        return getMinimumSize();
     }
     
     /**
@@ -227,12 +383,17 @@ public class IntuiComponentPeer implements ComponentPeer {
             new java.awt.event.PaintEvent(component, java.awt.event.PaintEvent.UPDATE, new Rectangle(x, y, width, height)));
     }
     
+    /**
+     * Gives the component the keyboard focus of its window
+     */
     public void requestFocus() {
-        // COME BACK !!!!
+        IntuiWindowPeer w = windowPeer();
+        if(w != null) w.focus(component);
     }
     
     public boolean requestFocus(Component source, boolean bool1, boolean bool2, long x) {
-        return false;   // COME BACK !!!!
+        requestFocus();
+        return true;
     }
     
     /**
@@ -254,6 +415,7 @@ public class IntuiComponentPeer implements ComponentPeer {
      */
     public void setBackground(Color color) {
         this.backGround = color;
+        repaintAll();
     }
     
     /**
@@ -265,10 +427,12 @@ public class IntuiComponentPeer implements ComponentPeer {
      * @param height (int) the height
      */
     public void setBounds(int x, int y, int width, int height) {
+        boolean changed = this.x != x || this.y != y || this.width != width || this.height != height;
         this.x = x;
         this.y = y;
         this.width = width;
         this.height = height;
+        if(changed && !(component instanceof java.awt.Window)) repaintParent();
     }
     
     public void setCursor(Cursor cursor) {
@@ -282,6 +446,7 @@ public class IntuiComponentPeer implements ComponentPeer {
      */
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+        if(this instanceof IntuiControlPeer) repaintAll();
     }
     
     public void setEventMask(long mask) {
@@ -299,6 +464,7 @@ public class IntuiComponentPeer implements ComponentPeer {
      */
     public void setForeground(Color color) {
         this.foreGround = color;
+        repaintAll();
     }
     
     /**

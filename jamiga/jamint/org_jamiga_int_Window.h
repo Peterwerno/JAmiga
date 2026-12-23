@@ -49,6 +49,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeAddGadget(JNIEnv *
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeRemoveGadget(JNIEnv *env, jobject obj, jint windowPtr, jint gadgetPtr);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSetWindowLimits(JNIEnv *env, jobject obj, jint windowPtr, jint minWidth, jint minHeight, jint maxWidth, jint maxHeight);
 JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_nativeSetTitle(JNIEnv *env, jobject obj, jint windowPtr, jint titlePtr, jstring title);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeActivate(JNIEnv *env, jobject obj, jint windowPtr);
 
 #endif /* ORG_JAMIGA_INTUITION_WINDOW_H */
 

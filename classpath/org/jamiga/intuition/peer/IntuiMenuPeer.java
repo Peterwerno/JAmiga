@@ -13,7 +13,7 @@ import java.awt.peer.*;
  *
  * @author  peter
  */
-public class IntuiMenuPeer extends IntuiMenuComponentPeer implements MenuPeer {
+public class IntuiMenuPeer extends IntuiMenuItemPeer implements MenuPeer {
     
     /** Creates a new instance of IntuiMenuPeer */
     public IntuiMenuPeer(java.awt.Menu target) {
@@ -21,24 +21,14 @@ public class IntuiMenuPeer extends IntuiMenuComponentPeer implements MenuPeer {
     }
     
     public void addItem(MenuItem item) {
+        rebuild();
     }
     
     public void addSeparator() {
+        rebuild();
     }
     
     public void delItem(int index) {
+        rebuild();
     }
-    
-    public void disable() {
-    }
-    
-    public void enable() {
-    }
-    
-    public void setEnabled(boolean enabled) {
-    }
-    
-    public void setLabel(String text) {
-    }
-    
 }

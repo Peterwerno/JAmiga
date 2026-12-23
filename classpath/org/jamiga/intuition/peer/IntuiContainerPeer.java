@@ -9,6 +9,7 @@ package org.jamiga.intuition.peer;
 import org.jamiga.intuition.*;
 import org.jamiga.msg.*;
 import java.awt.*;
+import java.awt.event.ContainerEvent;
 import java.awt.peer.*;
 
 /**
@@ -36,7 +37,9 @@ public class IntuiContainerPeer extends IntuiComponentPeer implements ContainerP
     }
     
     public void endValidate() {
-        // COME BACK !!!!
+        if(!childAdded) return;
+        childAdded = false;
+        repaintAll();
     }
     
     /**
@@ -62,4 +65,19 @@ public class IntuiContainerPeer extends IntuiComponentPeer implements ContainerP
         return false;   // COME BACK !!!!
     }
     
+    /** The background, when the program chose a colour for it */
+    protected void drawPeer(IntuiWindowGfx g) {
+        if(component.isBackgroundSet()) g.clearRect(0, 0, component.getWidth(), component.getHeight());
+    }
+    
+    /**
+     * A component that is removed leaves its picture behind
+     */
+    public void handleEvent(AWTEvent e) {
+        super.handleEvent(e);
+        if(e.getID() == ContainerEvent.COMPONENT_REMOVED) repaintAll();
+    }
+    
+    /** Set when a new component got its peer: draw it after the layout */
+    boolean childAdded = false;
 }

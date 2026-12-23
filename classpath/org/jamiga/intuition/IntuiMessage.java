@@ -89,9 +89,9 @@ public class IntuiMessage extends Message {
                    ((((int)content[10]) & 0x000000FF) << 8) | ((((int)content[11]) & 0x000000FF));
         cause = Gadget.findObject(causePtr);
         
-        mouseX = ((((int)content[12]) & 0x000000FF) << 8) | (((int)content[13]) & 0x000000FF);
+        mouseX = (((int)content[12]) << 8) | (((int)content[13]) & 0x000000FF);    // signed: left of or above the window
         
-        mouseY = ((((int)content[14]) & 0x000000FF) << 8) | (((int)content[15]) & 0x000000FF);
+        mouseY = (((int)content[14]) << 8) | (((int)content[15]) & 0x000000FF);
         
         seconds = ((((int)content[16]) & 0x000000FF) << 24) | ((((int)content[17]) & 0x000000FF) << 16) |
                   ((((int)content[18]) & 0x000000FF) << 8) | ((((int)content[19]) & 0x000000FF));

@@ -20,6 +20,8 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
                                         org.jamiga.intuition.Window.WINDOW_FLAG_DEPTHGADGET |
                                         org.jamiga.intuition.Window.WINDOW_FLAG_DRAGBAR |
                                         org.jamiga.intuition.Window.WINDOW_FLAG_REPORTMOUSE |
+                                        // a new window gets the keys, as in other AWTs
+                                        org.jamiga.intuition.Window.WINDOW_FLAG_ACTIVATE |
                                         // own layer inside the borders: the program cannot draw over them
                                         org.jamiga.intuition.Window.WINDOW_FLAG_GIMMEZEROZERO;
     public static final int WIN_RESIZE= org.jamiga.intuition.Window.WINDOW_FLAG_SIZEBBOTTOM |
@@ -47,10 +49,15 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
     
     /** Creates a new instance of IntuiFramePeer */
     public IntuiFramePeer(java.awt.Frame component) {
-        super(component);
-        this.title = component.getTitle();
-        if(this.title == null) this.title = "";
+        this(component, component.getTitle(), component.isResizable());
         this.menu = component.getMenuBar();
+    }
+    
+    /** For windows with a frame in general (IntuiDialogPeer) */
+    protected IntuiFramePeer(java.awt.Window component, String title, boolean resizable) {
+        super(component);
+        this.title = title == null ? "" : title;
+        this.resizable = resizable;
     }
     
     /**
@@ -78,8 +85,8 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
         if(visible && win == null) {
             win = createWindow();
             if(maxBounds != null) setMaximizedBounds(maxBounds);
-            if(this.menu != null) drawMenuBar(this.menu);
         }
+        if(visible && listener == null && this.menu != null) drawMenuBar(this.menu);
         super.setVisible(visible);
     }
     
@@ -118,21 +125,123 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
     protected synchronized void drawMenuBar(MenuBar mb) {
         if(this.intuiMenu != null) removeMenuBar();
         
-        int menuCount = mb.getMenuCount();
+        if(mb.getPeer() instanceof IntuiMenuBarPeer) ((IntuiMenuBarPeer)mb.getPeer()).framePeer = this;
+        
         org.jamiga.intuition.Menu intuiMenu = new org.jamiga.intuition.Menu();
-        for(int i=0; i<menuCount; i++) {
-            java.awt.Menu currMenu = mb.getMenu(i);
-            org.jamiga.intuition.MenuItem intuiItem = new org.jamiga.intuition.MenuItem(currMenu.getLabel(), "", 0, 0);
-            for(int j=0; j<currMenu.getItemCount(); j++) {
-                java.awt.MenuItem currItem = currMenu.getItem(j);
-                intuiItem.addMenuItem(new org.jamiga.intuition.MenuItem(currItem.getLabel(), "", 0, 0));
-            }
-            
-            intuiMenu.addMenuItem(intuiItem);
-        }
+        for(int i = 0; i < mb.getMenuCount(); i++) intuiMenu.addMenuItem(convert(mb.getMenu(i), 0));
         
         this.intuiMenu = intuiMenu;
         if(this.win != null) this.win.setMenu(intuiMenu);
+    }
+    
+    /**
+     * Makes an Intuition menu item from an AWT one, with everything in it
+     *
+     * @param item (MenuItem)
+     * @param level (int) 0: title, 1: item, 2: sub-item
+     */
+    private static org.jamiga.intuition.MenuItem convert(java.awt.MenuItem item, int level) {
+        int flags = 0;
+        if(!item.isEnabled()) flags = level == 0 ? org.jamiga.intuition.MenuItem.FLAG_TITLE_DISABLED : org.jamiga.intuition.MenuItem.FLAG_DISABLED;
+        if(item instanceof CheckboxMenuItem && level > 0) {
+            flags |= org.jamiga.intuition.MenuItem.FLAG_CHECKIT | org.jamiga.intuition.MenuItem.FLAG_MENUTOGGLE;
+            if(((CheckboxMenuItem)item).getState()) flags |= org.jamiga.intuition.MenuItem.FLAG_CHECKED;
+        }
+        // Shortcuts are the right Amiga key and the letter
+        String key = "";
+        MenuShortcut sc = item.getShortcut();
+        if(sc != null && sc.getKey() > 32 && sc.getKey() < 127) key = String.valueOf((char)sc.getKey());
+        
+        org.jamiga.intuition.MenuItem result = new org.jamiga.intuition.MenuItem(item.getLabel(), key, flags, 0);
+        if(item instanceof java.awt.Menu && level < 2) {
+            java.awt.Menu m = (java.awt.Menu)item;
+            for(int i = 0; i < m.getItemCount(); i++) result.addMenuItem(convert(m.getItem(i), level + 1));
+        }
+        return result;
+    }
+    
+    /** The menu is going to be built again (see menuChanged) */
+    private boolean menuPending = false;
+    
+    /**
+     * A part of the menu bar was added, removed or got another label. The
+     * menu is built again by the event thread, once for all the changes a
+     * program makes in a row.
+     */
+    void menuChanged() {
+        synchronized(this) {
+            if(menuPending || listener == null) return;
+            menuPending = true;
+        }
+        IntuiToolkit.systemEventQueue.postEvent(new java.awt.event.InvocationEvent(component, new Runnable() {
+            public void run() {
+                synchronized(IntuiFramePeer.this) {
+                    menuPending = false;
+                    if(menu != null && listener != null) drawMenuBar(menu);
+                }
+            }
+        }));
+    }
+    
+    /**
+     * An item was enabled, disabled or got another check mark
+     *
+     * @param item (MenuItem)
+     */
+    synchronized void updateMenuItem(java.awt.MenuItem item) {
+        if(menuPending || listener == null || intuiMenu == null || menu == null) return;
+        for(int t = 0; t < menu.getMenuCount(); t++) {
+            java.awt.Menu m = menu.getMenu(t);
+            if(m == item) {
+                setItem(item, t, org.jamiga.intuition.MenuItem.NO_ITEM, org.jamiga.intuition.MenuItem.NO_SUB);
+                return;
+            }
+            for(int i = 0; i < m.getItemCount(); i++) {
+                java.awt.MenuItem mi = m.getItem(i);
+                if(mi == item) {
+                    setItem(item, t, i, org.jamiga.intuition.MenuItem.NO_SUB);
+                    return;
+                }
+                if(!(mi instanceof java.awt.Menu)) continue;
+                java.awt.Menu sub = (java.awt.Menu)mi;
+                for(int k = 0; k < sub.getItemCount(); k++)
+                    if(sub.getItem(k) == item) {
+                        setItem(item, t, i, k);
+                        return;
+                    }
+            }
+        }
+    }
+    
+    private void setItem(java.awt.MenuItem item, int title, int number, int sub) {
+        intuiMenu.setItem(org.jamiga.intuition.MenuItem.number(title, number, sub), item.isEnabled(),
+                          item instanceof CheckboxMenuItem && ((CheckboxMenuItem)item).getState());
+    }
+    
+    /** The user chose something from the menu (listener process) */
+    protected void menuPicked(int code, int modifiers) {
+        org.jamiga.intuition.Menu im = this.intuiMenu;
+        MenuBar mb = this.menu;
+        if(im == null || mb == null) return;
+        // With the left mouse button several items can be chosen in one go
+        int[] codes = new int[32];
+        int n = 0;
+        while((code & 0xFFFF) != org.jamiga.intuition.MenuItem.NUMBER_NULL && n < codes.length) {
+            codes[n++] = code & 0xFFFF;
+            code = im.nextSelect(code & 0xFFFF);
+        }
+        for(int i = 0; i < n; i++) {
+            int title = codes[i] & 0x1F, number = (codes[i] >> 5) & 0x3F, sub = (codes[i] >> 11) & 0x1F;
+            if(title >= mb.getMenuCount() || number >= mb.getMenu(title).getItemCount()) continue;
+            java.awt.MenuItem item = mb.getMenu(title).getItem(number);
+            if(item instanceof java.awt.Menu) {
+                java.awt.Menu m = (java.awt.Menu)item;
+                if(sub >= m.getItemCount()) continue;
+                item = m.getItem(sub);
+            }
+            MenuComponentPeer p = item.getPeer();
+            if(p instanceof IntuiMenuItemPeer) ((IntuiMenuItemPeer)p).picked(modifiers);
+        }
     }
     
     /**
@@ -191,7 +300,7 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
     /**
      * The window borders and title bar: the Graphics origin is the top
      * left corner of the window, as in AWT. Before the window is open
-     * the usual sizes of the Workbench screen's font are assumed.
+     * those that a window gets on the Workbench screen are assumed.
      *
      * @return the insets (Insets)
      */
@@ -201,12 +310,18 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
         return assumedInsets();
     }
 
+    /** Border sizes, see Screen.getWindowBorders() */
+    private static int[] borders;
+    
     /**
-     * The insets assumed before the window is open (the real ones depend
-     * on the screen font and the size gadget); the window is corrected to
-     * them when it opens
+     * The insets assumed before the window is open. Should the real ones
+     * be different, the window is corrected when it opens.
      */
     protected Insets assumedInsets() {
-        return new Insets(11, 4, resizable ? 10 : 2, 4);
+        if(assumed == null) {
+            if(borders == null) borders = Screen.workbenchScreen.getWindowBorders();
+            assumed = new Insets(borders[0], borders[1], borders[resizable ? 4 : 2], borders[3]);
+        }
+        return (Insets)assumed.clone();
     }
 }

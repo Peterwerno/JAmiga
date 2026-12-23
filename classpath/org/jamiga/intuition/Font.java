@@ -311,4 +311,26 @@ public class Font {
      * @param textFontPtr (int) a pointer to the textfont structure
      */
     protected static native void nativeCloseFont(int textFontPtr);
+
+    /** Sizes of the default font (see getDefaultMetrics) */
+    private static int[] defaultMetrics;
+
+    /**
+     * Returns the sizes of the font that windows draw with
+     *
+     * @return height, baseline and the widths of the characters 0 - 255
+     */
+    public static synchronized int[] getDefaultMetrics() {
+        if(defaultMetrics == null) {
+            int[] m = new int[258];
+            nativeDefaultMetrics(m);
+            defaultMetrics = m;
+        }
+        return defaultMetrics;
+    }
+
+    /**
+     * Fills in height, baseline and 256 character widths of the default font
+     */
+    protected static native void nativeDefaultMetrics(int[] sizes);
 }

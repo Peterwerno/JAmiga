@@ -36,6 +36,7 @@ JNIEXPORT jobjectArray JNICALL Java_org_jamiga_intuition_Font_nativeGetAvailable
 JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Font_nativeOpenFont(JNIEnv *env, jclass clazz, jstring name, jint height, jint style, jint flags);
 JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Font_nativeOpenDiskFont(JNIEnv *env, jclass clazz, jstring name, jint height, jint style, jint flags);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Font_nativeCloseFont(JNIEnv *env, jclass clazz, jint textFontPtr);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Font_nativeDefaultMetrics(JNIEnv *env, jclass clazz, jintArray sizes);
 
 #endif /* ORG_JAMIGA_INTUITION_FILE_H */
 

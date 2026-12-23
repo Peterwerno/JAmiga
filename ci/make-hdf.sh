@@ -31,6 +31,7 @@ if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   done <<LIST
 TicTacToe -cp $P/examples.jar TicTacToe
 MineSweeper -cp $P/examples.jar MineSweeper
+Bedienelemente -cp $P/examples.jar Bedienelemente
 Mandelbrot -cp $P/examples.jar Mandelbrot
 Schlange -cp $P/examples.jar Schlange
 Rechner -cp $P/examples.jar Rechner

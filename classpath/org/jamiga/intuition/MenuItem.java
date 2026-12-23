@@ -13,6 +13,30 @@ import java.util.Vector;
  * @author  peter
  */
 public class MenuItem {
+    /** Flag of a title (first level) that cannot be chosen */
+    public static final int FLAG_TITLE_DISABLED = 0x0001;
+    /** Flags of items and sub-items (intuition/intuition.h) */
+    public static final int FLAG_CHECKIT        = 0x0001;
+    public static final int FLAG_MENUTOGGLE     = 0x0008;
+    public static final int FLAG_DISABLED       = 0x0010;
+    public static final int FLAG_CHECKED        = 0x0100;
+    /** Menu number: nothing chosen */
+    public static final int NUMBER_NULL = 0xFFFF;
+    /** Parts of a menu number: no item, no sub-item */
+    public static final int NO_ITEM = 0x3F, NO_SUB = 0x1F;
+
+    /**
+     * Returns the number that Intuition uses for a menu, item or sub-item
+     *
+     * @param title (int) 0-30
+     * @param item (int) 0-62 or NO_ITEM
+     * @param sub (int) 0-30 or NO_SUB
+     * @return the menu number (int)
+     */
+    public static int number(int title, int item, int sub) {
+        return (title & 0x1F) | ((item & 0x3F) << 5) | ((sub & 0x1F) << 11);
+    }
+
     /** Stores the label of the menu item */
     String label;
     /** Stores the command key of the menu item */

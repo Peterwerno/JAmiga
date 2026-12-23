@@ -230,5 +230,36 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Font_nativeCloseFont(JNIEnv *en
         CloseFont((struct TextFont *)textFontPtr);
 }
 
+/**
+ * This method returns the sizes of the font that windows draw with (the
+ * system's default font): height, baseline, then the width of each of the
+ * 256 characters
+ *
+ * Class:   org_jamiga_int_Font
+ * Method:  nativeDefaultMetrics
+ * Type:    ([I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the Font class
+ * @param sizes (jintArray) receives the 258 values
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Font_nativeDefaultMetrics(JNIEnv *env, jclass clazz, jintArray sizes) {
+    struct TextFont *font = GfxBase->DefaultFont;
+    struct RastPort rp;
+    jint widths[64];
+    int i, n;
 
+    widths[0] = font->tf_YSize;
+    widths[1] = font->tf_Baseline;
+    (*env)->SetIntArrayRegion(env, sizes, 0, 2, widths);
 
+    InitRastPort(&rp);
+    SetFont(&rp, font);
+    for(n = 0; n < 256; n += 64) {
+        for(i = 0; i < 64; i++) {
+            char c = (char)(n + i);
+            widths[i] = TextLength(&rp, (CONST_STRPTR)&c, 1);
+        }
+        (*env)->SetIntArrayRegion(env, sizes, n + 2, 64, widths);
+    }
+}

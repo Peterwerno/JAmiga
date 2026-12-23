@@ -299,5 +299,44 @@ public class Screen implements Drawable {
         super.finalize();
         if(screenPtr != 0) destroy();
     }
+
+    /** Indices for getDrawPens() */
+    public static final int PEN_TEXT = 0, PEN_SHINE = 1, PEN_SHADOW = 2, PEN_FILL = 3, PEN_FILLTEXT = 4, PEN_BACKGROUND = 5;
+    /** The pens (see getDrawPens) */
+    private int[] drawPens;
+
+    /**
+     * Returns the pens that the user chose for gadgets on this screen
+     *
+     * @return pen numbers, see PEN_TEXT and the others (int[])
+     */
+    public synchronized int[] getDrawPens() {
+        if(drawPens == null) {
+            int[] pens = { 1, 2, 1, 3, 1, 0 };
+            nativeGetDrawPens(this.screenPtr, pens);
+            drawPens = pens;
+        }
+        return drawPens;
+    }
+
+    /**
+     * Fills in the pen numbers
+     */
+    protected native void nativeGetDrawPens(int screenPtr, int[] pens);
+
+    /**
+     * Returns the borders of a window with a title bar on this screen
+     *
+     * @return top, left, bottom, right, bottom with a size gadget (int[])
+     */
+    public int[] getWindowBorders() {
+        int[] sizes = { 11, 4, 2, 4, 10 };
+        nativeGetBorders(this.screenPtr, sizes);
+        return sizes;
+    }
+
+    /**
+     * Fills in the border sizes
+     */
+    protected native void nativeGetBorders(int screenPtr, int[] sizes);
 }
-    

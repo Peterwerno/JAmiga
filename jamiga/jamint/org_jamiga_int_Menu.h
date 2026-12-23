@@ -34,6 +34,8 @@
 
 JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Menu_nativeShowMenu(JNIEnv *env, jobject obj, jint windowPtr, jint vi);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Menu_nativeRemoveMenu(JNIEnv *env, jobject obj, jint menuPtr, jint windowPtr);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Menu_nativeSetItem(JNIEnv *env, jclass clazz, jint menuPtr, jint windowPtr, jint number, jboolean enabled, jboolean checked);
+JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Menu_nativeNextSelect(JNIEnv *env, jclass clazz, jint menuPtr, jint number);
 
 
 #endif /* ORG_JAMIGA_INTUITION_MENU_H */

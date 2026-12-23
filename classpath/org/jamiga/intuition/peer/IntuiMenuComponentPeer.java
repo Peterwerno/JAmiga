@@ -30,4 +30,23 @@ public class IntuiMenuComponentPeer implements MenuComponentPeer {
      */
     public void dispose() {
     }
+    
+    /**
+     * Finds the peer of the frame that shows this part of a menu
+     *
+     * @return the peer, null when the menu is not in a frame
+     */
+    protected IntuiFramePeer frame() {
+        Object c = menuComponent;
+        while(c instanceof MenuComponent && !(c instanceof MenuBar)) c = ((MenuComponent)c).getParent();
+        if(!(c instanceof MenuBar)) return null;
+        MenuComponentPeer p = ((MenuBar)c).getPeer();
+        return p instanceof IntuiMenuBarPeer ? ((IntuiMenuBarPeer)p).framePeer : null;
+    }
+    
+    /** The menu has other parts or labels now */
+    protected void rebuild() {
+        IntuiFramePeer frame = frame();
+        if(frame != null) frame.menuChanged();
+    }
 }

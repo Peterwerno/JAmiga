@@ -21,6 +21,8 @@ public class RastPort {
     int areaSize;
     /** Stores a pointer to the area vector buffer */
     int areaBuffer = 0;
+    /** The pen set in the RastPort, -1 if not known */
+    private int currentPen = -1;
     
     /**
      * Registers native library
@@ -51,7 +53,7 @@ public class RastPort {
     public synchronized void setColor(int r, int g, int b) {
         if(rastPortPtr == 0) return;
         Pen pen = viewPort.getPen(r, g, b);
-        nativeSetColor(rastPortPtr, pen.getPenNumber());
+        setPen(pen.getPenNumber());
     }
     
     /**
@@ -64,7 +66,7 @@ public class RastPort {
     public synchronized void setColor(float r, float g, float b) {
         if(rastPortPtr == 0) return;
         Pen pen = viewPort.getPen((int)(r * 255.0F), (int)(g * 255.0F), (int)(b * 255.0F));
-        nativeSetColor(rastPortPtr, pen.getPenNumber());
+        setPen(pen.getPenNumber());
     }
     
     /**
@@ -77,7 +79,7 @@ public class RastPort {
     public synchronized void setColor(double r, double g, double b) {
         if(rastPortPtr == 0) return;
         Pen pen = viewPort.getPen((int)(r * 255.0), (int)(g * 255.0), (int)(b * 255.0));
-        nativeSetColor(rastPortPtr, pen.getPenNumber());
+        setPen(pen.getPenNumber());
     }
     
     /**
@@ -87,7 +89,7 @@ public class RastPort {
      */
     public synchronized void setColor(Pen pen) {
         if(rastPortPtr == 0) return;
-        nativeSetColor(rastPortPtr, pen.getPenNumber());
+        setPen(pen.getPenNumber());
     }
     
     /**
@@ -189,6 +191,81 @@ public class RastPort {
         nativeDrawEllipse(rastPortPtr, cx, cy, radx, rady);
     }
     
+    /**
+     * Finds the pen that comes closest to a colour
+     *
+     * @param r (int) the red component (0-255)
+     * @param g (int) the green component (0-255)
+     * @param b (int) the blue component (0-255)
+     * @return the pen number (int)
+     */
+    public int findPen(int r, int g, int b) {
+        return viewPort.getPen(r, g, b).getPenNumber();
+    }
+
+    /**
+     * Sets the drawing pen. All programs and controls that draw into a
+     * window share its RastPort, so everyone names the pen with each
+     * drawing call; the native call is only made when it changes.
+     *
+     * @param pen (int) the pen number
+     */
+    public synchronized void setPen(int pen) {
+        if(rastPortPtr == 0 || pen == currentPen) return;
+        nativeSetColor(rastPortPtr, pen);
+        currentPen = pen;
+    }
+
+    /** Draws a line with a pen */
+    public synchronized void line(int pen, int x1, int y1, int x2, int y2) {
+        if(rastPortPtr == 0) return;
+        if(pen != currentPen) setPen(pen);
+        nativeMove(rastPortPtr, x1, y1);
+        nativeDraw(rastPortPtr, x2, y2);
+    }
+
+    /** Fills a rectangle (corners included) with a pen */
+    public synchronized void rectFill(int pen, int xmin, int ymin, int xmax, int ymax) {
+        if(rastPortPtr == 0) return;
+        if(pen != currentPen) setPen(pen);
+        rectFill(xmin, ymin, xmax, ymax);
+    }
+
+    /** Draws connected lines with a pen (see polyDraw) */
+    public synchronized void polyDraw(int pen, int[] xy, int nPoints) {
+        if(rastPortPtr == 0) return;
+        if(pen != currentPen) setPen(pen);
+        polyDraw(xy, nPoints);
+    }
+
+    /** Draws a text with a pen */
+    public synchronized void drawString(int pen, String text, int x, int y) {
+        if(rastPortPtr == 0) return;
+        if(pen != currentPen) setPen(pen);
+        nativeDrawString(rastPortPtr, text, x, y);
+    }
+
+    /** Draws the dots of a disabled gadget over a rectangle */
+    public synchronized void ghost(int pen, int xmin, int ymin, int xmax, int ymax) {
+        if(rastPortPtr == 0 || xmax < xmin || ymax < ymin) return;
+        nativeGhost(rastPortPtr, pen, xmin, ymin, xmax, ymax);
+        currentPen = pen;
+    }
+
+    /**
+     * Limits drawing to a rectangle (corners included). The caller holds
+     * this object's monitor from here to clearClip(), so that no other
+     * thread draws with the wrong clipping.
+     */
+    public synchronized void setClip(int xmin, int ymin, int xmax, int ymax) {
+        if(rastPortPtr != 0 && xmax >= xmin && ymax >= ymin) nativeSetClip(rastPortPtr, xmin, ymin, xmax, ymax);
+    }
+
+    /** Ends setClip() */
+    public synchronized void clearClip() {
+        if(rastPortPtr != 0) nativeSetClip(rastPortPtr, 0, 0, -1, -1);
+    }
+
     /**
      * This method draws a poligon
      *
@@ -486,4 +563,14 @@ public class RastPort {
      * @param rastPortPtr (int) the pointer to the RastPort structure
      */
     protected static native void nativeAreaEnd(int rastPortPtr);
+
+    /**
+     * Limits drawing to a rectangle, xmax < xmin removes the limit
+     */
+    protected static native void nativeSetClip(int rastPortPtr, int xmin, int ymin, int xmax, int ymax);
+
+    /**
+     * Draws the dot pattern of disabled gadgets
+     */
+    protected static native void nativeGhost(int rastPortPtr, int pen, int xmin, int ymin, int xmax, int ymax);
 }

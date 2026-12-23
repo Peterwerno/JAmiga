@@ -26,6 +26,9 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                                         org.jamiga.intuition.Window.WINDOW_EVENT_GADGETUP |
                                         org.jamiga.intuition.Window.WINDOW_EVENT_MENUPICK |
                                         org.jamiga.intuition.Window.WINDOW_EVENT_INACTIVEWINDOW |
+                                        org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS |
+                                        org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE |
+                                        org.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY |
                                         org.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY;
     
     /** Stores the related intuition Window */
@@ -98,10 +101,11 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             if(!opened) return;
             // The program planned its layout with the insets known before
             // the window was open; keep the inner size it asked for
-            fitToInsets();
+            boolean resized = fitToInsets();
             syncBounds();
-            // The window is new: let the component draw itself
-            queue.postEvent(new PaintEvent(component, PaintEvent.PAINT, new Rectangle(0, 0, width, height)));
+            // The window is new: let the component draw itself (after a
+            // correction of the size that happens with its NEWSIZE message)
+            if(!resized) queue.postEvent(new PaintEvent(component, PaintEvent.PAINT, new Rectangle(0, 0, width, height)));
             
             while(!stopping) {
                 try {
@@ -176,27 +180,37 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         void handleMessage(int type, int code, int mouseX, int mouseY, int qualifier) {
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_ACTIVEWINDOW) != 0) {
                 queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_ACTIVATED));
+                queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_GAINED_FOCUS));
+            }
+            
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_INACTIVEWINDOW) != 0) {
+                queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_LOST_FOCUS));
+                queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_DEACTIVATED));
+            }
+            
+            if((type & INPUT) != 0) {
+                // A modal dialog keeps the other windows from getting input
+                Dialog d = IntuiDialogPeer.blocked((java.awt.Window)component);
+                if(d != null) {
+                    if((type & org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS) != 0 && (code & 0x80) == 0 &&
+                       d.getPeer() instanceof IntuiWindowPeer) {
+                        IntuiWindowPeer p = (IntuiWindowPeer)d.getPeer();
+                        p.toFront();
+                        if(p.win != null) p.win.activate();
+                    }
+                    if((type & org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS) != 0) {
+                        pressedButton = 0;
+                        pressedOn = null;
+                    }
+                    type &= ~INPUT;
+                }
             }
             
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_CLOSE) != 0) {
                 queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_CLOSING));
             }
             
-            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_INACTIVEWINDOW) != 0) {
-                queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_DEACTIVATED));
-            }
-            
-            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_MENUPICK) != 0) {
-                // A menu number holds title (5 bits) and item (6 bits)
-                int menuID = (code & 0x07E0) >> 5;
-                int titleID= code & 0x001F;
-                
-                if((code & 0xFFFF) != 0xFFFF && titleID != 0x1F && menuID != 0x3F && menu != null) {
-                    java.awt.Menu clkMenu = menu.getMenu(titleID);
-                    java.awt.MenuItem clkItem = clkMenu.getItem(menuID);
-                    queue.postEvent(new ActionEvent(clkItem, ActionEvent.ACTION_PERFORMED, clkItem.getActionCommand()));
-                }
-            }
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_MENUPICK) != 0) menuPicked(code, modifiers(qualifier));
             
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_NEWSIZE) != 0) {
                 // The user resized the window: new bounds for the component
@@ -207,19 +221,26 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 // one still waiting in the queue, before the clearing)
                 queue.postEvent(new InvocationEvent(component, new Runnable() {
                     public void run() {
-                        component.validate();
-                        Graphics g = component.getGraphics();
-                        if(g != null) {
-                            try {
-                                Insets in = getInsets();
-                                g.clearRect(in.left, in.top, component.getWidth() - in.left - in.right,
-                                            component.getHeight() - in.top - in.bottom);
-                                component.paint(g);
-                            }
-                            finally {
-                                g.dispose();
-                            }
+                        // The new places of the components are not drawn
+                        // one by one: all is cleared and drawn below
+                        quiet = true;
+                        try {
+                            component.validate();
                         }
+                        finally {
+                            quiet = false;
+                        }
+                        Graphics g = component.getGraphics();
+                        if(g == null) return;
+                        try {
+                            Insets in = getInsets();
+                            g.clearRect(in.left, in.top, component.getWidth() - in.left - in.right,
+                                        component.getHeight() - in.top - in.bottom);
+                        }
+                        finally {
+                            g.dispose();
+                        }
+                        paintTree(component, false);
                     }
                 }));
             }
@@ -230,12 +251,14 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY) != 0) {
                 char c = (char)(code & 0xFF);
                 int vk = KeyEvent.VK_UNDEFINED;
-                if(c >= 'a' && c <= 'z') vk = c - 'a' + KeyEvent.VK_A;
+                if(c > 0 && c <= 26 && (qualifier & 0x0008) != 0) vk = c - 1 + KeyEvent.VK_A;     // control and a letter
+                else if(c >= 'a' && c <= 'z') vk = c - 'a' + KeyEvent.VK_A;
                 else if((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ') vk = c;
                 else if(c == 13) { vk = KeyEvent.VK_ENTER; c = '\n'; }
                 else if(c == 8) vk = KeyEvent.VK_BACK_SPACE;
                 else if(c == 27) vk = KeyEvent.VK_ESCAPE;
                 else if(c == 9) vk = KeyEvent.VK_TAB;
+                else if(c == 127) vk = KeyEvent.VK_DELETE;
                 long when = System.currentTimeMillis();
                 int mods = modifiers(qualifier);
                 queue.postEvent(new KeyEvent(component, KeyEvent.KEY_PRESSED, when, mods, vk, c));
@@ -247,6 +270,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 // Keys without a character (VANILLAKEY has the others)
                 int vk = KeyEvent.VK_UNDEFINED;
                 switch(code) {
+                    case 0x42: vk = KeyEvent.VK_TAB; break;     // with shift it has no character
                     case 0x4C: vk = KeyEvent.VK_UP; break;
                     case 0x4D: vk = KeyEvent.VK_DOWN; break;
                     case 0x4E: vk = KeyEvent.VK_RIGHT; break;
@@ -270,26 +294,11 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 else if(button == 0x69) mods |= InputEvent.BUTTON3_MASK;
                 else if(button == 0x6A) mods |= InputEvent.BUTTON2_MASK;
                 else return;
-                long when = System.currentTimeMillis();
-                if((code & 0x80) == 0) {
-                    pressedButton = button;
-                    queue.postEvent(new MouseEvent(component, MouseEvent.MOUSE_PRESSED, when, mods, mouseX, mouseY, 1, button == 0x69));
-                }
-                else {
-                    queue.postEvent(new MouseEvent(component, MouseEvent.MOUSE_RELEASED, when, mods, mouseX, mouseY, 1, false));
-                    if(pressedButton == button)
-                        queue.postEvent(new MouseEvent(component, MouseEvent.MOUSE_CLICKED, when, mods, mouseX, mouseY, 1, false));
-                    pressedButton = 0;
-                }
+                mouseButton(button, (code & 0x80) == 0, mods, mouseX, mouseY);
             }
             
-            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE) != 0) {
-                // Only for programs that listen: REPORTMOUSE sends a lot
-                if(component.getMouseMotionListeners().length > 0) {
-                    int id = (pressedButton != 0) ? MouseEvent.MOUSE_DRAGGED : MouseEvent.MOUSE_MOVED;
-                    queue.postEvent(new MouseEvent(component, id, System.currentTimeMillis(), modifiers(qualifier), mouseX, mouseY, 0, false));
-                }
-            }
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE) != 0)
+                mouseMoved(modifiers(qualifier), mouseX, mouseY);
             
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_REFRESH) != 0) {
                 queue.postEvent(new PaintEvent(component, PaintEvent.PAINT, new Rectangle(0, 0, width, height)));
@@ -309,8 +318,134 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 component.setBounds(nx, ny, nw, nh);
         }
 
+        /** The messages that a modal dialog keeps from other windows */
+        static final int INPUT = org.jamiga.intuition.Window.WINDOW_EVENT_CLOSE |
+                                 org.jamiga.intuition.Window.WINDOW_EVENT_MENUPICK |
+                                 org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS |
+                                 org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE |
+                                 org.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY |
+                                 org.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY;
+        
         /** The mouse button held down (IECODE without the up bit), 0 = none */
         int pressedButton;
+        /** The component the button went down on: gets all until the release */
+        Component pressedOn;
+        /** The component under the mouse */
+        Component entered;
+        /** For double clicks: component, place and time of the last press */
+        Component clickOn;
+        int clickX, clickY, clickCount;
+        long clickTime;
+        /** Position of the component that find() returned, in the window */
+        int hitX, hitY;
+        
+        /**
+         * Finds the component under the mouse
+         *
+         * @return the component, null when outside of the window
+         */
+        Component find(int x, int y) {
+            hitX = hitY = 0;
+            if(x < 0 || y < 0 || x >= component.getWidth() || y >= component.getHeight()) return null;
+            Component c = find((Container)component, 0, 0, x, y);
+            return c == null ? component : c;
+        }
+        
+        private Component find(Container k, int kx, int ky, int x, int y) {
+            // The first component is on top
+            for(int i = 0; i < k.getComponentCount(); i++) {
+                Component c;
+                try {
+                    c = k.getComponent(i);
+                }
+                catch (ArrayIndexOutOfBoundsException e) {
+                    break;      // removed in this moment
+                }
+                if(c == null || !c.isVisible()) continue;
+                int cx = kx + c.getX(), cy = ky + c.getY();
+                if(x < cx || y < cy || x >= cx + c.getWidth() || y >= cy + c.getHeight()) continue;
+                if(c instanceof Container) {
+                    Component in = find((Container)c, cx, cy, x, y);
+                    if(in != null) return in;
+                }
+                // Lightweight components get their events from their container
+                if(c.getPeer() instanceof IntuiComponentPeer) {
+                    hitX = cx;
+                    hitY = cy;
+                    return c;
+                }
+            }
+            return null;
+        }
+        
+        /** Sets hitX and hitY to the position of a component */
+        void locate(Component c) {
+            hitX = hitY = 0;
+            for(; c != null && !(c instanceof java.awt.Window); c = c.getParent()) {
+                hitX += c.getX();
+                hitY += c.getY();
+            }
+        }
+        
+        /** Sends a mouse event to a component (position in the window) */
+        void postMouse(Component c, int id, long when, int mods, int x, int y, int clicks, boolean popup) {
+            if(c.isEnabled()) queue.postEvent(new MouseEvent(c, id, when, mods, x - hitX, y - hitY, clicks, popup));
+        }
+        
+        void mouseButton(int button, boolean down, int mods, int x, int y) {
+            long when = System.currentTimeMillis();
+            if(down) {
+                Component c = find(x, y);
+                if(c == null) return;
+                pressedButton = button;
+                pressedOn = c;
+                if(c == clickOn && when - clickTime <= 500 && Math.abs(x - clickX) < 6 && Math.abs(y - clickY) < 4) clickCount++;
+                else clickCount = 1;
+                clickOn = c;
+                clickTime = when;
+                clickX = x;
+                clickY = y;
+                postMouse(c, MouseEvent.MOUSE_PRESSED, when, mods, x, y, clickCount, button == 0x69);
+                return;
+            }
+            Component c = pressedOn;
+            if(c != null) {
+                locate(c);
+                postMouse(c, MouseEvent.MOUSE_RELEASED, when, mods, x, y, clickCount, false);
+                if(pressedButton == button && x >= hitX && y >= hitY && x < hitX + c.getWidth() && y < hitY + c.getHeight())
+                    postMouse(c, MouseEvent.MOUSE_CLICKED, when, mods, x, y, clickCount, false);
+            }
+            pressedButton = 0;
+            pressedOn = null;
+        }
+        
+        void mouseMoved(int mods, int x, int y) {
+            Component c = pressedOn;
+            if(c != null) {
+                // Only for components that listen: REPORTMOUSE sends a lot
+                if(c.getPeer() instanceof IntuiControlPeer || c.getMouseMotionListeners().length > 0) {
+                    locate(c);
+                    postMouse(c, MouseEvent.MOUSE_DRAGGED, System.currentTimeMillis(), mods, x, y, 0, false);
+                }
+                return;
+            }
+            c = find(x, y);
+            if(c != entered) {
+                long when = System.currentTimeMillis();
+                int hx = hitX, hy = hitY;
+                if(entered != null && entered.getMouseListeners().length > 0) {
+                    locate(entered);
+                    postMouse(entered, MouseEvent.MOUSE_EXITED, when, mods, x, y, 0, false);
+                }
+                entered = c;
+                hitX = hx;
+                hitY = hy;
+                if(c != null && c.getMouseListeners().length > 0)
+                    postMouse(c, MouseEvent.MOUSE_ENTERED, when, mods, x, y, 0, false);
+            }
+            if(c != null && c.getMouseMotionListeners().length > 0)
+                postMouse(c, MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), mods, x, y, 0, false);
+        }
         
         /** AWT modifiers from an Intuition qualifier */
         int modifiers(int qualifier) {
@@ -331,7 +466,9 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             this.interrupt();
             if(Thread.currentThread() != this) {
                 try {
-                    this.join();
+                    // Not forever: the listener may wait for a lock of
+                    // this thread before it sees the interrupt
+                    this.join(3000);
                 }
                 catch (InterruptedException ie) {}
             }
@@ -378,6 +515,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             }
         }
         else {
+            deactivated(true);
             if(listener != null) {
                 listener.stopListener();
                 listener = null;
@@ -385,7 +523,105 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         }
     }
     
+    /** The user chose something from the menu, see IntuiFramePeer */
+    protected void menuPicked(int code, int modifiers) {}
+    
+    /** True while the components get new places that are drawn later */
+    boolean quiet = false;
+    
+    /** Tells if the window is open and draws changes at once */
+    boolean canPaint() {
+        return listener != null && !quiet;
+    }
+    
+    /*
+     * The keyboard focus. Each window remembers the component that has it;
+     * the one of the active window gets the keys: KeyboardFocusManager
+     * learns about it from the FocusEvents.
+     */
+    
+    /** The component with this window's focus, null: the window itself */
+    private Component focusComponent;
+    /** The active window, null: none of ours */
+    private static IntuiWindowPeer active;
+    /** The component that got the last FOCUS_GAINED */
+    private static Component focusOwner;
+    /** Guards the fields above */
+    private static final Object focusLock = new Object();
+    
+    /** Gives the focus to a component of this window */
+    void focus(Component c) {
+        if(c instanceof java.awt.Window) {
+            c = null;
+            if(win != null) win.activate();
+        }
+        synchronized(focusLock) {
+            focusComponent = c;
+            if(active == this) moveFocus(c);
+        }
+    }
+    
+    private static void moveFocus(Component c) {
+        Component old = focusOwner;
+        if(old == c) return;
+        focusOwner = c;
+        EventQueue queue = IntuiToolkit.systemEventQueue;
+        if(old != null) queue.postEvent(new FocusEvent(old, FocusEvent.FOCUS_LOST, false, c));
+        if(c != null) queue.postEvent(new FocusEvent(c, FocusEvent.FOCUS_GAINED, false, old));
+    }
+    
+    /** A component is removed from this window */
+    void forget(Component c) {
+        synchronized(focusLock) {
+            if(focusComponent == c) focusComponent = null;
+            if(focusOwner == c) moveFocus(null);
+        }
+    }
+    
+    /** The window is the active one now */
+    private void activated() {
+        if(listener == null) return;
+        Component first = null;
+        // A window that was closed and opened again starts with the focus
+        // on its first control
+        if(focusComponent == null && ((Container)component).getComponentCount() > 0) {
+            FocusTraversalPolicy policy = ((Container)component).getFocusTraversalPolicy();
+            if(policy != null) first = policy.getInitialComponent((java.awt.Window)component);
+            if(first instanceof java.awt.Window) first = null;
+        }
+        synchronized(focusLock) {
+            active = this;
+            if(focusComponent == null) focusComponent = first;
+            moveFocus(focusComponent);
+        }
+    }
+    
+    /** The window is not the active one any more, or is closed */
+    private void deactivated(boolean closed) {
+        synchronized(focusLock) {
+            if(active != this) return;
+            active = null;
+            moveFocus(null);
+        }
+        if(!closed) return;
+        // Back to the window the closed one belongs to
+        java.awt.Window owner = ((java.awt.Window)component).getOwner();
+        if(owner != null && owner.getPeer() instanceof IntuiWindowPeer) {
+            IntuiWindowPeer p = (IntuiWindowPeer)owner.getPeer();
+            if(p.listener != null) p.win.activate();
+        }
+    }
+    
+    public void handleEvent(AWTEvent e) {
+        super.handleEvent(e);
+        if(e.getID() == WindowEvent.WINDOW_GAINED_FOCUS) activated();
+        else if(e.getID() == WindowEvent.WINDOW_LOST_FOCUS) deactivated(false);
+    }
+    
     /** The insets the program could see before the window was open */
+    Insets assumed;
+    
+    /** Returns the insets of a window that is not open yet */
     protected Insets assumedInsets() {
         return new Insets(0, 0, 0, 0);
     }
@@ -394,10 +630,14 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
      * Grows or shrinks the new window by the difference between its real
      * borders and the assumed ones, so the inner size is what the program
      * planned (Intuition limits it to the screen).
+     *
+     * @return true if the window has another size now
      */
-    void fitToInsets() {
+    boolean fitToInsets() {
         Insets a = assumedInsets();
         Insets r = getInsets();
+        // when the window is opened again the program knows the real ones
+        assumed = r;
         int dw = (r.left + r.right) - (a.left + a.right);
         int dh = (r.top + r.bottom) - (a.top + a.bottom);
         if(dw != 0 || dh != 0) {
@@ -407,10 +647,11 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             // for the new size (the NEWSIZE message follows as well)
             for(int i = 0; i < 25; i++) {
                 win.updateCoordinates();
-                if(win.getWidth() != width || win.getHeight() != height) break;
+                if(win.getWidth() != width || win.getHeight() != height) return true;
                 try { Thread.sleep(20); } catch (InterruptedException ie) { break; }
             }
         }
+        return false;
     }
 
     /**
@@ -465,7 +706,15 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
     public Graphics getGraphics() {
         // A new object each time: after the window was closed and opened
         // again, it has a new RastPort
+        IntuiWindowGfx g = windowGraphics();
+        if(g != null) setColors(g);
+        return g;
+    }
+    
+    /** A Graphics for the whole window, null while it is not open */
+    IntuiWindowGfx windowGraphics() {
         if(this.win == null) return null;
-        return new IntuiWindowGfx(this.win);
+        IntuiWindowGfx g = new IntuiWindowGfx(this.win);
+        return g.rastPort == null ? null : g;
     }
 }

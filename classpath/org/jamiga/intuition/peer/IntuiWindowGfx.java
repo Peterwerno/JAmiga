@@ -33,6 +33,22 @@ public class IntuiWindowGfx extends Graphics {
     int tx, ty;
     /** The offset of a GimmeZeroZero window itself (without translate()) */
     int tx0, ty0;
+    /** The pen for activeColor; named with every call, see RastPort.setPen() */
+    int pen;
+    /** The pen that clearRect() fills with */
+    int backPen;
+    /** The pen for the text of controls */
+    int textPen;
+    /**
+     * The clip rectangle in RastPort coordinates (corners included), only
+     * used while "clipped" is set
+     */
+    boolean clipped;
+    int clipX1, clipY1, clipX2, clipY2;
+    /** The component's own area, which setClip() cannot leave (null: the window) */
+    private int[] area;
+    /** The font set with setFont(); text is drawn in the window's font */
+    java.awt.Font font;
     
     /**
      * Creates a new instance of IntuiWindowGfx
@@ -46,6 +62,10 @@ public class IntuiWindowGfx extends Graphics {
             this.viewPort = drawable.getViewPort();
         }
         catch (Exception e) {}
+        int[] pens = Screen.workbenchScreen.getDrawPens();
+        pen = pens[Screen.PEN_TEXT];
+        backPen = pens[Screen.PEN_BACKGROUND];
+        textPen = pen;
         if(drawable instanceof org.jamiga.intuition.Window) {
             org.jamiga.intuition.Window win = (org.jamiga.intuition.Window)drawable;
             if(win.isGimmeZeroZero()) {
@@ -55,12 +75,94 @@ public class IntuiWindowGfx extends Graphics {
         }
     }
 
-    /** Copies the coordinates with the offset added (or the same array without offset) */
-    private static int[] shifted(int[] p, int n, int d) {
-        if(d == 0) return p;
-        int[] r = new int[n];
-        for(int i = 0; i < n; i++) r[i] = p[i] + d;
-        return r;
+    /**
+     * Limits this object to a rectangle (RastPort coordinates) in addition
+     * to the clip it has already
+     */
+    private void clipTo(int x1, int y1, int x2, int y2) {
+        if(clipped) {
+            if(x1 < clipX1) x1 = clipX1;
+            if(y1 < clipY1) y1 = clipY1;
+            if(x2 > clipX2) x2 = clipX2;
+            if(y2 > clipY2) y2 = clipY2;
+        }
+        clipX1 = x1; clipY1 = y1; clipX2 = x2; clipY2 = y2;
+        clipped = true;
+    }
+
+    /**
+     * Makes this the Graphics of a component inside the window
+     *
+     * @param x (int) position of the component in the window
+     * @param y (int)
+     * @param x1 (int) its visible part, in window coordinates
+     * @param y1 (int)
+     * @param x2 (int) right edge, exclusive
+     * @param y2 (int) lower edge, exclusive
+     */
+    void setArea(int x, int y, int x1, int y1, int x2, int y2) {
+        area = new int[] { x1 + tx, y1 + ty, x2 + tx - 1, y2 + ty - 1 };
+        tx += x;
+        ty += y;
+        noClip();
+    }
+
+    /** Back to the component's area, or no clip at all in a window */
+    private void noClip() {
+        clipped = false;
+        if(area != null) clipTo(area[0], area[1], area[2], area[3]);
+    }
+
+    /** Results of where() */
+    private static final int INSIDE = 0, PARTLY = 1, OUTSIDE = 2;
+
+    /**
+     * Compares a drawing's bounding box (RastPort coordinates, corners
+     * included) with the clip rectangle. Only drawings that cross its edge
+     * need Intuition's clipping, which costs a region for each call.
+     */
+    private int where(int x1, int y1, int x2, int y2) {
+        if(!clipped || (x1 >= clipX1 && y1 >= clipY1 && x2 <= clipX2 && y2 <= clipY2)) return INSIDE;
+        if(x1 > clipX2 || y1 > clipY2 || x2 < clipX1 || y2 < clipY1) return OUTSIDE;
+        return PARTLY;
+    }
+
+    /** Draws connected lines (x0, y0, x1, y1, ... in RastPort coordinates) */
+    private void lines(int[] xy) {
+        int n = xy.length / 2;
+        if(n == 0) return;
+        int w = INSIDE;
+        if(clipped) {
+            int x1 = xy[0], x2 = x1, y1 = xy[1], y2 = y1;
+            for(int i = 2; i < xy.length; i += 2) {
+                int x = xy[i], y = xy[i + 1];
+                if(x < x1) x1 = x; else if(x > x2) x2 = x;
+                if(y < y1) y1 = y; else if(y > y2) y2 = y;
+            }
+            w = where(x1, y1, x2, y2);
+        }
+        if(w == INSIDE) rastPort.polyDraw(pen, xy, n);
+        else if(w == PARTLY) {
+            synchronized(rastPort) {
+                rastPort.setClip(clipX1, clipY1, clipX2, clipY2);
+                rastPort.polyDraw(pen, xy, n);
+                rastPort.clearClip();
+            }
+        }
+    }
+
+    /** Interleaves two coordinate arrays and adds the offset */
+    private int[] points(int[] xPoints, int[] yPoints, int n, boolean closed) {
+        int[] xy = new int[2 * (closed ? n + 1 : n)];
+        for(int i = 0; i < n; i++) {
+            xy[2 * i] = xPoints[i] + tx;
+            xy[2 * i + 1] = yPoints[i] + ty;
+        }
+        if(closed && n > 0) {
+            xy[2 * n] = xy[0];
+            xy[2 * n + 1] = xy[1];
+        }
+        return xy;
     }
     
     /**
@@ -76,12 +178,23 @@ public class IntuiWindowGfx extends Graphics {
         // RectFill() draws nothing at all with a negative corner
         if(x < 0) { width += x; x = 0; }
         if(y < 0) { height += y; y = 0; }
-        if(width <= 0 || height <= 0) return;
-        this.rastPort.eraseRect(x, y, x+width-1, y+height-1);
+        int x2 = x + width - 1, y2 = y + height - 1;
+        if(clipped) {
+            if(x < clipX1) x = clipX1;
+            if(y < clipY1) y = clipY1;
+            if(x2 > clipX2) x2 = clipX2;
+            if(y2 > clipY2) y2 = clipY2;
+        }
+        if(x2 < x || y2 < y) return;
+        if(backPen == 0) this.rastPort.eraseRect(x, y, x2, y2);
+        else this.rastPort.rectFill(backPen, x, y, x2, y2);
     }
     
+    /**
+     * Limits drawing to a rectangle, in addition to the current clip
+     */
     public void clipRect(int x, int y, int width, int height) {
-        // COME BACK !!!!
+        clipTo(x + tx, y + ty, x + tx + width - 1, y + ty + height - 1);
     }
     
     public void copyArea(int x, int y, int width, int height, int dx, int dy) {
@@ -101,6 +214,16 @@ public class IntuiWindowGfx extends Graphics {
         g.tx0 = tx0;
         g.ty0 = ty0;
         g.activeColor = activeColor;
+        g.pen = pen;
+        g.backPen = backPen;
+        g.textPen = textPen;
+        g.font = font;
+        g.clipped = clipped;
+        g.area = area;
+        g.clipX1 = clipX1;
+        g.clipY1 = clipY1;
+        g.clipX2 = clipX2;
+        g.clipY2 = clipY2;
         return g;
     }
     
@@ -121,7 +244,7 @@ public class IntuiWindowGfx extends Graphics {
      */
     public void drawArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
         int[] xy = arcPoints(x + tx, y + ty, width, height, startAngle, arcAngle, false);
-        rastPort.polyDraw(xy, xy.length / 2);
+        lines(xy);
     }
 
     /**
@@ -131,7 +254,7 @@ public class IntuiWindowGfx extends Graphics {
      * large as the area and the native side only has one of layer size.
      */
     private void fillArea(int[] xy) {
-        int maxX, maxY;
+        int minX = 0, minY = 0, maxX, maxY;
         if(drawable instanceof org.jamiga.intuition.Window && (tx0 != 0 || ty0 != 0)) {
             org.jamiga.intuition.Window win = (org.jamiga.intuition.Window)drawable;
             maxX = win.getWidth() - win.getLeftBorderWidth() - win.getRightBorderWidth() - 1;
@@ -141,15 +264,22 @@ public class IntuiWindowGfx extends Graphics {
             maxX = drawable.getWidth() - 1;
             maxY = drawable.getHeight() - 1;
         }
-        if(maxX < 0 || maxY < 0) return;
+        if(clipped) {
+            if(clipX1 > minX) minX = clipX1;
+            if(clipY1 > minY) minY = clipY1;
+            if(clipX2 < maxX) maxX = clipX2;
+            if(clipY2 < maxY) maxY = clipY2;
+        }
+        if(maxX < minX || maxY < minY) return;
         int n = xy.length / 2;
-        n = clipEdge(xy, n, 0, 0);          // x >= 0
-        if(n >= 3) n = clipEdge(xy = clipped, n, 1, maxX);  // x <= maxX
-        if(n >= 3) n = clipEdge(xy = clipped, n, 2, 0);     // y >= 0
-        if(n >= 3) n = clipEdge(xy = clipped, n, 3, maxY);  // y <= maxY
+        n = clipEdge(xy, n, 0, minX);       // x >= minX
+        if(n >= 3) n = clipEdge(xy = clipResult, n, 1, maxX);  // x <= maxX
+        if(n >= 3) n = clipEdge(xy = clipResult, n, 2, minY);  // y >= minY
+        if(n >= 3) n = clipEdge(xy = clipResult, n, 3, maxY);  // y <= maxY
         if(n < 3) return;
-        xy = clipped;
+        xy = clipResult;
         synchronized(rastPort) {
+            rastPort.setPen(pen);
             try {
                 rastPort.areaInit(n + 2);
                 rastPort.areaMove(xy[0], xy[1]);
@@ -163,11 +293,11 @@ public class IntuiWindowGfx extends Graphics {
     }
 
     /** Result of clipEdge() */
-    private int[] clipped;
+    private int[] clipResult;
 
     /**
      * Clips a polygon against one edge (0: x >= v, 1: x <= v, 2: y >= v,
-     * 3: y <= v); the result goes to "clipped"
+     * 3: y <= v); the result goes to "clipResult"
      *
      * @return the number of points left
      */
@@ -196,7 +326,7 @@ public class IntuiWindowGfx extends Graphics {
             }
             px = cx; py = cy; pin = cin;
         }
-        clipped = out;
+        clipResult = out;
         return k / 2;
     }
 
@@ -316,7 +446,16 @@ public class IntuiWindowGfx extends Graphics {
      * @param y2 (int) y-coordinate end point
      */
     public void drawLine(int x1, int y1, int x2, int y2) {
-        this.rastPort.line(x1 + tx, y1 + ty, x2 + tx, y2 + ty);
+        x1 += tx; y1 += ty; x2 += tx; y2 += ty;
+        int w = clipped ? where(Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)) : INSIDE;
+        if(w == INSIDE) this.rastPort.line(pen, x1, y1, x2, y2);
+        else if(w == PARTLY) {
+            synchronized(rastPort) {
+                rastPort.setClip(clipX1, clipY1, clipX2, clipY2);
+                rastPort.line(pen, x1, y1, x2, y2);
+                rastPort.clearClip();
+            }
+        }
     }
     
     /**
@@ -328,7 +467,15 @@ public class IntuiWindowGfx extends Graphics {
      * @param height (int)
      */
     public void drawOval(int x, int y, int width, int height) {
-        this.rastPort.drawEllipse(x + tx + width/2, y + ty + height/2, width/2, height/2);
+        x += tx; y += ty;
+        int w = where(x, y, x + width, y + height);
+        if(w == OUTSIDE) return;
+        synchronized(rastPort) {
+            if(w == PARTLY) rastPort.setClip(clipX1, clipY1, clipX2, clipY2);
+            rastPort.setPen(pen);
+            rastPort.drawEllipse(x + width/2, y + height/2, width/2, height/2);
+            if(w == PARTLY) rastPort.clearClip();
+        }
     }
     
     /**
@@ -339,7 +486,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param npoints (int) the number of points to draw
      */
     public void drawPolygon(int[] xPoints, int[] yPoints, int npoints) {
-        this.rastPort.drawPolygon(shifted(xPoints, npoints, tx), shifted(yPoints, npoints, ty), npoints);
+        lines(points(xPoints, yPoints, npoints, true));
     }
     
     /**
@@ -352,12 +499,7 @@ public class IntuiWindowGfx extends Graphics {
      * @param nPoints (int) the number of points to use
      */
     public void drawPolyline(int[] xPoints, int[] yPoints, int npoints) {
-        if(npoints > 0) {
-            rastPort.move(xPoints[0] + tx, yPoints[0] + ty);
-            for(int i=1; i<npoints; i++) {
-                rastPort.draw(xPoints[i] + tx, yPoints[i] + ty);
-            }
-        }
+        lines(points(xPoints, yPoints, npoints, false));
     }
     
     /**
@@ -391,7 +533,20 @@ public class IntuiWindowGfx extends Graphics {
      * @param y (int)
      */
     public void drawString(String string, int x, int y) {
-        this.rastPort.drawString(string, x + tx, y + ty);
+        x += tx; y += ty;
+        int w = INSIDE;
+        if(clipped) {
+            int[] m = org.jamiga.intuition.Font.getDefaultMetrics();
+            w = where(x, y - m[1], x + IntuiFontMetrics.width(string) - 1, y - m[1] + m[0] - 1);
+        }
+        if(w == INSIDE) this.rastPort.drawString(pen, string, x, y);
+        else if(w == PARTLY) {
+            synchronized(rastPort) {
+                rastPort.setClip(clipX1, clipY1, clipX2, clipY2);
+                rastPort.drawString(pen, string, x, y);
+                rastPort.clearClip();
+            }
+        }
     }
     
     /**
@@ -407,7 +562,7 @@ public class IntuiWindowGfx extends Graphics {
         for(char c = ci.first(); c != java.text.CharacterIterator.DONE; c = ci.next()) {
             result.append(c);
         }
-        this.rastPort.drawString(result.toString(), x + tx, y + ty);
+        drawString(result.toString(), x, y);
     }
     
     /**
@@ -468,8 +623,43 @@ public class IntuiWindowGfx extends Graphics {
         // RectFill() draws nothing at all with a negative corner
         if(x < 0) { width += x; x = 0; }
         if(y < 0) { height += y; y = 0; }
-        if(width <= 0 || height <= 0) return;
-        this.rastPort.rectFill(x, y, x+width-1, y+height-1);
+        fillPen(pen, x, y, x + width - 1, y + height - 1);
+    }
+
+    /** Fills a rectangle in RastPort coordinates (corners included) */
+    private void fillPen(int p, int x1, int y1, int x2, int y2) {
+        if(clipped) {
+            if(x1 < clipX1) x1 = clipX1;
+            if(y1 < clipY1) y1 = clipY1;
+            if(x2 > clipX2) x2 = clipX2;
+            if(y2 > clipY2) y2 = clipY2;
+        }
+        if(x2 < x1 || y2 < y1) return;
+        this.rastPort.rectFill(p, x1, y1, x2, y2);
+    }
+
+    /** Sets the colour for clearRect() */
+    void setBackPen(Color color) {
+        if(color != null) backPen = rastPort.findPen(color.getRed(), color.getGreen(), color.getBlue());
+    }
+
+    /** Uses a pen number directly (controls draw with the screen's pens) */
+    void setPen(int p) {
+        this.pen = p;
+    }
+
+    /** Draws the dots of a disabled control */
+    void ghost(int p, int x, int y, int width, int height) {
+        int x1 = x + tx, y1 = y + ty, x2 = x1 + width - 1, y2 = y1 + height - 1;
+        if(x1 < 0) x1 = 0;
+        if(y1 < 0) y1 = 0;
+        if(clipped) {
+            if(x1 < clipX1) x1 = clipX1;
+            if(y1 < clipY1) y1 = clipY1;
+            if(x2 > clipX2) x2 = clipX2;
+            if(y2 > clipY2) y2 = clipY2;
+        }
+        rastPort.ghost(p, x1, y1, x2, y2);
     }
     
     /**
@@ -494,18 +684,21 @@ public class IntuiWindowGfx extends Graphics {
         fillRect(x, y + arcHeight / 2, width, height - arcHeight);
     }
     
+    /**
+     * Returns the clip (always a rectangle), null when there is none
+     */
     public Shape getClip() {
-        // COME BACK !!!!
-        return null;
+        return clipped ? getClipBounds() : null;
     }
     
     /**
-     * Returns the clip rectangle
+     * Returns the clip rectangle; without a clip, the whole window
      *
      * @return the clip (Rectangle)
      */
     public Rectangle getClipBounds() {
-        return new Rectangle(0, 0, drawable.getWidth(), drawable.getHeight());
+        if(!clipped) return new Rectangle(tx0 - tx, ty0 - ty, drawable.getWidth(), drawable.getHeight());
+        return new Rectangle(clipX1 - tx, clipY1 - ty, Math.max(0, clipX2 - clipX1 + 1), Math.max(0, clipY2 - clipY1 + 1));
     }
     
     /**
@@ -523,7 +716,8 @@ public class IntuiWindowGfx extends Graphics {
      * @return the font (Font)
      */
     public java.awt.Font getFont() {
-        return null;    // COME BACK !!!!
+        if(font == null) font = new java.awt.Font("Dialog", java.awt.Font.PLAIN, 12);
+        return font;
     }
     
     /**
@@ -532,15 +726,23 @@ public class IntuiWindowGfx extends Graphics {
      * @return the font metrics (FontMetrics)
      */
     public FontMetrics getFontMetrics(java.awt.Font font) {
-        return null;    // COME BACK !!!!
+        return new IntuiFontMetrics(font);
     }
     
+    /**
+     * Sets the clip to the bounds of a shape, null removes it
+     */
     public void setClip(Shape clip) {
-        // COME BACK !!!!
+        if(clip == null) noClip();
+        else {
+            Rectangle r = clip.getBounds();
+            setClip(r.x, r.y, r.width, r.height);
+        }
     }
     
     public void setClip(int x, int y, int width, int height) {
-        // COME BACK !!!!
+        noClip();
+        clipTo(x + tx, y + ty, x + tx + width - 1, y + ty + height - 1);
     }
     
     /**
@@ -549,12 +751,17 @@ public class IntuiWindowGfx extends Graphics {
      * @param color (Color) the new color
      */
     public void setColor(Color color) {
+        if(color == null) return;
         this.activeColor = color;
-        this.rastPort.setColor(color.getRed(), color.getGreen(), color.getBlue());
+        this.pen = this.rastPort.findPen(color.getRed(), color.getGreen(), color.getBlue());
     }
     
+    /**
+     * Remembers the font. Text is still drawn in the window's font.
+     */
     public void setFont(java.awt.Font font) {
         // COME BACK !!!!
+        if(font != null) this.font = font;
     }
     
     public void setPaintMode() {
