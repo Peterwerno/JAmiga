@@ -8,6 +8,18 @@ mit AmigaOS ist sie noch NICHT erprobt. Genau dafür ist dieses Paket da.
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 
+Neu seit 0.0.7
+--------------
+  - Bilder: GIF, PNG, JPEG und IFF, dazu das Beispielprogramm Bilder
+  - Text über die Zwischenablage des Amiga; Textfelder kennen die
+    rechte Amiga-Taste oder Ctrl mit X, C, V und A.
+  - Dateiauswahl, Popup-Menüs und Rollflächen (ScrollPane), dazu das
+    Beispielprogramm Zeichenbrett
+  - Fenster reagieren schneller auf Maus und Tastatur, und die Pausen
+    beim Aufräumen des Speichers sind kürzer.
+  - synchronized-Methoden (StringBuffer, Hashtable ...) laufen schneller.
+
+
 Neu seit 0.0.6
 --------------
   - Kein Einfrieren mehr nach längerer Laufzeit: 0.0.6 konnte den ganzen
@@ -23,8 +35,9 @@ Was du brauchst
   - Prozessor 68000 oder besser. Eine FPU wird nicht benutzt.
   - AmigaOS 3.0 oder neuer (Kickstart 39 oder höher)
   - 3 MB freier Speicher für Programme in der Shell, 4 MB für Programme
-    mit Fenster, mehr ist besser. Das Beispiel Bedienelemente braucht
-    6 MB, mit weniger bleibt sein Fenster leer. Ein A1200 ohne
+    mit Fenster, mehr ist besser. Die Beispiele Bedienelemente,
+    Zeichenbrett und Bilder brauchen 6 MB, mit weniger bleibt ihr
+    Fenster leer oder öffnet sich nicht. Ein A1200 ohne
     Speichererweiterung reicht nicht.
   - etwa 4 MB Platz auf der Festplatte
 
@@ -63,9 +76,9 @@ Testlauf
   CD Work:JAmiga
   Execute Testlauf
 
-Der Testlauf dauert auf einem A1200 etwa 3 Minuten, auf einem 68000 mit
-7 MHz etwa 10 Minuten. Er öffnet zum Schluss kurz ein Fenster und schreibt alles in die
-Datei Testbericht.txt. Bitte schicke diese Datei zurück und schreibe
+Der Testlauf dauert auf einem A1200 etwa 2 Minuten, auf einem 68000 mit
+7 MHz etwa 6 Minuten. Er öffnet zum Schluss kurz ein Fenster und schreibt
+alles in die Datei Testbericht.txt. Bitte schicke diese Datei zurück und schreibe
 dazu:
 
   - welcher Amiga, welche Turbokarte, wie viel Speicher

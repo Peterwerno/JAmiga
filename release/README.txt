@@ -8,6 +8,18 @@ Amigas with AmigaOS yet, which is what this package is for. Please save
 your work first, a crash is possible.
 
 
+New since 0.0.7
+---------------
+  - Pictures: GIF, PNG, JPEG and IFF, with the example program Bilder
+  - Text through the clipboard of the Amiga; text fields know right Amiga
+    or Ctrl with X, C, V and A.
+  - File dialog, popup menus and scrolling areas (ScrollPane), with the
+    example program Zeichenbrett
+  - Windows react faster to the mouse and the keyboard, and the pauses
+    for cleaning up memory are shorter.
+  - synchronized methods (StringBuffer, Hashtable ...) run faster.
+
+
 New since 0.0.6
 ---------------
   - No more freeze after running for a while: 0.0.6 could use up all
@@ -24,9 +36,9 @@ Requirements
   - 68000 or better. An FPU is not used.
   - AmigaOS 3.0 or newer (Kickstart 39 or higher)
   - 3 MB of free memory for programs in the Shell, 4 MB for programs with
-    a window, more is better. The example Bedienelemente needs 6 MB, with
-    less its window stays empty. An A1200 without a memory expansion is
-    not enough.
+    a window, more is better. The examples Bedienelemente, Zeichenbrett
+    and Bilder need 6 MB, with less their window stays empty or does not
+    open. An A1200 without a memory expansion is not enough.
   - about 4 MB of hard disk space
 
 An A1200 at 14 MHz takes about 6 seconds for HelloWorld and about 15
@@ -63,9 +75,9 @@ Test run
   CD Work:JAmiga
   Execute Testlauf
 
-The test run takes about 3 minutes on an A1200 and about 10 minutes on a
-68000 at 7 MHz. At the end it opens a window for a short time. Everything goes to the file
-Testbericht.txt. Please send that file back and add:
+The test run takes about 2 minutes on an A1200 and about 6 minutes on a
+68000 at 7 MHz. At the end it opens a window for a short time. Everything
+goes to the file Testbericht.txt. Please send that file back and add:
 
   - which Amiga, which accelerator, how much memory
   - AmigaOS version and any add-ons (MUI, Picasso96, ...)
