@@ -182,6 +182,18 @@ public class IntuiScrollPanePeer extends IntuiContainerPeer implements ScrollPan
         (active == vbar ? sp.getVAdjustable() : sp.getHAdjustable()).setValue(v);    // comes back as setScrollPosition()
     }
 
+    protected boolean wheel(int rows) {
+        if(!((ScrollPane)component).isWheelScrollingEnabled()) return false;
+        IntuiScroller bar = showV ? vbar : hbar;
+        if(active != null || !(showV || showH)) return false;
+        active = bar;
+        // (pixels, unless the program has set something better)
+        Adjustable a = showV ? ((ScrollPane)component).getVAdjustable() : ((ScrollPane)component).getHAdjustable();
+        scrollTo(bar.limit(bar.value + rows * Math.max(IntuiFontMetrics.system().height(), a.getUnitIncrement())));
+        active = null;
+        return true;
+    }
+
     protected void mousePressed(MouseEvent e) {
         int x = e.getX(), y = e.getY();
         if((e.getModifiers() & InputEvent.BUTTON1_MASK) == 0) return;

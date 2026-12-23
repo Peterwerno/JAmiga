@@ -64,6 +64,7 @@ struct MethodFrame;
  */
 #define JIT_THRESHOLD 6
 #define JIT_THRESHOLD_LATE 40
+extern long jitCacheUsed;	/* bytes, for JAMIGAPROF */
 
 extern int jitEnabled;
 extern int jitThreshold;

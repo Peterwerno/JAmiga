@@ -5,10 +5,14 @@
 # use ./classes.zip, which is built as well.
 # Only java.lang, java.io, java.util and what they reference are built,
 # plus the charset coders that are loaded by name, and AWT with WITH_AWT=1.
+# With WITH_AWT=1 classpath-0.92.tar.gz must be next to the tarball
+# (ci/fetch-classpath.sh does that): Swing comes from there, see ci/swing.py.
+# It gets a file of its own, swing.zip.
 # Usage: ci/classpath.sh <classpath-0.12.tar.gz>
 # Needs a JDK 8 javac on PATH.
 set -eu
 TARBALL=$1
+SWING=$(dirname "$1")/classpath-0.92.tar.gz
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 tar xzf "$TARBALL" -C "$WORK"
@@ -187,6 +191,150 @@ PY
 #   group; Button.setLabel() leaves a chosen action command alone, and a
 #   new text invalidates the layout; MenuBar.getMenu() knows the help menu, which getMenuCount()
 #   counts; EventQueue.peekEvent(int) looped forever.
+# BufferedImage: createGraphics() draws into bitplanes of the toolkit, see
+# org.jamiga.intuition.peer.BufferedPicture. ImageState tells when they and
+# the pixels are to be copied to the other. The two missing types are added.
+python3 - "$CP/java/awt/image/BufferedImage.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+def rep(old, new, count=1):
+    global s
+    assert s.count(old) == count, (s.count(old), old)
+    s = s.replace(old, new)
+rep("import gnu.java.awt.ComponentDataBlitOp;", "import gnu.java.awt.ComponentDataBlitOp;\nimport gnu.java.awt.image.ImageState;")
+rep("  Vector observers;\n", """  Vector observers;
+  /** Whether the pixels are newer than what is drawn, or the other way round */
+  private final ImageState state = new ImageState();
+""")
+for call in ("""    init(indexcolormodel,
+""", """    init(colormodel, writableraster,"""):
+    rep(call, "    state.written = true;\n" + call)
+rep("""	 TYPE_CUSTOM);
+    // TODO: perhaps try to identify type?
+  }
+""", """	 typeOf(colormodel, premultiplied));
+  }
+
+  private static int typeOf(ColorModel cm, boolean premultiplied)
+  {
+    if (!(cm instanceof DirectColorModel)
+        || cm.getTransferType() != DataBuffer.TYPE_INT)
+      return TYPE_CUSTOM;
+    DirectColorModel d = (DirectColorModel) cm;
+    if (d.getGreenMask() != 0xff00)
+      return TYPE_CUSTOM;
+    if (d.getRedMask() == 0xff0000 && d.getBlueMask() == 0xff)
+      switch (d.getAlphaMask())
+        {
+        case 0:
+          return TYPE_INT_RGB;
+        case 0xff000000:
+          return premultiplied ? TYPE_INT_ARGB_PRE : TYPE_INT_ARGB;
+        }
+    else if (d.getRedMask() == 0xff && d.getBlueMask() == 0xff0000
+             && d.getAlphaMask() == 0)
+      return TYPE_INT_BGR;
+    return TYPE_CUSTOM;
+  }
+""")
+rep("""      case TYPE_INT_BGR:
+	String msg =
+	  "FIXME: Programmer is confused. Why (and how) does a " +
+	  "TYPE_INT_BGR image use ComponentColorModel to store " +
+	  "8-bit values? Is data type TYPE_INT or TYPE_BYTE. What " +
+	  "is the difference between TYPE_INT_BGR and TYPE_3BYTE_BGR?";
+	throw new UnsupportedOperationException(msg);
+""", """      case TYPE_INT_BGR:
+	cm = new DirectColorModel(cs, 24, 0xff, 0xff00, 0xff0000, 0, false,
+				  DataBuffer.TYPE_INT);
+	break;
+""")
+rep("bits4 = { 8, 8, 8 }", "bits4 = { 8, 8, 8, 8 }")
+rep("""      case TYPE_BYTE_BINARY:
+	byte[] vals""", """      case TYPE_BYTE_GRAY:
+	byte[] grey = new byte[256];
+	for (int i = 0; i < 256; i++)
+	  grey[i] = (byte) i;
+	cm = new IndexColorModel(8, 256, grey, grey, grey);
+	break;
+      case TYPE_BYTE_BINARY:
+	byte[] vals""")
+rep("""      case TYPE_4BYTE_ABGR_PRE:
+      case TYPE_BYTE_GRAY:
+      case""", """      case TYPE_4BYTE_ABGR_PRE:
+      case""")
+rep("""	case TYPE_BYTE_GRAY:
+	  bits = bits1byte;
+	  break;
+""", "")
+rep("""    init(cm,
+	 cm.createCompatibleWritableRaster(w, h),
+""", """    // Blue comes first in the memory, as the names say
+    WritableRaster pixels;
+    if (type == TYPE_3BYTE_BGR)
+      pixels = Raster.createInterleavedRaster(DataBuffer.TYPE_BYTE, w, h, 3 * w, 3,
+                                              new int[] { 2, 1, 0 }, null);
+    else if (type == TYPE_4BYTE_ABGR || type == TYPE_4BYTE_ABGR_PRE)
+      pixels = Raster.createInterleavedRaster(DataBuffer.TYPE_BYTE, w, h, 4 * w, 4,
+                                              new int[] { 3, 2, 1, 0 }, null);
+    else
+      pixels = cm.createCompatibleWritableRaster(w, h);
+
+    init(cm,
+	 pixels,
+""")
+rep("""	String msg2 = "type not implemented yet";
+	throw new UnsupportedOperationException(msg2);
+	// FIXME: build color-cube and create color model
+""", """	// 6 x 6 x 6 colours and 40 grey tones
+	byte[] red = new byte[256], green = new byte[256], blue = new byte[256];
+	for (int i = 0; i < 216; i++)
+	  {
+	    red[i] = (byte) (i / 36 * 51);
+	    green[i] = (byte) (i / 6 % 6 * 51);
+	    blue[i] = (byte) (i % 6 * 51);
+	  }
+	for (int i = 0; i < 40; i++)
+	  red[216 + i] = green[216 + i] = blue[216 + i] = (byte) (6 + i * 6);
+	cm = new IndexColorModel(8, 256, red, green, blue);
+	break;
+""")
+def first(method, what):
+    # what: the first line of the method
+    global s
+    i = s.index(method)
+    i = s.index("{\n", i) + 2
+    s = s[:i] + "    " + what + ";\n" + s[i:]
+first("public void coerceData(", "state.write()")
+first("public WritableRaster copyData(", "state.read()")
+first("public WritableRaster getAlphaRaster(", "state.share()")
+first("public int getRGB(int x, int y)", "state.read()")
+first("public int[] getRGB(int startX", "state.read()")
+first("public WritableRaster getRaster()", "state.share()")
+first("public WritableRaster getWritableTile(", "state.share()")
+first("public void setData(", "state.write()")
+first("public void setRGB(int x, int y", "state.write()")
+first("public void setRGB(int startX", "state.write()")
+first("public Object getProperty(String string, ImageObserver", """if (ImageState.NAME.equals(string))
+      return state""")
+rep("  public SampleModel getSampleModel()\n", """  /**
+   * For the toolkit: the raster, which it does not change behind the back
+   * of the program
+   */
+  public WritableRaster getRaster(ImageState owner)
+  {
+    if (owner != state)
+      throw new IllegalArgumentException();
+    return raster;
+  }
+
+  public SampleModel getSampleModel()
+""")
+rep("ColorModel model = getColorModel();", "ColorModel model = ColorModel.getRGBdefault();  // see getRGB()")
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 python3 - "$CP/java/awt" <<'PY'
 import sys
 def patch(name, reps):
@@ -216,7 +364,46 @@ patch('Container.java', [
 """    // The peer paints the heavyweight children.
     visitChildren(g, GfxPaintVisitor.INSTANCE, true);""")])
 
+patch('../../gnu/java/awt/ClasspathToolkit.java', [
+("""  public abstract GraphicsEnvironment getLocalGraphicsEnvironment();
+""", """  public abstract GraphicsEnvironment getLocalGraphicsEnvironment();
+
+  /**
+   * A component has a cursor of its own: from now on the toolkit must look
+   * which one is under the mouse
+   */
+  public void cursorUsed ()
+  {
+  }
+""")])
+
 patch('Component.java', [
+# the peer of the window sets the pointer of the mouse
+("""      case FocusEvent.FOCUS_GAINED:
+      case FocusEvent.FOCUS_LOST:
+        return (focusListener""", """      case MouseEvent.MOUSE_WHEEL:
+        return (mouseWheelListener != null
+                || (eventMask & AWTEvent.MOUSE_WHEEL_EVENT_MASK) != 0);
+
+      case FocusEvent.FOCUS_GAINED:
+      case FocusEvent.FOCUS_LOST:
+        return (focusListener"""),
+("""    this.cursor = cursor;
+    if (peer != null)
+      peer.setCursor(cursor);
+""", """    this.cursor = cursor;
+    if (cursor != null)
+      ((gnu.java.awt.ClasspathToolkit) Toolkit.getDefaultToolkit()).cursorUsed();
+    if (peer != null)
+      {
+        peer.setCursor(cursor);
+        Component c = this;
+        while (c != null && ! (c instanceof Window))
+          c = c.parent;
+        if (c != null && c.peer != null)
+          c.peer.updateCursorImmediately();
+      }
+"""),
 ("""        if (parent != null)
           {
             gfx = parent.getGraphics();
@@ -238,6 +425,32 @@ patch('Component.java', [
       }
 
     if (isDisplayable ()""")])
+
+patch('TextArea.java', [
+("""    if (peer != null)
+      peer.insert (str, peer.getText().length ());
+""", """    if (peer != null)
+      peer.insert (str, peer.getText().length ());
+    else
+      setText (getText () + str);
+"""),
+("""    if (peer != null)
+      peer.insert (str, pos);
+""", """    if (peer != null)
+      peer.insert (str, pos);
+    else
+      replaceText (str, pos, pos);
+"""),
+("""    if (peer != null)
+      peer.replaceRange (str, start, end);
+""", """    if (peer != null)
+      peer.replaceRange (str, start, end);
+    else
+      {
+        String old = getText ();
+        setText (old.substring (0, start) + str + old.substring (end));
+      }
+""")])
 
 patch('TextComponent.java', [
 ("  if (selectionStart > getSelectionEnd())", "  if (selectionStart > selectionEnd)")])
@@ -299,6 +512,10 @@ patch('Checkbox.java', [
     }
 """)])
 
+patch('Font.java', [
+# without its last character
+("return getStringBounds (str, 0, str.length () - 1, frc);", "return getStringBounds (str, 0, str.length (), frc);"),
+])
 patch('Button.java', [
 ("""  this.label = label;
   actionCommand = label;
@@ -1470,6 +1687,76 @@ body("  private int generateMask (int offset)", """
 rep("return validBits.testBit(pixel);", "return pixel >= 0 && pixel < map_size && (validBits == null || validBits.testBit(pixel));")
 body("  public boolean isValid()", "  public boolean isValid()\n  {\n    return validBits == null || validBits.equals (allBits ());\n  }")
 rep("    return validBits;", "    if (validBits == null)\n      validBits = allBits ();\n    return validBits;")
+# Without these there is no BufferedImage with a palette
+end = s.rindex("}")
+s = s[:end] + """
+  public SampleModel createCompatibleSampleModel(int w, int h)
+  {
+    return new PixelInterleavedSampleModel(transferType, w, h, 1, w,
+                                           new int[] { 0 });
+  }
+
+  public WritableRaster createCompatibleWritableRaster(int w, int h)
+  {
+    return Raster.createWritableRaster(createCompatibleSampleModel(w, h), null);
+  }
+
+  public boolean isCompatibleSampleModel(SampleModel sm)
+  {
+    return sm.getTransferType() == transferType && sm.getNumBands() == 1;
+  }
+
+  /** The last colour that nearest() was asked for, and its answer */
+  private transient int lastColor;
+  private transient int lastPixel = -1;
+
+  /**
+   * Finds the colour in the map that comes closest to another one
+   */
+  private synchronized int nearest(int argb)
+  {
+    if (trans >= 0 && (argb >>> 24) < 128)
+      return trans;
+    if (lastPixel >= 0 && argb == lastColor)
+      return lastPixel;
+    int best = 0;
+    int bestDistance = Integer.MAX_VALUE;
+    for (int i = 0; i < map_size && bestDistance > 0; i++)
+      {
+        int c = rgb[i];
+        if (i == trans)
+          continue;
+        int a = (c >>> 24) - (argb >>> 24);
+        int r = ((c >> 16) & 0xff) - ((argb >> 16) & 0xff);
+        int g = ((c >> 8) & 0xff) - ((argb >> 8) & 0xff);
+        int b = (c & 0xff) - (argb & 0xff);
+        int distance = a * a + r * r + g * g + b * b;
+        if (distance < bestDistance)
+          {
+            bestDistance = distance;
+            best = i;
+          }
+      }
+    lastColor = argb;
+    lastPixel = best;
+    return best;
+  }
+
+  public Object getDataElements(int argb, Object pixel)
+  {
+    int i = nearest(argb);
+    if (transferType == DataBuffer.TYPE_BYTE)
+      {
+        byte[] b = pixel == null ? new byte[1] : (byte[]) pixel;
+        b[0] = (byte) i;
+        return b;
+      }
+    short[] s = pixel == null ? new short[1] : (short[]) pixel;
+    s[0] = (short) i;
+    return s;
+  }
+}
+"""
 save()
 
 load('image/ColorModel.java')
@@ -1480,6 +1767,55 @@ rep("    return new DirectColorModel(32, 0xff0000, 0xff00, 0xff, 0xff000000);", 
         return rgbDefault;
       }""")
 rep("  int[] bits;\n", "  private static ColorModel rgbDefault;\n\n  int[] bits;\n")
+save()
+
+load('image/ComponentColorModel.java')
+# Bytes in RGB, the usual case, without floating point numbers (which were
+# also rounded down to 0 or 255 here)
+rep("  public int getRGB(Object inData)\n  {\n", """  public int getRGB(Object inData)
+  {
+    if (simple(inData))
+      {
+        byte[] b = (byte[]) inData;
+        int rgb = (b[0] & 255) << 16 | (b[1] & 255) << 8 | (b[2] & 255);
+        int a = hasAlpha() ? b[3] & 255 : 255;
+        if (a != 0 && a != 255 && isAlphaPremultiplied())
+          rgb = Math.min(255, (b[0] & 255) * 255 / a) << 16
+                | Math.min(255, (b[1] & 255) * 255 / a) << 8
+                | Math.min(255, (b[2] & 255) * 255 / a);
+        return a << 24 | rgb;
+      }
+""")
+rep("  public Object getDataElements(int rgb, Object pixel)\n  {\n", """  private boolean simple(Object pixel)
+  {
+    return transferType == DataBuffer.TYPE_BYTE && cspace.isCS_sRGB()
+           && (pixel == null || pixel instanceof byte[]) && bits.length >= 3
+           && bits[0] == 8 && bits[1] == 8 && bits[2] == 8;
+  }
+
+  public Object getDataElements(int rgb, Object pixel)
+  {
+    if (simple(pixel))
+      {
+        byte[] b = pixel == null ? new byte[getNumComponents()] : (byte[]) pixel;
+        int red = (rgb >> 16) & 255, green = (rgb >> 8) & 255, blue = rgb & 255;
+        if (hasAlpha())
+          {
+            int a = rgb >>> 24;
+            b[3] = (byte) a;
+            if (isAlphaPremultiplied())
+              {
+                red = red * a / 255;
+                green = green * a / 255;
+                blue = blue * a / 255;
+              }
+          }
+        b[0] = (byte) red;
+        b[1] = (byte) green;
+        b[2] = (byte) blue;
+        return b;
+      }
+""")
 save()
 
 load('color/ColorSpace.java')
@@ -1662,6 +1998,17 @@ JAVA
 # URLs, which threw an Error as there is no file: handler. Resources now
 # come from the class path as jres: URLs (org.jamiga.io.Resources), so
 # ResourceBundle, gnu.regexp and the locale data find their .properties.
+# Thread.holdsLock() called notify() and caught the exception. The AWT asks
+# with each event.
+python3 - "$CP/vm/reference/java/lang/VMThread.java" <<'PY2'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+a = s.index('    static boolean holdsLock(Object obj)')
+s = s[:a] + '    static native boolean holdsLock(Object obj);\n}\n'
+open(p, 'w', encoding='latin-1').write(s)
+PY2
+
 python3 - "$CP/vm/reference/java/lang/VMClassLoader.java" <<'PY2'
 import re, sys
 p = sys.argv[1]
@@ -1877,8 +2224,32 @@ s = open(p, encoding='latin-1').read()
 rep("""	// FIXME: this only works on UNIX
 	return PlatformHelper.toCanonicalForm(path);""", """	// AmigaOS paths have no "." and ".." to resolve
 	return path;""")
+rep("""	int pos = PlatformHelper.lastIndexOfSeparator(path);
+	if (pos == -1)
+	  return path;
+	
+	if (PlatformHelper.endWithSeparator(path))
+	  return "";
+""", """	// The name of "Work:Tools" is "Tools"; a volume itself has none
+	int colon = path.indexOf (':');
+	if (colon >= 0)
+	  path = path.substring (colon + 1);
+	int pos = PlatformHelper.lastIndexOfSeparator(path);
+	if (pos == -1)
+	  return path;
+	
+	if (PlatformHelper.endWithSeparator(path))
+	  return "";
+""")
 open(p, 'w', encoding='latin-1').write(s)
 PY2
+
+# Swing, from a later Classpath
+if [ "${WITH_AWT:-0}" = 1 ]; then
+  mkdir "$WORK/swing"
+  tar xzf "$SWING" -C "$WORK/swing"
+  python3 "$ROOT/ci/swing.py" "$CP" "$WORK"/swing/classpath-*
+fi
 
 # Source roots: Classpath library, reference VM classes, JAmiga classes.
 SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
@@ -1890,8 +2261,14 @@ ROOTS="$ROOTS $(ls "$CP"/vm/reference/java/lang/*.java "$CP"/vm/reference/java/i
 if [ "${WITH_AWT:-0}" = 1 ]; then
   # AWT with the Intuition peers and the AWT test programs
   ROOTS="$ROOTS $(cd "$CP" && ls java/awt/*.java java/awt/event/*.java java/awt/datatransfer/*.java \
-    java/awt/image/*Filter.java java/awt/image/*ImageSource.java java/awt/image/PixelGrabber.java | sed "s|^|$CP/|")"
+    java/awt/image/*Filter.java java/awt/image/*ImageSource.java java/awt/image/PixelGrabber.java \
+    java/awt/image/*Op.java java/awt/image/*Table.java java/awt/geom/*.java java/awt/font/LineMetrics.java | sed "s|^|$CP/|")"
   ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/intuition" -name "*.java") $(ls "$ROOT"/classpath/Test*.java)"
+  # The own one, not the one with plug-ins
+  rm "$CP/javax/imageio/ImageIO.java"
+  ROOTS="$ROOTS $ROOT/classpath/javax/imageio/ImageIO.java"
+  # Swing, with what is loaded by name
+  ROOTS="$ROOTS $(find "$CP/javax/swing" "$CP/javax/accessibility" "$CP/gnu/javax/swing" "$ROOT/classpath/org/jamiga/swing" -name "*.java")"
 fi
 ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/io" "$ROOT/classpath/org/jamiga/msg" -name "*.java") $ROOT/classpath/HelloWorld.java $ROOT/classpath/Bench.java"
 # Loaded by name: resource URLs, locale data (ResourceBundle) for English
@@ -1915,17 +2292,23 @@ echo "classes: $(find "$OUT" -name '*.class' | wc -l), size: $(du -sh "$OUT" | c
 # The same classes in one uncompressed ZIP for the VM's default classpath
 # (classes.zip): needs no inflater, and the classic FFS allows only 30
 # characters per file name, which many class files exceed.
-rm -f "$ROOT/classes.zip"
+rm -f "$ROOT/classes.zip" "$ROOT/swing.zip"
 # Data in start-up load order (ci/class-order.txt) so the VM reads the ZIP
 # front to back; central directory sorted by name (byte order). The first
-# entry, JAMIGA.IDX, lists all names and offsets for the VM.
-python3 - "$OUT" "$ROOT/classes.zip" "$ROOT/ci/class-order.txt" <<'PY'
-import os, sys, zipfile
+# entry, JAMIGA.IDX, lists where they are for the VM.
+# Swing goes to swing.zip, so that programs without it need not read and
+# keep the names of its classes.
+cat > "$WORK/mkzip.py" <<'PY'
+import os, struct, sys, zipfile
 root, dest, order_file = sys.argv[1], sys.argv[2], sys.argv[3]
+SWING = ("javax/swing/", "javax/accessibility/", "gnu/javax/swing/", "org/jamiga/swing/")
+swing = os.path.basename(dest) == "swing.zip"
 names = []
 for d, _, files in os.walk(root):
     for f in files:
-        names.append(os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/"))
+        n = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
+        if n.startswith(SWING) == swing:
+            names.append(n)
 names.sort(key=lambda s: s.encode())
 first = []
 if os.path.exists(order_file):
@@ -1937,27 +2320,17 @@ if os.path.exists(order_file):
 rest = [n for n in names if n not in set(first)]
 order = first + rest
 
-# JAMIGA.IDX, the first entry: names and offsets for the VM, so it need
+# JAMIGA.IDX, the first entry: where the VM finds each entry, so it need
 # not seek to the central directory at the end (see src/zipfile.c).
 def make_index(offsets, zip_size):
-    out = [b"JIDX", (2).to_bytes(4, "big"), zip_size.to_bytes(4, "big"),
-           len(names).to_bytes(4, "big")]
-    prev = b""
+    entries = []
     for n in names:
-        b = n.encode()
-        shared = 0
-        while shared < min(len(prev), len(b), 255) and prev[shared] == b[shared]:
-            shared += 1
-        suffix = b[shared:]
-        assert len(suffix) < 256, n
-        size = os.path.getsize(os.path.join(root, n))
         h = 0   # nameHash() in src/zipfile.c
-        for c in b:
+        for c in n.encode():
             h = (h * 31 + c) & 0xffffffff
-        out += [offsets.get(n, 0).to_bytes(4, "big"), size.to_bytes(4, "big"),
-                h.to_bytes(4, "big"), bytes([shared, len(suffix)]), suffix]
-        prev = b
-    return b"".join(out)
+        entries.append((h, offsets.get(n, 0), os.path.getsize(os.path.join(root, n))))
+    entries.sort()
+    return b"JIDX" + struct.pack(">3I", 3, zip_size, len(names)) + b"".join(struct.pack(">3I", *e) for e in entries)
 
 def write(index):
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_STORED) as z:
@@ -1974,4 +2347,8 @@ offsets = write(make_index({}, 0))
 offsets = write(make_index(offsets, os.path.getsize(dest)))
 assert offsets == write(make_index(offsets, os.path.getsize(dest)))
 PY
-echo "classes.zip: $(du -h "$ROOT/classes.zip" | cut -f1)"
+for z in classes swing; do
+  [ $z = swing ] && [ "${WITH_AWT:-0}" != 1 ] && continue
+  python3 "$WORK/mkzip.py" "$OUT" "$ROOT/$z.zip" "$ROOT/ci/class-order.txt"
+  echo "$z.zip: $(du -h "$ROOT/$z.zip" | cut -f1)"
+done

@@ -75,7 +75,7 @@ JIT_CHECK(Class, offsetof(struct ObjectInfo, clazz) == 0);
 #define JIT_REF_SPECIAL     16
 #define JIT_CLASS_PASS      10   /* struct ConstPoolClassContent */
 #define JIT_CLASS_FAIL      14
-#define JIT_METHOD_DIRECT   60   /* struct MethodInfo: jitDirect */
+#define JIT_METHOD_DIRECT   44   /* struct MethodInfo: jitDirect */
 JIT_CHECK(EnvThread, offsetof(struct JNINativeInterface, reserved1) == JIT_ENV_THREAD);
 JIT_CHECK(Ref, offsetof(struct ConstPoolRefContent, reference) == JIT_REF_REFERENCE);
 JIT_CHECK(CacheClass, offsetof(struct ConstPoolRefContent, cacheClass) == JIT_REF_CACHECLASS);
@@ -108,7 +108,7 @@ static int jitVerbose = 0;
 static struct JitTarget jitTarget;
 static struct SignalSemaphore jitSem;
 static JNIEnv *jitEnv;			// of the thread that translates a method
-static long jitCacheUsed = 0;
+long jitCacheUsed = 0;
 static long jitCacheMax = 0;		// 0: depends on the free memory, see JitInit()
 
 struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int index);
@@ -1184,9 +1184,9 @@ void JitInit(void) {
 	}
 	if(jitCacheMax <= 0) {
 		// 1/16 of the free memory, 96 to 512 KB; only used as needed
-		jitCacheMax = AvailMem(MEMF_ANY) / 16;
+		jitCacheMax = AvailMem(MEMF_ANY) / 8;
 		if(jitCacheMax < 96 * 1024) jitCacheMax = 96 * 1024;
-		if(jitCacheMax > 512 * 1024) jitCacheMax = 512 * 1024;
+		if(jitCacheMax > 1024 * 1024) jitCacheMax = 1024 * 1024;
 	}
 	jitEnabled = 1;
 }
@@ -1251,7 +1251,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 		CopyMem(buf, code, size);
 		if(SysBase->LibNode.lib_Version >= 37) CacheClearU();
 		jitCacheUsed += size + method->codeLength * 2;
-		if(jitCacheUsed > jitCacheMax / 2) jitThreshold = JIT_THRESHOLD_LATE;
+		if(jitCacheUsed > jitCacheMax / 4 * 3) jitThreshold = JIT_THRESHOLD_LATE;
 		method->jitEntry = entry;
 		method->jitState = 1;
 		method->jitReturnPc = stats.returnPc < 0 ? 0 : stats.returnPc;

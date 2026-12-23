@@ -21,6 +21,9 @@ public abstract class IntuiControlPeer extends IntuiComponentPeer {
     /** True while the control has the keyboard focus */
     protected boolean focused = false;
 
+    /** The font of the control */
+    IntuiFontMetrics fm;
+
     /** The screen's pens, see Screen.getDrawPens() */
     static final int[] pens = Screen.workbenchScreen.getDrawPens();
     static final int TEXT = pens[Screen.PEN_TEXT];
@@ -31,6 +34,18 @@ public abstract class IntuiControlPeer extends IntuiComponentPeer {
 
     public IntuiControlPeer(Component component) {
         super(component);
+        findFont();
+    }
+
+    /** The font may be that of a container, which does not tell when it changes */
+    private void findFont() {
+        java.awt.Font f = component.getFont();
+        if(fm == null || fm.getFont() != f) fm = new IntuiFontMetrics(f);
+    }
+
+    public void setFont(java.awt.Font font) {
+        findFont();
+        redraw();
     }
 
     public boolean isFocusTraversable() {
@@ -104,6 +119,8 @@ public abstract class IntuiControlPeer extends IntuiComponentPeer {
     }
 
     void drawCommands(IntuiWindowGfx g) {
+        findFont();
+        g.setFont(fm.getFont());
         drawPeer(g);
         // The dots over a disabled control
         if(!component.isEnabled()) g.ghost(TEXT, 0, 0, getWidth(), getHeight());

@@ -91,6 +91,10 @@ struct JavaBitMap {
     struct BitMap *bitMap;
     struct Layer_Info *layerInfo;
     struct Layer *layer;
+    // For the mask of one with transparent parts, else NULL
+    struct BitMap *maskMap;
+    struct Layer_Info *maskInfo;
+    struct Layer *maskLayer;
 };
 
 /* All that exist: they are freed when the VM ends */
@@ -252,6 +256,13 @@ static void FreeLoader(struct JavaBitMap *m) {
 
 static void FreeBitMapMemory(struct JavaBitMap *m) {
     FreeLoader(m);
+    if(m->maskLayer) DeleteLayer(0, m->maskLayer);
+    if(m->maskInfo) DisposeLayerInfo(m->maskInfo);
+    if(m->maskMap) {
+        WaitBlit();
+        FreeBitMap(m->maskMap);
+        m->mask = NULL;
+    }
     if(m->layer) DeleteLayer(0, m->layer);
     if(m->layerInfo) DisposeLayerInfo(m->layerInfo);
     if(m->bitMap) {
@@ -577,8 +588,15 @@ static void CopyRows(UBYTE *to, int toStep, const UBYTE *from, int fromStep, int
     }
 }
 
-static void Blit(struct BitMap *bm, UBYTE *mask, int sx, int sy, struct RastPort *rp, int dx, int dy, int w, int h) {
-    if(mask) BltMaskBitMapRastPort(bm, sx, sy, rp, dx, dy, w, h, 0xE0, mask);
+/* mask: the visible pixels; shape: draws only this mask, into that of the target */
+static void Blit(struct BitMap *bm, UBYTE *mask, int sx, int sy, struct RastPort *rp, int dx, int dy, int w, int h, BOOL shape) {
+    if(shape) {
+        SetAPen(rp, 1);
+        SetDrMd(rp, JAM1);
+        if(mask) BltTemplate((PLANEPTR)(mask + UMUL16(sy, bm->BytesPerRow) + ((sx >> 4) << 1)), sx & 15, bm->BytesPerRow, rp, dx, dy, w, h);
+        else RectFill(rp, dx, dy, dx + w - 1, dy + h - 1);
+    }
+    else if(mask) BltMaskBitMapRastPort(bm, sx, sy, rp, dx, dy, w, h, 0xE0, mask);
     else BltBitMapRastPort(bm, sx, sy, rp, dx, dy, w, h, 0xC0);
 }
 
@@ -599,7 +617,7 @@ static UBYTE *BandMemory(int rowBytes, int planes, int *rows, ULONG *size) {
     return NULL;
 }
 
-static void DrawPicture(struct JavaBitMap *m, struct RastPort *rp, int sx, int sy, int dx, int dy, int w, int h) {
+static void DrawPicture(struct JavaBitMap *m, struct RastPort *rp, int sx, int sy, int dx, int dy, int w, int h, BOOL shape) {
     struct BitMap bm;
     int words, rowBytes, planes, rows, i;
     ULONG size;
@@ -612,7 +630,7 @@ static void DrawPicture(struct JavaBitMap *m, struct RastPort *rp, int sx, int s
     if(w <= 0 || h <= 0) return;
 
     if(m->bitMap) {
-        BltBitMapRastPort(m->bitMap, sx, sy, rp, dx, dy, w, h, 0xC0);
+        Blit(m->bitMap, m->mask, sx, sy, rp, dx, dy, w, h, shape);
         return;
     }
     words = ((sx + w + 15) >> 4) - (sx >> 4);
@@ -631,7 +649,7 @@ static void DrawPicture(struct JavaBitMap *m, struct RastPort *rp, int sx, int s
             CopyRows(to, rowBytes, m->planes + from, m->rowBytes, words, n);
         }
         if(m->mask) CopyRows(to, rowBytes, m->mask + UMUL16(sy, m->rowBytes) + ((sx >> 4) << 1), m->rowBytes, words, n);
-        Blit(&bm, m->mask ? to : NULL, sx & 15, 0, rp, dx, dy, w, n);
+        Blit(&bm, m->mask ? to : NULL, sx & 15, 0, rp, dx, dy, w, n, shape);
         WaitBlit();		// the CPU writes there again, or it is freed
         sy += n;
         dy += n;
@@ -672,7 +690,7 @@ static int Source(int i, int n, int s1, int s2) {
 
 /* Draws a part (source corners s, second ones exclusive) into the box at dx,
  * dy; only what is inside of the corners c (inclusive) */
-static void DrawScaled(struct JavaBitMap *m, struct RastPort *rp, const jint *s, int dx, int dy, int dw, int dh, const jint *c) {
+static void DrawScaled(struct JavaBitMap *m, struct RastPort *rp, const jint *s, int dx, int dy, int dw, int dh, const jint *c, BOOL shape) {
     int x1 = dx > c[0] ? dx : c[0], y1 = dy > c[1] ? dy : c[1];
     int x2 = dx + dw - 1 < c[2] ? dx + dw - 1 : c[2], y2 = dy + dh - 1 < c[3] ? dy + dh - 1 : c[3];
     int w = x2 - x1 + 1, rowBytes = ((w + 15) >> 4) << 1, planes = m->depth + (m->mask ? 1 : 0), rows = y2 - y1 + 1;
@@ -720,7 +738,7 @@ static void DrawScaled(struct JavaBitMap *m, struct RastPort *rp, const jint *s,
                     }
                     before = line;
                 }
-                Blit(&bm, m->mask ? mem + plane * m->depth : NULL, 0, 0, rp, x1, y1, w, n);
+                Blit(&bm, m->mask ? mem + plane * m->depth : NULL, 0, 0, rp, x1, y1, w, n, shape);
                 WaitBlit();
                 y1 += n;
             }
@@ -757,24 +775,38 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_BitMap_nativeCreate(JNIEnv *env
  *
  * Class:   org_jamiga_int_BitMap
  * Method:  nativeCreateOffscreen
- * Type:    (II)I
+ * Type:    (IIZ)I
  *
  * @param env (JNIEnv *) the environment
  * @param clazz (jclass) the BitMap class
  * @param width (jint)
  * @param height (jint)
+ * @param masked (jboolean) with transparent parts
  * @return a pointer for the other methods, 0 when out of memory
  */
-JNIEXPORT jint JNICALL Java_org_jamiga_intuition_BitMap_nativeCreateOffscreen(JNIEnv *env, jclass clazz, jint width, jint height) {
+JNIEXPORT jint JNICALL Java_org_jamiga_intuition_BitMap_nativeCreateOffscreen(JNIEnv *env, jclass clazz, jint width, jint height, jboolean masked) {
     struct JavaBitMap *m = NewBitMap(width, height);
     struct BitMap *friend;
+    ULONG depth;
 
     if(!m) return 0;
     friend = penScreen->RastPort.BitMap;
-    m->bitMap = AllocBitMap(width, height, GetBitMapAttr(friend, BMA_DEPTH), BMF_CLEAR, friend);
+    depth = GetBitMapAttr(friend, BMA_DEPTH);
+    // The blitter needs planes and a mask of the same layout
+    m->bitMap = masked ? AllocBitMap(width, height, depth > 8 ? 8 : depth, BMF_CLEAR, NULL) : AllocBitMap(width, height, depth, BMF_CLEAR, friend);
     if(m->bitMap) m->layerInfo = NewLayerInfo();
     if(m->layerInfo) m->layer = CreateUpfrontLayer(m->layerInfo, m->bitMap, 0, 0, width - 1, height - 1, LAYERSIMPLE, NULL);
-    if(!m->layer) {
+    if(m->layer && masked) {
+        m->maskMap = AllocBitMap(width, height, 1, BMF_CLEAR, NULL);
+        if(m->maskMap) m->maskInfo = NewLayerInfo();
+        if(m->maskInfo) m->maskLayer = CreateUpfrontLayer(m->maskInfo, m->maskMap, 0, 0, width - 1, height - 1, LAYERSIMPLE, NULL);
+        if(m->maskLayer) {
+            m->mask = (UBYTE *)m->maskMap->Planes[0];
+            SetFont(m->maskLayer->rp, GfxBase->DefaultFont);
+            SetDrMd(m->maskLayer->rp, JAM1);
+        }
+    }
+    if(!m->layer || (masked && !m->maskLayer)) {
         FreeBitMapMemory(m);
         return 0;
     }
@@ -800,14 +832,15 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_BitMap_nativeFree(JNIEnv *env, 
 }
 
 /**
- * This method returns the RastPort of an offscreen picture
+ * This method returns the RastPort of an offscreen picture or of its mask
  *
  * Class:   org_jamiga_int_BitMap
  * Method:  nativeRastPort
- * Type:    (I)I
+ * Type:    (IZ)I
  */
-JNIEXPORT jint JNICALL Java_org_jamiga_intuition_BitMap_nativeRastPort(JNIEnv *env, jclass clazz, jint ptr) {
+JNIEXPORT jint JNICALL Java_org_jamiga_intuition_BitMap_nativeRastPort(JNIEnv *env, jclass clazz, jint ptr, jboolean mask) {
     struct JavaBitMap *m = (struct JavaBitMap *)ptr;
+    if(mask) return m->maskLayer ? (jint)m->maskLayer->rp : 0;
     return m->layer ? (jint)m->layer->rp : 0;
 }
 
@@ -1037,7 +1070,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_BitMap_nativePixels(JNIEnv *env
  *
  * Class:   org_jamiga_int_BitMap
  * Method:  nativeDraw
- * Type:    (IIIIIIII)V
+ * Type:    (IIIIIIIIZ)V
  *
  * @param env (JNIEnv *) the environment
  * @param clazz (jclass) the BitMap class
@@ -1049,9 +1082,10 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_BitMap_nativePixels(JNIEnv *env
  * @param dy (jint)
  * @param w (jint)
  * @param h (jint)
+ * @param shape (jboolean) draw into the mask of an offscreen picture
  */
-JNIEXPORT void JNICALL Java_org_jamiga_intuition_BitMap_nativeDraw(JNIEnv *env, jclass clazz, jint ptr, jint rastPort, jint sx, jint sy, jint dx, jint dy, jint w, jint h) {
-    DrawPicture((struct JavaBitMap *)ptr, (struct RastPort *)rastPort, sx, sy, dx, dy, w, h);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_BitMap_nativeDraw(JNIEnv *env, jclass clazz, jint ptr, jint rastPort, jint sx, jint sy, jint dx, jint dy, jint w, jint h, jboolean shape) {
+    DrawPicture((struct JavaBitMap *)ptr, (struct RastPort *)rastPort, sx, sy, dx, dy, w, h, shape);
 }
 
 /**
@@ -1059,7 +1093,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_BitMap_nativeDraw(JNIEnv *env, 
  *
  * Class:   org_jamiga_int_BitMap
  * Method:  nativeDrawScaled
- * Type:    (II[I)V
+ * Type:    (II[IZ)V
  *
  * @param env (JNIEnv *) the environment
  * @param clazz (jclass) the BitMap class
@@ -1068,12 +1102,13 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_BitMap_nativeDraw(JNIEnv *env, 
  * @param box (jintArray) x1, y1, x2, y2 in the picture (x2, y2 exclusive;
  *                        x2 < x1: mirrored), x, y, width, height in the
  *                        RastPort, x1, y1, x2, y2 to clip to (inclusive)
+ * @param shape (jboolean) draw into the mask of an offscreen picture
  */
-JNIEXPORT void JNICALL Java_org_jamiga_intuition_BitMap_nativeDrawScaled(JNIEnv *env, jclass clazz, jint ptr, jint rastPort, jintArray box) {
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_BitMap_nativeDrawScaled(JNIEnv *env, jclass clazz, jint ptr, jint rastPort, jintArray box, jboolean shape) {
     jint b[12];
     (*env)->GetIntArrayRegion(env, box, 0, 12, b);
     if((*env)->ExceptionOccurred(env)) return;
-    DrawScaled((struct JavaBitMap *)ptr, (struct RastPort *)rastPort, b, b[4], b[5], b[6], b[7], b + 8);
+    DrawScaled((struct JavaBitMap *)ptr, (struct RastPort *)rastPort, b, b[4], b[5], b[6], b[7], b + 8, shape);
 }
 
 /**
@@ -1111,7 +1146,7 @@ JNIEXPORT jboolean JNICALL Java_org_jamiga_intuition_BitMap_nativeGetPixels(JNIE
                 ULONG at = row + (x >> 3);
                 int bit = 0x80 >> (x & 7), pen = 0;
                 for(p = 0; p < m->depth; p++) if(planes[p][at] & bit) pen |= 1 << p;
-                *d++ = m->mask && !(m->mask[UMUL16(y, m->rowBytes) + (x >> 3)] & bit) ? 0 : colours[pen];
+                *d++ = m->mask && !(m->mask[UMUL16(y, m->bitMap ? rowBytes : m->rowBytes) + (x >> 3)] & bit) ? 0 : colours[pen];
             }
         }
         (*env)->ReleaseIntArrayElements(env, pixels, out, 0);

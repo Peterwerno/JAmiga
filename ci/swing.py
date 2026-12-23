@@ -1,0 +1,1911 @@
+#!/usr/bin/env python3
+"""Adds Swing to an unpacked and patched GNU Classpath 0.12.
+
+Classpath 0.12 has an early, unfinished Swing. That of 0.92 is the last one
+that was written for Java 1.4 and works; it is taken from there, together
+with the layout managers, and fitted to the AWT of 0.12 (which JAmiga keeps:
+its core and its AWT are tuned for a 68000).
+
+Usage: ci/swing.py <classpath-0.12 dir> <classpath-0.92 dir>
+Called by ci/classpath.sh.
+"""
+import os
+import re
+import shutil
+import sys
+
+CP, NEW = sys.argv[1], sys.argv[2]
+
+
+def read(name):
+    # newline='': do not touch line ends
+    return open(os.path.join(CP, name), encoding='latin-1', newline='').read()
+
+
+def write(name, s):
+    open(os.path.join(CP, name), 'w', encoding='latin-1', newline='').write(s)
+
+
+def patch(name, reps):
+    """Replaces texts that must occur exactly once (or n times: third item)"""
+    s = read(name)
+    for r in reps:
+        n = r[2] if len(r) > 2 else 1
+        assert s.count(r[0]) == n, (name, s.count(r[0]), r[0])
+        s = s.replace(r[0], r[1])
+    write(name, s)
+
+
+def end_of(name, code):
+    """Adds members at the end of the (last) class of a file"""
+    s = read(name)
+    i = s.rindex('}')
+    write(name, s[:i] + code + s[i:])
+
+
+# ----- what comes from Classpath 0.92 -----
+
+for d in ('javax/swing', 'javax/accessibility', 'gnu/javax/swing'):
+    shutil.rmtree(os.path.join(CP, d), ignore_errors=True)
+    shutil.copytree(os.path.join(NEW, d), os.path.join(CP, d))
+for f in ('gnu/classpath/NotImplementedException.java',
+          'java/awt/BorderLayout.java', 'java/awt/CardLayout.java',
+          'java/awt/FlowLayout.java', 'java/awt/GridLayout.java',
+          'java/awt/GridBagLayout.java', 'java/awt/GridBagConstraints.java',
+          'java/awt/GridBagLayoutInfo.java',
+          # createStrokedShape()
+          'java/awt/BasicStroke.java', 'gnu/java/awt/java2d/Segment.java',
+          'gnu/java/awt/java2d/LineSegment.java', 'gnu/java/awt/java2d/QuadSegment.java',
+          'gnu/java/awt/java2d/CubicSegment.java',
+          'java/awt/geom/Area.java',
+          # filters for pictures
+          'java/awt/image/AffineTransformOp.java', 'java/awt/image/BandCombineOp.java',
+          'java/awt/image/ConvolveOp.java', 'java/awt/image/Kernel.java',
+          'java/awt/image/LookupOp.java', 'java/awt/image/RescaleOp.java'):
+    os.makedirs(os.path.join(CP, os.path.dirname(f)), exist_ok=True)
+    shutil.copy(os.path.join(NEW, f), os.path.join(CP, f))
+# Skins from files (Synth) are not finished in 0.92
+shutil.rmtree(os.path.join(CP, 'javax/swing/plaf/synth'))
+
+# UTF-8 there, ISO 8859-1 here; and what the core of 0.12 does not have
+for top in ('javax/swing', 'javax/accessibility', 'gnu/javax/swing'):
+    for d, _, files in os.walk(os.path.join(CP, top)):
+        for f in files:
+            if not f.endswith('.java'):
+                continue
+            p = os.path.join(d, f)
+            s = open(p, encoding='utf-8').read()
+            s = s.replace('StringBuilder', 'StringBuffer')
+            s = s.replace('import gnu.classpath.SystemProperties;\n', '')
+            s = s.replace('SystemProperties.getProperty', 'System.getProperty')
+            open(p, 'w', encoding='latin-1', errors='replace').write(s)
+
+patch('javax/swing/text/Utilities.java', [
+    ('text.codePointAt(i)', 'text.charAt(i)', 2),
+    ('int cp;', 'char cp;', 2),
+])
+patch('javax/swing/text/DefaultEditorKit.java', [
+    ('int cp = event.getActionCommand().codePointAt(0);',
+     'char cp = event.getActionCommand().charAt(0);'),
+])
+patch('javax/swing/plaf/basic/BasicOptionPaneUI.java', [
+    ('msg.toString().contains("\\n")', 'msg.toString().indexOf(\'\\n\') >= 0'),
+    ('remainder.contains("\\n")', 'remainder.indexOf(\'\\n\') >= 0'),
+])
+patch('javax/swing/plaf/basic/BasicHTML.java', [
+    ('(s != null) && s.contains("<") && s.contains(">")', 'org.jamiga.swing.HtmlText.is(s)'),
+])
+patch('javax/swing/Timer.java', [
+    ('new java.util.Timer("swing.Timer",\n\t\t\t\t\t\t\t     true)', 'new java.util.Timer(true)'),
+])
+patch('javax/swing/plaf/metal/MetalFileChooserUI.java', [
+    ('import java.sql.Date;', 'import java.util.Date;'),
+])
+
+# No javax.sound: the look and feel has no sounds
+s = read('javax/swing/plaf/basic/BasicLookAndFeel.java')
+s = re.sub(r'import javax\.sound\.sampled\.\w+;\n', '', s)
+a = s.index('          InputStream stream = getClass().getResourceAsStream(name);')
+b = s.index('  static final long serialVersionUID', a)
+s = s[:a] + '        }\n    }\n  }\n\n' + s[b:]
+write('javax/swing/plaf/basic/BasicLookAndFeel.java', s)
+
+# ----- what Swing needs of the AWT -----
+
+s = read('java/awt/Container.java')
+
+
+def cut(s, start, end):
+    """Removes the text from start up to (not including) end"""
+    assert s.count(start) == 1, start
+    a = s.index(start)
+    b = s.index(end, a)
+    return s[:a] + s[b:]
+
+
+# Listeners of a container were kept in a second list that nobody told
+# about changes
+s = cut(s, '  transient PropertyChangeSupport changeSupport;', '\n')
+s = cut(s, '  public void addPropertyChangeListener (PropertyChangeListener listener)',
+        '  public void addPropertyChangeListener (String name,')
+s = cut(s, '  public void addPropertyChangeListener (String name,', '  // Hidden helper methods.')
+assert 'changeSupport' not in s
+# The one of 0.12 needed Swing and lost most events; see
+# classpath/java/awt/LightweightDispatcher.java
+s = s[:s.index('/**\n * There is a helper class implied from stack traces called')]
+s = s.replace('import javax.swing.SwingUtilities;\n', '')
+write('java/awt/Container.java', s)
+
+patch('java/awt/Container.java', [
+    ("""    if (orientation == null)
+      throw new NullPointerException ();
+  }
+""", """    if (orientation == null)
+      throw new NullPointerException ();
+    setComponentOrientation (orientation);
+    for (int i = 0; i < ncomponents; i++)
+      {
+        if (component[i] instanceof Container)
+          ((Container) component[i]).applyComponentOrientation (orientation);
+        else
+          component[i].setComponentOrientation (orientation);
+      }
+  }
+
+  /** The place of a component in this container, 0 is on top (JDK 1.5) */
+  public final int getComponentZOrder (Component comp)
+  {
+    synchronized (getTreeLock ())
+      {
+        for (int i = 0; i < ncomponents; i++)
+          if (component[i] == comp)
+            return i;
+        return -1;
+      }
+  }
+
+  /** Moves a component of this container to another place (JDK 1.5) */
+  public final void setComponentZOrder (Component comp, int index)
+  {
+    synchronized (getTreeLock ())
+      {
+        int old = getComponentZOrder (comp);
+        if (old < 0 || index < 0 || index >= ncomponents)
+          throw new IllegalArgumentException ();
+        if (old == index)
+          return;
+        if (old < index)
+          System.arraycopy (component, old + 1, component, old, index - old);
+        else
+          System.arraycopy (component, index, component, index + 1, old - index);
+        component[index] = comp;
+      }
+  }
+"""),
+    # Events of lightweight components: addNotify() below asks for them
+    ("""            if (comp.isLightweight ())
+	      {
+		enableEventsImpl (comp.eventMask);
+		if (!isLightweight ())
+		  enableEventsImpl (AWTEvent.PAINT_EVENT_MASK);
+	      }
+""", ''),
+    ("""            if (component[i].isLightweight ())
+	      {
+
+                // If we're not lightweight, and we just got a lightweight
+                // child, we need a lightweight dispatcher to feed it events.
+                if (! this.isLightweight()) 
+                  {
+                    if (dispatcher == null)
+                      dispatcher = new LightweightDispatcher (this);
+                  }	
+	  
+
+		enableEventsImpl(component[i].eventMask);
+		if (peer != null && !isLightweight ())
+		  enableEventsImpl (AWTEvent.PAINT_EVENT_MASK);
+	      }
+          }
+      }
+  }
+""", """          }
+      }
+  }
+
+  /**
+   * A lightweight component in this container wants events: the next
+   * heavyweight container gets them for it. (Lightweight ones in between do
+   * not: they would take the events of the components around them.)
+   */
+  void enableForLightweight (long mask)
+  {
+    Container c = this;
+    while (c != null && c.isLightweight ())
+      c = c.parent;
+    if (c == null || c.peer == null)
+      return;
+    if (c.dispatcher == null)
+      c.dispatcher = new LightweightDispatcher (c);
+    // Without the moves nobody would see the mouse enter and leave it
+    if ((mask & AWTEvent.MOUSE_EVENT_MASK) != 0)
+      mask |= AWTEvent.MOUSE_MOTION_EVENT_MASK;
+    mask = (mask | AWTEvent.PAINT_EVENT_MASK)
+      & (LightweightDispatcher.MOUSE | AWTEvent.KEY_EVENT_MASK
+         | AWTEvent.FOCUS_EVENT_MASK | AWTEvent.PAINT_EVENT_MASK);
+    if ((c.eventMask & mask) != mask)
+      c.enableEventsImpl (mask);
+  }
+"""),
+    ('return focusTraversalPolicy == null;', 'return focusTraversalPolicy != null;'),
+])
+
+patch('java/awt/Component.java', [
+    ("""    if (isLightweight() && parent != null)
+      parent.enableEventsImpl(eventsToEnable);
+""", """    if (isLightweight() && parent != null)
+      parent.enableForLightweight(eventsToEnable);
+"""),
+    ("""    peer.setEventMask(eventMask);
+    if (popups""", """    peer.setEventMask(eventMask);
+    if (isLightweight() && parent != null)
+      parent.enableForLightweight(eventMask);
+    if (popups"""),
+    ("""    // XXX Implement.
+    throw new Error("not implemented");
+""", """    // AmigaOS has none
+"""),
+    # Lightweight components: the window's peer keeps the focus, as for all
+    # others (IntuiWindowPeer.focus())
+    ("                if (peer != null && !isLightweight())\n                  // This call",
+     """                if (peer != null && isLightweight() && toplevel.peer != null)
+                  toplevel.peer.requestFocus (this, false, false, 0);
+                else if (peer != null && !isLightweight())
+                  // This call""", 2),
+    ("""                    if (peer != null
+                        && !isLightweight()
+""", """                    if (peer != null && isLightweight() && toplevel.peer != null)
+                      toplevel.peer.requestFocus (this, false, false, 0);
+                    else if (peer != null
+                        && !isLightweight()
+"""),
+])
+s = read('java/awt/Component.java')
+a = s.index('  protected void firePropertyChange(String propertyName, Object oldValue,')
+a = s.rindex('  /**', 0, a)
+code = ''
+for t, w in (('byte', 'Byte'), ('char', 'Character'), ('short', 'Short'),
+             ('long', 'Long'), ('float', 'Float'), ('double', 'Double')):
+    code += """  /** (JDK 1.5) */
+  public void firePropertyChange(String propertyName, %s oldValue, %s newValue)
+  {
+    if (changeSupport != null && oldValue != newValue)
+      changeSupport.firePropertyChange(propertyName, new %s(oldValue), new %s(newValue));
+  }
+
+""" % (t, t, w, w)
+write('java/awt/Component.java', s[:a] + code + s[a:])
+
+patch('java/awt/Window.java', [
+    ("""    // FIXME
+    //return null;
+    throw new Error ("Not implemented");
+""", """    return super.getAccessibleContext();
+"""),
+])
+end_of('java/awt/Window.java', """
+  protected class AccessibleAWTWindow extends AccessibleAWTContainer
+  {
+  }
+
+  /** Tells if this is the active window (JDK 1.4) */
+  public boolean isActive()
+  {
+    return KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow() == this;
+  }
+
+  /** Tells if this window has the keyboard focus (JDK 1.4) */
+  public boolean isFocused()
+  {
+    return KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow() == this;
+  }
+
+  /**
+   * Centres the window over a component, or on the screen when that is null
+   * or not showing (JDK 1.4)
+   */
+  public void setLocationRelativeTo(Component c)
+  {
+    Dimension screen = getToolkit().getScreenSize();
+    int x = 0, y = 0, w = screen.width, h = screen.height;
+    if (c != null && c.isShowing())
+      {
+        Point p = c.getLocationOnScreen();
+        x = p.x;
+        y = p.y;
+        w = c.getWidth();
+        h = c.getHeight();
+      }
+    x += (w - getWidth()) / 2;
+    y += (h - getHeight()) / 2;
+    setLocation(Math.max(0, Math.min(x, screen.width - getWidth())),
+                Math.max(0, Math.min(y, screen.height - getHeight())));
+  }
+""")
+for name in ('Frame', 'Dialog'):
+    end_of('java/awt/%s.java' % name, """
+protected class AccessibleAWT%s extends AccessibleAWTWindow
+{
+}
+""" % name)
+
+# Components without a font of their own made a new one with each getFont(),
+# and each getRGB() of a system colour filled in all of them
+patch('java/awt/Component.java', [
+    ('      return new Font ("Dialog", Font.PLAIN, 12);', """      {
+        if (defaultFont == null)
+          defaultFont = new Font ("Dialog", Font.PLAIN, 12);
+        return defaultFont;
+      }"""),
+    ('  public Font getFont()\n  {', """  public Font getFont()
+  {
+    // (the font of components that have none, see below)"""),
+])
+end_of('java/awt/Component.java', """
+  /** The font of components that have none, see getFont() */
+  private static Font defaultFont;
+""")
+# Colours multiplied with their alpha value: it was done the wrong way round,
+# and with a colour model as the result that does not fit to the pixels
+patch('java/awt/image/ColorModel.java', [
+    ("""    if (this.isAlphaPremultiplied == isAlphaPremultiplied)
+      return this;
+""", """    if (this.isAlphaPremultiplied == isAlphaPremultiplied || ! hasAlpha())
+      return this;
+"""),
+    ("    int alphaScale = (1<<getComponentSize(numColors)) - 1;\n",
+     "    double alphaScale = (1 << getComponentSize(numColors)) - 1;\n"),
+    ("	double alpha = pixels[i*numComponents+numColors]*alphaScale;\n",
+     "	double alpha = pixels[i*numComponents+numColors]/alphaScale;\n"
+     "	if (alpha == 0 && ! isAlphaPremultiplied)\n"
+     "	  continue;\n"),
+    ("""		pixels[offset] = pixels[offset]/alpha;
+	    else
+	      pixels[offset] = pixels[offset]*alpha;
+""", """	      pixels[offset] = Math.floor(pixels[offset] * alpha + 0.5);
+	    else
+	      pixels[offset] = Math.floor(pixels[offset] / alpha + 0.5);
+"""),
+    ("    raster.setPixels(0, 0, w, h, pixels);", "    raster.setPixels(x, y, w, h, pixels);"),
+])
+patch('java/awt/image/DirectColorModel.java', [
+    ("""    if (this.isAlphaPremultiplied == isAlphaPremultiplied)
+      return this;
+""", """    if (this.isAlphaPremultiplied == isAlphaPremultiplied || ! hasAlpha())
+      return this;
+"""),
+    ("""    return new ComponentColorModel(cspace, bits, hasAlpha(),
+				   isAlphaPremultiplied, // argument
+				   transparency, transferType);
+""", """    return new DirectColorModel(cspace, getPixelSize(), getRedMask(),
+				getGreenMask(), getBlueMask(), getAlphaMask(),
+				isAlphaPremultiplied, transferType);
+"""),
+])
+patch('java/awt/image/ComponentColorModel.java', [
+    ("""    if (this.isAlphaPremultiplied == isAlphaPremultiplied)
+      return this;
+""", """    if (this.isAlphaPremultiplied == isAlphaPremultiplied || ! hasAlpha())
+      return this;
+"""),
+])
+patch('java/awt/image/BufferedImage.java', [
+    ("    colorModel = colorModel.coerceData(raster, premultiplied);\n",
+     "    colorModel = colorModel.coerceData(raster, premultiplied);\n"
+     "    isPremultiplied = colorModel.isAlphaPremultiplied();\n"),
+])
+patch('java/awt/image/ConvolveOp.java', [
+    ("""    if (!src.isPremultiplied)
+""", """    boolean multiply = src.getColorModel().hasAlpha() && !src.isPremultiplied;
+    if (multiply)
+"""),
+    ("""    if (!src.getColorModel().equals(dst.getColorModel()))
+""", """    if (multiply || !src.getColorModel().equals(dst.getColorModel()))
+"""),
+    ("""    filter(src1.getRaster(), dst1.getRaster());
+""", """    filter(src1.getRaster(), dst1.getRaster());
+    if (multiply)
+      {
+        dst1.colorModel = src1.colorModel;
+        dst1.isPremultiplied = true;
+        dst1.coerceData(false);
+      }
+"""),
+    ("""      Graphics2D gg = dst.createGraphics();
+      gg.setRenderingHints(hints);
+      gg.drawImage(dst1, 0, 0, null);
+      gg.dispose();
+""", """      dst1.copyColors(dst);
+"""),
+])
+end_of('java/awt/image/BufferedImage.java', """
+  /**
+   * Gives another image the colours of this one. With Graphics they would
+   * be those of the screen.
+   */
+  void copyColors(BufferedImage dst)
+  {
+    int w = Math.min(getWidth(), dst.getWidth());
+    int h = Math.min(getHeight(), dst.getHeight());
+    int[] row = new int[w];
+    for (int y = 0; y < h; y++)
+      {
+        getRGB(0, y, w, 1, row, 0, w);
+        dst.setRGB(0, y, w, 1, row, 0, w);
+      }
+  }
+""")
+patch('java/awt/image/SampleModel.java', [
+    ("	    getPixel(xx, yy, pixel, data);\n", "	    pixel = getPixel(xx, yy, pixel, data);\n", 3),
+])
+patch('java/awt/image/RescaleOp.java', [
+    ("""    ColorModel scm = src.getColorModel();
+    if (dst == null) dst = createCompatibleDestImage(src, null);
+
+""", """    ColorModel scm = src.getColorModel();
+    if (dst == null) dst = createCompatibleDestImage(src, null);
+
+    // The usual case: the red, green and blue of each pixel
+    if (scm.getColorSpace().isCS_sRGB() && scale.length <= 4 && scale.length != 2)
+      {
+        int n = scale.length;
+        int[] s = new int[4];
+        int[] o = new int[4];
+        for (int i = 0; i < 4; i++)
+          {
+            // (alpha stays unless it has a factor of its own)
+            boolean own = i < 3 || n == 4;
+            s[i] = own ? (int) (scale[n == 1 ? 0 : i] * 4096 + 0.5f) : 4096;
+            o[i] = own ? (int) (offsets[n == 1 ? 0 : i] * 4096) : 0;
+          }
+        int w = src.getWidth();
+        int[] row = new int[w];
+        for (int y = 0; y < src.getHeight(); y++)
+          {
+            src.getRGB(0, y, w, 1, row, 0, w);
+            for (int x = 0; x < w; x++)
+              {
+                int c = row[x];
+                row[x] = limit(((c >>> 24) * s[3] + o[3]) >> 12) << 24
+                         | limit((((c >> 16) & 0xff) * s[0] + o[0]) >> 12) << 16
+                         | limit((((c >> 8) & 0xff) * s[1] + o[1]) >> 12) << 8
+                         | limit(((c & 0xff) * s[2] + o[2]) >> 12);
+              }
+            dst.setRGB(0, y, w, 1, row, 0, w);
+          }
+        return dst;
+      }
+
+"""),
+])
+end_of('java/awt/image/RescaleOp.java', """
+  private static int limit(int c)
+  {
+    return c < 0 ? 0 : c > 255 ? 255 : c;
+  }
+""")
+patch('java/awt/image/LookupOp.java', [
+    ("""    // No alpha to ignore
+    int[] dbuf = new int[src.getColorModel().getNumComponents()];
+        
+    // Filter the pixels
+    for (int y = src.getMinY(); y < src.getHeight() + src.getMinY(); y++)
+      for (int x = src.getMinX(); x < src.getWidth() + src.getMinX(); x++)
+        dr.setPixel(x, y, lut.lookupPixel(sr.getPixel(x, y, dbuf), dbuf));
+""", """    else
+      {
+        // No alpha to ignore
+        int[] dbuf = new int[src.getColorModel().getNumComponents()];
+        for (int y = src.getMinY(); y < src.getHeight() + src.getMinY(); y++)
+          for (int x = src.getMinX(); x < src.getWidth() + src.getMinX(); x++)
+            dr.setPixel(x, y, lut.lookupPixel(sr.getPixel(x, y, dbuf), dbuf));
+      }
+"""),
+    ("""      Graphics2D gg = dst.createGraphics();
+      gg.setRenderingHints(hints);
+      gg.drawImage(tgt, 0, 0, null);
+      gg.dispose();
+""", """      tgt.copyColors(dst);
+"""),
+])
+patch('java/awt/image/ColorConvertOp.java', [
+    ("""    Graphics2D gg = dst.createGraphics();
+    gg.setRenderingHints(hints);
+    gg.drawImage(src, 0, 0, null);
+    gg.dispose();
+""", """    src.copyColors(dst);
+"""),
+    # There were too many bands for the new colour space
+    ("""    // TODO: The plan is to create a scanline buffer for intermediate buffers.
+""", """    // Shades of grey, what this is used for most
+    if (spaces != null && spaces.length == 1
+        && spaces[0].getType() == ColorSpace.TYPE_GRAY)
+      {
+        BufferedImage grey = dst;
+        if (dst == null)
+          grey = new BufferedImage(src.getWidth(), src.getHeight(),
+                                   src.getColorModel().hasAlpha()
+                                   ? BufferedImage.TYPE_INT_ARGB
+                                   : BufferedImage.TYPE_BYTE_GRAY);
+        int w = src.getWidth();
+        int[] row = new int[w];
+        for (int y = 0; y < src.getHeight(); y++)
+          {
+            src.getRGB(0, y, w, 1, row, 0, w);
+            for (int x = 0; x < w; x++)
+              {
+                int c = row[x];
+                int g = (77 * ((c >> 16) & 0xff) + 150 * ((c >> 8) & 0xff)
+                         + 29 * (c & 0xff) + 128) >> 8;
+                row[x] = c & 0xff000000 | g * 0x10101;
+              }
+            grey.setRGB(0, y, w, 1, row, 0, w);
+          }
+        return grey;
+      }
+
+    // TODO: The plan is to create a scanline buffer for intermediate buffers.
+"""),
+])
+patch('java/awt/image/AffineTransformOp.java', [
+    ("""      Graphics2D gr = (Graphics2D) dst.createGraphics ();
+      gr.setRenderingHints (hints);	
+      gr.drawImage (src, transform, null);
+      return dst;
+""", """      AffineTransform back;
+      try
+        {
+          back = transform.createInverse ();
+        }
+      catch (NoninvertibleTransformException e)
+        {
+          throw new ImagingOpException (e.getMessage ());
+        }
+      boolean smooth = getInterpolationType () != TYPE_NEAREST_NEIGHBOR;
+      int sw = src.getWidth (), sh = src.getHeight ();
+      int w = dst.getWidth (), h = dst.getHeight ();
+      int[] in = src.getRGB (0, 0, sw, sh, null, 0, sw);
+      int[] row = new int[w];
+      // Places in the source, in 1/65536 of a pixel
+      int dx = (int) Math.floor (back.getScaleX () * 65536 + 0.5);
+      int dy = (int) Math.floor (back.getShearY () * 65536 + 0.5);
+      double[] p = new double[2];
+      for (int y = 0; y < h; y++)
+        {
+          p[0] = 0.5;
+          p[1] = y + 0.5;
+          back.transform (p, 0, p, 0, 1);
+          int sx = (int) Math.floor (p[0] * 65536);
+          int sy = (int) Math.floor (p[1] * 65536);
+          int from = -1, to = -1;
+          for (int x = 0; x < w; x++, sx += dx, sy += dy)
+            {
+              int ix = sx >> 16, iy = sy >> 16;
+              if (ix < 0 || iy < 0 || ix >= sw || iy >= sh)
+                {
+                  // The part in sight is in one piece
+                  if (from >= 0)
+                    break;
+                  continue;
+                }
+              if (from < 0)
+                from = x;
+              to = x + 1;
+              row[x] = smooth ? mix (in, sw, sh, sx - 32768, sy - 32768)
+                              : in[iy * sw + ix];
+            }
+          if (from >= 0)
+            dst.setRGB (from, y, to - from, 1, row, from, w);
+        }
+      return dst;
+"""),
+    ("""      // determine new size for the transformed raster.
+      // Need to calculate transformed coordinates of the lower right
+      // corner of the raster. The upper left corner is always (0,0)
+              
+      double x2 = (double) src.getWidth () + src.getMinX ();
+      double y2 = (double) src.getHeight () + src.getMinY ();
+      Point2D p2 = getPoint2D (new Point2D.Double (x2,y2), null);
+
+      Rectangle2D rect = new Rectangle (0, 0, (int) p2.getX (), (int) p2.getY ());
+      return rect.getBounds ();
+""", """      return transform.createTransformedShape (src.getBounds ()).getBounds2D ();
+"""),
+    ("""      Rectangle rect = (Rectangle) getBounds2D (src);
+""", """      Rectangle2D bounds = getBounds2D (src);
+      Rectangle rect = new Rectangle ((int) Math.ceil (bounds.getMaxX () - 1e-6),
+                                      (int) Math.ceil (bounds.getMaxY () - 1e-6));
+"""),
+    ("      if (rect.getWidth () == 0 || rect.getHeight () == 0) ",
+     "      if (rect.getWidth () <= 0 || rect.getHeight () <= 0) "),
+])
+end_of('java/awt/image/AffineTransformOp.java', """
+    /**
+     * The mean colour of the four pixels around a place, which is given in
+     * 1/65536 of a pixel
+     */
+    private static int mix (int[] in, int w, int h, int sx, int sy)
+    {
+      int x = sx >> 16, y = sy >> 16;
+      int fx = (sx >> 8) & 0xff, fy = (sy >> 8) & 0xff;
+      int x1 = Math.min (x + 1, w - 1), y1 = Math.min (y + 1, h - 1) * w;
+      if (x < 0)
+        x = 0;
+      y = y < 0 ? 0 : y * w;
+      int a = in[y + x], b = in[y + x1], c = in[y1 + x], d = in[y1 + x1];
+      int fa = (256 - fx) * (256 - fy), fb = fx * (256 - fy);
+      int fc = (256 - fx) * fy, fd = fx * fy;
+      int result = 0;
+      if ((a & b & c & d) >>> 24 != 0xff)
+        {
+          // Transparent pixels must not add their colour
+          int aa = a >>> 24, ab = b >>> 24, ac = c >>> 24, ad = d >>> 24;
+          int alpha = (aa * fa + ab * fb + ac * fc + ad * fd + 32768) >>> 16;
+          if (alpha == 0)
+            return 0;
+          result = alpha << 24;
+          fa = (fa >> 4) * aa;
+          fb = (fb >> 4) * ab;
+          fc = (fc >> 4) * ac;
+          fd = (fd >> 4) * ad;
+          int sum = fa + fb + fc + fd;
+          for (int s = 0; s <= 16; s += 8)
+            {
+              long v = (long) ((a >> s) & 0xff) * fa + (long) ((b >> s) & 0xff) * fb
+                       + (long) ((c >> s) & 0xff) * fc + (long) ((d >> s) & 0xff) * fd;
+              result |= (int) ((v + (sum >> 1)) / Math.max (1, sum)) << s;
+            }
+          return result;
+        }
+      for (int s = 0; s <= 16; s += 8)
+        result |= ((((a >> s) & 0xff) * fa + ((b >> s) & 0xff) * fb
+                    + ((c >> s) & 0xff) * fc + ((d >> s) & 0xff) * fd + 32768) >>> 16) << s;
+      return result | 0xff000000;
+    }
+""")
+
+# An ellipse was an Arc2D of 360 degrees, with sines and cosines that are a
+# little off: Area could not deal with where its ends meet
+s = read('java/awt/geom/Ellipse2D.java')
+i = s.index('    return new Arc2D.ArcIterator(this, at);')
+s = s[:i] + '    return new EllipseIterator(this, at);' + s[i + len('    return new Arc2D.ArcIterator(this, at);'):]
+write('java/awt/geom/Ellipse2D.java', s)
+end_of('java/awt/geom/Ellipse2D.java', """
+  /** Four curves, one after the other */
+  private static final class EllipseIterator implements PathIterator
+  {
+    /** Distance of the control points from the middle of a side */
+    private static final double A = 0.5 + 0.5522847498307933 * 0.5;
+    private static final double B = 1.0 - A;
+    private static final double[][] CURVES = {
+      { 1.0, A, A, 1.0, 0.5, 1.0 }, { B, 1.0, 0.0, A, 0.0, 0.5 },
+      { 0.0, B, B, 0.0, 0.5, 0.0 }, { A, 0.0, 1.0, B, 1.0, 0.5 }
+    };
+
+    private final double x, y, w, h;
+    private final AffineTransform transform;
+    /** 0: the first point, 1 to 4: the curves, 5: the end of the path */
+    private int index;
+
+    EllipseIterator(Ellipse2D e, AffineTransform transform)
+    {
+      x = e.getX();
+      y = e.getY();
+      w = e.getWidth();
+      h = e.getHeight();
+      this.transform = transform;
+      if (w < 0 || h < 0)
+        index = 6;
+    }
+
+    public int getWindingRule()
+    {
+      return WIND_NON_ZERO;
+    }
+
+    public boolean isDone()
+    {
+      return index > 5;
+    }
+
+    public void next()
+    {
+      index++;
+    }
+
+    public int currentSegment(double[] coords)
+    {
+      if (index == 5)
+        return SEG_CLOSE;
+      if (index == 0)
+        {
+          coords[0] = x + w;
+          coords[1] = y + h * 0.5;
+          if (transform != null)
+            transform.transform(coords, 0, coords, 0, 1);
+          return SEG_MOVETO;
+        }
+      double[] c = CURVES[index - 1];
+      for (int i = 0; i < 6; i += 2)
+        {
+          coords[i] = x + c[i] * w;
+          coords[i + 1] = y + c[i + 1] * h;
+        }
+      if (transform != null)
+        transform.transform(coords, 0, coords, 0, 3);
+      return SEG_CUBICTO;
+    }
+
+    public int currentSegment(float[] coords)
+    {
+      double[] c = new double[6];
+      int type = currentSegment(c);
+      for (int i = 0; i < 6; i++)
+        coords[i] = (float) c[i];
+      return type;
+    }
+  }
+""")
+
+# Listeners for the events of all components (Swing closes its menus with one)
+patch('java/awt/Toolkit.java', [
+    ("""    // FIXME
+  }
+
+  public void removeAWTEventListener(AWTEventListener listener)
+  {
+    // FIXME
+  }
+""", """    if (listener == null)
+      return;
+    synchronized (Toolkit.class)
+      {
+        removeAWTEventListener(listener);
+        int n = listeners == null ? 0 : listeners.length;
+        AWTEventListenerProxy[] l = new AWTEventListenerProxy[n + 1];
+        if (n > 0)
+          System.arraycopy(listeners, 0, l, 0, n);
+        l[n] = new AWTEventListenerProxy(eventMask, listener);
+        listeners = l;
+      }
+  }
+
+  public void removeAWTEventListener(AWTEventListener listener)
+  {
+    synchronized (Toolkit.class)
+      {
+        int n = listeners == null ? 0 : listeners.length;
+        for (int i = 0; i < n; i++)
+          if (listeners[i].getListener() == listener)
+            {
+              AWTEventListenerProxy[] l = null;
+              if (n > 1)
+                {
+                  l = new AWTEventListenerProxy[n - 1];
+                  System.arraycopy(listeners, 0, l, 0, i);
+                  System.arraycopy(listeners, i + 1, l, i, n - 1 - i);
+                }
+              listeners = l;
+              return;
+            }
+      }
+  }
+
+  /** The listeners for all components; null when there are none */
+  static volatile AWTEventListenerProxy[] listeners;
+
+  /** Tells them about an event that a component gets */
+  static void tellListeners(AWTEvent e)
+  {
+    AWTEventListenerProxy[] l = listeners;
+    if (l != null)
+      for (int i = 0; i < l.length; i++)
+        l[i].eventDispatched(e);
+  }
+"""),
+    ("""  public AWTEventListener[] getAWTEventListeners()
+  {
+    return null;
+""", """  public AWTEventListener[] getAWTEventListeners()
+  {
+    return getAWTEventListeners(-1L);
+"""),
+    ("""  public AWTEventListener[] getAWTEventListeners(long mask)
+  {
+    return null;
+""", """  public AWTEventListener[] getAWTEventListeners(long mask)
+  {
+    AWTEventListenerProxy[] l = listeners;
+    int n = 0;
+    if (l != null)
+      for (int i = 0; i < l.length; i++)
+        if ((l[i].getEventMask() & mask) != 0)
+          n++;
+    AWTEventListener[] result = new AWTEventListener[n];
+    for (int i = 0, k = 0; k < n; i++)
+      if ((l[i].getEventMask() & mask) != 0)
+        result[k++] = l[i];
+    return result;
+"""),
+    ("import java.awt.event.AWTEventListener;\n",
+     "import java.awt.event.AWTEventListener;\nimport java.awt.event.AWTEventListenerProxy;\n"),
+])
+patch('java/awt/Component.java', [
+    ("""  void dispatchEventImpl (AWTEvent e)
+  {
+""", """  void dispatchEventImpl (AWTEvent e)
+  {
+    if (Toolkit.listeners != null)
+      Toolkit.tellListeners(e);
+"""),
+])
+# What is disabled has the colour for that, not shades of grey
+patch('javax/swing/plaf/basic/BasicMenuItemUI.java', [
+    ("          g.setColor(Color.gray);\n",
+     "          g.setColor(UIManager.getColor(getPropertyPrefix() + \".disabledForeground\"));\n"),
+    ("            g.setColor(disabledForeground);\n",
+     "            g.setColor(UIManager.getColor(getPropertyPrefix() + \".disabledForeground\"));\n"),
+])
+patch('javax/swing/plaf/basic/BasicTextUI.java', [
+    ("""        color = UIManager.getColor(prefix + ".inactiveBackground");
+        textComponent.setDisabledTextColor(color);
+""", """        color = UIManager.getColor(prefix + ".inactiveForeground");
+        textComponent.setDisabledTextColor(color);
+"""),
+])
+patch('javax/swing/plaf/basic/BasicArrowButton.java', [
+    ("       g.setColor(Color.GRAY);\n", "       g.setColor(Color.WHITE);\n", 4),
+])
+s = read('javax/swing/plaf/basic/BasicLabelUI.java')
+i = s.index("    g.setColor(l.getBackground().brighter());")
+j = s.index("    g.setColor(l.getBackground().darker());", i)
+k = s.index("    g.setColor(saved_color);", j)
+s = (s[:i] + '    g.setColor(javax.swing.UIManager.getColor("Label.disabledForeground"));'
+     + s[i + len("    g.setColor(l.getBackground().brighter());"):j] + s[k:])
+write('javax/swing/plaf/basic/BasicLabelUI.java', s)
+# The one of Swing expected only Swing components
+patch('javax/swing/plaf/basic/BasicLookAndFeel.java', [
+    ("""          && (((JComponent)target).getClientProperty(DONT_CANCEL_POPUP) == null
+""", """          && (! (target instanceof JComponent)
+          || ((JComponent)target).getClientProperty(DONT_CANCEL_POPUP) == null
+"""),
+])
+patch('java/awt/SystemColor.java', [
+    ('    Toolkit.getDefaultToolkit().loadSystemColors(colors);\n    return', """    if (! loaded)
+      {
+        Toolkit.getDefaultToolkit().loadSystemColors(colors);
+        loaded = true;
+      }
+    return"""),
+])
+end_of('java/awt/SystemColor.java', """
+  /** Whether the toolkit has filled in the colors */
+  private static boolean loaded;
+""")
+
+# Whole numbers instead of six objects and calls with doubles
+patch('java/awt/Rectangle.java', [
+    ("""    Rectangle res = new Rectangle();
+    intersect(this, r, res);
+    return res;
+""", """    int x1 = x > r.x ? x : r.x;
+    int y1 = y > r.y ? y : r.y;
+    int x2 = x + width < r.x + r.width ? x + width : r.x + r.width;
+    int y2 = y + height < r.y + r.height ? y + height : r.y + r.height;
+    return new Rectangle(x1, y1, x2 - x1, y2 - y1);
+"""),
+    ("""    Rectangle res = new Rectangle();
+    union(this, r, res);
+    return res;
+""", """    int x1 = x < r.x ? x : r.x;
+    int y1 = y < r.y ? y : r.y;
+    int x2 = x + width > r.x + r.width ? x + width : r.x + r.width;
+    int y2 = y + height > r.y + r.height ? y + height : r.y + r.height;
+    return new Rectangle(x1, y1, x2 - x1, y2 - y1);
+"""),
+])
+
+# ----- Swing itself -----
+
+# A repaint() while the RepaintManager was painting got lost
+patch('javax/swing/RepaintManager.java', [
+    ("""      try
+        {
+          ThreadGroup threadGroup""", """      setLive(false);
+      try
+        {
+          ThreadGroup threadGroup"""),
+    ("""      finally
+        {
+          setLive(false);
+        }
+""", """      finally
+        {
+        }
+"""),
+])
+
+# BasicLookAndFeel puts more than 400 values into its table before the first
+# window can open, among them 550 key strokes that are parsed from texts. On
+# a 68000 that takes ages, and a program uses a tenth of it. The table is
+# cut into sections here ("Button.", "Label.", ...): BasicDefaults makes a
+# section when somebody asks for the first value in it, and BasicKeys the
+# key strokes of a component when it gets its first.
+F = 'javax/swing/plaf/basic/BasicLookAndFeel.java'
+s = read(F)
+
+
+def elements(s, i):
+    """Splits an array initializer; returns the values and where it ends"""
+    out, depth, start = [], 0, i
+    while True:
+        c = s[i]
+        if c in '"\'':
+            i += 1
+            while s[i] != c:
+                i += 2 if s[i] == '\\' else 1
+        elif s.startswith('//', i):
+            i = s.index('\n', i)
+            continue
+        elif s.startswith('/*', i):
+            i = s.index('*/', i) + 2
+            continue
+        elif c in '({[':
+            depth += 1
+        elif c in ')}]':
+            if depth == 0:
+                if s[start:i].strip():
+                    out.append(s[start:i].strip())
+                return out, i
+            depth -= 1
+        elif c == ',' and depth == 0:
+            out.append(s[start:i].strip())
+            start = i + 1
+        i += 1
+
+
+START = 'uiDefaults = new Object[] {'
+method = s.index('  protected void initComponentDefaults(UIDefaults defaults)')
+a = s.index('  {', method)
+i = s.index(START, method) + len(START)
+values, end = elements(s, i)
+assert len(values) == 874
+end = s.index('\n  }\n', end) + 5
+s = s[:a] + """  {
+    if (defaults instanceof BasicDefaults)
+      return;           // makes them when they are needed
+    BasicDefaults.all(defaults);
+  }
+""" + s[end:]
+assert s.count('UIDefaults def = new UIDefaults();') == 1
+s = s.replace('UIDefaults def = new UIDefaults();', 'UIDefaults def = new BasicDefaults();')
+write(F, s)
+
+sections, keys, shared = {}, [], {}
+
+
+def share(m):
+    """Values that occur often are made once"""
+    v = re.sub(r'\s+', ' ', m.group(0))
+    if v not in shared:
+        shared[v] = 'V%d' % len(shared)
+    return shared[v]
+
+
+for k, v in zip(values[::2], values[1::2]):
+    prefix = k.strip('"').split('.')[0]
+    if 'LazyInputMap(' in v:
+        m = re.fullmatch(r'new UIDefaults\.LazyInputMap\(new Object\[\]\s*\{(.*)\}\s*\)', v, re.S)
+        assert m, v
+        strokes = elements(m.group(1) + '}', 0)[0]
+        strokes = [re.sub(r'KeyStroke\.getKeyStroke\(\s*("[^"]*")\s*\)', r'\1', x) for x in strokes]
+        assert all(x[0] == '"' for x in strokes) and len(strokes) % 2 == 0, strokes
+        keys.append(strokes)
+        v = 'new BasicKeys(%d)' % (len(keys) - 1)
+    else:
+        v = re.sub(r'new ColorUIResource\((?:new (?:Color|ColorUIResource)\([^()]*\)|[^()]*)\)', share, v)
+        v = re.sub(r'new FontUIResource\([^()]*\)', share, v)
+        v = re.sub(r'new Integer\([^()]*\)', share, v)
+    sections.setdefault(prefix, []).append((k, v))
+
+# only the look and feel has something for these
+sections.setdefault('FileView', [])
+
+HEAD = """package javax.swing.plaf.basic;
+
+import java.awt.*;
+import java.util.*;
+import javax.swing.*;
+import javax.swing.border.*;
+import javax.swing.plaf.*;
+
+/* Made by ci/swing.py from the table in BasicLookAndFeel */
+
+"""
+types = {v: ('ColorUIResource' if 'new Color' in v[:9] else 'FontUIResource' if 'new Font' in v[:8] else 'Integer')
+         for v in shared}
+code = HEAD + """public class BasicDefaults extends UIDefaults
+{
+  private static final Color highLight = new Color(249, 247, 246);
+  private static final Color light = new Color(239, 235, 231);
+  private static final Color shadow = new Color(139, 136, 134);
+  private static final Color darkShadow = new Color(16, 16, 16);
+"""
+for v, n in shared.items():
+    code += '  private static final %s %s = %s;\n' % (types[v], n, v)
+code += """
+  /** The sections that are not made yet */
+  private final HashMap open = new HashMap();
+
+  public BasicDefaults()
+  {
+    for (int i = 0; i < NAMES.length; i++)
+      open.put(NAMES[i], new Integer(i));
+  }
+
+  /** Adds the values of a section; the look and feel may change them */
+  protected void addSection(String name, Object[] values)
+  {
+    for (int i = 0; i < values.length; i += 2)
+      if (values[i + 1] != null && ! super.containsKey(values[i]))
+        super.put(values[i], values[i + 1]);
+  }
+
+  private String last;
+
+  private void load(Object key)
+  {
+    if (open.isEmpty() || ! (key instanceof String))
+      return;
+    String k = (String) key;
+    // mostly the same component as the last time
+    if (last != null && k.startsWith(last) && k.length() > last.length()
+        && k.charAt(last.length()) == '.')
+      return;
+    int dot = k.indexOf('.');
+    if (dot > 0)
+      k = k.substring(0, dot);
+    Integer n = (Integer) open.remove(k);
+    if (n != null)
+      addSection(k, section(n.intValue()));
+    if (dot > 0)
+      last = k;
+  }
+
+  private void loadAll()
+  {
+    for (int i = 0; i < NAMES.length; i++)
+      if (open.containsKey(NAMES[i]))
+        load(NAMES[i]);
+  }
+
+  static void all(UIDefaults defaults)
+  {
+    for (int i = 0; i < NAMES.length; i++)
+      defaults.putDefaults(section(i));
+  }
+
+  public Object get(Object key, Locale loc)
+  {
+    load(key);
+    return super.get(key, loc);
+  }
+
+  public synchronized boolean containsKey(Object key)
+  {
+    load(key);
+    return super.containsKey(key);
+  }
+
+  public Enumeration keys()
+  {
+    loadAll();
+    return super.keys();
+  }
+
+  public Set keySet()
+  {
+    loadAll();
+    return super.keySet();
+  }
+
+  public Set entrySet()
+  {
+    loadAll();
+    return super.entrySet();
+  }
+
+  private static final String[] NAMES = { %s };
+
+  private static Object[] section(int n)
+  {
+    switch (n)
+      {
+%s      default: return new Object[0];
+      }
+  }
+""" % (', '.join('"%s"' % p for p in sections),
+       ''.join('      case %d: return s%d();\n' % (i, i) for i in range(len(sections))))
+for i, (p, kv) in enumerate(sections.items()):
+    code += '\n  /* %s */\n  private static Object[] s%d()\n  {\n    return new Object[] {\n' % (p, i)
+    code += ',\n'.join('      %s, %s' % x for x in kv) + '\n    };\n  }\n'
+write('javax/swing/plaf/basic/BasicDefaults.java', code + '}\n')
+
+VK = dict((n, int(v, 0) if v[0] != "'" else ord(v[1]) if len(v) == 3 else ord(eval(v))) for n, v in
+          re.findall(r"int\s+VK_(\w+)\s*=\s*('(?:\\.|[^'])'|\w+)\s*;", read('java/awt/event/KeyEvent.java')))
+MASKS = {'shift': 0x41, 'ctrl': 0x82, 'control': 0x82, 'meta': 0x104, 'alt': 0x208}
+
+
+def keystroke(text):
+    """The text of a key stroke as a text of two characters: key and modifiers"""
+    words, mods = text.strip('"').split(), 0
+    for w in words[:-1]:
+        if w == 'released':
+            mods |= 0x8000
+        elif w != 'pressed':
+            mods |= MASKS[w]
+    return '"\\u%04x\\u%04x"' % (VK[words[-1]], mods) if VK[words[-1]] not in (10, 13, 34, 92) else \
+        '"\\%s\\u%04x"' % ({10: 'n', 13: 'r', 34: '"', 92: '\\'}[VK[words[-1]]], mods)
+
+
+code = HEAD + """public class BasicKeys implements UIDefaults.LazyValue
+{
+  private final int number;
+
+  public BasicKeys(int number)
+  {
+    this.number = number;
+  }
+
+  public Object createValue(UIDefaults table)
+  {
+    InputMapUIResource map = new InputMapUIResource();
+    String[] s = strokes(number);
+    for (int i = 0; i < s.length; i += 2)
+      {
+        int mods = s[i].charAt(1);
+        map.put(KeyStroke.getKeyStroke(s[i].charAt(0), mods & 0x7fff, mods >= 0x8000), s[i + 1]);
+      }
+    return map;
+  }
+
+  /* Each key stroke is a key code and its modifiers (0x8000: released) */
+  private static String[] strokes(int n)
+  {
+    switch (n)
+      {
+%s      }
+    return new String[0];
+  }
+""" % ''.join('      case %d: return k%d();\n' % (i, i) for i in range(len(keys)))
+for i, k in enumerate(keys):
+    code += '\n  private static String[] k%d()\n  {\n    return new String[] {\n' % i
+    code += ',\n'.join('      %s, %s' % (keystroke(k[j]), k[j + 1]) for j in range(0, len(k), 2)) + '\n    };\n  }\n'
+write('javax/swing/plaf/basic/BasicKeys.java', code + '}\n')
+
+# KeyStroke objects without reflection, and the names of the keys without
+# looking at all fields of KeyEvent
+s = read('java/awt/AWTKeyStroke.java')
+a = s.rindex('  /**', 0, s.index('  private static HashMap vktable;'))
+b = s.index('    return vktable;\n  }\n', a) if s.count('    return vktable;\n  }\n') == 1 else -1
+write('java/awt/AWTKeyStroke.java', s[:a] + '  // the names of the keys: see KeyNames\n' + s[b + len('    return vktable;\n  }\n'):])
+patch('java/awt/AWTKeyStroke.java', [
+    ('  // the names of the keys: see KeyNames\n', """  /** Makes the objects if there is a subclass (KeyStroke of Swing) */
+  private static AWTKeyStroke factory;
+
+  /** For KeyStroke only: like registerSubclass(), but without reflection */
+  protected static void registerFactory(AWTKeyStroke f)
+  {
+    factory = f;
+    ctor = null;
+    cache.clear();
+    recent = null;
+  }
+
+  protected AWTKeyStroke create(char keyChar, int keyCode, int modifiers,
+                                boolean onKeyRelease)
+  {
+    return new AWTKeyStroke(keyChar, keyCode, modifiers, onKeyRelease);
+  }
+
+"""),
+    ("""    if (c == null)
+      stroke = new AWTKeyStroke(keyChar, keyCode, modifiers, release);
+""", """    if (c == null)
+      stroke = factory != null ? factory.create(keyChar, keyCode, modifiers, release)
+        : new AWTKeyStroke(keyChar, keyCode, modifiers, release);
+"""),
+    ("""    Integer code = (Integer) getVKTable().get(token);
+    if (code == null || t.hasMoreTokens())
+      throw new IllegalArgumentException();
+    return getAWTKeyStroke(KeyEvent.CHAR_UNDEFINED, code.intValue(),
+                           modifiers, released);
+""", """    int code = KeyNames.code(token);
+    if (code < 0 || t.hasMoreTokens())
+      throw new IllegalArgumentException();
+    return getAWTKeyStroke(KeyEvent.CHAR_UNDEFINED, code,
+                           extend(modifiers), released);
+"""),
+])
+write('java/awt/KeyNames.java', """package java.awt;
+
+/* Made by ci/swing.py from the constants in KeyEvent */
+
+final class KeyNames
+{
+  private static final String NAMES = "%s ";
+
+  /** The code of a key ("ENTER", "F1", "A"), -1: there is none */
+  static int code(String name)
+  {
+    char c = name.length() == 1 ? name.charAt(0) : ' ';
+    if (c >= 'A' && c <= 'Z' || c >= '0' && c <= '9')
+      return c;
+    int i = NAMES.indexOf(" " + name + "=");
+    if (i < 0)
+      return -1;
+    i += name.length() + 2;
+    return Integer.parseInt(NAMES.substring(i, NAMES.indexOf(' ', i)));
+  }
+}
+""" % ''.join(' %s=%d' % x for x in VK.items() if len(x[0]) > 1))
+patch('javax/swing/KeyStroke.java', [
+    ('    AWTKeyStroke.registerSubclass(KeyStroke.class);\n', """    AWTKeyStroke.registerFactory(new KeyStroke());
+  }
+
+  protected AWTKeyStroke create(char keyChar, int keyCode, int modifiers,
+                                boolean onKeyRelease)
+  {
+    return new KeyStroke(keyChar, keyCode, modifiers, onKeyRelease);
+""")])
+
+# The user interface objects of the basic look and feel without reflection
+names = re.findall(r'"\w+UI", "javax\.swing\.plaf\.basic\.Basic(\w+)"', read(F))
+names = [n for n in names if os.path.exists(os.path.join(CP, 'javax/swing/plaf/basic/Basic%s.java' % n))]
+write('javax/swing/plaf/basic/BasicUIs.java', """package javax.swing.plaf.basic;
+
+import java.util.HashMap;
+import javax.swing.JComponent;
+import javax.swing.plaf.ComponentUI;
+
+/* Made by ci/swing.py from the table in BasicLookAndFeel */
+
+public final class BasicUIs
+{
+  private static final String[] NAMES = { %s };
+  private static HashMap numbers;
+
+  /** What createUI() of a class of this package returns, null: not known */
+  public static synchronized ComponentUI create(String className, JComponent c)
+  {
+    if (! className.startsWith("javax.swing.plaf.basic.Basic"))
+      return null;
+    if (numbers == null)
+      {
+        numbers = new HashMap();
+        for (int i = 0; i < NAMES.length; i++)
+          numbers.put(NAMES[i], new Integer(i));
+      }
+    Integer n = (Integer) numbers.get(className.substring(28));
+    if (n == null)
+      return null;
+    switch (n.intValue())
+      {
+%s      default: return null;
+      }
+  }
+}
+""" % (', '.join('"%s"' % n for n in names),
+       ''.join('      case %d: return Basic%s.createUI(c);\n' % x for x in enumerate(names))))
+patch('javax/swing/UIDefaults.java', [
+    ("""    String classId = target.getUIClassID ();
+""", """    String classId = target.getUIClassID ();
+    Object uiName = get(classId);
+    if (uiName instanceof String)
+      {
+        ComponentUI ui = javax.swing.plaf.basic.BasicUIs.create((String) uiName, target);
+        if (ui != null)
+          return ui;
+      }
+"""),
+    ("""        if (loader == null)
+          loader = ClassLoader.getSystemClassLoader();
+""", """        if (loader == null)
+          return Class.forName(className);
+"""),
+])
+
+# One class for each of the many small actions of a component costs 20 ms to
+# load on a 14 MHz 68020 and 5 KB: one class with a switch does the same.
+for f in ('Slider', 'ScrollPane', 'SplitPane', 'ScrollBar'):
+    name = 'javax/swing/plaf/basic/Basic%sUI.java' % f
+    s = read(name)
+    cases = []
+    while True:
+        m = re.search(r'new AbstractAction\(("\w+")\)\s*\{\s*public void actionPerformed\(ActionEvent event\)\s*\{', s)
+        if not m:
+            break
+        depth, i = 1, m.end()
+        while depth:
+            depth += {'{': 1, '}': -1}.get(s[i], 0)
+            i += 1
+        body = s[m.end():i - 1]
+        i = s.index('}', i) + 1
+        s = s[:m.start()] + 'new KeyAction(%s, %d)' % (m.group(1), len(cases)) + s[i:]
+        cases.append(body)
+    assert len(cases) > 5
+    write(name, s)
+    end_of(name, """
+  /** What the keys do (all of them in one class) */
+  private class KeyAction extends AbstractAction
+  {
+    private final int number;
+
+    KeyAction(String name, int number)
+    {
+      super(name);
+      this.number = number;
+    }
+
+    public void actionPerformed(ActionEvent event)
+    {
+      switch (number)
+        {
+%s        }
+    }
+  }
+""" % ''.join('        case %d:\n          {%s}\n          break;\n' % x for x in enumerate(cases)))
+
+# The same for the 38 actions of a text field: the real one is made when it
+# is needed
+F = 'javax/swing/text/DefaultEditorKit.java'
+s = read(F)
+a = s.index('  private static Action[] defaultActions')
+b = s.index('};', a)
+kit = re.findall(r'new (\w+)\(\)', s[a:b])
+texts = dict(re.findall(r'class (\w+Action)\b[^{]*\{.*?super\((\w+)', s, re.S))
+s = s[:a] + '  private static Action[] defaultActions = new Action[] {\n' + \
+    ',\n'.join('    new KitAction(%s, %d)' % (texts[k], i) for i, k in enumerate(kit)) + '\n  ' + s[b:]
+write(F, s)
+end_of(F, """
+  /** Stands for one of the actions until somebody uses it */
+  private static class KitAction extends TextAction
+  {
+    private final int number;
+    private Action action;
+
+    KitAction(String name, int number)
+    {
+      super(name);
+      this.number = number;
+    }
+
+    public void actionPerformed(ActionEvent event)
+    {
+      if (action == null)
+        action = create(number);
+      action.actionPerformed(event);
+    }
+
+    private static Action create(int n)
+    {
+      switch (n)
+        {
+%s        default: return null;
+        }
+    }
+  }
+""" % ''.join('        case %d: return new %s();\n' % x for x in enumerate(kit)))
+
+# No regular expressions for a new line
+patch('javax/swing/text/PlainDocument.java', [('str.replaceAll("\\n", " ")', "str.replace('\\n', ' ')")])
+
+# The look and feel that programs get: org.jamiga.swing.AmigaLookAndFeel.
+# (Metal is made for more colours and a faster computer.)
+s = read('javax/swing/UIManager.java')
+s = s.replace('new LookAndFeelInfo("Metal",', 'new LookAndFeelInfo("Amiga", "org.jamiga.swing.AmigaLookAndFeel"),\n    new LookAndFeelInfo("Metal",')
+s = s.replace('setLookAndFeel(new MetalLookAndFeel())', 'setLookAndFeel(new org.jamiga.swing.AmigaLookAndFeel())')
+s = re.sub(r'import javax\.swing\.plaf\.metal\.\w+;\n', '', s)
+assert 'new MetalLookAndFeel' not in s
+write('javax/swing/UIManager.java', s)
+s = read('javax/swing/LookAndFeel.java')
+write('javax/swing/LookAndFeel.java', s.replace('import javax.swing.plaf.metal.MetalLookAndFeel;\n', ''))
+
+# Texts are drawn with drawString(): there is no TextLayout here
+F = 'javax/swing/plaf/basic/BasicGraphicsUtils.java'
+s = read(F)
+MARK = '  static void drawStringUnderlineCharAt(JComponent c, Graphics g, String text,'
+a = s.index(MARK)
+b = s.index('  /**\n   * Draws a rectangle, simulating a dotted stroke', a)
+s = s[:a] + MARK + """
+                                        int underlinedIndex,
+                                        int x, int y)
+  {
+    drawStringUnderlineCharAt(g, text, underlinedIndex, x, y);
+  }
+
+""" + s[b:]
+a = s.index('  public static void drawStringUnderlineCharAt(')
+b = s.index('  /**\n   * Draws a string on the specified component.', a)
+s = s[:a] + """  public static void drawStringUnderlineCharAt(Graphics g, String text,
+                                               int underlinedIndex,
+                                               int x, int y)
+  {
+    int length = text.length();
+    if (length == 0)
+      return;
+    g.drawString(text, x, y);
+    if (underlinedIndex >= 0 && underlinedIndex < length)
+      {
+        FontMetrics fm = g.getFontMetrics();
+        g.fillRect(x + fm.stringWidth(text.substring(0, underlinedIndex)), y + 1,
+                   fm.charWidth(text.charAt(underlinedIndex)), 1);
+      }
+  }
+
+""" + s[b:]
+write(F, s)
+F = 'javax/swing/plaf/basic/BasicButtonListener.java'
+s = read(F)
+a = s.index('    // Store the TextLayout for this in a client property')
+write(F, s[:a] + s[s.index('  }\n  \n  protected void checkOpacity', a):])
+F = 'javax/swing/plaf/basic/BasicMenuItemUI.java'
+s = read(F)
+a = s.index('      // TextLayout caching for speed-up drawing of text.')
+write(F, s[:a] + s[s.index('    }\n  }\n', a):])
+patch('javax/swing/plaf/basic/BasicButtonUI.java', [
+    ('        // FIXME: Underline mnemonic.\n', '', 2),
+    ('BasicGraphicsUtils.drawString(b, g, text, -1, textRect.x,',
+     'BasicGraphicsUtils.drawStringUnderlineCharAt(g, text, b.getDisplayedMnemonicIndex(), textRect.x,', 2),
+])
+
+# Painting: no picture of the size of the window that is painted first and
+# copied then. The commands go into a list that is drawn at once.
+F = 'javax/swing/JComponent.java'
+s = read(F)
+a = s.index('    RepaintManager rm = RepaintManager.currentManager(this);\n', s.index('  public void paint(Graphics g)'))
+b = s.index('        if (getClientProperty("bufferedDragging") != null', a)
+s = s[:a] + """    boolean collect = org.jamiga.intuition.peer.IntuiWindowGfx.beginPaint(g);
+    try
+      {
+""" + s[b:]
+b = s.index('            paintChildren(g2);\n          }\n      }\n  }\n', a)
+s = s[:b] + """            paintChildren(g2);
+          }
+      }
+    finally
+      {
+        if (collect)
+          org.jamiga.intuition.peer.IntuiWindowGfx.endPaint(g);
+      }
+  }
+""" + s[b + len('            paintChildren(g2);\n          }\n      }\n  }\n'):]
+a = s.index('    RepaintManager rm = RepaintManager.currentManager(this);\n', s.index('  void paintImmediately2(Rectangle r)'))
+b = s.index('    isRepainting = false;', a)
+s = s[:a] + '    paintSimple(r);\n' + s[b:]
+a = s.index('  private void paintDoubleBuffered(Rectangle r)')
+a = s.rindex('  /**', 0, a)
+s = s[:a] + s[s.index('  /**', s.index('  }\n', a)):]
+write(F, s)
+
+# Each component got its font and colour twice, and a table for a property
+# that only internal frames have
+patch(F, [
+    ("""                        cg.setColor(child.getForeground());
+                        cg.setFont(child.getFont());
+""", """                        if (! (child instanceof JComponent))
+                          {
+                            cg.setColor(child.getForeground());
+                            cg.setFont(child.getFont());
+                          }
+"""),
+    ("    return getClientProperties().get(key);\n", """    return clientProperties == null ? null : clientProperties.get(key);
+"""),
+])
+
+# From one component to another: adding up the positions is enough as long as
+# both are in the same window
+patch('javax/swing/SwingUtilities.java', [
+    ("""    if (source.isShowing() && destination.isShowing())
+""", """    int dx = 0;
+    int dy = 0;
+    Component from = source;
+    while (! (from instanceof Window) && from.getParent() != null)
+      {
+        dx += from.getX();
+        dy += from.getY();
+        from = from.getParent();
+      }
+    Component to = destination;
+    while (! (to instanceof Window) && to.getParent() != null)
+      {
+        dx -= to.getX();
+        dy -= to.getY();
+        to = to.getParent();
+      }
+    if (from == to)
+      pt.translate(dx, dy);
+    else if (source.isShowing() && destination.isShowing())
+"""),
+])
+
+# The table of the managers of all thread groups is only asked when another
+# thread group than the last time wants one
+patch('javax/swing/RepaintManager.java', [
+    ("""    ThreadGroup threadGroup = Thread.currentThread().getThreadGroup();
+    RepaintManager currentManager =
+""", """    ThreadGroup threadGroup = Thread.currentThread().getThreadGroup();
+    RepaintManager last = lastManager;
+    if (last != null && last.group == threadGroup)
+      return last;
+    RepaintManager currentManager =
+"""),
+    ("""        currentRepaintManagers.put(threadGroup, currentManager);
+      }
+""", """        currentRepaintManagers.put(threadGroup, currentManager);
+      }
+    currentManager.group = threadGroup;
+    lastManager = currentManager;
+"""),
+    ("    currentRepaintManagers.put(threadGroup, manager);\n", """    currentRepaintManagers.put(threadGroup, manager);
+    lastManager = null;
+"""),
+])
+end_of('javax/swing/RepaintManager.java', """
+  /** The manager that was asked for last, and whose it is */
+  private static RepaintManager lastManager;
+  private ThreadGroup group;
+""")
+
+# doubles again
+
+# One step of the wheel moves by three units, as in the JDK. The increment is
+# no signed distance: text components return the same one for both directions
+patch('javax/swing/plaf/basic/BasicScrollPaneUI.java', [
+("""              delta = scrollable.getScrollableUnitIncrement(
+                rect, SwingConstants.VERTICAL, wheel);
+""", """              delta = wheel * Math.abs(scrollable.getScrollableUnitIncrement(
+                rect, SwingConstants.VERTICAL, wheel));
+"""),
+("""                  delta = scrollable.getScrollableUnitIncrement(
+                     rect, SwingConstants.HORIZONTAL, wheel);
+""", """                  delta = wheel * Math.abs(scrollable.getScrollableUnitIncrement(
+                     rect, SwingConstants.HORIZONTAL, wheel));
+""")])
+
+patch('javax/swing/plaf/basic/BasicScrollBarUI.java', [
+    ('Button.getPreferredSize().getWidth();', 'Button.getPreferredSize().width;', 2),
+    ('Button.getPreferredSize().getHeight();', 'Button.getPreferredSize().height;', 2),
+])
+
+# Dialogs: the pictures of the look and feel, and the titles that the JDK has
+patch('javax/swing/plaf/basic/BasicOptionPaneUI.java', [
+    ("""    Icon tmp = null;
+    switch (messageType)
+""", """    Icon tmp = UIManager.getIcon(messageType == JOptionPane.ERROR_MESSAGE ? "OptionPane.errorIcon"
+      : messageType == JOptionPane.INFORMATION_MESSAGE ? "OptionPane.informationIcon"
+      : messageType == JOptionPane.WARNING_MESSAGE ? "OptionPane.warningIcon"
+      : messageType == JOptionPane.QUESTION_MESSAGE ? "OptionPane.questionIcon" : "");
+    if (tmp != null)
+      return tmp;
+    switch (messageType)
+"""),
+])
+patch('javax/swing/JOptionPane.java', [
+    ("""    pane.setWantsInput(true);
+    JDialog dialog = pane.createDialog(parentComponent, null);""",
+     """    pane.setWantsInput(true);
+    JDialog dialog = pane.createDialog(parentComponent, "Input");""", 2),
+    ('pane.createDialog(null, null)', 'pane.createDialog(null, "Input")', 2),
+    ("""    JOptionPane pane = new JOptionPane(message, INFORMATION_MESSAGE);
+    JDialog dialog = pane.createDialog(parentComponent, null);""",
+     """    JOptionPane pane = new JOptionPane(message, INFORMATION_MESSAGE);
+    JDialog dialog = pane.createDialog(parentComponent, "Message");"""),
+])
+
+# Internal frames: a title bar for a font of 8 pixels
+patch('javax/swing/plaf/basic/BasicInternalFrameTitlePane.java', [
+    ('return new Dimension(22, 18);', 'return new Dimension(22, 12);'),
+    ('int buttonHeight = height - 4;', 'int buttonHeight = height - 2;'),
+    ('      int top = insets.top + 1;\n', '      int top = insets.top;\n'),
+])
+
+# getForeground() and getFont() of a component without a parent are never null
+# here, so it did not get those of the look and feel
+patch('javax/swing/LookAndFeel.java', [
+    ('if (f == null || f instanceof UIResource)', 'if (! component.isFontSet() || f instanceof UIResource)'),
+    ('if (bg == null || bg instanceof UIResource)', 'if (! c.isBackgroundSet() || bg instanceof UIResource)'),
+    ('if (fg == null || fg instanceof UIResource)', 'if (! c.isForegroundSet() || fg instanceof UIResource)'),
+])
+
+# File chooser: the requester of the system where it is enough (see
+# org.jamiga.swing.FileRequest). The parts of the Swing one are made when
+# somebody needs them.
+F = 'javax/swing/JFileChooser.java'
+patch(F, [
+    ('    setFileSystemView(view);\n    updateUI();\n', '    setFileSystemView(view);\n'),
+    ('    return (FileChooserUI) ui;\n', """    if (ui == null)
+      updateUI();
+    return (FileChooserUI) ui;
+"""),
+    ('choosableFilters.add(getUI().getAcceptAllFileFilter(this));', 'choosableFilters.add(getAcceptAllFileFilter());'),
+    ('    return getUI().getAcceptAllFileFilter(this);\n', """    if (acceptAll == null)
+      acceptAll = new org.jamiga.swing.FileRequest();
+    return acceptAll;
+"""),
+    ("""    JDialog d = createDialog(parent);
+
+    // FIXME""", """    int answer = org.jamiga.swing.FileRequest.show(this, parent, dialogTitle, false);
+    if (answer != org.jamiga.swing.FileRequest.NOT_POSSIBLE)
+      return answer;
+    JDialog d = createDialog(parent);
+
+    // FIXME"""),
+    ("""    JDialog d = createDialog(parent);
+    setDialogType(SAVE_DIALOG);
+""", """    int answer = org.jamiga.swing.FileRequest.show(this, parent, dialogTitle, true);
+    if (answer != org.jamiga.swing.FileRequest.NOT_POSSIBLE)
+      return answer;
+    JDialog d = createDialog(parent);
+    d.setTitle(dialogTitle != null ? dialogTitle : "Save");
+    setDialogType(SAVE_DIALOG);
+"""),
+    ("""    JDialog d = createDialog(parent);
+    setApproveButtonText(""", """    int answer = org.jamiga.swing.FileRequest.show(this, parent,
+      dialogTitle != null ? dialogTitle : approveButtonText, false);
+    if (answer != org.jamiga.swing.FileRequest.NOT_POSSIBLE)
+      return answer;
+    JDialog d = createDialog(parent);
+    d.setTitle(dialogTitle != null ? dialogTitle : approveButtonText);
+    setApproveButtonText("""),
+    ('    d.setTitle("Open");\n', '    d.setTitle(dialogTitle != null ? dialogTitle : "Open");\n'),
+])
+end_of(F, """
+  private FileFilter acceptAll;
+
+  /** Makes the parts of the file chooser, see getUI() */
+  public void addNotify()
+  {
+    getUI();
+    super.addNotify();
+  }
+
+  public java.awt.Dimension getPreferredSize()
+  {
+    getUI();
+    return super.getPreferredSize();
+  }
+""")
+
+# Color chooser: also without a window of the program, and null when the user
+# does not want the color
+patch('javax/swing/JColorChooser.java', [
+    ("""    parent = SwingUtilities.getAncestorOfClass(Dialog.class, c);
+    return parent;
+""", """    parent = SwingUtilities.getAncestorOfClass(Dialog.class, c);
+    if (parent == null)
+      parent = SwingUtilities.getOwnerFrame(null);
+    return parent;
+"""),
+    ("    JColorChooser choose = new JColorChooser(initial);\n", """    final JColorChooser choose = new JColorChooser(initial);
+    final Color[] answer = new Color[1];
+"""),
+    ("    JDialog dialog = createDialog(component, title, true, choose, null, null);\n",
+     """    JDialog dialog = createDialog(component, title, true, choose, new ActionListener()
+      {
+        public void actionPerformed(ActionEvent e)
+        {
+          answer[0] = choose.getColor();
+        }
+      }, null);
+"""),
+    ("""    dialog.show();
+
+    return choose.getColor();""", """    dialog.show();
+
+    return answer[0];"""),
+])
+
+# Enter in a dialog: the button with the focus is the default button, else
+# the first one of the dialog, as in the JDK
+patch('javax/swing/plaf/basic/BasicButtonListener.java', [
+    ("""        if (button.isFocusPainted())
+          button.repaint();   
+      }
+  }
+  
+  public void focusLost""", """        if (button.isFocusPainted())
+          button.repaint();   
+        JRootPane root = button.getRootPane();
+        if (root != null && button instanceof JButton
+            && ((JButton) button).isDefaultCapable())
+          {
+            if (root.getClientProperty("firstDefaultButton") == null
+                && root.getDefaultButton() != null)
+              root.putClientProperty("firstDefaultButton", root.getDefaultButton());
+            root.setDefaultButton((JButton) button);
+          }
+      }
+  }
+  
+  public void focusLost"""),
+    ("""        if (button.isFocusPainted())
+          button.repaint();   
+      }
+  }
+  
+  public void installKeyboardActions""", """        if (button.isFocusPainted())
+          button.repaint();   
+        JRootPane root = button.getRootPane();
+        if (root != null && root.getDefaultButton() == button)
+          root.setDefaultButton((JButton) root.getClientProperty("firstDefaultButton"));
+      }
+  }
+  
+  public void installKeyboardActions"""),
+])
+patch('javax/swing/plaf/basic/BasicButtonListener.java', [
+    ('import javax.swing.JComponent;\n', 'import javax.swing.JButton;\nimport javax.swing.JComponent;\nimport javax.swing.JRootPane;\n'),
+])
+patch('javax/swing/JOptionPane.java', [
+    ("""    dialog.setLocationRelativeTo(parentComponent);
+
+    addPropertyChangeListener(new ValuePropertyHandler(dialog));
+""", """    dialog.setLocationRelativeTo(parentComponent);
+    dialog.addWindowListener(new java.awt.event.WindowAdapter()
+      {
+        public void windowOpened(java.awt.event.WindowEvent e)
+        {
+          selectInitialValue();
+        }
+      });
+
+    addPropertyChangeListener(new ValuePropertyHandler(dialog));
+"""),
+])
+patch('javax/swing/plaf/basic/BasicOptionPaneUI.java', [
+    ("""  public void selectInitialValue(JOptionPane op)
+  {
+""", """  public void selectInitialValue(JOptionPane op)
+  {
+    javax.swing.JRootPane root = op.getRootPane();
+    if (root != null && initialFocusComponent instanceof JButton)
+      root.setDefaultButton((JButton) initialFocusComponent);
+"""),
+])
+
+# Labels, buttons and tool tips with <html>, see org.jamiga.swing.HtmlText
+patch('javax/swing/SwingUtilities.java', [
+    ("""    else
+      {
+        int fromIndex = 0;
+        textR.width = fm.stringWidth(text);
+""", """    else if (org.jamiga.swing.HtmlText.is(text))
+      {
+        org.jamiga.swing.HtmlText html = org.jamiga.swing.HtmlText.get(text);
+        textR.width = html.getWidth(fm);
+        textR.height = html.getHeight(fm);
+      }
+    else
+      {
+        int fromIndex = 0;
+        textR.width = fm.stringWidth(text);
+"""),
+])
+s = read('javax/swing/plaf/basic/BasicLabelUI.java')
+s = s.replace('BasicHTML.updateRenderer(c, c.getText());', '').replace('BasicHTML.updateRenderer(l, text);', '')
+write('javax/swing/plaf/basic/BasicLabelUI.java', s)
+patch('javax/swing/plaf/basic/BasicLabelUI.java', [
+    ("""            if (b.isEnabled())
+              paintEnabledText""", """            if (org.jamiga.swing.HtmlText.is(text))
+              {
+                g.setColor(b.isEnabled() ? b.getForeground() : javax.swing.UIManager.getColor("Label.disabledForeground"));
+                org.jamiga.swing.HtmlText.get(text).paint(g, fm, tr.x, tr.y);
+              }
+            else if (b.isEnabled())
+              paintEnabledText"""),
+])
+patch('javax/swing/plaf/basic/BasicButtonUI.java', [
+    ("""    g.setFont(f);
+    FontMetrics fm = g.getFontMetrics(f);
+
+    if (b.isEnabled())
+""", """    g.setFont(f);
+    FontMetrics fm = g.getFontMetrics(f);
+
+    if (org.jamiga.swing.HtmlText.is(text))
+      {
+        g.setColor(b.isEnabled() ? b.getForeground()
+                   : UIManager.getColor(getPropertyPrefix() + "disabledText"));
+        org.jamiga.swing.HtmlText.get(text).paint(g, fm, textRect.x, textRect.y);
+      }
+    else if (b.isEnabled())
+"""),
+])
+patch('javax/swing/plaf/basic/BasicToolTipUI.java', [
+    ("""    g.setColor(Color.BLACK);
+
+    g.drawString(text, vr.x, vr.y + ascent); 
+""", """    g.setColor(tip.getForeground());
+
+    if (org.jamiga.swing.HtmlText.is(text))
+      org.jamiga.swing.HtmlText.get(text).paint(g, fm, vr.x, vr.y);
+    else
+      g.drawString(text, vr.x, vr.y + ascent);
+"""),
+])
+
+# Paths without a slash, and a Graphics before there is a window
+patch('javax/swing/plaf/basic/BasicFileChooserUI.java', [
+    ('parentPath = path.toString().substring(path.toString().lastIndexOf("/"));',
+     'parentPath = path.toString().substring(Math.max(0, path.toString().lastIndexOf("/")));'),
+])
+patch('javax/swing/colorchooser/DefaultPreviewPanel.java', [
+    ("""    Graphics g = getGraphics();
+    FontMetrics fm = g.getFontMetrics();
+    g.dispose();
+
+    int strWidth = fm.stringWidth(sample);
+    int strHeight = fm.getHeight();
+
+    int h1 = (strHeight""", """    FontMetrics fm = getFontMetrics(getFont());
+
+    int strWidth = fm.stringWidth(sample);
+    int strHeight = fm.getHeight();
+
+    int h1 = (strHeight"""),
+])
+patch('javax/swing/JFileChooser.java', [
+    ("      name = getUI().getFileView(this).getName(f);\n", """      name = getUI().getFileView(this).getName(f);
+    // a volume
+    if (f != null && (name == null || name.length() == 0))
+      name = f.getPath();
+"""),
+])
+patch('javax/swing/filechooser/UnixFileSystemView.java', [
+    ('name = path.substring(path.lastIndexOf(File.separator) + 1);', 'name = new File(path).getName();'),
+])
+patch('javax/swing/plaf/basic/BasicFileChooserUI.java', [
+    ('MetalIconFactory.getTreeComputerIcon()', 'defaults.getIcon("FileView.computerIcon")'),
+    ('new MetalIconFactory.TreeFolderIcon()', 'defaults.getIcon("FileView.directoryIcon")'),
+    ('new MetalIconFactory.TreeLeafIcon()', 'defaults.getIcon("FileView.fileIcon")'),
+    ('MetalIconFactory.getTreeFloppyDriveIcon()', 'defaults.getIcon("FileView.floppyDriveIcon")'),
+    ('MetalIconFactory.getTreeHardDriveIcon()', 'defaults.getIcon("FileView.hardDriveIcon")'),
+])
+
+# The selected value need not be one of the list
+patch('javax/swing/plaf/basic/BasicComboBoxUI.java', [
+    ('    if (comboBox.getSelectedIndex() != -1)\n      {\n        Component comp;', '    if (currentValue != null)\n      {\n        Component comp;'),
+    ("""    if (comboBox.isEnabled())
+      g.setColor(UIManager.getColor("UIManager.background"));
+    else
+      g.setColor(UIManager.getColor("UIManager.disabledBackground"));
+""", """    g.setColor(comboBox.getBackground());
+"""),
+])
+
+patch('javax/swing/plaf/basic/BasicComboPopup.java', [
+    ("""    list.ensureIndexIsVisible(list.getSelectedIndex());
+    setLightWeightPopupEnabled(comboBox.isLightWeightPopupEnabled());
+    show(comboBox, bounds.x, bounds.y);
+""", """    setLightWeightPopupEnabled(comboBox.isLightWeightPopupEnabled());
+    show(comboBox, bounds.x, bounds.y);
+    if (list.getSelectedIndex() >= 0)
+      list.ensureIndexIsVisible(list.getSelectedIndex());
+"""),
+])
+
+# Something put on a layer of a visible window (popup, menu, tooltip) is laid out without a validate() of the window
+patch('javax/swing/JLayeredPane.java', [
+    ('    super.addImpl(comp, layerConstraint, newIdx);\n', '    super.addImpl(comp, layerConstraint, newIdx);\n    if (getPeer() != null && comp.getPeer() == null)\n      comp.addNotify();\n'),
+])

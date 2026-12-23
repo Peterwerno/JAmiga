@@ -519,6 +519,7 @@ public class IntuiImage extends Image implements ImageConsumer {
     /** Any other kind of image (BufferedImage) as one that can be drawn */
     static IntuiImage of(Image image) {
         if(image instanceof IntuiImage) return (IntuiImage)image;
+        // (IntuiWindowGfx draws a BufferedImage without this)
         IntuiImage i = fromProducer(image.getSource());
         i.loading = true;
         i.load();

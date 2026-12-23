@@ -63,7 +63,7 @@ extern struct Library *LayersBase;
 #define HEAD_ORIGIN_Y	1
 #define HEAD_CLIP	2	// x1, y1, x2, y2 in the RastPort
 #define HEAD_REGION	6	// x, y, width, height of the part to draw
-#define HEAD_BACK	10	// pen for its background
+#define HEAD_BACK	10	// pen for its background, -1: draw over what is there
 #define HEAD_SIZE	11
 
 #define COMMAND_SIZE	5	// command and pens, then x, y, width, height
@@ -74,6 +74,7 @@ extern struct Library *LayersBase;
 #define CMD_GHOST	5	// dots over a disabled control
 #define CMD_CLIP	6	// limits the commands that follow
 #define CMD_ORIGIN	7	// the next control: x, y in the RastPort
+#define CMD_FONT	8	// for the texts that follow: struct TextFont * (0: the window's), style
 
 #define TEXT_CENTER	1	// in the width (from the left otherwise)
 #define TEXT_RIGHT	2
@@ -90,6 +91,7 @@ extern struct Library *LayersBase;
 struct Canvas {
     struct RastPort *rp;
     struct TextFont *font;
+    int style;			// FSF_BOLD and FSF_ITALIC that the font does not have itself
     UWORD *plane[MAX_DEPTH];	// plane[0] == NULL: use graphics.library
     int depth;
     int rowBytes;
@@ -249,14 +251,13 @@ static int GlyphWidth(struct TextFont *f, int g) {
     return (f->tf_CharSpace ? ((WORD *)f->tf_CharSpace)[g] : f->tf_XSize) + GlyphKern(f, g);
 }
 
-/* One character with its left edge at x and its top at y */
-static void Glyph(struct Canvas *c, int pen, int g, int x, int y) {
+/* The rows row1 - row2 of a character with its left edge at x and its top at y */
+static void GlyphRows(struct Canvas *c, int pen, int g, int x, int y, int row1, int row2) {
     struct TextFont *f = c->font;
     ULONG loc = ((ULONG *)f->tf_CharLoc)[g];
     int bit = loc >> 16, width = loc & 0xFFFF;
-    int row1 = 0, row2 = f->tf_YSize - 1;
 
-    if(y < c->cy1) row1 = c->cy1 - y;
+    if(y + row1 < c->cy1) row1 = c->cy1 - y;
     if(y + row2 > c->cy2) row2 = c->cy2 - y;
     if(row1 > row2) return;
 
@@ -303,6 +304,26 @@ static void Glyph(struct Canvas *c, int pen, int g, int x, int y) {
                 }
             }
         }
+    }
+}
+
+/* One character in the style of the canvas, which looks the same as with
+ * SetSoftStyle(): bold letters are drawn twice, slanted ones move by a pixel
+ * every two rows. */
+static void Glyph(struct Canvas *c, int pen, int g, int x, int y) {
+    int last = c->font->tf_YSize - 1, row, next, dx;
+
+    if(!(c->style & FSF_ITALIC)) {
+        GlyphRows(c, pen, g, x, y, 0, last);
+        if(c->style & FSF_BOLD) GlyphRows(c, pen, g, x + 1, y, 0, last);
+        return;
+    }
+    for(row = 0; row <= last; row = next + 1) {
+        dx = (c->font->tf_Baseline - row) >> 1;
+        next = c->font->tf_Baseline - (dx << 1);
+        if(next > last) next = last;
+        GlyphRows(c, pen, g, x + dx, y, row, next);
+        if(c->style & FSF_BOLD) GlyphRows(c, pen, g, x + dx + 1, y, row, next);
     }
 }
 
@@ -374,12 +395,13 @@ static void DrawText(struct Canvas *c, int pen, int flags, int underline, const 
 static void Commands(JNIEnv *env, struct Canvas *c, const jint *list, int n, jobjectArray texts) {
     int text = 0, ox = list[HEAD_ORIGIN_X], oy = list[HEAD_ORIGIN_Y];
     const jint *cmd = list + HEAD_SIZE;
+    struct TextFont *font = c->font;
 
     c->cx1 = c->x1;
     c->cy1 = c->y1;
     c->cx2 = c->x2;
     c->cy2 = c->y2;
-    Fill(c, list[HEAD_BACK], c->x1, c->y1, c->x2, c->y2, FALSE);
+    if(list[HEAD_BACK] >= 0) Fill(c, list[HEAD_BACK], c->x1, c->y1, c->x2, c->y2, FALSE);
 
     for(; n > 0; n--, cmd += COMMAND_SIZE) {
         int pen = (cmd[0] >> 8) & 0xFF, pen2 = (cmd[0] >> 16) & 0xFF;
@@ -418,6 +440,14 @@ static void Commands(JNIEnv *env, struct Canvas *c, const jint *list, int n, job
                 ox = cmd[1];
                 oy = cmd[2];
                 break;
+            case CMD_FONT:
+                c->font = cmd[1] ? (struct TextFont *)cmd[1] : font;
+                c->style = cmd[2];
+                if(!c->plane[0]) {
+                    SetFont(c->rp, c->font);
+                    SetSoftStyle(c->rp, c->style, FSF_BOLD | FSF_ITALIC);
+                }
+                break;
             case CMD_CLIP:
                 c->cx1 = x > c->x1 ? x : c->x1;
                 c->cy1 = y > c->y1 ? y : c->y1;
@@ -426,6 +456,13 @@ static void Commands(JNIEnv *env, struct Canvas *c, const jint *list, int n, job
                 break;
         }
     }
+    // The window's own font again
+    if(!c->plane[0] && (c->font != font || c->style)) {
+        SetFont(c->rp, font);
+        SetSoftStyle(c->rp, 0, FSF_BOLD | FSF_ITALIC);
+    }
+    c->font = font;
+    c->style = 0;
 }
 
 /**
@@ -471,6 +508,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativePaint(JNIEnv *en
     if(c.x1 <= c.x2 && c.y1 <= bottom) {
         c.rp = rp;
         c.font = rp->Font;
+        c.style = 0;
         c.depth = GetBitMapAttr(rp->BitMap, BMA_DEPTH);
         c.plane[0] = NULL;
         width = c.x2 - c.x1 + 1;
@@ -496,6 +534,13 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativePaint(JNIEnv *en
             for(; c.y1 <= bottom; c.y1 += band) {
                 c.y2 = c.y1 + band - 1;
                 if(c.y2 > bottom) c.y2 = bottom;
+                if(l[HEAD_BACK] < 0) {
+                    struct RastPort copy;
+                    InitRastPort(&copy);
+                    copy.BitMap = &bm;
+                    ClipBlit(rp, c.x1, c.y1, &copy, 0, 0, width, c.y2 - c.y1 + 1, 0xC0);
+                    WaitBlit();
+                }
                 Commands(env, &c, l, n, texts);
                 BltBitMapRastPort(&bm, 0, 0, rp, c.x1, c.y1, width, c.y2 - c.y1 + 1, 0xC0);
                 // the CPU draws into the planes again, or they are freed

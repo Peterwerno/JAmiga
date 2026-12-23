@@ -39,6 +39,32 @@
 #include "gc.h"
 #include "locking.h"
 
+#define INTERN_MIN 12
+
+/*
+ * Copies a few bytes. memcpy() is a call of CopyMem(), which costs more than
+ * the copying of a short method (4 % of the start of a Swing program).
+ */
+static __inline__ void CopySmall(void *to, const void *from, int size) {
+    if(size > 200) memcpy(to, from, size);
+    else if(((unsigned long)to | (unsigned long)from) & 1) {
+	char *d = (char *)to;
+	const char *s = (const char *)from;
+	while(size-- > 0) *d++ = *s++;
+    }
+    else {
+	unsigned short *d = (unsigned short *)to;
+	const unsigned short *s = (const unsigned short *)from;
+	for(; size >= 4; size -= 4) {
+	    *(unsigned long *)d = *(const unsigned long *)s;
+	    d += 2;
+	    s += 2;
+	}
+	if(size & 2) *d++ = *s++;
+	if(size & 1) *(char *)d = *(const char *)s;
+    }
+}
+
 /**
  * This method counts the number of static fields in a field array
  *
@@ -111,7 +137,7 @@ static void SortByEntityID(void *base, int count, int size, int idOffset) {
         if(copy) {
             memcpy(copy, elems, count * size);
             for(i = 0; i < count; i++)
-                memcpy(elems + i * size, copy + keys[i].index * size, size);
+                CopySmall(elems + i * size, copy + keys[i].index * size, size);
             OSFreeMemory(copy);
         }
     }
@@ -358,6 +384,8 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	readLongFromClass(&bufReader);
 
 	// CONSTANT POOL
+	// Texts from INTERN_MIN characters on are shared by all classes (saves
+	// half of their memory), for shorter ones that is not worth the time.
 	// The pool and all its entries are taken from class memory in one
 	// piece: a first pass over the pool adds up the sizes. ClassMemAlloc()
 	// per entry (about 100 per class, each with Forbid()/Permit()) and
@@ -367,6 +395,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
         if(retVal->constPoolCount) {
 	    int count = retVal->constPoolCount;
 	    int structBytes = 0, utfBytes = 0;
+	    int noMemory = 0;
 	    unsigned char *scan = bufReader;
 	    char *mem, *utfMem;
 	    struct ConstPoolEntry *cp;
@@ -376,7 +405,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		    case CONSTPOOL_TYPE_UTF8:
 			len = (scan[0] << 8) | scan[1];
 			scan += 2 + len;
-			utfBytes += len + 1;
+			if(len < INTERN_MIN) utfBytes += len + 1;
 			break;
 		    case CONSTPOOL_TYPE_INTEGER:
 		    case CONSTPOOL_TYPE_FLOAT:
@@ -398,6 +427,9 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			structBytes += (sizeof(struct ConstPoolStringContent) + 3) & ~3;
 			break;
 		    case CONSTPOOL_TYPE_FIELDREF:
+			scan += 4;
+			structBytes += CONSTPOOL_FIELDREF_SIZE;
+			break;
 		    case CONSTPOOL_TYPE_METHODREF:
 		    case CONSTPOOL_TYPE_INTERFACEMETHODREF:
 			scan += 4;
@@ -428,16 +460,21 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		unsigned char type = *bufReader++;
 		cp[i].type = type;
 		switch(type) {
-		    case CONSTPOOL_TYPE_UTF8: {
-			char *dst = utfMem;
+		    case CONSTPOOL_TYPE_UTF8:
 			len = (bufReader[0] << 8) | bufReader[1];
 			bufReader += 2;
-			cp[i].content = dst;
-			utfMem += len + 1;
-			while(len-- > 0) *dst++ = *bufReader++;
-			*dst = 0;
+			if(len < INTERN_MIN) {
+			    char *dst = utfMem;
+			    cp[i].content = dst;
+			    utfMem += len + 1;
+			    while(len-- > 0) *dst++ = *bufReader++;
+			    *dst = 0;
+			    break;
+			}
+			cp[i].content = InternUtf8(bufReader, len);
+			if(!cp[i].content) noMemory = 1;
+			bufReader += len;
 			break;
-		    }
 
 		    case CONSTPOOL_TYPE_INTEGER:
 		    case CONSTPOOL_TYPE_FLOAT:
@@ -470,7 +507,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		    case CONSTPOOL_TYPE_METHODREF:
 		    case CONSTPOOL_TYPE_INTERFACEMETHODREF:
 			cp[i].content = mem;
-			mem += (sizeof(struct ConstPoolRefContent) + 3) & ~3;
+			mem += type == CONSTPOOL_TYPE_FIELDREF ? CONSTPOOL_FIELDREF_SIZE : (sizeof(struct ConstPoolRefContent) + 3) & ~3;
 			((struct ConstPoolRefContent *)cp[i].content)->classIndex = readWordFromClass(&bufReader);
 			((struct ConstPoolRefContent *)cp[i].content)->nameAndTypeIndex = readWordFromClass(&bufReader);
 			break;
@@ -484,6 +521,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			break;
 		}
 	    }
+	    if(noMemory) break;
         }
 
 	// Access Flags
@@ -645,7 +683,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			// Read java bytecode
 			retVal->methods[i].code = ClassMemAlloc(retVal->methods[i].codeLength);
 			if(!retVal->methods[i].code) break;
-			memcpy(retVal->methods[i].code, bufReader, retVal->methods[i].codeLength);
+			CopySmall(retVal->methods[i].code, bufReader, retVal->methods[i].codeLength);
 			bufReader += retVal->methods[i].codeLength;
 
 			// Exception table

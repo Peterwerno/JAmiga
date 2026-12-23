@@ -188,6 +188,7 @@ void JAmiga_java_lang_VMRuntime_traceInstructions(JNIEnv *env, struct MethodFram
 void JAmiga_java_lang_VMRuntime_traceMethodCalls(JNIEnv *env, struct MethodFrame *frame) {
     // Only with JAMIGAPROF=samples: samples where the time goes
     VmProfSampling(frame->locals[0]);
+    if(frame->locals[0]) VmProfResetMethods((void *)*(JavaVM *)(*env)->reserved0);
 }
 
 /**
@@ -209,6 +210,7 @@ struct Task *jamigaMainTask = NULL;
 JNIEnv *jamigaMainEnv = NULL;
 volatile int jamigaExitRequested = 0;
 volatile int jamigaExitCode = 0;
+volatile int jamigaStopping = 0;
 
 /**
  * Ends the VM: stops the other threads, runs the exit finalizers, frees
@@ -247,6 +249,19 @@ void JaExitVM(JNIEnv *env, int code) {
 void JaCheckExitRequest(void) {
     if(jamigaExitRequested && jamigaMainEnv && FindTask(NULL) == jamigaMainTask)
         JaExitVM(jamigaMainEnv, jamigaExitCode);
+}
+
+/**
+ * After an interrupted wait: ends the current thread if the VM is about to
+ * exit and the thread did not end after the first interrupts
+ *
+ * @param env (JNIEnv *) the thread's environment
+ */
+void JaEndThread(JNIEnv *env) {
+    struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+
+    if(jamigaStopping && thrd && thrd->exitJump && FindTask(NULL) != jamigaMainTask)
+        longjmp(*(jmp_buf *)thrd->exitJump, 1);
 }
 
 /**

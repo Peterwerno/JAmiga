@@ -324,14 +324,51 @@ public class Font {
         // (not synchronized: asked for often, and the same for all)
         if(defaultMetrics == null) {
             int[] m = new int[258];
-            nativeDefaultMetrics(m);
+            nativeMetrics(0, m);
             defaultMetrics = m;
         }
         return defaultMetrics;
     }
 
     /**
-     * Fills in height, baseline and 256 character widths of the default font
+     * Returns the sizes of this font, which must be open
+     *
+     * @return the same values as getDefaultMetrics()
      */
-    protected static native void nativeDefaultMetrics(int[] sizes);
+    public int[] getMetrics() {
+        int[] m = new int[258];
+        nativeMetrics(textFontPtr, m);
+        return m;
+    }
+
+    /** Is it a colour font? They need more than one pen. */
+    public boolean isColorFont() {
+        return (nativeGetStyle(textFontPtr) & FONT_STYLE_COLORFONT) != 0;
+    }
+
+    /**
+     * Opens a font without the list of all fonts, which takes long to read
+     *
+     * @param name (String) with ".font" at the end
+     * @param height (int) the size in pixels
+     * @param designed (boolean) the nearest size that there is, instead of
+     *                 changing the size of the letters
+     * @return the font, null when there is none of this name
+     */
+    public static Font open(String name, int height, boolean designed) {
+        int ptr = nativeOpenDiskFont(name, height, FONT_STYLE_NORMAL, designed ? FONT_FLAG_DESIGNED : 0);
+        if(ptr == 0) return null;
+        Font f = new Font(name, height, FONT_STYLE_NORMAL, 0);
+        f.textFontPtr = ptr;
+        return f;
+    }
+
+    /**
+     * Fills in height, baseline and 256 character widths of a font (0: the
+     * default font)
+     */
+    protected static native void nativeMetrics(int textFontPtr, int[] sizes);
+
+    /** The style bits of an open font */
+    protected static native int nativeGetStyle(int textFontPtr);
 }

@@ -53,6 +53,11 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeActivate(JNIEnv *e
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSharePort(JNIEnv *env, jobject obj, jint windowPtr, jint otherPtr, jint events);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeUnsharePort(JNIEnv *env, jobject obj, jint windowPtr);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeTrapRightButton(JNIEnv *env, jobject obj, jint windowPtr, jboolean trap);
+JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_nativeCreatePointer(JNIEnv *env, jclass clazz, jintArray rows);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSetPointer(JNIEnv *env, jobject obj, jint windowPtr, jint pointer, jint height, jint x, jint y);
+
+/* Called when the library is closed last */
+void JamintFreePointers(void);
 
 #endif /* ORG_JAMIGA_INTUITION_WINDOW_H */
 

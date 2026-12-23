@@ -27,8 +27,8 @@ public class IntuiChoicePeer extends IntuiControlPeer implements ChoicePeer {
     public Dimension getPreferredSize() {
         Choice c = (Choice)component;
         int w = 40;
-        for(int i = c.getItemCount(); --i >= 0; ) w = Math.max(w, IntuiFontMetrics.width(c.getItem(i)));
-        return new Dimension(w + ICON + 16, IntuiFontMetrics.height() + 6);
+        for(int i = c.getItemCount(); --i >= 0; ) w = Math.max(w, fm.width(c.getItem(i)));
+        return new Dimension(w + ICON + 16, fm.height() + 6);
     }
 
     public void add(String item, int index) {

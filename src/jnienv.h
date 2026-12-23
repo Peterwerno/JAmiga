@@ -133,6 +133,8 @@ extern volatile int jamigaExitRequested;
 extern volatile int jamigaExitCode;
 void JaExitVM(JNIEnv *env, int code);
 void JaCheckExitRequest(void);
+void JaEndThread(JNIEnv *env);
+extern volatile int jamigaStopping;	/* 1: every thread but main must end */
 
 // structures required by the JNI Environment
 

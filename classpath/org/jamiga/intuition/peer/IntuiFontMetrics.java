@@ -9,31 +9,46 @@ package org.jamiga.intuition.peer;
 import java.awt.*;
 
 /**
- * The sizes of the font that windows draw with. Other fonts are not
- * supported yet: every AWT font has these sizes.
+ * The sizes of a font (see Face)
  */
 public class IntuiFontMetrics extends FontMetrics {
+    /** Height, baseline and widths of the characters */
+    private final int[] m;
+
+    /** The font that windows have, for all that does not follow the program's fonts */
+    private static IntuiFontMetrics system;
+
     public IntuiFontMetrics(java.awt.Font font) {
         super(font);
+        Face face = IntuiFontPeer.face(font);
+        m = face == null ? org.jamiga.intuition.Font.getDefaultMetrics() : face.metrics;
+    }
+
+    static IntuiFontMetrics system() {
+        if(system == null) system = new IntuiFontMetrics(null);
+        return system;
     }
 
     /** Height of a line */
-    static int height() {
-        return org.jamiga.intuition.Font.getDefaultMetrics()[0];
+    int height() {
+        return m[0];
     }
 
     /** From the top of a line to its baseline (where drawString() draws) */
-    static int baseline() {
-        return org.jamiga.intuition.Font.getDefaultMetrics()[1];
+    int baseline() {
+        return m[1];
     }
 
-    static int width(char c) {
-        return org.jamiga.intuition.Font.getDefaultMetrics()[2 + (c < 256 ? c : '?')];
+    int width(char c) {
+        return m[2 + (c < 256 ? c : '?')];
     }
 
     /** The width of a text */
-    static int width(String s) {
-        int[] m = org.jamiga.intuition.Font.getDefaultMetrics();
+    int width(String s) {
+        return width(m, s);
+    }
+
+    static int width(int[] m, String s) {
         char[] chars = s.toCharArray();
         int w = 0;
         for(int i = chars.length; --i >= 0; ) {
@@ -44,8 +59,7 @@ public class IntuiFontMetrics extends FontMetrics {
     }
 
     /** The width of each character of a text */
-    static int[] widths(String s) {
-        int[] m = org.jamiga.intuition.Font.getDefaultMetrics();
+    int[] widths(String s) {
         char[] chars = s.toCharArray();
         int[] w = new int[chars.length];
         for(int i = w.length; --i >= 0; ) {
@@ -56,11 +70,11 @@ public class IntuiFontMetrics extends FontMetrics {
     }
 
     public int getAscent() {
-        return baseline() + 1;
+        return baseline();
     }
 
     public int getDescent() {
-        return height() - baseline() - 1;
+        return height() - baseline();
     }
 
     public int getLeading() {
@@ -92,7 +106,6 @@ public class IntuiFontMetrics extends FontMetrics {
     }
 
     public int getMaxAdvance() {
-        int[] m = org.jamiga.intuition.Font.getDefaultMetrics();
         int w = 0;
         for(int i = 2; i < m.length; i++) if(m[i] > w) w = m[i];
         return w;
@@ -100,7 +113,7 @@ public class IntuiFontMetrics extends FontMetrics {
 
     public int[] getWidths() {
         int[] w = new int[256];
-        System.arraycopy(org.jamiga.intuition.Font.getDefaultMetrics(), 2, w, 0, 256);
+        System.arraycopy(m, 2, w, 0, 256);
         return w;
     }
 }

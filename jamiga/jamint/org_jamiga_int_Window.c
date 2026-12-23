@@ -603,3 +603,76 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeTrapRightButton(JN
     else win->Flags &= ~WFLG_RMBTRAP;
     Permit();
 }
+
+/* The pictures of createPointer(), in one list */
+struct PointerData {
+    struct PointerData *next;
+    ULONG size;
+    UWORD data[1];		// two words more at both ends
+};
+static struct PointerData *pointers;
+
+void JamintFreePointers(void) {
+    struct PointerData *p;
+    while((p = pointers)) {
+        pointers = p->next;
+        FreeMem(p, p->size);
+    }
+}
+
+/**
+ * This method makes a picture for the mouse pointer
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeCreatePointer
+ * Type:    ([I)I
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the Window class
+ * @param rows (jintArray) the two bitplanes of each row
+ * @return the data for SetPointer(), 0 when out of memory
+ */
+JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_nativeCreatePointer(JNIEnv *env, jclass clazz, jintArray rows) {
+    int n = (*env)->GetArrayLength(env, rows);
+    ULONG size = sizeof(struct PointerData) + ((n + 2) << 2);
+    struct PointerData *p = AllocMem(size, MEMF_CHIP | MEMF_CLEAR);
+
+    if(!p) return 0;
+    p->size = size;
+    // (a jint is two words in the right order)
+    (*env)->GetIntArrayRegion(env, rows, 0, n, (jint *)(p->data + 2));
+    Forbid();
+    p->next = pointers;
+    pointers = p;
+    Permit();
+    return (jint)p->data;
+}
+
+/**
+ * This method sets the mouse pointer of a window
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeSetPointer
+ * Type:    (IIIII)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ * @param pointer (jint) from nativeCreatePointer(), 0: the normal one, -1:
+ *                       the one that tells the user to wait
+ * @param height (jint) the number of rows
+ * @param x (jint) the pixel that points
+ * @param y (jint)
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSetPointer(JNIEnv *env, jobject obj, jint windowPtr, jint pointer, jint height, jint x, jint y) {
+    struct Window *win = (struct Window *)windowPtr;
+    struct TagItem busy[] = {
+        { WA_BusyPointer, TRUE },
+        { TAG_DONE, 0 }
+    };
+
+    if(pointer == 0) ClearPointer(win);
+    else if(pointer == -1) SetWindowPointerA(win, busy);
+    // The hardware starts a pixel later
+    else SetPointer(win, (UWORD *)pointer, height, 16, -x - 1, -y);
+}

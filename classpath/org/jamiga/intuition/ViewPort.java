@@ -58,6 +58,30 @@ public class ViewPort {
         return pen;
     }
 
+    /**
+     * Returns the number of the pen that is closest to a colour
+     *
+     * @param rgb (int) the colour; the upper 8 bits are ignored
+     * @return the pen number (int)
+     */
+    public int findPen(int rgb) {
+        rgb |= 0xFF000000;      // never the 0 of an unused slot
+        int slot = (rgb * 0x9E3779B1) >>> 26;
+        synchronized (numberRGB) {
+            if (numberRGB[slot] == rgb) return number[slot];
+        }
+        int n = getPen(rgb >> 16, rgb >> 8, rgb).getPenNumber();
+        synchronized (numberRGB) {
+            numberRGB[slot] = rgb;
+            number[slot] = n;
+        }
+        return n;
+    }
+
+    /** Pen numbers of recently used colours (see findPen) */
+    private final int[] numberRGB = new int[64];
+    private final int[] number = new int[64];
+
     /** Pens for recently used colours (see getPen) */
     private final Pen[] penCache = new Pen[64];
     private final int[] penRGB = new int[64];

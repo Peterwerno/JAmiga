@@ -69,7 +69,7 @@ final class IntuiPopup {
          * @param left (int) the right edge when there is no room at x
          */
         Level(Menu menu, int x, int y, int left) {
-            int n = menu.getItemCount(), rowH = IntuiFontMetrics.height() + 2, mark = 0, arrow = 0, max = 30;
+            int n = menu.getItemCount(), rowH = IntuiFontMetrics.system().height() + 2, mark = 0, arrow = 0, max = 30;
             int screenW = Screen.workbenchScreen.getWidth(), screenH = Screen.workbenchScreen.getHeight();
             items = new MenuItem[n];
             itemX = new int[n];
@@ -79,7 +79,7 @@ final class IntuiPopup {
                 MenuItem m = items[i] = menu.getItem(i);
                 if(m instanceof CheckboxMenuItem) mark = MARK;
                 if(m instanceof Menu) arrow = ARROW;
-                if(!separator(m)) max = Math.max(max, IntuiFontMetrics.width(label(m)));
+                if(!separator(m)) max = Math.max(max, IntuiFontMetrics.system().width(label(m)));
             }
             textX = GAP + mark;
             itemWidth = textX + max + arrow + GAP;

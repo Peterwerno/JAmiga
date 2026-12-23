@@ -91,16 +91,16 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
     }
     
     /**
-     * Returns the window state (???)
+     * Intuition has no icons for windows: it is always the normal one
      *
      * @return the state (int)
      */
     public int getState() {
-        return 0;   // COME BACK !!!!
+        return java.awt.Frame.NORMAL;
     }
     
     public void setIconImage(Image image) {
-        // COME BACK !!!!
+        // windows have none
     }
     
     /**
@@ -110,10 +110,25 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      */
     public void setMaximizedBounds(Rectangle r) {
         this.maxBounds = r;
-        if(win != null) {
-            win.setMaxWidth((int)r.getWidth());
-            win.setMaxHeight((int)r.getHeight());
+        if(win != null) limits();
+    }
+    
+    /**
+     * Tells Intuition how large the user can make the window. The size
+     * gadget of an open window stays: without resizable it does nothing.
+     */
+    private void limits() {
+        if(!resizable) {
+            win.setMinWidth(width);
+            win.setMinHeight(height);
+            win.setMaxWidth(width);
+            win.setMaxHeight(height);
+            return;
         }
+        win.setMinWidth(org.jamiga.intuition.Window.WIN_MINWIDTH);
+        win.setMinHeight(org.jamiga.intuition.Window.WIN_MINHEIGHT);
+        win.setMaxWidth(maxBounds != null ? maxBounds.width : Screen.workbenchScreen.getWidth());
+        win.setMaxHeight(maxBounds != null ? maxBounds.height : Screen.workbenchScreen.getHeight());
     }
     
     /**
@@ -301,13 +316,11 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      */
     public void setResizable(boolean resizable) {
         this.resizable = resizable;
-        if(win != null) {
-            // COME BACK !!!!
-        }
+        if(win != null) limits();
     }
     
     public void setState(int state) {
-        // COME BACK !!!!
+        // see getState()
     }
     
     /**

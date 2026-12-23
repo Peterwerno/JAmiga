@@ -255,7 +255,7 @@ public abstract class IntuiTextPeer extends IntuiControlPeer implements TextComp
      * @param caretHere (boolean) the cursor may be in (or after) this piece
      */
     protected void drawPiece(IntuiWindowGfx g, String s, int from, int x, int y, boolean caretHere) {
-        int n = s.length(), th = IntuiFontMetrics.height(), pen = textPen(g);
+        int n = s.length(), th = fm.height(), pen = textPen(g);
         int a = Math.max(0, Math.min(n, getSelectionStart() - from));
         int b = Math.max(0, Math.min(n, getSelectionEnd() - from));
         if(a >= b) {
@@ -263,7 +263,7 @@ public abstract class IntuiTextPeer extends IntuiControlPeer implements TextComp
         }
         else {
             String m = s.substring(a, b);
-            int xa = x + IntuiFontMetrics.width(s.substring(0, a)), xb = xa + IntuiFontMetrics.width(m);
+            int xa = x + fm.width(s.substring(0, a)), xb = xa + fm.width(m);
             if(a > 0) text(g, pen, s.substring(0, a), x, y);
             fill(g, FILL, xa, y, xb - xa, th);
             text(g, FILLTEXT, m, xa, y);
@@ -273,8 +273,8 @@ public abstract class IntuiTextPeer extends IntuiControlPeer implements TextComp
         if(focused && caretHere && caret == anchor && c >= 0 && c <= n) {
             // The block cursor of the Amiga
             String under = c < n ? s.substring(c, c + 1) : " ";
-            int xc = x + IntuiFontMetrics.width(s.substring(0, c));
-            fill(g, FILL, xc, y, IntuiFontMetrics.width(under), th);
+            int xc = x + fm.width(s.substring(0, c));
+            fill(g, FILL, xc, y, fm.width(under), th);
             text(g, FILLTEXT, under, xc, y);
         }
     }

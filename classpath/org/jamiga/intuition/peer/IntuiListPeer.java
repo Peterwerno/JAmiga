@@ -32,8 +32,8 @@ public class IntuiListPeer extends IntuiControlPeer implements ListPeer {
 
     /* ----- rows ----- */
 
-    private static int rowHeight() {
-        return IntuiFontMetrics.height() + 1;
+    private int rowHeight() {
+        return fm.height() + 1;
     }
 
     private int rows() {
@@ -138,7 +138,7 @@ public class IntuiListPeer extends IntuiControlPeer implements ListPeer {
     public Dimension getPreferredSize(int rows) {
         List l = (List)component;
         int w = 80;
-        for(int i = l.getItemCount(); --i >= 0; ) w = Math.max(w, IntuiFontMetrics.width(l.getItem(i)));
+        for(int i = l.getItemCount(); --i >= 0; ) w = Math.max(w, fm.width(l.getItem(i)));
         return new Dimension(w + 12 + IntuiScroller.THICK_V, rows * rowHeight() + 4);
     }
 
@@ -246,6 +246,13 @@ public class IntuiListPeer extends IntuiControlPeer implements ListPeer {
             open(e.getModifiers());
         }
         else choose(i, !multiple || !chosen[i]);
+    }
+
+    protected synchronized boolean wheel(int rows) {
+        if(count <= rows()) return false;
+        int v = bar.limit(top + rows);
+        if(v != top) scroll(v);
+        return true;
     }
 
     protected synchronized void mouseDragged(MouseEvent e) {

@@ -17,10 +17,25 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Holds name, style and size of a java.awt.Font. Text is always drawn in
- * the window's font, so all sizes are those of IntuiFontMetrics.
+ * Holds name, style and size of a java.awt.Font, and the Amiga font that
+ * belongs to them
  */
 public class IntuiFontPeer extends ClasspathFontPeer {
+    private Face face;
+    private boolean found;
+
+    /** The Amiga font to draw with, null: the one that windows have */
+    static Face face(Font font) {
+        Object peer = font == null ? null : font.getPeer();
+        if(!(peer instanceof IntuiFontPeer)) return null;
+        IntuiFontPeer p = (IntuiFontPeer)peer;
+        if(!p.found) {
+            p.face = Face.find(p.getName(font), p.getStyle(font), Math.round(p.getSize(font)));
+            p.found = true;
+        }
+        return p.face;
+    }
+
     public IntuiFontPeer(String name, Map attrs) {
         super(name, attrs);
     }
@@ -79,20 +94,79 @@ public class IntuiFontPeer extends ClasspathFontPeer {
     }
 
     public LineMetrics getLineMetrics(Font font, CharacterIterator ci, int begin, int limit, FontRenderContext rc) {
-        throw new UnsupportedOperationException();
+        return new Line(new IntuiFontMetrics(font), limit - begin);
+    }
+
+    /** The sizes of a line of text */
+    private static final class Line extends LineMetrics {
+        private final float ascent, descent;
+        private final int chars;
+
+        Line(IntuiFontMetrics m, int chars) {
+            ascent = m.getAscent();
+            descent = m.getDescent();
+            this.chars = chars;
+        }
+
+        public float getAscent() {
+            return ascent;
+        }
+
+        public float getDescent() {
+            return descent;
+        }
+
+        public float getHeight() {
+            return ascent + descent;
+        }
+
+        public float getLeading() {
+            return 0;
+        }
+
+        public int getNumChars() {
+            return chars;
+        }
+
+        public int getBaselineIndex() {
+            return Font.ROMAN_BASELINE;
+        }
+
+        public float[] getBaselineOffsets() {
+            return new float[] { 0, (descent - ascent) / 2, -ascent };
+        }
+
+        public float getStrikethroughOffset() {
+            return -ascent / 3;
+        }
+
+        public float getStrikethroughThickness() {
+            return 1;
+        }
+
+        public float getUnderlineOffset() {
+            return 1;
+        }
+
+        public float getUnderlineThickness() {
+            return 1;
+        }
     }
 
     public Rectangle2D getMaxCharBounds(Font font, FontRenderContext rc) {
-        return bounds(getFontMetrics(font).getMaxAdvance());
+        IntuiFontMetrics m = new IntuiFontMetrics(font);
+        return bounds(m, m.getMaxAdvance());
     }
 
     public Rectangle2D getStringBounds(Font font, CharacterIterator ci, int begin, int limit, FontRenderContext frc) {
+        IntuiFontMetrics m = new IntuiFontMetrics(font);
         int w = 0;
-        for(int k = begin; k < limit; k++) w += IntuiFontMetrics.width(ci.setIndex(k));
-        return bounds(w);
+        for(int k = begin; k < limit; k++) w += m.width(ci.setIndex(k));
+        return bounds(m, w);
     }
 
-    private static Rectangle2D bounds(int width) {
-        return new Rectangle(0, -IntuiFontMetrics.baseline() - 1, width, IntuiFontMetrics.height());
+    /** The box around a text whose baseline starts at 0, 0 */
+    private static Rectangle2D bounds(IntuiFontMetrics m, int width) {
+        return new Rectangle(0, -m.baseline(), width, m.height());
     }
 }

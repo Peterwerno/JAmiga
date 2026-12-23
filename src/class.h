@@ -96,6 +96,7 @@ struct ConstPoolClassContent {	// Structure for constPool "CLASS" entries
 };
 
 struct ConstPoolRefContent {		// Structure for constPool Reference entries
+	// (of a field: only up to "reference", see CONSTPOOL_FIELDREF_SIZE)
 	unsigned short classIndex;
 	unsigned short nameAndTypeIndex;
         void *reference;                // A pointer to the resolved method, or field
@@ -106,6 +107,8 @@ struct ConstPoolRefContent {		// Structure for constPool Reference entries
         // invokespecial: the method it calls (the same for every call)
         void * volatile specialMethod;
 };
+
+#define CONSTPOOL_FIELDREF_SIZE offsetof(struct ConstPoolRefContent, cacheClass)
 
 struct ConstPoolStringContent {
 	unsigned short stringIndex;
@@ -172,6 +175,8 @@ struct ClassInfo {
 	// 1 = no, 2 = yes (the GC asks for every dead object)
 	unsigned char finalizerState;
 
+	struct MethodProfile *profile;	// one per method, NULL: nothing counted yet
+
 	// The class of arrays of this class, once there is one
 	HEAPHANDLE volatile arrayClass;
 };
@@ -182,40 +187,42 @@ struct FieldInfo {
 	char *name;
 	char *type;
         int entityID;
-	int flags;
+	unsigned short flags;
 	int position;
 	jvalue value;		// only used by static
-	int initValue;
+	unsigned short initValue;
 };
 
 // Structure(s) that store information about methods
 
 struct ExceptionTableInfo {
-	int startPC;
-	int endPC;
-	int handlerPC;
-	int catchType;
+	unsigned short startPC;
+	unsigned short endPC;
+	unsigned short handlerPC;
+	unsigned short catchType;
 };
 
+// (short instead of int where the class file format has no more: there are
+// thousands of methods, 7,500 in a small Swing program)
 struct MethodInfo {
 	char *name;
 	char *type;
         int entityID;
 	HEAPHANDLE clazz;
-	int returnType;
+	short returnType;
 
-	int flags;
-	int parameterCount; // The number of 32 bit arguments (64 bit count as 2)
+	unsigned short flags;
+	short parameterCount; // The number of 32 bit arguments (64 bit count as 2)
 
-	int maxStack;
-	int maxLocals;
+	unsigned short maxStack;
+	unsigned short maxLocals;
 
-        int extraArgs;      // Required by PPC
+        short extraArgs;      // Required by PPC
 
-	int codeLength;
+	unsigned short codeLength;
+	unsigned short exceptionTableLength;
 	unsigned char *code;
 
-	int exceptionTableLength;
 	struct ExceptionTableInfo *exceptionTable;
 
 	void *address;					// Pointer to the code OR to a native method!
@@ -227,12 +234,17 @@ struct MethodInfo {
 	short jitState;					// 0 not tried, 1 translated, -1 not translatable
 	unsigned short jitCount;		// calls + backward branches
 	unsigned short jitReturnPc;		// pc of a return byte code
-	unsigned long profCalls;		// calls, counted with JAMIGAPROF=methods (and natives)
-	unsigned long profTime;		// JAMIGAPROF=natives: E-clock ticks in this native method
+};
+
+// Counted with JAMIGAPROF only, see MethodProfile()
+struct MethodProfile {
+	unsigned long calls;		// JAMIGAPROF=methods (and natives)
+	unsigned long time;		// JAMIGAPROF=natives: E-clock ticks in this native method
 };
 
 // Methods
 
+struct MethodProfile *MethodProfile(struct MethodInfo *method);
 struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const jbyte *buf, jsize buflen);
 void NumberClass(JNIEnv *env, struct ClassInfo *clazz);
 void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl);

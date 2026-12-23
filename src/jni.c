@@ -783,6 +783,13 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 	},
 	{
 		"java/lang/VMThread",
+		"holdsLock",
+		"(Ljava/lang/Object;)Z",
+		&JAmiga_java_lang_VMThread_holdsLock,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
+		"java/lang/VMThread",
 		"yield",
 		"()V",
 		&JAmiga_java_lang_VMThread_yield,

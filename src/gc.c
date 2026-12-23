@@ -35,6 +35,7 @@
 #include "jni.h"
 #include "class.h"
 #include "gc.h"
+#include "jit.h"
 #include "locking.h"
 #include "fastsem.h"
 #include "jnienv.h"
@@ -56,34 +57,17 @@
  * @return a flag indicating the success of the heap operation
  */
 int InitializeHeap(struct JNIInvokeInterface *vm, int minHeap, int maxHeap) {
-    // The handle table has a fixed size, because handles point into it.
     struct JavaHeapDescriptor *heap = NULL;
-    int size = sizeof(struct JavaHeapDescriptor) + JAMIGA_HEAP_ENTRIES * sizeof(struct JavaHeapEntry) + 4;
+    int size = sizeof(struct JavaHeapDescriptor);
 
     heap = OSAllocMemory(size);
     if(!heap) return JNI_ERR;
 
     heap->totalSize = 64*1024*1024;
     heap->remainingHeap = 64*1024*1024;
-    heap->entryCount = 0;
-    heap->lastEntry = 0;
-    heap->usedEntries = 0;
-    heap->freeHead = -1;
-    heap->entryList = (struct JavaHeapEntry *)(((int)heap + sizeof(struct JavaHeapDescriptor) + 4) & ~3);
-
     vm->reserved0 = heap;
 
     InitializeLock(&vm, &(heap->lock));
-
-    // Initialize entities
-    heap->handleByID = RequestHeapMem(vm, sizeof(struct JavaEntity) * JAMIGA_INITIAL_ENTITY_SIZE, MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED);
-    if(!heap->handleByID) return JNI_ERR;
-    heap->entitiesByID = GetHeapAddress(vm, heap->handleByID);
-    heap->handleByName = RequestHeapMem(vm, sizeof(struct JavaEntity) * JAMIGA_INITIAL_ENTITY_SIZE, MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED);
-    if(!heap->handleByName) return JNI_ERR;
-    heap->entitiesByName = GetHeapAddress(vm, heap->handleByName);
-    heap->entityCount = 0;
-    heap->entitySize = JAMIGA_INITIAL_ENTITY_SIZE;
 
     return JNI_OK;
  }
@@ -143,13 +127,123 @@ int InitializeHeap(struct JNIInvokeInterface *vm, int minHeap, int maxHeap) {
 static struct JavaHeapEntry **markStack = NULL;
 static int markSize = 0, markTop = 0;
 
+/*
+ * The VM never takes the last memory: AmigaOS has no memory protection and
+ * Intuition, layers and the file system stop working without any. Java gets
+ * an OutOfMemoryError instead. While that is thrown (osMemEmergency), the VM
+ * may take a part of the reserve.
+ */
+#define OS_RESERVE		(256L * 1024L)
+#define OS_RESERVE_EMERGENCY	(128L * 1024L)
+#define OS_CHECK_BYTES		8192
+
 /* See AddThreadEntry */
 #define MAX_THREAD_ENTRIES 64
 static struct JavaHeapEntry *threadEntries[MAX_THREAD_ENTRIES];
 static int threadEntryCount = 0, threadsLost = 0;
 
+/* All entries e that have been in use, segment by segment (no break inside) */
+#define FOR_ALL_ENTRIES(heap, seg, e, end) \
+    for(seg = 0; (seg << HEAP_SEG_SHIFT) < (heap)->entryCount; seg++) \
+        for(e = (heap)->segments[seg], \
+            end = e + ((heap)->entryCount - (seg << HEAP_SEG_SHIFT) < HEAP_SEG_ENTRIES ? \
+                       (heap)->entryCount - (seg << HEAP_SEG_SHIFT) : HEAP_SEG_ENTRIES); e < end; e++)
+
+/* Is this value a handle? (Segments lie at a multiple of their size) */
+static __inline__ int IsEntry(struct JavaHeapDescriptor *heap, unsigned long pointer) {
+    struct JavaHeapEntry *segment;
+
+    if(!pointer || (pointer & (sizeof(struct JavaHeapEntry) - 1))) return 0;
+    segment = heap->segmentMap[HEAP_MAP_SLOT(pointer)];
+    return segment && ((pointer ^ (unsigned long)segment) & ~(HEAP_SEG_BYTES - 1L)) == 0;
+}
+
+/*
+ * Allocates cleared memory for a segment at a multiple of its size. AllocMem()
+ * cannot do that: finds twice the size and takes the aligned part of it. If
+ * that fails, it keeps all of it: *memory is what has to be freed then.
+ */
+static struct JavaHeapEntry *AllocSegment(void **memory) {
+    char *p, *aligned = NULL;
+
+    *memory = NULL;
+#if (JA_TARGETOS == JA_CLASSIC)
+    if((long)AvailMem(MEMF_ANY) - HEAP_SEG_BYTES < OS_RESERVE_EMERGENCY) return NULL;
+    Forbid();
+    p = AllocMem(2 * HEAP_SEG_BYTES, MEMF_PUBLIC);
+    if(p) {
+        aligned = (char *)(((unsigned long)p + HEAP_SEG_BYTES - 1) & ~(HEAP_SEG_BYTES - 1L));
+        FreeMem(p, 2 * HEAP_SEG_BYTES);
+        aligned = AllocAbs(HEAP_SEG_BYTES, aligned);
+    }
+    Permit();
+    if(aligned) memset(aligned, 0, HEAP_SEG_BYTES);
+#endif
+    if(!aligned) {
+        p = *memory = OSAllocMemory(2 * HEAP_SEG_BYTES);
+        if(p) aligned = (char *)(((unsigned long)p + HEAP_SEG_BYTES - 1) & ~(HEAP_SEG_BYTES - 1L));
+    }
+    return (struct JavaHeapEntry *)aligned;
+}
+
+static void FreeSegment(struct JavaHeapEntry *segment, void *memory) {
+    if(memory) OSFreeMemory(memory);
+#if (JA_TARGETOS == JA_CLASSIC)
+    else FreeMem(segment, HEAP_SEG_BYTES);
+#endif
+}
+
+/*
+ * One more segment of handles; the heap lock must be held. The map has one
+ * slot per segment size, for a range of 16 MB. Should the slot be taken by a
+ * segment from another range (very unlikely), it tries other memory.
+ */
+#define SEGMENT_TRIES 4
+static int GrowHandles(struct JavaHeapDescriptor *heap) {
+    struct JavaHeapEntry *segment[SEGMENT_TRIES];
+    void *memory[SEGMENT_TRIES];
+    int n, number = heap->entryLimit >> HEAP_SEG_SHIFT, found = 0;
+
+    if(number >= HEAP_SEGMENTS) return 0;
+    for(n = 0; n < SEGMENT_TRIES && !found; n++) {
+        segment[n] = AllocSegment(&memory[n]);
+        if(!segment[n]) break;
+        found = !heap->segmentMap[HEAP_MAP_SLOT(segment[n])];
+    }
+    if(found) {
+        n--;
+        heap->segments[number] = segment[n];
+        heap->segmentMemory[number] = memory[n];
+        heap->segmentMap[HEAP_MAP_SLOT(segment[n])] = segment[n];
+        heap->entryLimit += HEAP_SEG_ENTRIES;
+    }
+    while(n-- > 0) FreeSegment(segment[n], memory[n]);
+    return found;
+}
+
+/* A free handle, NULL if there is none; the heap lock must be held */
+static struct JavaHeapEntry *TakeEntry(struct JavaHeapDescriptor *heap) {
+    struct JavaHeapEntry *e = heap->freeHead;
+
+    if(e) heap->freeHead = (struct JavaHeapEntry *)e->size;
+    else {
+        if(heap->entryCount >= heap->entryLimit && !GrowHandles(heap)) return NULL;
+        e = HeapEntryAt(heap, heap->entryCount);
+        heap->entryCount++;
+    }
+    heap->usedEntries++;
+    return e;
+}
+
+/* Puts a handle (without address) on the list of free ones; the heap lock must be held */
+static void ReturnEntry(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *e) {
+    e->size = (int)heap->freeHead;
+    heap->freeHead = e;
+    heap->usedEntries--;
+}
+
 /* See FreeDead */
-static int deadHead = -1;		/* a dead entry keeps the next in lockCount */
+static struct JavaHeapEntry *deadHead = NULL;		/* a dead entry keeps the next in lockCount */
 static long deadBytes = 0;	/* found in the last round */
 
 void DestructHeap(struct JNIInvokeInterface *vm) {
@@ -158,16 +252,16 @@ void DestructHeap(struct JNIInvokeInterface *vm) {
 
     if(!jhd) return;
 #if !(JA_TARGETOS == JA_CLASSIC)
+    // (Classic: OSFreeAllMemory() frees them all at once)
     for(i=0; i<jhd->entryCount; i++) {
-        if(jhd->entryList[i].address) {
-            OSFreeMemory(jhd->entryList[i].address);
+        if(HeapEntryAt(jhd, i)->address) {
+            OSFreeMemory(HeapEntryAt(jhd, i)->address);
         }
     }
-#else
-    (void)i;		// OSFreeAllMemory() frees them all at once
 #endif
+    for(i=0; i<HEAP_SEGMENTS && jhd->segments[i]; i++) FreeSegment(jhd->segments[i], jhd->segmentMemory[i]);
     OSFreeMemory(jhd);
-    deadHead = -1;
+    deadHead = NULL;
     deadBytes = 0;
     threadEntryCount = threadsLost = 0;
     if(markStack) OSFreeMemory(markStack);
@@ -246,24 +340,25 @@ static void RemoveThreadEntry(struct JavaHeapEntry *e) {
  */
 #define FREE_PER_REQUEST 4
 #define FREE_PER_OBJECT 2		/* (FastHeapObject; at least one, or the garbage piles up) */
+static long classMemUsed = 0;		/* bytes for classes, for JAMIGAPROF */
 static int removed = 0;			/* found so far, for JAMIGAPROF */
 
 /* Frees up to count dead objects; the heap lock must be held */
 static void FreeDead(JavaVM *vm, struct JavaHeapDescriptor *heap, int count) {
     struct JavaHeapEntry *e;
 
-    if(deadHead < 0) return;
+    if(!deadHead) return;
     SemObtain(&memPoolSem);
-    while(deadHead >= 0 && count-- > 0) {
-        e = &heap->entryList[deadHead];
-        deadHead = e->lockCount;
+    while(deadHead && count-- > 0) {
+        e = deadHead;
+        deadHead = (struct JavaHeapEntry *)e->lockCount;
         ReleaseLock(vm, &((struct ObjectInfo *)e->address)->lock);
         PoolFreeLocked(e->address);
         e->address = NULL;
         e->status = 0;
         e->lockCount = 0;
-        e->size = heap->freeHead;
-        heap->freeHead = e - heap->entryList;
+        e->size = (int)heap->freeHead;
+        heap->freeHead = e;
         heap->usedEntries--;
     }
     SemRelease(&memPoolSem);
@@ -288,6 +383,7 @@ static JNIEnv *CurrentEnvironment(struct JavaHeapDescriptor *heap) {
 
 HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attributes) {
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
+    struct JavaHeapEntry *e;
     void **retVal = NULL;
     int i;
     int gcDone = 0;
@@ -303,34 +399,17 @@ HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attribute
 
 retry:
     JAmigaLock(&(heap->lock));
-    if(deadHead >= 0) FreeDead(&vm, heap, FREE_PER_REQUEST);
+    if(deadHead) FreeDead(&vm, heap, FREE_PER_REQUEST);
 
-    // First reuse a released handle. (Searching upwards from the lowest
-    // released one went over every used handle again after each release:
-    // ~400,000 cycles per println with 19,000 handles in use.)
-    if(heap->freeHead >= 0) {
-        i = heap->freeHead;
-        heap->entryList[i].address = OSAllocMemory(size);
-        if(heap->entryList[i].address) {
-            heap->freeHead = heap->entryList[i].size;
-            heap->entryList[i].status = attributes;
-            heap->entryList[i].size = size;
-            heap->entryList[i].lockCount = (attributes & MEM_STATUS_LOCKED)?1:0;
-            retVal = (void **)(&(heap->entryList[i]));
-            heap->usedEntries++;
+    if((e = TakeEntry(heap)) != NULL) {
+        e->address = OSAllocMemory(size);
+        if(e->address) {
+            e->status = attributes;
+            e->size = size;
+            e->lockCount = (attributes & MEM_STATUS_LOCKED)?1:0;
+            retVal = (void **)e;
         }
-    }
-    else if(heap->entryCount < JAMIGA_HEAP_ENTRIES) {
-        heap->entryList[heap->entryCount].address = OSAllocMemory(size);
-        if(heap->entryList[heap->entryCount].address) {
-            heap->entryList[heap->entryCount].status = attributes;
-            heap->entryList[heap->entryCount].size = size;
-            heap->entryList[heap->entryCount].lockCount = (attributes & MEM_STATUS_LOCKED)?1:0;
-            retVal = (void **)(&(heap->entryList[heap->entryCount]));
-            heap->entryCount++;
-            heap->usedEntries++;
-            heap->lastEntry = heap->entryCount;
-        }
+        else ReturnEntry(heap, e);
     }
     if(retVal) {
         gcBytes += size;
@@ -377,11 +456,9 @@ retry:
 void ReleaseHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
     struct JavaHeapEntry *entry = (struct JavaHeapEntry *)address;
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
-    int position;
 
     JAmigaLock(&(heap->lock));
 
-    position = ((int)address - (int)heap->entryList) / sizeof(struct JavaHeapEntry);
     if(!entry->address) {
         // released twice: must not go onto the free list again
         JAmigaUnlock(&(heap->lock));
@@ -393,10 +470,7 @@ void ReleaseHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
     entry->address = NULL;
     entry->lockCount = 0;
     entry->status = 0;
-    // onto the list of free handles
-    entry->size = heap->freeHead;
-    heap->freeHead = position;
-    heap->usedEntries--;
+    ReturnEntry(heap, entry);
 
     JAmigaUnlock(&(heap->lock));
 }
@@ -466,10 +540,10 @@ void RegisterHeapClass(struct JNIInvokeInterface *vm, HEAPHANDLE h) {
 	if(!r) return;
 	hash = classNameHash(cls->className);
 	r->entry = e;
-	Forbid();
+	FastForbid();
 	r->next = classRegistry[hash];
 	classRegistry[hash] = r;
-	Permit();
+	FastPermit();
 }
 
 /*
@@ -516,8 +590,8 @@ struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObje
     }
     JAmigaUnlock(&(heap->lock));
     for(i=0; threadsLost && i<heap->entryCount; i++) {
-        if(heap->entryList[i].status & MEM_STATUS_THREAD) {
-            thrd = (struct VMThread *)heap->entryList[i].address;
+        if(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) {
+            thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;
             if(thrd->javaThread == thrObject) {
                 return thrd;
             }
@@ -545,7 +619,7 @@ struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObje
 	JAmigaLock(&(heap->lock));
 	// First, find a free heap handle:
 	for(pos=0; pos<heap->entryCount; pos++) {
-		if(heap->entryList[pos].address == NULL) break;
+		if(HeapEntryAt(heap, pos)->address == NULL) break;
 	}
 
 	if(pos == heap->entryCount) heap->entryCount++;
@@ -558,14 +632,14 @@ struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObje
 
 	// Try to find an appropriately sized place in the top end of the heap
 	for(i=0; i<heap->entryCount; i++) {
-		if((i!=pos) && (heap->entryList[i].address)) {
-			thePos = ((int)heap->entryList[i].address + heap->entryList[i].size + (MEM_ALIGNMENT-1)) & ~MEM_ALIGNMENT;
+		if((i!=pos) && (HeapEntryAt(heap, i)->address)) {
+			thePos = ((int)HeapEntryAt(heap, i)->address + heap->entryList[i].size + (MEM_ALIGNMENT-1)) & ~MEM_ALIGNMENT;
 			theDiff = (maxAddr - thePos) - size;
 			if((size > 0) && (size < bestFitDiff)) {
 				bestFitPos = thePos;
 				bestFitDiff = theDiff;
 			}
-			maxAddr = (int)heap->entryList[i].address;
+			maxAddr = (int)HeapEntryAt(heap, i)->address;
 		}
 	}
 
@@ -582,19 +656,19 @@ struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObje
 
 	// Apparently we have found the address in 'bestFitPos' now. Fill the
 	// List entry with the appropriate values:
-	heap->entryList[pos].size = size;
-	heap->entryList[pos].status = attributes;
-	heap->entryList[pos].lockCount = (attributes & MEM_STATUS_LOCKED)?1:0;
-	heap->entryList[pos].address = (void *)bestFitPos;
+	HeapEntryAt(heap, pos)->size = size;
+	HeapEntryAt(heap, pos)->status = attributes;
+	HeapEntryAt(heap, pos)->lockCount = (attributes & MEM_STATUS_LOCKED)?1:0;
+	HeapEntryAt(heap, pos)->address = (void *)bestFitPos;
 
 	heap->remainingHeap -= size;
 
 	// finally, ensure that memory area is always blanked out:
-	for(i=0; i<size; ((unsigned char *)heap->entryList[pos].address)[i++]=0);
+	for(i=0; i<size; ((unsigned char *)HeapEntryAt(heap, pos)->address)[i++]=0);
 
 	JAmigaUnlock(&(heap->lock));
 
-	return &(heap->entryList[pos].address);
+	return &(HeapEntryAt(heap, pos)->address);
 }*/
 
 /**
@@ -661,22 +735,9 @@ void UnlockHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
 int IsValidHeap(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
     struct JavaHeapEntry *entry = (struct JavaHeapEntry *)address;
-    int entryNum;
-    int entryAddr;
 
-    // calculate entryNum
-    entryNum = ((int)address - (int)heap->entryList) / sizeof(struct JavaHeapEntry);
-
-    // If out of bounds, then null
-    if((entryNum < 0) || (entryNum > heap->entryCount)) return 0;
-
-    // Now back-calculate the address
-    entryAddr = (int)heap->entryList + entryNum * sizeof(struct JavaHeapEntry);
-    if(entryAddr != (int)address) return 0;
-
-    // When it gets here, the handle is valid, so check if it points to null
-    if(!entry->address) return 0;
-    return 1;
+    // It is valid, if it is a handle and does not point to null
+    return IsEntry(heap, (unsigned long)address) && entry->address;
 }
 
 /* The header of a new object in cleared memory */
@@ -758,16 +819,6 @@ static long freeBytes = 0;			/* in the lists */
 static long chunkBytes = 0;
 static long keepLimit = KEEP_BYTES;
 
-/*
- * The VM never takes the last memory: AmigaOS has no memory protection and
- * Intuition, layers and the file system stop working without any. Java gets
- * an OutOfMemoryError instead. While that is thrown (osMemEmergency), the VM
- * may take a part of the reserve.
- */
-#define OS_RESERVE		(256L * 1024L)
-#define OS_RESERVE_EMERGENCY	(128L * 1024L)
-#define OS_CHECK_BYTES		8192
-
 int osMemEmergency = 0;
 static long osLargeUse = 0;		/* bytes of blocks above BLOCK_MAX, for JAMIGAPROF */
 static long osUnchecked = 0;		/* taken from the pool since the last look */
@@ -804,7 +855,7 @@ static long OSFreeEstimate(void) {
 static void *PoolTake(APTR *pool, struct PoolUse *use, ULONG flags, long full) {
 	void *p;
 
-	if(!*pool) *pool = CreatePool(flags, 32768, OS_LARGE);
+	if(!*pool) *pool = CreatePool(flags, 32768 - 128, OS_LARGE);
 	if(!*pool || !OSRoomFor(use, full)) return NULL;
 	p = AllocPooled(*pool, full);
 	if(p && full < OS_LARGE) {
@@ -1033,8 +1084,8 @@ HEAPHANDLE FastHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int s
 	   inGC || NeedGC(heap, size)) goto slow;
 
 	// As in RequestHeapMem(): free some of the garbage
-	for(n = FREE_PER_OBJECT; deadHead >= 0 && n > 0; n--) {
-		e = &heap->entryList[deadHead];
+	for(n = FREE_PER_OBJECT; deadHead && n > 0; n--) {
+		e = deadHead;
 		obj = (struct ObjectInfo *)e->address;
 		p = (ULONG *)obj - 2;
 		// a very large block, or somebody waited for the object
@@ -1045,9 +1096,9 @@ HEAPHANDLE FastHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int s
 		freeBytes += p[0];
 		e->address = NULL;
 		e->status = 0;
-		e->size = heap->freeHead;
-		heap->freeHead = deadHead;
-		deadHead = e->lockCount;
+		e->size = (int)heap->freeHead;
+		heap->freeHead = e;
+		deadHead = (struct JavaHeapEntry *)e->lockCount;
 		e->lockCount = 0;
 		heap->usedEntries--;
 	}
@@ -1055,13 +1106,13 @@ HEAPHANDLE FastHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int s
 	slot = &freeBlocks[full / SMALL_STEP - 1];
 	p = *slot;
 	if(!p) goto slow;
-	if(heap->freeHead >= 0) {
-		e = &heap->entryList[heap->freeHead];
-		heap->freeHead = e->size;
+	if(heap->freeHead) {
+		e = heap->freeHead;
+		heap->freeHead = (struct JavaHeapEntry *)e->size;
 	}
-	else if(heap->entryCount < JAMIGA_HEAP_ENTRIES) {
-		e = &heap->entryList[heap->entryCount++];
-		heap->lastEntry = heap->entryCount;
+	else if(heap->entryCount < heap->entryLimit) {
+		e = HeapEntryAt(heap, heap->entryCount);
+		heap->entryCount++;
 	}
 	else goto slow;
 	*slot = (ULONG *)p[2];
@@ -1170,8 +1221,8 @@ void StopAllTasks(struct JNIInvokeInterface *vm) {
     JAmigaLock(&(heap->lock));
 
     for(i=0; i<heap->entryCount; i++) {
-        if(heap->entryList[i].status & MEM_STATUS_THREAD) {
-            thrd = (struct VMThread *)heap->entryList[i].address;
+        if(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) {
+            thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;
 
 //            if(thrd->systemTask != current) {
 #ifdef JAMIGA_DEBUG
@@ -1194,9 +1245,9 @@ void StopAllTasks(struct JNIInvokeInterface *vm) {
                 }
 
                 count = 0;
-                while((heap->entryList[i].status & MEM_STATUS_THREAD) && (count++ < 50)) Delay(5);
+                while((HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) && (count++ < 50)) Delay(5);
 
-                if(heap->entryList[i].status & MEM_STATUS_THREAD) {
+                if(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) {
                     printf("Force quitting a process\n");
                     RemTask(thrd->systemTask);
                 }*/
@@ -1224,7 +1275,7 @@ int CountAllTasks(struct JNIInvokeInterface *vm) {
     int count = 0;
 
     for(i=0; i<heap->entryCount; i++) {
-        if(heap->entryList[i].status & MEM_STATUS_THREAD) count++;
+        if(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) count++;
     }
 
     return count;
@@ -1245,11 +1296,15 @@ void WaitForAllTasks(struct JNIInvokeInterface *vm) {
         Delay(5);
         // A thread that was busy when StopAllTasks() signalled it clears
         // CTRL-E before its next wait, so repeat the signal every second
-        if(++ticks % 10 == 0) {
+        // Threads that go on after an InterruptedException (java.util.Timer)
+        // do not end by themselves: their next wait does it, see JaEndThread()
+        ticks++;
+        if(ticks == 3) jamigaStopping = 1;
+        if(ticks % 10 == 0 || ticks == 3) {
             JAmigaLock(&(heap->lock));
             for(i=0; i<heap->entryCount; i++) {
-                if(heap->entryList[i].status & MEM_STATUS_THREAD) {
-                    thrd = (struct VMThread *)heap->entryList[i].address;
+                if(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) {
+                    thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;
                     if(thrd && thrd->systemTask && thrd->systemTask != current)
                         Signal(thrd->systemTask, SIGBREAKF_CTRL_E);
                 }
@@ -1289,8 +1344,8 @@ void WaitForUserThreads(JNIEnv *env) {
         n = 0;
         JAmigaLock(&(heap->lock));
         for(i=0; i<heap->entryCount; i++) {
-            if(heap->entryList[i].status & MEM_STATUS_THREAD) {
-                thrd = (struct VMThread *)heap->entryList[i].address;
+            if(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) {
+                thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;
                 if(!thrd || thrd->systemTask == current) continue;
                 if(!thrd->javaThread || n >= 32) busy = 1;   // still starting
                 else threads[n++] = thrd->javaThread;
@@ -1386,8 +1441,8 @@ void CallFinalizersForExit(JNIEnv *env) {
     inGC = 1;
 
     for (i=0; i<heap->entryCount; i++) {
-        if((heap->entryList[i].status & MEM_STATUS_OBJECT) && heap->entryList[i].address) {
-            objInf = (struct ObjectInfo *)heap->entryList[i].address;
+        if((HeapEntryAt(heap, i)->status & MEM_STATUS_OBJECT) && HeapEntryAt(heap, i)->address) {
+            objInf = (struct ObjectInfo *)HeapEntryAt(heap, i)->address;
             clInfo = (struct ClassInfo *)(*((void **)(objInf->clazz)));
 //            debug = 1;
 //            printf("Ref: %i, class: %s, env: %lx\n", i, clInfo->className, (int)(env));
@@ -1397,7 +1452,7 @@ void CallFinalizersForExit(JNIEnv *env) {
                 // every object cost at exit
                 if(HasFinalizer(env, (jclass)objInf->clazz)) {
                     (*env)->ExceptionClear(env);
-                    (*env)->CallVoidMethod(env, (jobject)&heap->entryList[i], method);
+                    (*env)->CallVoidMethod(env, (jobject)HeapEntryAt(heap, i), method);
                 }
             }
         }
@@ -1419,14 +1474,6 @@ void CallFinalizersForExitVM(JavaVM *vm) {
  * @param pointer (int)
  * @returns if this a heap entry (1/0)
  */
-static __inline__ int IsEntry(struct JavaHeapDescriptor *heap, unsigned long pointer) {
-    unsigned long offset = pointer - (unsigned long)heap->entryList;
-
-    // (handles are 16 bytes)
-    return offset < (unsigned long)heap->entryCount * sizeof(struct JavaHeapEntry) &&
-           !(offset & (sizeof(struct JavaHeapEntry) - 1));
-}
-
 int IsHeapEntry(struct JavaHeapDescriptor *heap, unsigned long pointer) {
     return IsEntry(heap, pointer);
 }
@@ -1567,6 +1614,7 @@ static void RunGCInner(JNIEnv *env) {
     JavaVM *vm = (JavaVM *)((*env)->reserved0);
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)((*vm)->reserved0);
     int j, finalizers = 0, status, pri = 0;
+    int seg;
     struct JavaHeapEntry *e, *end;
     struct MethodFrame *frame;
     struct ObjectInfo *objInf;
@@ -1587,14 +1635,13 @@ static void RunGCInner(JNIEnv *env) {
 #endif
     FreeDead(vm, heap, JAMIGA_HEAP_ENTRIES);
     deadBytes = 0;
-    end = &heap->entryList[heap->entryCount];
 
     // Remove all "REACHED" tags (classes too: otherwise the fields of a
     // Class object were only followed in the first GC)
-    for(e = heap->entryList; e < end; e++) e->status &= ~MEM_STATUS_REACHED;
+    FOR_ALL_ENTRIES(heap, seg, e, end) e->status &= ~MEM_STATUS_REACHED;
 
     // Search through all frames
-    for(e = heap->entryList; e < end; e++) {
+    FOR_ALL_ENTRIES(heap, seg, e, end) {
         status = e->status;
         if(!(status & (MEM_STATUS_FRAME | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_FINALIZE | MEM_STATUS_THREAD | MEM_STATUS_CLASS))) continue;
         if(status & MEM_STATUS_FRAME) {
@@ -1655,7 +1702,7 @@ static void RunGCInner(JNIEnv *env) {
     // they refer to stay until it has run
 #define GC_IS_DEAD(status) (((status) & (MEM_STATUS_OBJECT | MEM_STATUS_REACHED | MEM_STATUS_UNREACHED | \
                         MEM_STATUS_ALWAYSREACHED | MEM_STATUS_CLASS)) == (MEM_STATUS_OBJECT | MEM_STATUS_UNREACHED))
-    for(e = heap->entryList; e < end; e++) {
+    FOR_ALL_ENTRIES(heap, seg, e, end) {
         if(!GC_IS_DEAD(e->status)) continue;
         objInf = (struct ObjectInfo *)e->address;
         if(!objInf->isFinalized && HasFinalizer(env, (jclass)objInf->clazz)) {
@@ -1663,13 +1710,13 @@ static void RunGCInner(JNIEnv *env) {
             finalizers++;
         }
     }
-    for(e = heap->entryList; finalizers && e < end; e++) {
+    if(finalizers) FOR_ALL_ENTRIES(heap, seg, e, end) {
         if((e->status & (MEM_STATUS_FINALIZE | MEM_STATUS_REACHED)) == MEM_STATUS_FINALIZE)
             TagAsReached(heap, e);
     }
 
     // Now all objects that aren't reached go onto the list of dead ones:
-    for(e = heap->entryList; e < end; e++) {
+    FOR_ALL_ENTRIES(heap, seg, e, end) {
         status = e->status;
         if((status & (MEM_STATUS_OBJECT | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_CLASS)) != MEM_STATUS_OBJECT) continue;
         // (keeps UNREACHED: freed in the next round unless in use again)
@@ -1687,8 +1734,8 @@ static void RunGCInner(JNIEnv *env) {
             continue;
         }
         e->status = MEM_STATUS_DEAD;
-        e->lockCount = deadHead;
-        deadHead = e - heap->entryList;
+        e->lockCount = (int)deadHead;
+        deadHead = e;
         deadBytes += e->size;
         removed++;
     }
@@ -1706,7 +1753,7 @@ static void RunGCInner(JNIEnv *env) {
     SetTaskPri(FindTask(NULL), pri);
 #endif
     JAmigaUnlock(&(heap->lock));
-    if(vmProfOn) Printf("GC: %ld entries, %ld used, %ld missed (%ld by finalize()), %ld garbage so far, %ld KB garbage, %ld KB in use\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)missed, (LONG)javaFinalized, (LONG)removed, (LONG)(deadBytes / 1024), (LONG)(OSMemoryInUse() / 1024));
+    if(vmProfOn) Printf("GC: %ld entries, %ld used, %ld missed (%ld by finalize()), %ld garbage so far, %ld KB garbage, %ld KB in use, %ld KB classes, %ld KB JIT, free: %ld chip %ld fast\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)missed, (LONG)javaFinalized, (LONG)removed, (LONG)(deadBytes / 1024), (LONG)(OSMemoryInUse() / 1024), (LONG)(classMemUsed / 1024), (LONG)(jitCacheUsed / 1024), (LONG)(AvailMem(MEMF_CHIP) / 1024), (LONG)(AvailMem(MEMF_FAST) / 1024));
 }
 
 /**
@@ -1828,16 +1875,16 @@ int NumberEntity(JavaVM *vm, char *name, char *type) {
 
     hash = entityHashOf(name, type);
 
-    // Look up and insert under Forbid() instead of the heap semaphore
+    // Look up and insert under FastForbid() instead of the heap semaphore
     // (about 2,000 semaphore pairs at start-up). The memory for a new
     // entry is taken outside: ClassMemAlloc() may have to wait for the
-    // memory pool, which would break the Forbid().
+    // memory pool, which would break the FastForbid().
     for(;;) {
         struct EntityHashEntry *f;
-        Forbid();
+        FastForbid();
         for(f = entityHash[hash & (ENTITY_HASH_SIZE - 1)]; f; f = f->next) {
-            if(f->hash == hash && !strcmp(name, f->name) && !strcmp(type, f->type)) {
-                Permit();
+            if(f->hash == hash && (name == f->name || !strcmp(name, f->name)) && (type == f->type || !strcmp(type, f->type))) {
+                FastPermit();
                 return f->id;
             }
         }
@@ -1850,10 +1897,10 @@ int NumberEntity(JavaVM *vm, char *name, char *type) {
             e->hash = hash;
             e->next = entityHash[hash & (ENTITY_HASH_SIZE - 1)];
             entityHash[hash & (ENTITY_HASH_SIZE - 1)] = e;
-            Permit();
+            FastPermit();
             return id;
         }
-        Permit();
+        FastPermit();
         e = (struct EntityHashEntry *)ClassMemAlloc(sizeof(struct EntityHashEntry));
         if(!e) return -1;
     }
@@ -1872,7 +1919,9 @@ struct ClassMemChunk {
     int used;
 };
 
-#define CLASSMEM_CHUNK 32768
+/* (AROS needs whole 4 KB pages for a chunk with its administration: exactly
+   32 KB would take 36) */
+#define CLASSMEM_CHUNK (32768 - 128)
 #define CLASSMEM_LARGE (CLASSMEM_CHUNK / 4)
 
 static struct ClassMemChunk *classMem = NULL;
@@ -1891,16 +1940,17 @@ void *ClassMemAlloc(int size) {
     size = (size + 3) & ~3;
     if(size <= 0) size = 4;
 
-    Forbid();
+    FastForbid();
     c = classMem;
     if(size >= CLASSMEM_LARGE || !c || c->used + size > c->size) {
-        Permit();
+        FastPermit();
         csize = (size >= CLASSMEM_LARGE) ? size : CLASSMEM_CHUNK - (int)sizeof(struct ClassMemChunk);
         c = (struct ClassMemChunk *)OSAllocMemory(sizeof(struct ClassMemChunk) + csize);
         if(!c) return NULL;     // cleared by OSAllocMemory (MEMF_CLEAR)
+        classMemUsed += csize;
         c->size = csize;
         c->used = 0;
-        Forbid();
+        FastForbid();
         if(size >= CLASSMEM_LARGE && classMem) {
             // keep the current chunk in front for small allocations
             c->next = classMem->next;
@@ -1913,7 +1963,7 @@ void *ClassMemAlloc(int size) {
     }
     p = (char *)(c + 1) + c->used;
     c->used += size;
-    Permit();
+    FastPermit();
     return p;
 }
 
@@ -1934,6 +1984,79 @@ void *ClassMemAllocForbidden(int size) {
     return p;
 }
 
+/*
+ * The longer UTF8 constants of all classes: names, types and texts. Each is
+ * kept only once, most are in many classes ("(Ljava/lang/String;)V").
+ */
+struct Utf8Entry {
+    struct Utf8Entry *next;
+    char text[4];
+};
+
+#define UTF8_HASH_SIZE 4096
+static struct Utf8Entry *utf8Hash[UTF8_HASH_SIZE];
+
+/* Is known (with a 0 at the end) the text? No text has a 0 inside, so the
+   comparison stops at the end of the shorter one. length must not be 0 */
+static __inline__ int SameText(const unsigned char *text, const char *known, int length) {
+#if (JA_TARGETOS == JA_CLASSIC)
+    // a third of what gcc needs per character; length is below 65536
+    __asm__ __volatile__(
+        "	subq.w	#1,%2\n"
+        "1:	cmpm.b	(%0)+,(%1)+\n"
+        "	dbne	%2,1b\n"
+        "	bne	2f\n"
+        "	tst.b	(%1)\n"
+        "2:	seq	%2\n"
+        : "+a"(text), "+a"(known), "+d"(length) : : "cc", "memory");
+    return (char)length;
+#else
+    return !memcmp(text, known, length) && !known[length];
+#endif
+}
+
+/**
+ * Returns the only copy of a UTF8 constant. It stays as long as the VM and
+ * must not be changed.
+ *
+ * @param text (const unsigned char *) the characters, without a 0 at the end
+ * @param length (int) more than 0
+ * @return the text with a 0 at the end or NULL (no memory)
+ */
+char *InternUtf8(const unsigned char *text, int length) {
+    struct Utf8Entry *e, **slot;
+    const unsigned char *p, *end = text + length;
+    unsigned int hash = length;
+    int i;
+
+    // names differ at the end more often than at the beginning
+    for(p = length > 6 ? end - 6 : text; p < end; ) hash = (hash << 3) + (hash >> 9) + *p++;
+    if(length > 12) hash += (text[length / 2] << 4) + (text[length / 2 + 2] << 7);
+    slot = &utf8Hash[hash & (UTF8_HASH_SIZE - 1)];
+
+    FastForbid();
+    for(e = *slot; e; e = e->next) {
+        if(SameText(text, e->text, length)) {
+            FastPermit();
+            return e->text;
+        }
+    }
+    e = (struct Utf8Entry *)ClassMemAllocForbidden(sizeof(struct Utf8Entry *) + length + 1);
+    if(!e) {
+        // The current chunk is full. (Another task may add the same text
+        // meanwhile: no harm)
+        FastPermit();
+        e = (struct Utf8Entry *)ClassMemAlloc(sizeof(struct Utf8Entry *) + length + 1);
+        if(!e) return NULL;
+        FastForbid();
+    }
+    for(i = 0; i < length; i++) e->text[i] = text[i];
+    e->next = *slot;
+    *slot = e;
+    FastPermit();
+    return e->text;
+}
+
 /**
  * Frees all class metadata (when the VM is destroyed)
  */
@@ -1943,9 +2066,11 @@ void ClassMemFreeAll(void) {
     Forbid();
     c = classMem;
     classMem = NULL;
+    classMemUsed = 0;
     // the hash tables point into class memory
     memset(classRegistry, 0, sizeof(classRegistry));
     memset(entityHash, 0, sizeof(entityHash));
+    memset(utf8Hash, 0, sizeof(utf8Hash));
     Permit();
     while(c) {
         next = c->next;
@@ -1976,7 +2101,7 @@ static void RunFinalizers(JNIEnv *env) {
     Permit();
 
     for(i=0; i<heap->entryCount; i++) {
-        struct JavaHeapEntry *e = &heap->entryList[i];
+        struct JavaHeapEntry *e = HeapEntryAt(heap, i);
         if(!(e->status & MEM_STATUS_FINALIZE)) continue;
         if(!method) method = (*env)->GetMethodID(env, (*env)->FindClass(env, "java/lang/Object"), "finalize", "()V");
         ((struct ObjectInfo *)e->address)->isFinalized = 1;
@@ -2001,36 +2126,68 @@ void RunGC(JNIEnv *env) {
 }
 
 /**
- * JAMIGAPROF=methods: prints the 40 most called methods
+ * JAMIGAPROF=methods, natives: starts counting again, so that the report is
+ * about what comes after Runtime.traceMethodCalls(true) only
  */
+void VmProfResetMethods(void *javaVM) {
+    struct JNIInvokeInterface *vm = (struct JNIInvokeInterface *)javaVM;
+    struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
+    int i;
+
+    if(!(vmProfMethods || vmProfNatives) || !heap) return;
+    for(i = 0; i < heap->entryCount; i++) {
+        struct ClassInfo *cl = (struct ClassInfo *)HeapEntryAt(heap, i)->address;
+        if(!(HeapEntryAt(heap, i)->status & MEM_STATUS_CLASS) || !cl) continue;
+        if(cl->profile) memset(cl->profile, 0, sizeof(struct MethodProfile) * cl->methodCount);
+    }
+}
+
+/* The counters of a method. They are not in struct MethodInfo: 8 bytes for each
+   of thousands of methods, only for measuring */
+struct MethodProfile *MethodProfile(struct MethodInfo *method) {
+    static struct MethodProfile none;
+    struct ClassInfo *cl = (struct ClassInfo *)*method->clazz;
+
+    if(!cl->profile) {
+        cl->profile = ClassMemAlloc(sizeof(struct MethodProfile) * cl->methodCount);
+        if(!cl->profile) return &none;
+    }
+    return &cl->profile[method - cl->methods];
+}
+
+/**
+ * JAMIGAPROF=methods: prints the 100 most called methods
+ */
+#define PROF_TOP 100
+#define PROF_KEY(m) (vmProfNatives ? MethodProfile(m)->time : MethodProfile(m)->calls)
 void VmProfReportMethods(void *javaVM) {
     struct JNIInvokeInterface *vm = (struct JNIInvokeInterface *)javaVM;
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
-    struct MethodInfo *top[40];
-    struct ClassInfo *top_cl[40];
+    struct MethodInfo *top[PROF_TOP];
+    struct ClassInfo *top_cl[PROF_TOP];
     int n = 0, i, j, k;
     if(!(vmProfMethods || vmProfNatives) || !heap) return;
     for(i = 0; i < heap->entryCount; i++) {
         struct ClassInfo *cl;
-        if(!(heap->entryList[i].status & MEM_STATUS_CLASS) || !heap->entryList[i].address) continue;
-        cl = (struct ClassInfo *)heap->entryList[i].address;
-        for(j = 0; j < cl->methodCount; j++) {
+        if(!(HeapEntryAt(heap, i)->status & MEM_STATUS_CLASS) || !HeapEntryAt(heap, i)->address) continue;
+        cl = (struct ClassInfo *)HeapEntryAt(heap, i)->address;
+        for(j = 0; cl->profile && j < cl->methodCount; j++) {
             struct MethodInfo *m = &cl->methods[j];
-            unsigned long key = vmProfNatives ? m->profTime : m->profCalls;
-            if(!m->profCalls) continue;
-            if(n == 40 && key <= (vmProfNatives ? top[39]->profTime : top[39]->profCalls)) continue;
-            k = (n < 40) ? n++ : 39;
-            while(k > 0 && (vmProfNatives ? top[k-1]->profTime : top[k-1]->profCalls) < key) { top[k] = top[k-1]; top_cl[k] = top_cl[k-1]; k--; }
+            unsigned long key = PROF_KEY(m);
+            if(!cl->profile[j].calls) continue;
+            if(n == PROF_TOP && key <= PROF_KEY(top[PROF_TOP - 1])) continue;
+            k = (n < PROF_TOP) ? n++ : PROF_TOP - 1;
+            while(k > 0 && PROF_KEY(top[k-1]) < key) { top[k] = top[k-1]; top_cl[k] = top_cl[k-1]; k--; }
             top[k] = m; top_cl[k] = cl;
         }
     }
     if(vmProfNatives) {
         Printf("Native methods by time (ms, calls; wall time, all tasks):\n");
         for(i = 0; i < n; i++)
-            Printf("  %6ld %6ld  %s.%s%s\n", (LONG)VmProfMs(top[i]->profTime), (LONG)top[i]->profCalls, (LONG)top_cl[i]->className, (LONG)top[i]->name, (LONG)top[i]->type);
+            Printf("  %6ld %6ld  %s.%s%s\n", (LONG)VmProfMs(MethodProfile(top[i])->time), (LONG)MethodProfile(top[i])->calls, (LONG)top_cl[i]->className, (LONG)top[i]->name, (LONG)top[i]->type);
         return;
     }
     Printf("Most called methods:\n");
     for(i = 0; i < n; i++)
-        Printf("  %8ld  %s.%s%s\n", (LONG)top[i]->profCalls, (LONG)top_cl[i]->className, (LONG)top[i]->name, (LONG)top[i]->type);
+        Printf("  %8ld  %s.%s%s\n", (LONG)MethodProfile(top[i])->calls, (LONG)top_cl[i]->className, (LONG)top[i]->name, (LONG)top[i]->type);
 }

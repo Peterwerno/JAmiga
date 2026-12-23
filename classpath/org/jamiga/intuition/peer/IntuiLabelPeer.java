@@ -27,7 +27,7 @@ public class IntuiLabelPeer extends IntuiControlPeer implements LabelPeer {
 
     public Dimension getPreferredSize() {
         String s = ((Label)component).getText();
-        return new Dimension((s == null ? 0 : IntuiFontMetrics.width(s)) + 8, IntuiFontMetrics.height() + 4);
+        return new Dimension((s == null ? 0 : fm.width(s)) + 8, fm.height() + 4);
     }
 
     public void setAlignment(int alignment) {

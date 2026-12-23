@@ -24,7 +24,7 @@ public class IntuiTextFieldPeer extends IntuiTextPeer implements TextFieldPeer {
     }
 
     public Dimension getPreferredSize(int columns) {
-        return new Dimension(columns * IntuiFontMetrics.width('n') + 2 * LEFT, IntuiFontMetrics.height() + 2 * TOP);
+        return new Dimension(columns * fm.width('n') + 2 * LEFT, fm.height() + 2 * TOP);
     }
 
     public Dimension getMinimumSize(int columns) {
@@ -108,11 +108,11 @@ public class IntuiTextFieldPeer extends IntuiTextPeer implements TextFieldPeer {
     private void drawText(IntuiWindowGfx g) {
         String s = shown();
         int w = getWidth() - 2 * LEFT, h = getHeight(), n = s.length();
-        int[] cw = IntuiFontMetrics.widths(s);
+        int[] cw = fm.widths(s);
         // The cursor (and the space after the last character) stays visible
         if(first > n) first = n;
         if(caret < first) first = caret;
-        int right = caret < n ? cw[caret] : IntuiFontMetrics.width(' ');
+        int right = caret < n ? cw[caret] : fm.width(' ');
         for(int i = first; i < caret; i++) right += cw[i];
         while(first < caret && right > w) right -= cw[first++];
         int end = first, tw = 0;
@@ -121,7 +121,7 @@ public class IntuiTextFieldPeer extends IntuiTextPeer implements TextFieldPeer {
             if(tw > w) break;
             end++;
         }
-        drawPiece(g, s.substring(first, end), first, LEFT, (h - IntuiFontMetrics.height()) / 2, true);
+        drawPiece(g, s.substring(first, end), first, LEFT, (h - fm.height()) / 2, true);
     }
 
     public synchronized int getIndexAtPoint(int x, int y) {
@@ -130,7 +130,7 @@ public class IntuiTextFieldPeer extends IntuiTextPeer implements TextFieldPeer {
         x -= LEFT;
         if(x < 0) return Math.max(0, i - 1);        // scrolls while marking
         while(i < s.length()) {
-            int cw = IntuiFontMetrics.width(s.charAt(i));
+            int cw = fm.width(s.charAt(i));
             if(x < cw) break;
             x -= cw;
             i++;
@@ -141,8 +141,8 @@ public class IntuiTextFieldPeer extends IntuiTextPeer implements TextFieldPeer {
     public synchronized Rectangle getCharacterBounds(int pos) {
         String s = shown();
         if(pos < first || pos >= s.length()) return null;
-        return new Rectangle(LEFT + IntuiFontMetrics.width(s.substring(first, pos)),
-                             (getHeight() - IntuiFontMetrics.height()) / 2,
-                             IntuiFontMetrics.width(s.charAt(pos)), IntuiFontMetrics.height());
+        return new Rectangle(LEFT + fm.width(s.substring(first, pos)),
+                             (getHeight() - fm.height()) / 2,
+                             fm.width(s.charAt(pos)), fm.height());
     }
 }
