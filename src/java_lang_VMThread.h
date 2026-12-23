@@ -44,6 +44,7 @@ void JAmiga_java_lang_VMThread_resume(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMThread_nativeSetPriority(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMThread_nativeStop(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMThread_currentThread(JNIEnv *env, struct MethodFrame *frame);
+void JAmiga_java_lang_VMThread_holdsLock(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMThread_yield(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMThread_interrupted(JNIEnv *env, struct MethodFrame *frame);

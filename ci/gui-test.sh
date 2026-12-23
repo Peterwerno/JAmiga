@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs HelloWorld, TestThreads, ci/SyncTest, ci/ObjectTest, ci/ImageTest and TestFrame in FS-UAE (built-in AROS ROM) under Xvfb
 # and takes screenshots. Expects src/java, build/libs
-# and classes.zip (from ci/classpath.sh with WITH_AWT=1). Results go to gui-out/.
+# and classes.zip, swing.zip (from ci/classpath.sh with WITH_AWT=1). Results go to gui-out/.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
@@ -10,7 +10,7 @@ mkdir -p "$OUT" "$WORK/dh0/Libs" "$WORK/dh0/S" "$WORK/dh0/out"
 cp "$ROOT/src/java" "$WORK/dh0/java"
 cp "$ROOT"/build/libs/*.library "$WORK/dh0/Libs/"
 # Classes from the stored ZIP (the VM default classpath, see src/zipfile.h)
-cp "$ROOT/classes.zip" "$WORK/dh0/classes.zip"
+cp "$ROOT/classes.zip" "$ROOT/swing.zip" "$WORK/dh0/"
 cp "$ROOT/ci/fs-uae/Startup-Sequence" "$WORK/dh0/S/"
 # Disk libraries and fonts from AROS (see ci/fetch-aros-libs.sh)
 [ -n "${AROS_FILES:-}" ] && cp -r "$AROS_FILES"/. "$WORK/dh0/"
@@ -18,7 +18,7 @@ chmod -R u+rwX,go+rX "$WORK/dh0"
 echo "Peter" > "$WORK/dh0/in.txt"
 # Several threads on the same locks: only possible here, vamos has no processes
 mkdir -p "$WORK/dh0/test"
-javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip" -d "$WORK/dh0/test" "$ROOT/ci/SyncTest.java" "$ROOT/ci/ObjectTest.java" "$ROOT/ci/ImageTest.java"
+javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/swing.zip" -d "$WORK/dh0/test" "$ROOT/ci/SyncTest.java" "$ROOT/ci/ObjectTest.java" "$ROOT/ci/ImageTest.java"
 mkdir -p "$WORK/dh0/bilder"
 cp "$ROOT"/examples/bilder/* "$WORK/dh0/bilder/"
 cp "$ROOT/ci/fs-uae/jamiga.fs-uae" "$WORK/"

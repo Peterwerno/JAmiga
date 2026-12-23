@@ -29,6 +29,14 @@ Dateiauswahl, ScrollPane und Popup-Menü:
                 Fenster und lässt sich scrollen. Über dem Rahmen zeigt die
                 rechte Maustaste das Menü "Projekt": Öffnen und Speichern.
 
+Swing und Graphics2D:
+  Adressen      Adressbuch mit Swing: Zeile anklicken, unten ändern,
+                "Ändern" übernimmt es. "Weiter" sucht in allen Feldern.
+                Im Menü "Projekt" stehen Öffnen und Speichern. Braucht
+                etwa 6 MB freien Speicher und beim Start etwas Geduld.
+  Uhr           eine Uhr mit Verlauf und gedrehten Zeigern; sie passt
+                sich der Größe des Fensters an
+
 Bilder und Zwischenablage:
   Bilder        zeigt die Bilder einer Schublade (GIF, PNG, JPEG, IFF) in
                 den Farben der Workbench. Unter der Liste stellst du die

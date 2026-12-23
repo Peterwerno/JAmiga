@@ -447,6 +447,7 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 		JamintFreeBitMaps();
 		JamintFreeClip();
 		JamintCloseAllFonts();
+		JamintFreePointers();
 		if(base->libBase.lib_Flags & LIBF_DELEXP) {
 			#if (JA_TARGETOS == JA_AMIGAOS4)
 			return LibExpunge(Self);
@@ -707,6 +708,27 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     },
     {
         "org/jamiga/intuition/RastPort",
+        "nativeSetXor",
+        "(II)V",
+        &Java_org_jamiga_intuition_RastPort_nativeSetXor,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeDrawStyled",
+        "(IIILjava/lang/String;II)V",
+        &Java_org_jamiga_intuition_RastPort_nativeDrawStyled,
+        0
+    },
+    {
+        "org/jamiga/intuition/Font",
+        "nativeGetStyle",
+        "(I)I",
+        &Java_org_jamiga_intuition_Font_nativeGetStyle,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
         "nativeSetFont",
         "(II)V",
         &Java_org_jamiga_intuition_RastPort_nativeSetFont,
@@ -885,9 +907,9 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     },
     {
         "org/jamiga/intuition/Font",
-        "nativeDefaultMetrics",
-        "([I)V",
-        &Java_org_jamiga_intuition_Font_nativeDefaultMetrics,
+        "nativeMetrics",
+        "(I[I)V",
+        &Java_org_jamiga_intuition_Font_nativeMetrics,
         0
     },
     {
@@ -957,6 +979,20 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     },
     {
         "org/jamiga/intuition/Window",
+        "nativeCreatePointer",
+        "([I)I",
+        &Java_org_jamiga_intuition_Window_nativeCreatePointer,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeSetPointer",
+        "(IIIII)V",
+        &Java_org_jamiga_intuition_Window_nativeSetPointer,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
         "nativeTrapRightButton",
         "(IZ)V",
         &Java_org_jamiga_intuition_Window_nativeTrapRightButton,
@@ -980,7 +1016,7 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     {
         "org/jamiga/intuition/BitMap",
         "nativeCreateOffscreen",
-        "(II)I",
+        "(IIZ)I",
         &Java_org_jamiga_intuition_BitMap_nativeCreateOffscreen,
         0
     },
@@ -994,7 +1030,7 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     {
         "org/jamiga/intuition/BitMap",
         "nativeRastPort",
-        "(I)I",
+        "(IZ)I",
         &Java_org_jamiga_intuition_BitMap_nativeRastPort,
         0
     },
@@ -1043,14 +1079,14 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     {
         "org/jamiga/intuition/BitMap",
         "nativeDraw",
-        "(IIIIIIII)V",
+        "(IIIIIIIIZ)V",
         &Java_org_jamiga_intuition_BitMap_nativeDraw,
         0
     },
     {
         "org/jamiga/intuition/BitMap",
         "nativeDrawScaled",
-        "(II[I)V",
+        "(II[IZ)V",
         &Java_org_jamiga_intuition_BitMap_nativeDrawScaled,
         0
     },

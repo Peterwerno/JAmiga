@@ -176,6 +176,7 @@ public class IntuiComponentPeer implements ComponentPeer {
     /** Colours that the program set for this component or one around it */
     protected void setColors(IntuiWindowGfx g) {
         boolean fg = false, bg = false;
+        g.setFont(component.getFont());
         for(Component c = component; c != null && !(fg && bg); c = c.getParent()) {
             if(!fg && c.isForegroundSet()) {
                 g.setColor(c.getForeground());
@@ -196,7 +197,7 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     public GraphicsConfiguration getGraphicsConfiguration() {
-        return null;    // COME BACK !!!!
+        return IntuiGraphicsEnvironment.get().getConfiguration();
     }
     
     public Point getLocationOnScreen() {
@@ -505,8 +506,10 @@ public class IntuiComponentPeer implements ComponentPeer {
         if(w != null) w.focus(component);
     }
     
+    /** Also for a lightweight component in this one, see Component.requestFocus() */
     public boolean requestFocus(Component source, boolean bool1, boolean bool2, long x) {
-        requestFocus();
+        IntuiWindowPeer w = windowPeer();
+        if(w != null) w.focus(source);
         return true;
     }
     
@@ -550,7 +553,17 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     public void setCursor(Cursor cursor) {
-        // COME BACK !!!!
+        // see IntuiWindowPeer.updateCursorImmediately()
+    }
+
+    /**
+     * The mouse wheel was turned over this component
+     *
+     * @param rows (int) how far to scroll, less than 0: up
+     * @return false if it does not scroll: its container may do it
+     */
+    protected boolean wheel(int rows) {
+        return false;
     }
     
     /**
@@ -576,7 +589,7 @@ public class IntuiComponentPeer implements ComponentPeer {
     volatile boolean mouseWanted, motionWanted;
     
     public void setFont(java.awt.Font font) {
-        // COME BACK !!!!
+        // drawn with it from now on, see setColors()
     }
     
     /**
@@ -606,7 +619,7 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     public void updateCursorImmediately() {
-        // COME BACK !!!!
+        // the window does it
     }
     
 }

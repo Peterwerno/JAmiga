@@ -177,7 +177,6 @@ public class IntuiToolkit extends ClasspathToolkit {
     }
     
     public String[] getFontList() {
-        // all drawn in the window's font for now
         return new String[] { "Dialog", "SansSerif", "Serif", "Monospaced", "DialogInput" };
     }
     
@@ -198,7 +197,7 @@ public class IntuiToolkit extends ClasspathToolkit {
     }
     
     public GraphicsEnvironment getLocalGraphicsEnvironment() {
-        throw new UnsupportedOperationException();  // COME BACK !!!!
+        return IntuiGraphicsEnvironment.get();
     }
     
     protected FontPeer getFontPeer(String name, int style) {
@@ -283,5 +282,29 @@ public class IntuiToolkit extends ClasspathToolkit {
     public void sync() {
         // COME BACK !!!!
     }
-    
+
+    /* ----- the mouse pointer, see IntuiCursor ----- */
+
+    public Cursor createCustomCursor(Image image, Point hotSpot, String name) {
+        return IntuiCursor.create(image, hotSpot, name);
+    }
+
+    /** For the listeners of the whole AWT all mouse events are posted */
+    public void addAWTEventListener(java.awt.event.AWTEventListener listener, long mask) {
+        super.addAWTEventListener(listener, mask);
+        if((mask & AWTEvent.MOUSE_EVENT_MASK) != 0) IntuiWindowPeer.allMouse = true;
+        if((mask & AWTEvent.MOUSE_MOTION_EVENT_MASK) != 0) IntuiWindowPeer.allMotion = true;
+    }
+
+    public void cursorUsed() {
+        IntuiWindowPeer.cursors = true;
+    }
+
+    public Dimension getBestCursorSize(int width, int height) {
+        return new Dimension(IntuiCursor.SIZE, IntuiCursor.SIZE);
+    }
+
+    public int getMaximumCursorColors() {
+        return 3;
+    }
 }

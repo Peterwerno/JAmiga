@@ -1,4 +1,5 @@
 import java.awt.*;
+import java.awt.geom.AffineTransform;
 import java.awt.image.*;
 import java.util.Hashtable;
 
@@ -118,6 +119,7 @@ public class ImageClassTest {
         anim.newPixels(1, 1, 2, 2, false);
         anim.setFullBufferUpdates(true);
         anim.newPixels(1, 1, 2, 2);
+        filters();
     }
 
     static Image image(final ImageProducer p) {
@@ -141,5 +143,38 @@ public class ImageClassTest {
             System.out.println("pixels " + x + " " + y + " " + w + " " + h + " " + Integer.toHexString(p[o]));
         }
         public void imageComplete(int s) { System.out.println("complete " + s); }
+    }
+
+    static void show(String name, BufferedImage b) {
+        StringBuffer s = new StringBuffer(name + ": " + b.getWidth() + "x" + b.getHeight());
+        for(int y = 0; y < b.getHeight(); y += 3)
+            for(int x = 0; x < b.getWidth(); x += 3) s.append(' ').append(Integer.toHexString(b.getRGB(x, y)));
+        System.out.println(s);
+    }
+
+    /** The filters for a BufferedImage */
+    static void filters() {
+        float[] k = { 0, .125f, 0, .125f, .25f, .25f, 0, .25f, 0 };
+        byte[] negative = new byte[256];
+        for(int i = 0; i < 256; i++) negative[i] = (byte)(255 - i);
+        BufferedImageOp[] ops = {
+            new ConvolveOp(new Kernel(3, 3, k)),
+            new ConvolveOp(new Kernel(3, 3, k), ConvolveOp.EDGE_NO_OP, null),
+            new RescaleOp(1.5f, 10, null),
+            new LookupOp(new ByteLookupTable(0, negative), null),
+            new AffineTransformOp(AffineTransform.getScaleInstance(2, 2), AffineTransformOp.TYPE_NEAREST_NEIGHBOR)
+        };
+        for(int type = BufferedImage.TYPE_INT_RGB; type <= BufferedImage.TYPE_INT_ARGB; type++) {
+            BufferedImage b = new BufferedImage(8, 8, type);
+            for(int i = 0; i < 64; i++) b.setRGB(i % 8, i / 8, i * 0x04000000 | i * 0x030201);
+            for(int i = type == BufferedImage.TYPE_INT_RGB ? 0 : 2; i < ops.length; i++)
+                show("op " + i + " type " + type, ops[i].filter(b, null));
+        }
+        int[] t = { BufferedImage.TYPE_3BYTE_BGR, BufferedImage.TYPE_4BYTE_ABGR, BufferedImage.TYPE_INT_BGR, BufferedImage.TYPE_USHORT_565_RGB };
+        for(int i = 0; i < t.length; i++) {
+            BufferedImage b = new BufferedImage(5, 5, t[i]);
+            for(int p = 0; p < 25; p++) b.setRGB(p % 5, p / 5, p % 2 == 0 ? 0xFFFF0000 : p % 3 == 0 ? 0xFF0000FF : 0xFFFFFFFF);
+            show("type " + t[i], b);
+        }
     }
 }

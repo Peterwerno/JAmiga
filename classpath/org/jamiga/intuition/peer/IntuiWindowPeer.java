@@ -279,6 +279,11 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             }
             
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY) != 0 && (code & 0x80) == 0) {
+                // The mouse wheel, as NewMouse and others send it
+                if(code >= 0x7A && code <= 0x7D) {
+                    mouseWheel((code & 1) == 0 ? -1 : 1, modifiers(qualifier), mouseX, mouseY);
+                    return;
+                }
                 // Keys without a character (VANILLAKEY has the others)
                 int vk = KeyEvent.VK_UNDEFINED;
                 switch(code) {
@@ -409,13 +414,13 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         /** Tells if somebody wants MOUSE_CLICKED, MOUSE_ENTERED and MOUSE_EXITED */
         private boolean wantsMouse(Component c) {
             Object p = c.getPeer();
-            return p instanceof IntuiComponentPeer && ((IntuiComponentPeer)p).mouseWanted;
+            return allMouse || p instanceof IntuiComponentPeer && ((IntuiComponentPeer)p).mouseWanted;
         }
         
         /** Tells if somebody wants MOUSE_MOVED and MOUSE_DRAGGED */
         private boolean wantsMotion(Component c) {
             Object p = c.getPeer();
-            return p instanceof IntuiComponentPeer && ((IntuiComponentPeer)p).motionWanted;
+            return allMotion || p instanceof IntuiComponentPeer && ((IntuiComponentPeer)p).motionWanted;
         }
         
         void mouseButton(int button, boolean down, int mods, int x, int y) {
@@ -458,6 +463,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             }
             c = find(x, y);
             if(menu != null) rightButton(c, x, y);
+            if(cursors) setPointer(inside(c, x, y));
             if(c != entered) {
                 long when = System.currentTimeMillis();
                 int hx = hitX, hy = hitY;
@@ -475,6 +481,45 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 postMouse(c, MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), mods, x, y, 0, false);
         }
         
+        /** The lightweight component at a place in the window, or c itself */
+        private Component inside(Component c, int x, int y) {
+            if(!(c instanceof Container)) return c;
+            Component in = ((Container)c).findComponentAt(x - hitX, y - hitY);
+            return in == null ? c : in;
+        }
+
+        /** Rows that one step of the wheel scrolls */
+        private static final int WHEEL = 3;
+
+        /**
+         * Tells the first component with a listener for the wheel, or one
+         * that can scroll, from the one under the mouse up to the window
+         */
+        private void mouseWheel(final int step, final int mods, final int x, final int y) {
+            Component over = find(x, y);
+            if(over == null) return;
+            final Component from = inside(over, x, y);
+            queue.postEvent(new InvocationEvent(component, new Runnable() {
+                public void run() {
+                    for(Component c = from; c != null; c = c.getParent()) {
+                        if(c.getMouseWheelListeners().length > 0) {
+                            int cx = x, cy = y;
+                            for(Component p = c; p != null && p != component; p = p.getParent()) {
+                                cx -= p.getX();
+                                cy -= p.getY();
+                            }
+                            c.dispatchEvent(new MouseWheelEvent(c, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), mods, cx, cy, 0,
+                                                                false, MouseWheelEvent.WHEEL_UNIT_SCROLL, WHEEL, step));
+                            return;
+                        }
+                        Object peer = c.getPeer();
+                        if(peer instanceof IntuiComponentPeer && ((IntuiComponentPeer)peer).wheel(step * WHEEL)) return;
+                        if(c == component) return;
+                    }
+                }
+            }));
+        }
+
         /** For which component the right mouse button was set last */
         private Component rightFor;
         private boolean trapped;
@@ -525,6 +570,29 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         }
     }
     
+    /** A component has a cursor of its own, see IntuiToolkit.cursorUsed() */
+    static volatile boolean cursors;
+    /** Events for all components are wanted, see IntuiToolkit.addAWTEventListener() */
+    static volatile boolean allMouse, allMotion;
+
+    /** Component.setCursor() calls this for each component in the window */
+    public void updateCursorImmediately() {
+        WindowPortListener l = listener;
+        if(l == null || win == null) return;
+        setPointer(l.pressedOn != null ? l.pressedOn : l.entered != null ? l.entered : component);
+    }
+
+    /** Shows the cursor that a component or the ones around it have */
+    private void setPointer(Component c) {
+        org.jamiga.intuition.Window w = win;
+        if(c == null || w == null) return;
+        Cursor cursor = c.getCursor();
+        IntuiCursor own = IntuiCursor.of(cursor);
+        if(own != null) own.set(w);
+        else w.setPointer(cursor.getType() == Cursor.WAIT_CURSOR ? org.jamiga.intuition.Window.POINTER_BUSY :
+                          org.jamiga.intuition.Window.POINTER_NORMAL, 0, 0, 0);
+    }
+
     /** Creates a new instance of IntuiWindowPeer */
     public IntuiWindowPeer(java.awt.Window component) {
         super(component);

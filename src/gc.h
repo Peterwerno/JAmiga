@@ -37,14 +37,20 @@
 #define JAMIGA_LEAVE_OS_MEM_MIN		(1024 * 1024)
 #define JAMIGA_MAX_GC_TRIES	5
 
-#define JAMIGA_INITIAL_ENTITY_SIZE      2048
-
-// Number of heap handles (one per object, class, string, ...). Each costs
-// 16 bytes up front, so 65536 handles take 1 MB. The original value was
-// 1000000 (16 MB), too much for a classic Amiga. Override with -D.
+// Most heap handles (one per object, class, string, ...) there can be. They
+// cost 16 bytes each and are allocated in segments of 32 KB as they are
+// needed. Before, the table took 1 MB up front, a third of the memory a
+// HelloWorld needed. Override with -D.
 #ifndef JAMIGA_HEAP_ENTRIES
 #define JAMIGA_HEAP_ENTRIES             65536
 #endif
+#define HEAP_SEG_SHIFT                  11
+#define HEAP_SEG_ENTRIES                (1 << HEAP_SEG_SHIFT)
+#define HEAP_SEG_BYTES                  (HEAP_SEG_ENTRIES * 16)
+#define HEAP_SEGMENTS                   (JAMIGA_HEAP_ENTRIES >> HEAP_SEG_SHIFT)
+// Finds the segment of an address, see IsEntry()
+#define HEAP_MAP_SIZE                   512
+#define HEAP_MAP_SLOT(address)          (((unsigned long)(address) / HEAP_SEG_BYTES) % HEAP_MAP_SIZE)
 #define JAMIGA_HEAP_GC_THRESHOLD        (JAMIGA_HEAP_ENTRIES / 4 * 3)
 
 #define MEM_OK		0
@@ -78,36 +84,26 @@ struct JavaHeapEntry {
 	int lockCount;		// (of a dead object: the next one, see FreeDead)
 };
 
-// This structure represents an entity in a java class, e.g. a method
-// or variable name.
-
-struct JavaEntity {
-    int id;
-    char *name;
-    char *type;
-};
-
-
 // This structure contains the Main Heap descriptor. It is placed at the
 // Beginning of the heap, the heap pointer actually points to this structure
 
 struct JavaHeapDescriptor {
 	int totalSize;
 	int remainingHeap;
-	struct JavaHeapEntry *entryList;
-	int entryCount;
-        int lastEntry;
-        int usedEntries;
-        int freeHead;       // first free handle (-1: none); a free entry keeps the next in its size field
+	struct JavaHeapEntry *segments[HEAP_SEGMENTS];	// each aligned to HEAP_SEG_BYTES
+	struct JavaHeapEntry *segmentMap[HEAP_MAP_SIZE];
+	void *segmentMemory[HEAP_SEGMENTS];		// as allocated, if not just the segment
+	int entryLimit;     // entries in the segments
+	int entryCount;     // entries that have been in use so far
+	int usedEntries;
+	struct JavaHeapEntry *freeHead;	// first free handle; a free entry keeps the next in its size field
         JNIEnv *env;
 	JAMIGALOCK lock;
-        struct JavaEntity *entitiesByID;
-        void **handleByID;
-        struct JavaEntity *entitiesByName;
-        void **handleByName;
         int entityCount;
-        int entitySize;
 };
+
+// The entry with a number from 0 to entryCount - 1
+#define HeapEntryAt(heap, i) (&(heap)->segments[(i) >> HEAP_SEG_SHIFT][(i) & (HEAP_SEG_ENTRIES - 1)])
 
 // A JAmiga Heap Handle
 typedef void **HEAPHANDLE;
@@ -141,6 +137,7 @@ void OSFreeAllMemory(void);
 extern int osMemEmergency;		// > 0: may use memory kept for the system
 void *ClassMemAlloc(int size);
 void *ClassMemAllocForbidden(int size);
+char *InternUtf8(const unsigned char *text, int length);
 void ClassMemFreeAll(void);
 
 // Methods to handle tasks/threads

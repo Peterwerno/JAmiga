@@ -23,6 +23,16 @@ public class RastPort {
     int areaBuffer = 0;
     /** The pen set in the RastPort, -1 if not known */
     private int currentPen = -1;
+
+    /**
+     * For a picture with transparent parts: draws the same into the plane
+     * that says which pixels are visible, else null
+     */
+    private RastPort mask;
+    /** Added to a pen: the pixels become transparent (pictures with a mask) */
+    public static final int TRANSPARENT = 0x100;
+    /** Something was drawn, see isChanged() */
+    private boolean changed;
     
     /**
      * Registers native library
@@ -41,6 +51,23 @@ public class RastPort {
         this.rastPortPtr = rastPortPtr;
         this.drawable = drawable;
         this.viewPort = drawable.getViewPort();
+    }
+
+    void setMask(RastPort mask) {
+        this.mask = mask;
+    }
+
+    public boolean hasMask() {
+        return mask != null;
+    }
+
+    /** Has something been drawn since setChanged(false)? */
+    public boolean isChanged() {
+        return changed;
+    }
+
+    public void setChanged(boolean changed) {
+        this.changed = changed;
     }
     
     /**
@@ -101,6 +128,7 @@ public class RastPort {
     public synchronized void move(int x, int y) {
         if(rastPortPtr == 0) return;
         nativeMove(rastPortPtr, x, y);
+        if(mask != null) mask.move(x, y);
     }
     
     /**
@@ -112,6 +140,8 @@ public class RastPort {
     public synchronized void draw(int x, int y) {
         if(rastPortPtr == 0) return;
         nativeDraw(rastPortPtr, x, y);
+        changed = true;
+        if(mask != null) mask.draw(x, y);
     }
     
     /**
@@ -126,6 +156,8 @@ public class RastPort {
         if(rastPortPtr == 0) return;
         nativeMove(rastPortPtr, x1, y1);
         nativeDraw(rastPortPtr, x2, y2);
+        changed = true;
+        if(mask != null) mask.line(x1, y1, x2, y2);
     }
     
     /**
@@ -151,6 +183,12 @@ public class RastPort {
         }
         
         nativeEraseRect(rastPortPtr, xmin, ymin, xmax, ymax);
+        changed = true;
+        if(mask != null) {
+            // pen 0 is a colour like the others
+            mask.rectFill(1, xmin, ymin, xmax, ymax);
+            currentPen = -1;
+        }
     }
     
     /**
@@ -176,6 +214,8 @@ public class RastPort {
         }
         
         nativeRectFill(rastPortPtr, xmin, ymin, xmax, ymax);
+        changed = true;
+        if(mask != null) mask.rectFill(xmin, ymin, xmax, ymax);
     }
     
     /**
@@ -189,6 +229,8 @@ public class RastPort {
     public synchronized void drawEllipse(int cx, int cy, int radx, int rady) {
         if(rastPortPtr == 0) return;
         nativeDrawEllipse(rastPortPtr, cx, cy, radx, rady);
+        changed = true;
+        if(mask != null) mask.drawEllipse(cx, cy, radx, rady);
     }
     
     /**
@@ -212,16 +254,16 @@ public class RastPort {
      */
     public synchronized void setPen(int pen) {
         if(rastPortPtr == 0 || pen == currentPen) return;
-        nativeSetColor(rastPortPtr, pen);
+        nativeSetColor(rastPortPtr, pen & 0xFF);
         currentPen = pen;
+        if(mask != null) mask.setPen((pen & TRANSPARENT) != 0 ? 0 : 1);
     }
 
     /** Draws a line with a pen */
     public synchronized void line(int pen, int x1, int y1, int x2, int y2) {
         if(rastPortPtr == 0) return;
         if(pen != currentPen) setPen(pen);
-        nativeMove(rastPortPtr, x1, y1);
-        nativeDraw(rastPortPtr, x2, y2);
+        line(x1, y1, x2, y2);
     }
 
     /** Fills a rectangle (corners included) with a pen */
@@ -242,11 +284,30 @@ public class RastPort {
     public synchronized void drawString(int pen, String text, int x, int y) {
         if(rastPortPtr == 0) return;
         if(pen != currentPen) setPen(pen);
-        nativeDrawString(rastPortPtr, text, x, y);
+        drawString(text, x, y);
     }
 
     /**
-     * Draws a control from a list of commands, all at once
+     * Draws a text in a font
+     *
+     * @param pen (int) the pen
+     * @param font (Font) an open font, null: the font of the window
+     * @param style (int) see DrawList.font()
+     * @param text (String)
+     * @param x (int) the left end of its baseline
+     * @param y (int)
+     */
+    public synchronized void drawString(int pen, Font font, int style, String text, int x, int y) {
+        if(rastPortPtr == 0) return;
+        if(pen != currentPen) setPen(pen);
+        nativeDrawStyled(rastPortPtr, font == null ? 0 : font.textFontPtr, style, text, x, y);
+        changed = true;
+        if(mask != null) mask.drawString(mask.currentPen, font, style, text, x, y);
+    }
+
+    /**
+     * Draws a control from a list of commands, all at once (not for
+     * pictures with a mask)
      *
      * @param list (DrawList) the commands
      */
@@ -254,11 +315,15 @@ public class RastPort {
         if(rastPortPtr == 0) return;
         nativePaint(rastPortPtr, list.list, list.commands, list.texts);
         currentPen = -1;
+        changed = true;
     }
 
     /** Draws a part of a picture */
     public synchronized void drawBitMap(BitMap b, int sx, int sy, int dx, int dy, int w, int h) {
-        if(rastPortPtr != 0) b.draw(rastPortPtr, sx, sy, dx, dy, w, h);
+        if(rastPortPtr == 0) return;
+        b.draw(rastPortPtr, sx, sy, dx, dy, w, h, false);
+        changed = true;
+        if(mask != null) b.draw(mask.rastPortPtr, sx, sy, dx, dy, w, h, true);
     }
 
     /**
@@ -269,12 +334,18 @@ public class RastPort {
      *                    width and height here, x1, y1, x2, y2 to clip to
      */
     public synchronized void drawBitMap(BitMap b, int[] box) {
-        if(rastPortPtr != 0) b.drawScaled(rastPortPtr, box);
+        if(rastPortPtr == 0) return;
+        b.drawScaled(rastPortPtr, box, false);
+        changed = true;
+        if(mask != null) b.drawScaled(mask.rastPortPtr, box, true);
     }
 
     /** Copies a rectangle to another place */
     public synchronized void copy(int x, int y, int w, int h, int toX, int toY) {
-        if(rastPortPtr != 0) nativeCopy(rastPortPtr, x, y, w, h, toX, toY);
+        if(rastPortPtr == 0) return;
+        nativeCopy(rastPortPtr, x, y, w, h, toX, toY);
+        changed = true;
+        if(mask != null) mask.copy(x, y, w, h, toX, toY);
     }
 
     /**
@@ -283,6 +354,18 @@ public class RastPort {
      */
     public synchronized void scroll(int dx, int dy, int xmin, int ymin, int xmax, int ymax) {
         if(rastPortPtr != 0) nativeScroll(rastPortPtr, dx, dy, xmin, ymin, xmax, ymax);
+        changed = true;
+    }
+
+    /**
+     * All that is drawn from now on turns these planes over: drawn a second
+     * time, it is gone again. The caller holds this object's monitor until
+     * it has set the bits to 0 again.
+     *
+     * @param planes (int) a bit for each plane, 0: normal drawing
+     */
+    public synchronized void setXor(int planes) {
+        if(rastPortPtr != 0) nativeSetXor(rastPortPtr, planes);
     }
 
     /**
@@ -291,12 +374,15 @@ public class RastPort {
      * thread draws with the wrong clipping.
      */
     public synchronized void setClip(int xmin, int ymin, int xmax, int ymax) {
-        if(rastPortPtr != 0 && xmax >= xmin && ymax >= ymin) nativeSetClip(rastPortPtr, xmin, ymin, xmax, ymax);
+        if(rastPortPtr == 0 || xmax < xmin || ymax < ymin) return;
+        nativeSetClip(rastPortPtr, xmin, ymin, xmax, ymax);
+        if(mask != null) mask.setClip(xmin, ymin, xmax, ymax);
     }
 
     /** Ends setClip() */
     public synchronized void clearClip() {
         if(rastPortPtr != 0) nativeSetClip(rastPortPtr, 0, 0, -1, -1);
+        if(mask != null) mask.clearClip();
     }
 
     /**
@@ -313,6 +399,8 @@ public class RastPort {
             nativeDraw(rastPortPtr, xPoints[i], yPoints[i]);
         }
         nativeDraw(rastPortPtr, xPoints[0], yPoints[0]);
+        changed = true;
+        if(mask != null) mask.drawPolygon(xPoints, yPoints, nPoints);
     }
     
     /**
@@ -325,6 +413,8 @@ public class RastPort {
         if(rastPortPtr == 0 || nPoints < 1) return;
         nativeMove(rastPortPtr, xy[0], xy[1]);
         if(nPoints > 1) nativePolyDraw(rastPortPtr, xy, nPoints);
+        changed = true;
+        if(mask != null) mask.polyDraw(xy, nPoints);
     }
     
     /**
@@ -337,6 +427,8 @@ public class RastPort {
     public synchronized void drawString(String text, int x, int y) {
         if(rastPortPtr == 0) return;
         nativeDrawString(rastPortPtr, text, x, y);
+        changed = true;
+        if(mask != null) mask.drawString(text, x, y);
     }
     
     /**
@@ -368,6 +460,7 @@ public class RastPort {
         if(areaBuffer != 0) nativeReleaseAreaBuffer(areaBuffer);
         areaBuffer = 0;
         this.rastPortPtr = 0;
+        if(mask != null) mask.close();
     }
     
     /**
@@ -383,6 +476,7 @@ public class RastPort {
         areaBuffer = nativeAreaInit(this.rastPortPtr, size);
         
         if(areaBuffer == 0) throw new AreaException("Cannot create area buffer");
+        if(mask != null) mask.areaInit(size);
     }
     
     /**
@@ -395,6 +489,7 @@ public class RastPort {
         if(rastPortPtr == 0) return;
         if(areaBuffer == 0) throw new AreaException("No buffer defined");
         nativeAreaMove(rastPortPtr, x, y);
+        if(mask != null) mask.areaMove(x, y);
     }
     
     /**
@@ -407,6 +502,7 @@ public class RastPort {
         if(rastPortPtr == 0) return;
         if(areaBuffer == 0) throw new AreaException("No buffer defined");
         nativeAreaDraw(rastPortPtr, x, y);
+        if(mask != null) mask.areaDraw(x, y);
     }
     
     /**
@@ -421,6 +517,7 @@ public class RastPort {
         if(rastPortPtr == 0) return;
         if(areaBuffer == 0) throw new AreaException("No buffer defined");
         nativeAreaEllipse(rastPortPtr, x, y, radX, radY);
+        if(mask != null) mask.areaEllipse(x, y, radX, radY);
     }
     
     /**
@@ -430,6 +527,8 @@ public class RastPort {
         if(rastPortPtr == 0) return;
         if(areaBuffer == 0) throw new AreaException("No buffer defined");
         nativeAreaEnd(rastPortPtr);
+        changed = true;
+        if(mask != null) mask.areaEnd();
         // The buffers are only needed for one area
         nativeReleaseAreaBuffer(areaBuffer);
         areaBuffer = 0;
@@ -536,6 +635,15 @@ public class RastPort {
      * @param textFontPtr (int)
      */
     protected static native void nativeSetFont(int rastPortPtr, int textFontPtr);
+
+    /** Draws with COMPLEMENT into these planes only, 0: normally again */
+    protected static native void nativeSetXor(int rastPortPtr, int planes);
+
+    /**
+     * Draws a text in another font (0: that of the window) and style; the
+     * RastPort has its own font again afterwards
+     */
+    protected static native void nativeDrawStyled(int rastPortPtr, int textFontPtr, int style, String text, int x, int y);
     
     /**
      * Returns the font that is currently selected

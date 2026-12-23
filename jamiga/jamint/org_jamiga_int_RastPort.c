@@ -248,7 +248,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDrawString(JNIEn
     if(!chars) return;
 
     // AWT draws only the letters, not a box behind them
-    SetDrMd(rp, JAM1);
+    SetDrMd(rp, JAM1 | (rp->DrawMode & COMPLEMENT));
     Move(rp, x, y);
     // Text() takes the Amiga's character set (ISO 8859-1), not UTF-8
     for(done = 0; done < length; done += n) {
@@ -259,6 +259,53 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDrawString(JNIEn
     }
 
     (*env)->ReleaseStringChars(env, text, chars);
+}
+
+/**
+ * This method draws a string in another font and style
+ *
+ * Class:   org_jamiga_int_RastPort
+ * Method:  nativeDrawStyled
+ * Type:    (IIILjava/lang/String;II)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the RastPort class
+ * @param rastPortPtr (jint) a pointer to the rastport
+ * @param textFontPtr (jint) the font, 0: the one that the rastport has
+ * @param style (jint) FSF_BOLD, FSF_ITALIC
+ * @param text (jstring)
+ * @param x (jint)
+ * @param y (jint)
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDrawStyled(JNIEnv *env, jclass clazz, jint rastPortPtr, jint textFontPtr, jint style, jstring text, jint x, jint y) {
+    struct RastPort *rp = (struct RastPort *)rastPortPtr;
+    struct TextFont *old;
+
+    if(!rp) return;
+    old = rp->Font;
+    if(textFontPtr) SetFont(rp, (struct TextFont *)textFontPtr);
+    SetSoftStyle(rp, style, FSF_BOLD | FSF_ITALIC);
+    Java_org_jamiga_intuition_RastPort_nativeDrawString(env, clazz, rastPortPtr, text, x, y);
+    SetSoftStyle(rp, 0, FSF_BOLD | FSF_ITALIC);
+    if(textFontPtr) SetFont(rp, old);
+}
+
+/**
+ * This method changes to drawing that turns bits over, and back
+ *
+ * Class:   org_jamiga_int_RastPort
+ * Method:  nativeSetXor
+ * Type:    (II)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the RastPort class
+ * @param rastPortPtr (jint) a pointer to the rastport
+ * @param planes (jint) the planes to change, 0: normal drawing
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeSetXor(JNIEnv *env, jclass clazz, jint rastPortPtr, jint planes) {
+    struct RastPort *rp = (struct RastPort *)rastPortPtr;
+    SetDrMd(rp, planes ? COMPLEMENT : JAM1);
+    SetWriteMask(rp, planes ? planes : 0xFF);
 }
 
 /**

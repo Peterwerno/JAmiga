@@ -304,6 +304,22 @@ void InitializeNativeInterface(JavaVM *vm, struct JNINativeInterface *env) {
     env->GetJavaVM = &J_GetJavaVM;
 }
 
+#define CLASSES_ZIP	"classes.zip"
+#define SWING_ZIP	"swing.zip"
+
+/*
+ * Swing's classes are in swing.zip, next to classes.zip. Only a program
+ * that uses Swing opens it: its index takes time to read and memory.
+ * Tells if a name (of a class or a resource) cannot be in a ZIP because of
+ * that.
+ */
+static int NotInZip(const char *zipName, const char *name) {
+	int len = strlen(zipName);
+	if(len < 9 || strcmp(zipName + len - 9, SWING_ZIP)) return 0;
+	return strncmp(name, "javax/swing/", 12) && strncmp(name, "javax/accessibility/", 20) &&
+	       strncmp(name, "gnu/javax/swing/", 16) && strncmp(name, "org/jamiga/swing/", 17);
+}
+
 /**
  * This method initializes a structure that keeps generic information for
  * the VM, such as classpath, settings, etc.
@@ -326,12 +342,25 @@ void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs) {
 	{
 		const char *sys = strstr(vmArgs->classpath, "classes.zip") ? ""
 			: FileExists("PROGDIR:classes.zip") ? "PROGDIR:classes.zip," : "classes.zip,";
-		h = RequestHeapMem(*vm, strlen(sys) + strlen(vmArgs->classpath)+1, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+		char *entry, *zip;
+		// Room for one more classes.zip entry, which becomes swing.zip
+		h = RequestHeapMem(*vm, 2 * (strlen(sys) + strlen(vmArgs->classpath)) + 2, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
 		if(!h) return;
 		fullPath = GetHeapAddress(*vm, h);
 		if(!fullPath) return;
 		strcpy(fullPath, sys);
 		strcat(fullPath, vmArgs->classpath);
+		// Swing is in a file of its own next to classes.zip
+		zip = strstr(fullPath, CLASSES_ZIP);
+		if(zip && (zip[11] == ',' || zip[11] == 0)) {
+			int len;
+			for(entry = zip; entry > fullPath && entry[-1] != ','; entry--) ;
+			len = (int)(zip - entry);	// the directory
+			memmove(zip + 11 + 1 + len + 9, zip + 11, strlen(zip + 11) + 1);
+			zip[11] = ',';
+			memcpy(zip + 12, entry, len);
+			memcpy(zip + 12 + len, SWING_ZIP, 9);
+		}
 	}
 	// Count the number of classpathes first:
 	buf = fullPath;
@@ -564,7 +593,7 @@ static void MarkAppClass(JNIEnv *env, jclass cls, const char *pathEntry) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo;
 
-	if(!cls || strstr(pathEntry, "classes.zip")) return;
+	if(!cls || strstr(pathEntry, CLASSES_ZIP) || strstr(pathEntry, SWING_ZIP)) return;
 	clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls);
 	if(clInfo) clInfo->status |= CLASS_STATUS_APPCLASS;
 }
@@ -603,6 +632,7 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 	for(i=0; i<vmInfo->classPathCount; i++) {
 		if(strstr(vmInfo->classPaths[i], ".jar") || strstr(vmInfo->classPaths[i], ".zip")) {
 			// In zipped file (stored entries only, see zipfile.h)
+			if(NotInZip(vmInfo->classPaths[i], name)) continue;
 			if(!vmInfo->zips || !vmInfo->zipState) continue;
 			if(vmInfo->zipState[i] == 0) {
 				PROF_ENTER(PROF_READ, profSave);
@@ -699,6 +729,7 @@ static int ReadResourceLocked(JNIEnv *env, const char *name, unsigned char *buf,
 	if(!*name || strlen(name) > 200) return -1;
 	for(i=0; i<vmInfo->classPathCount; i++) {
 		if(strstr(vmInfo->classPaths[i], ".jar") || strstr(vmInfo->classPaths[i], ".zip")) {
+			if(NotInZip(vmInfo->classPaths[i], name)) continue;
 			if(!vmInfo->zips || !vmInfo->zipState) continue;
 			if(vmInfo->zipState[i] == 0) {
 				vmInfo->zips[i] = ZipOpenIndex(vmInfo->classPaths[i]);

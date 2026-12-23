@@ -29,6 +29,7 @@ cp "$TMP"/Libs/*.library "$DEST/Libs/"
 for f in "$TMP"/Fonts/*; do
   if [ -d "$f" ] && [ "$(basename "$f")" != TrueType ]; then cp -r "$f" "$DEST/Fonts/"; fi
 done
+"$(dirname "$0")/font-contents.py" "$DEST/Fonts"
 cp "$TMP"/C/* "$DEST/C/"
 cp "$TMP"/Devs/* "$DEST/Devs/"
 # Files from the ISO are read-only; FS-UAE would map that to write-

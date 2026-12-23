@@ -163,8 +163,8 @@ void VmProfSampling(int on) {
 	heap = (struct JavaHeapDescriptor *)(*vm)->reserved0;
 	JAmigaLock(&heap->lock);
 	for(i = 0; i < heap->entryCount && n < SAMPLE_TASKS; i++) {
-		if(!(heap->entryList[i].status & MEM_STATUS_THREAD) || !heap->entryList[i].address) continue;
-		sampleThread[n] = (struct VMThread *)heap->entryList[i].address;
+		if(!(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) || !HeapEntryAt(heap, i)->address) continue;
+		sampleThread[n] = (struct VMThread *)HeapEntryAt(heap, i)->address;
 		sampleThreadTask[n] = sampleThread[n]->systemTask;
 		strncpy(sampleThreadName[n], sampleThreadTask[n] == profTask ? "main" : sampleThreadTask[n]->tc_Node.ln_Name, 27);
 		n++;
@@ -321,8 +321,8 @@ void VmProfNativeDone(struct MethodInfo *m, const char *cls, unsigned long start
 	unsigned long d;
 	if(!vmProfOn) return;
 	d = VmProfTicks() - startTicks;
-	m->profCalls++;
-	m->profTime += d;
+	MethodProfile(m)->calls++;
+	MethodProfile(m)->time += d;
 	if(profOut && d >= profFreq / 50)
 		FPrintf(profOut, "%6ld ms %s: native %s.%s %ld ms\n", (LONG)VmProfMs(startTicks - profStart), (LONG)ProfTaskName(),
 			(LONG)cls, (LONG)m->name, (LONG)VmProfMs(d));
@@ -384,15 +384,15 @@ void VmProfReportSamples(void *javaVM) {
 		Printf("lib %lx %s %lx\n", (ULONG)lib, (ULONG)lib->lib_Node.ln_Name, *(unsigned long *)((char *)lib - 28));
 	for(i = 0; i < n; i++) {
 		// (their names follow below)
-		if(samples[i].method) samples[i].method->profCalls = 1;
-		if(samples[i].caller) samples[i].caller->profCalls = 1;
+		if(samples[i].method) MethodProfile(samples[i].method)->calls = 1;
+		if(samples[i].caller) MethodProfile(samples[i].caller)->calls = 1;
 		Printf("s %lx %lx %lx %lx %lx\n", (ULONG)samples[i].task, samples[i].pc, samples[i].from, (ULONG)samples[i].method, (ULONG)samples[i].caller);
 	}
 	for(i = 0; i < heap->entryCount; i++) {
-		struct ClassInfo *cl = (struct ClassInfo *)heap->entryList[i].address;
-		if(!(heap->entryList[i].status & MEM_STATUS_CLASS) || !cl) continue;
-		for(j = 0; j < cl->methodCount; j++) {
-			if(cl->methods[j].profCalls) Printf("method %lx %s.%s%s\n", (ULONG)&cl->methods[j], (ULONG)cl->className, (ULONG)cl->methods[j].name, (ULONG)cl->methods[j].type);
+		struct ClassInfo *cl = (struct ClassInfo *)HeapEntryAt(heap, i)->address;
+		if(!(HeapEntryAt(heap, i)->status & MEM_STATUS_CLASS) || !cl) continue;
+		for(j = 0; cl->profile && j < cl->methodCount; j++) {
+			if(cl->profile[j].calls) Printf("method %lx %s.%s%s\n", (ULONG)&cl->methods[j], (ULONG)cl->className, (ULONG)cl->methods[j].name, (ULONG)cl->methods[j].type);
 		}
 	}
 	Printf("END\n");

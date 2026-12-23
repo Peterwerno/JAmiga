@@ -894,6 +894,40 @@ public class Window implements Drawable {
         if(this.windowPtr != 0) nativeTrapRightButton(this.windowPtr, trap);
     }
 
+    /**
+     * Makes a picture for the mouse pointer. It stays in memory until the
+     * program ends.
+     *
+     * @param rows (int[]) the bitplanes of each row, the first in the upper
+     *                     16 bits
+     * @return a pointer for setPointer(), 0 when out of memory
+     */
+    public static int createPointer(int[] rows) {
+        return nativeCreatePointer(rows);
+    }
+
+    /** What setPointer() has set: 0 the normal pointer, -1 the busy one */
+    private int pointer;
+    public static final int POINTER_NORMAL = 0, POINTER_BUSY = -1;
+
+    /**
+     * Sets the mouse pointer that is shown while this window is active
+     *
+     * @param pointer (int) POINTER_NORMAL, POINTER_BUSY or from createPointer()
+     * @param height (int) the number of rows
+     * @param x (int) the pixel that points
+     * @param y (int)
+     */
+    public synchronized void setPointer(int pointer, int height, int x, int y) {
+        if(windowPtr == 0 || pointer == this.pointer) return;
+        nativeSetPointer(windowPtr, pointer, height, x, y);
+        this.pointer = pointer;
+    }
+
+    protected static native int nativeCreatePointer(int[] rows);
+
+    protected native void nativeSetPointer(int windowPtr, int pointer, int height, int x, int y);
+
     protected native void nativeSharePort(int windowPtr, int otherPtr, int events);
 
     protected native void nativeUnsharePort(int windowPtr);

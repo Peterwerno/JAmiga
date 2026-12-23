@@ -48,9 +48,11 @@ For vamos: `pip3 install amitools greenlet machine68k`, then
 `vamos -- src/java -version`. To run HelloWorld, build the class library
 with `ci/classpath.sh classpath-0.12.tar.gz` (needs JDK 8, tarball from
 <https://ftp.gnu.org/gnu/classpath/>). It writes the classes to
-`classpath-build/` and, as one uncompressed ZIP, to `classes.zip`. The VM's
+`classpath-build/` and, as one uncompressed ZIP, to `classes.zip` (Swing to
+`swing.zip`, see below). The VM's
 default classpath is `classes.zip,classpath/` (relative to the current
-directory, or set the `CLASSPATH` variable). Use `classes.zip` on a real
+directory, or set the `CLASSPATH` variable); `swing.zip` next to
+`classes.zip` is opened when a program uses Swing. Use `classes.zip` on a real
 Amiga: the classic FFS allows only 30 characters per file name, and about
 230 class files have longer names. ZIP/JAR entries must be stored, not
 compressed (`zip -0`, `jar cf0M`). Then run:
@@ -64,7 +66,7 @@ vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs \
 
 **Ready-made hard disk:** `ci/make-hdf.sh jamiga.hdf /tmp/aros-files` builds a
 bootable FFS hard disk image (no RDB) with the VM, its libraries,
-`classes.zip` and the AROS disk libraries from `ci/fetch-aros-libs.sh`
+`classes.zip`, `swing.zip` and the AROS disk libraries from `ci/fetch-aros-libs.sh`
 (needs `pip3 install amitools`). Boot it with the free AROS kickstart
 (`aros-rom.bin` plus extension ROM `aros-ext.bin`), e.g. in vAmiga: ROMs under
 Virtual Machine > Roms, the image as hard drive under Peripherals, at least
@@ -83,7 +85,7 @@ For Intuition, AWT and anything multithreaded you need a real AmigaOS:
   hard drive folder (`hard_drive_1 = /path/to/JAmiga/build`); it shows up
   as a volume in Workbench.
 - **Install:** unpack the release archive (see below), no variables needed:
-  `java` finds `classes.zip` and the drawer `Libs` next to itself and gets
+  `java` finds `classes.zip`, `swing.zip` and the drawer `Libs` next to itself and gets
   a 64 KB stack on its own. (`build/Install` is from 0.0.5 and expects
   the old layout.)
 - JAmiga needs **GNU Classpath 0.12** compiled to `.class` files, see
@@ -98,7 +100,9 @@ without a screen and without Amiga Forever files:
   (`aros-rom.bin`, `aros-ext.bin`), the IEEE math and diskfont libraries,
   fonts and a few C: commands from the newest AROS nightly boot ISO.
 - `ci/classpath.sh` with `WITH_AWT=1` also builds `java.awt` and the
-  Intuition peers (about 1500 classes, 7.5 MB).
+  Intuition peers, and Swing (about 2600 classes, 5.6 MB as ZIPs). It
+  needs the source of GNU Classpath 0.92 for that, which
+  `ci/fetch-classpath.sh` puts next to that of 0.12.
 - `ci/gui-test.sh` builds a DH0: folder (VM, libraries, classes,
   `ci/fs-uae/Startup-Sequence`), boots an emulated A1200 with 8 MB fast
   RAM in FS-UAE under Xvfb, runs `HelloWorld`, `TestThreads` and
@@ -131,7 +135,7 @@ hosts.
 ## 4. Release archive for real Amigas
 
 `ci/make-release.sh <out-dir> classpath-0.12.tar.gz` packs
-`JAmiga-<version>-68k.lha` from `src/java`, `build/libs`, `classes.zip`
+`JAmiga-<version>-68k.lha` from `src/java`, `build/libs`, `classes.zip`, `swing.zip`
 (built with `WITH_AWT=1`) and `examples/jars/examples.jar`. The version
 comes from `config.h`; the guides (German and English) and the test run
 script `Testlauf` are in `release/`. Testers run `Execute Testlauf` and
@@ -140,7 +144,8 @@ send back `Testbericht.txt`. `jlha` writes level 2 headers, which
 
 Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 (4 MB with AWT). The GitHub release should also carry
-`classpath-0.12.tar.gz`, the source of most of `classes.zip`.
+`classpath-0.12.tar.gz` and `classpath-0.92.tar.gz`, the sources of most
+of `classes.zip` and `swing.zip`.
 
 ## Known state (December 2026)
 
@@ -206,8 +211,35 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   a thread that ends after three idle seconds; `getSource()` reads the file
   again. `java.awt.image` of Classpath 0.12 needed many corrections
   (`ci/classpath.sh`). Missing: further frames of animated GIFs, CMYK
-  JPEGs, `setXORMode`, `BufferedImage.createGraphics`. Screens of graphics
+  JPEGs. Screens of graphics
   cards are untested.
+- **Graphics2D** (`IntuiWindowGfx`, `Drawing2D`): shapes, thick and dashed
+  lines, gradients, textures, XOR, and coordinates that are moved, scaled
+  or turned, for text and pictures too. Lines and plain rectangles go to
+  the blitter as before; `Drawing2D` is made only when a program uses more.
+  The clip is always a rectangle. Missing: transparency other than on or
+  off, smooth edges, `GlyphVector` and `TextLayout`. A `BufferedImage`
+  (`ImageState`, `BufferedPicture`) has a bitmap in the colours of the
+  screen besides its pixels, and only one of them is brought up to date when
+  the other is asked for. Colours drawn with `createGraphics()` are
+  therefore those of the screen. `javax.imageio.ImageIO` reads what the AWT
+  reads and writes PNG.
+- **Fonts** (`Face`): the names and sizes of Java are mapped to the bitmap
+  fonts in `FONTS:`, bold and italic are made from the plain ones. Up to 13
+  points the font of the Workbench is used.
+- **Mouse pointers and wheel** (`IntuiCursor`, `IntuiWindowPeer`): all
+  predefined pointers and own ones; the wheel comes as raw keys 0x7A and
+  0x7B, as NewMouse and others send it.
+- **Swing** (`ci/swing.py`, `classpath/org/jamiga/swing`): javax.swing of
+  GNU Classpath 0.92, the last one written for Java 1.4, on top of the AWT
+  of 0.12, with a look and feel of its own that uses the colours and
+  borders of the Workbench. All drawing of one repaint is collected
+  (`Recorder`, `DrawList`) and done by `jamiga/jamint/drawlist.c` in one
+  go, so there is no second buffer. Its classes are in `swing.zip`: a
+  program without Swing does not open that file. `JEditorPane` does not show
+  HTML; labels, buttons and tooltips know the simple tags (`HtmlText`).
+  Needs about 4 MB of fast RAM, better 6. Try it with
+  `examples/Adressen.java`.
 - **Clipboard** (`IntuiClipboard`, `Clip`): text goes to unit 0 of
   clipboard.device as IFF FTXT, everything else stays inside of the
   program. Text fields know right Amiga or Ctrl with X, C, V and A.

@@ -29,8 +29,8 @@ public class IntuiCheckboxPeer extends IntuiControlPeer implements CheckboxPeer 
 
     public Dimension getPreferredSize() {
         String s = ((Checkbox)component).getLabel();
-        return new Dimension((isRadio() ? RADIO : BOX) + 10 + (s == null ? 0 : IntuiFontMetrics.width(s)),
-                             Math.max(IntuiFontMetrics.height(), 11) + 2);
+        return new Dimension((isRadio() ? RADIO : BOX) + 10 + (s == null ? 0 : fm.width(s)),
+                             Math.max(fm.height(), 11) + 2);
     }
 
     public void setCheckboxGroup(CheckboxGroup group) {

@@ -24,7 +24,7 @@ public class IntuiButtonPeer extends IntuiControlPeer implements ButtonPeer {
 
     public Dimension getPreferredSize() {
         String s = ((Button)component).getLabel();
-        return new Dimension((s == null ? 0 : IntuiFontMetrics.width(s)) + 20, IntuiFontMetrics.height() + 6);
+        return new Dimension((s == null ? 0 : fm.width(s)) + 20, fm.height() + 6);
     }
 
     public void setLabel(String label) {

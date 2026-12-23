@@ -220,7 +220,7 @@ struct MethodFrame *CreateNewFrame(JNIEnv *env, struct MethodInfo *methodInfo) {
     struct MethodFrame *retVal;
     int i;
 
-    if(vmProfMethods) methodInfo->profCalls++;
+    if(vmProfMethods) MethodProfile(methodInfo)->calls++;
 
     if(top && thrd->frameLimit - top >= size) {
         retVal = (struct MethodFrame *)top;

@@ -342,6 +342,26 @@ void JAmiga_java_lang_VMThread_currentThread(JNIEnv *env, struct MethodFrame *fr
 }
 
 /**
+ * Tells if the current thread holds the lock of an object
+ *
+ * Class:   java.lang.VMThread
+ * Method:  holdsLock
+ * Type:    (Ljava/lang/Object;)Z
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMThread_holdsLock(JNIEnv *env, struct MethodFrame *frame) {
+    struct ObjectInfo *objInfo = (struct ObjectInfo *)GetHeapAddress(*(JavaVM *)(*env)->reserved0, (HEAPHANDLE)frame->locals[0]);
+    unsigned long result = 0;
+
+    if(!objInfo) (*env)->ThrowNew(env, (*env)->FindClass(env, "java/lang/NullPointerException"), NULL);
+    else if(objInfo->lock.semaphore.ss_Owner == FindTask(NULL)) result = 1;
+    frame->stack[frame->stackPointer++] = result;
+}
+
+/**
  * "yields" the current thread to allow others to run
  *
  * Class:   java.lang.VMThread
@@ -405,6 +425,7 @@ void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
         SetSignal(0L, SIGBREAKF_CTRL_E);
         if(thrd) thrd->interrupted = JNI_FALSE;
         JaCheckExitRequest();   // main: System.exit() in another thread
+        JaEndThread(env);
         excCl = (*env)->FindClass(env, "java/lang/InterruptedException");
         if(excCl) (*env)->ThrowNew(env, excCl, "sleep interrupted");
     }

@@ -16,7 +16,7 @@ package org.jamiga.intuition;
 public final class DrawList {
     // The layout of the list, the same as in jamiga/jamint/drawlist.c
     private static final int HEAD = 11, COMMAND = 5;
-    private static final int FILL = 1, BEVEL = 2, TEXT = 3, LINE = 4, GHOST = 5, CLIP = 6, ORIGIN = 7;
+    private static final int FILL = 1, BEVEL = 2, TEXT = 3, LINE = 4, GHOST = 5, CLIP = 6, ORIGIN = 7, FONT = 8;
 
     /** Flags for text(): where it goes in its box, a line below it, and
      *  whether characters that do not fit are left out */
@@ -26,6 +26,9 @@ public final class DrawList {
     int commands;
     String[] texts = new String[16];
     private int size, strings;
+    /** What font() has set */
+    private Font font;
+    private int style;
 
     /**
      * Starts a new list
@@ -47,6 +50,8 @@ public final class DrawList {
         l[5] = y2;
         size = HEAD;
         commands = strings = 0;
+        font = null;
+        style = 0;
     }
 
     /**
@@ -118,6 +123,20 @@ public final class DrawList {
     /** Limits the commands that follow to a rectangle */
     public void clip(int x, int y, int width, int height) {
         add(CLIP, x, y, width, height);
+    }
+
+    /**
+     * The font for the texts that follow
+     *
+     * @param font (Font) an open font, null: the font of the window
+     * @param style (int) Font.FONT_STYLE_BOLD and FONT_STYLE_ITALIC, if the
+     *              letters are to be changed that way
+     */
+    public void font(Font font, int style) {
+        if(font == this.font && style == this.style) return;
+        this.font = font;
+        this.style = style;
+        add(FONT, font == null ? 0 : font.textFontPtr, style, 0, 0);
     }
 
     /** The commands that follow are relative to this place in the RastPort */

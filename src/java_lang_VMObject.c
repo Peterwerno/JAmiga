@@ -206,6 +206,11 @@ void JAmiga_java_lang_VMObject_wait(JNIEnv *env, struct MethodFrame *frame) {
 //    Printf(">>>>>Leaving wait on %lx process: %lx<<<<<\n", (int)obj, FindTask(NULL));
 
     if(result == LOCK_INTERRUPTED) {
+        if(jamigaStopping) {
+            // the others must be able to end, too
+            while(objInfo->lock.semaphore.ss_Owner == FindTask(NULL)) JAmigaUnlock(&(objInfo->lock));
+            JaEndThread(env);
+        }
 JA_DEBUGTRACE("java.lang.VMObject.exception.3\n");
         excCl = (*env)->FindClass(env, "java/lang/InterruptedException");
         methodID = (*env)->GetMethodID(env, excCl, "<init>", "()V");

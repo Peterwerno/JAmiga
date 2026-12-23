@@ -37,8 +37,8 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
     /* ----- size ----- */
 
     public Dimension getPreferredSize(int rows, int cols) {
-        return new Dimension(cols * IntuiFontMetrics.width('n') + 2 * LEFT + (vbar == null ? 0 : IntuiScroller.THICK_V),
-                             rows * IntuiFontMetrics.height() + 2 * TOP + (hbar == null ? 0 : IntuiScroller.THICK_H));
+        return new Dimension(cols * fm.width('n') + 2 * LEFT + (vbar == null ? 0 : IntuiScroller.THICK_V),
+                             rows * fm.height() + 2 * TOP + (hbar == null ? 0 : IntuiScroller.THICK_H));
     }
 
     public Dimension getMinimumSize(int rows, int cols) {
@@ -68,7 +68,7 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
     }
 
     private int rows() {
-        return Math.max(1, (frameHeight() - 2 * TOP) / IntuiFontMetrics.height());
+        return Math.max(1, (frameHeight() - 2 * TOP) / fm.height());
     }
 
     /* ----- lines ----- */
@@ -150,7 +150,7 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
     protected int vertical(int pos, int d) {
         int l = lineOf(pos), t = l + d;
         if(t < 0 || t >= lines) return pos;
-        int x = IntuiFontMetrics.width(text.substring(starts[l], pos));
+        int x = fm.width(text.substring(starts[l], pos));
         return indexIn(t, x);
     }
 
@@ -158,7 +158,7 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
     private int indexIn(int line, int x) {
         int i = starts[line], e = endOf(line);
         while(i < e) {
-            int cw = IntuiFontMetrics.width(text.charAt(i));
+            int cw = fm.width(text.charAt(i));
             if(x < cw) break;
             x -= cw;
             i++;
@@ -213,9 +213,9 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
         if(l < top) top = l;
         else if(l >= top + n) top = l - n + 1;
         if(hbar != null) {
-            int x = IntuiFontMetrics.width(text.substring(starts[l], caret)), w = laidOut;
+            int x = fm.width(text.substring(starts[l], caret)), w = laidOut;
             if(x < left) left = Math.max(0, x - w / 4);
-            else if(x + IntuiFontMetrics.width('n') > left + w) left = x + IntuiFontMetrics.width('n') - w + w / 4;
+            else if(x + fm.width('n') > left + w) left = x + fm.width('n') - w + w / 4;
         }
         if(!EventQueue.isDispatchThread()) {
             repaintAll();
@@ -296,7 +296,7 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
 
     /** Draws only the rows that have changed */
     protected synchronized void redraw() {
-        int n = rows(), th = IntuiFontMetrics.height();
+        int n = rows(), th = fm.height();
         checkLayout();
         if(shownStart.length != n || !component.isEnabled() || !EventQueue.isDispatchThread()) {
             super.redraw();
@@ -342,7 +342,7 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
         String s = text.substring(a, e);
         if(hbar != null) {
             // Only the characters in sight
-            int[] cw = IntuiFontMetrics.widths(s);
+            int[] cw = fm.widths(s);
             int i = 0, w = frameWidth() - 2 * LEFT;
             x = -left;
             while(i < cw.length && x + cw[i] <= 0) x += cw[i++];
@@ -351,7 +351,7 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
             s = s.substring(i, k);
             a += i;
         }
-        drawPiece(g, s, a, LEFT + x, TOP + row * IntuiFontMetrics.height(), shownMark[row] >= 0);
+        drawPiece(g, s, a, LEFT + x, TOP + row * fm.height(), shownMark[row] >= 0);
     }
 
     private void setBars() {
@@ -363,16 +363,16 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
         }
         if(hbar != null) {
             hbar.setBounds(0, h, w, IntuiScroller.THICK_H);
-            hbar.unit = IntuiFontMetrics.width('n');
+            hbar.unit = fm.width('n');
             hbar.block = Math.max(1, laidOut / 2);
-            hbar.setValues(left, laidOut, 0, Math.max(widest + IntuiFontMetrics.width('n'), left + laidOut));
+            hbar.setValues(left, laidOut, 0, Math.max(widest + fm.width('n'), left + laidOut));
         }
     }
 
     public synchronized int getIndexAtPoint(int x, int y) {
         checkLayout();
         // Above or below: the line outside, so that marking scrolls
-        int l = top + (y < TOP ? -1 : (y - TOP) / IntuiFontMetrics.height());
+        int l = top + (y < TOP ? -1 : (y - TOP) / fm.height());
         if(l > top + rows()) l = top + rows();
         if(l < 0) return 0;
         if(l >= lines) return text.length();
@@ -383,9 +383,9 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
         if(pos < 0 || pos >= text.length()) return null;
         checkLayout();
         int l = lineOf(pos);
-        return new Rectangle(LEFT - left + IntuiFontMetrics.width(text.substring(starts[l], pos)),
-                             TOP + (l - top) * IntuiFontMetrics.height(),
-                             IntuiFontMetrics.width(text.charAt(pos)), IntuiFontMetrics.height());
+        return new Rectangle(LEFT - left + fm.width(text.substring(starts[l], pos)),
+                             TOP + (l - top) * fm.height(),
+                             fm.width(text.charAt(pos)), fm.height());
     }
 
     /* ----- scroll bars ----- */
@@ -397,6 +397,16 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
         if(active == vbar) top = v;
         else left = v;
         redraw();
+    }
+
+    protected synchronized boolean wheel(int rows) {
+        if(vbar == null || active != null) return false;
+        int v = vbar.limit(top + rows);
+        if(v != top) {
+            top = v;
+            redraw();
+        }
+        return true;
     }
 
     protected synchronized void mousePressed(MouseEvent e) {

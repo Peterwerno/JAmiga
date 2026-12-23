@@ -36,12 +36,22 @@ public class BitMap implements Drawable {
      * @throws OutOfMemoryError
      */
     public BitMap(int width, int height, boolean offscreen) {
+        this(width, height, offscreen, false);
+    }
+
+    /**
+     * Makes an empty picture
+     *
+     * @param masked (boolean) an offscreen one that can have transparent
+     *                         parts; all of it is transparent at first
+     */
+    public BitMap(int width, int height, boolean offscreen, boolean masked) {
         this.width = width;
         this.height = height;
         bytes = (width + 15 >> 3) * height * depth();
         reserve(bytes);
         for(int i = 0; ptr == 0; i++) {
-            ptr = offscreen ? nativeCreateOffscreen(width, height) : nativeCreate(width, height);
+            ptr = offscreen ? nativeCreateOffscreen(width, height, masked) : nativeCreate(width, height);
             if(ptr != 0) break;
             // The garbage collector does not know how much memory pictures
             // take. It frees an object with a finalizer in its third round.
@@ -54,7 +64,8 @@ public class BitMap implements Drawable {
         }
         if(offscreen) {
             try {
-                rastPort = new RastPort(nativeRastPort(ptr), this);
+                rastPort = new RastPort(nativeRastPort(ptr, false), this);
+                if(masked) rastPort.setMask(new RastPort(nativeRastPort(ptr, true), this));
             }
             catch(IntuitionException e) {}
         }
@@ -196,26 +207,26 @@ public class BitMap implements Drawable {
 
     /* ----- called by RastPort ----- */
 
-    synchronized void draw(int rastPortPtr, int sx, int sy, int dx, int dy, int w, int h) {
-        if(ptr != 0) nativeDraw(ptr, rastPortPtr, sx, sy, dx, dy, w, h);
+    synchronized void draw(int rastPortPtr, int sx, int sy, int dx, int dy, int w, int h, boolean shape) {
+        if(ptr != 0) nativeDraw(ptr, rastPortPtr, sx, sy, dx, dy, w, h, shape);
     }
 
-    synchronized void drawScaled(int rastPortPtr, int[] box) {
-        if(ptr != 0) nativeDrawScaled(ptr, rastPortPtr, box);
+    synchronized void drawScaled(int rastPortPtr, int[] box, boolean shape) {
+        if(ptr != 0) nativeDrawScaled(ptr, rastPortPtr, box, shape);
     }
 
     private static native int nativeCreate(int width, int height);
-    private static native int nativeCreateOffscreen(int width, int height);
+    private static native int nativeCreateOffscreen(int width, int height, boolean masked);
     private static native void nativeFree(int ptr);
-    private static native int nativeRastPort(int ptr);
+    private static native int nativeRastPort(int ptr, boolean mask);
     private static native boolean nativeSize(byte[] data, int length, int[] size);
     private static native int nativeDecode(int ptr, byte[] data, int length, boolean smooth);
     private static native boolean nativeDecodePixels(byte[] data, int length, int[] pixels, int width, int height);
     private static native boolean nativeStart(int ptr, int width, int height, boolean smooth);
     private static native void nativeFinish(int ptr);
     private static native void nativePixels(int ptr, int x, int y, int w, int h, int[] colours, byte[] indices, int[] palette, int offset, int scan);
-    private static native void nativeDraw(int ptr, int rastPortPtr, int sx, int sy, int dx, int dy, int w, int h);
-    private static native void nativeDrawScaled(int ptr, int rastPortPtr, int[] box);
+    private static native void nativeDraw(int ptr, int rastPortPtr, int sx, int sy, int dx, int dy, int w, int h, boolean shape);
+    private static native void nativeDrawScaled(int ptr, int rastPortPtr, int[] box, boolean shape);
     private static native boolean nativeGetPixels(int ptr, int[] pixels);
     private static native int nativeScreenColours(int[] colours);
 }

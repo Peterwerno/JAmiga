@@ -3,7 +3,7 @@
 # such as vAmiga or FS-UAE with the free AROS kickstart (aros-rom.bin and
 # aros-ext.bin, see ci/fetch-aros-libs.sh). C: and the disk libraries come
 # from AROS too.
-# Expects src/java, build/libs and classes.zip (ci/classpath.sh).
+# Expects src/java, build/libs and classes.zip, swing.zip (ci/classpath.sh).
 # Usage: ci/make-hdf.sh <out.hdf> [<aros-files dir with C, Libs, Fonts>]
 # Needs xdftool (pip3 install amitools).
 set -eu
@@ -17,10 +17,11 @@ mkdir -p "$D/S" "$D/Libs" "$D/Fonts"
 cp "$ROOT/src/java" "$D/java"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
 cp "$ROOT/classes.zip" "$D/classes.zip"
+[ ! -f "$ROOT/swing.zip" ] || cp "$ROOT/swing.zip" "$D/swing.zip"
 # Example and test programs (ci/examples.sh), if built
 if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   mkdir -p "$D/Programs"
-  cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$ROOT"/examples/*.bild "$D/Programs/"
+  cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$D/Programs/"
   mkdir -p "$D/Programs/Galerie"
   cp "$ROOT"/examples/bilder/* "$D/Programs/Galerie/"
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/LIESMICH.txt" > "$D/Programs/LIESMICH"
@@ -41,6 +42,8 @@ MineSweeper -cp $P/examples.jar MineSweeper
 Bedienelemente -cp $P/examples.jar Bedienelemente
 Zeichenbrett -cp $P/examples.jar Zeichenbrett|$P/Haus.bild
 Bilder -cp $P/examples.jar Bilder|$P/Galerie/Landschaft.jpg
+Adressen -cp $P/examples.jar Adressen|$P/freunde.txt
+Uhr -cp $P/examples.jar Uhr
 Mandelbrot -cp $P/examples.jar Mandelbrot
 Schlange -cp $P/examples.jar Schlange
 Rechner -cp $P/examples.jar Rechner

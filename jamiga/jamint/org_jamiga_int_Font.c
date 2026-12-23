@@ -231,20 +231,21 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Font_nativeCloseFont(JNIEnv *en
 }
 
 /**
- * This method returns the sizes of the font that windows draw with (the
- * system's default font): height, baseline, then the width of each of the
+ * This method returns the sizes of a font (0: the one that windows draw
+ * with, the system's default font): height, baseline, then the width of each of the
  * 256 characters
  *
  * Class:   org_jamiga_int_Font
- * Method:  nativeDefaultMetrics
- * Type:    ([I)V
+ * Method:  nativeMetrics
+ * Type:    (I[I)V
  *
  * @param env (JNIEnv *) the environment
  * @param clazz (jclass) the Font class
+ * @param textFontPtr (jint) the font
  * @param sizes (jintArray) receives the 258 values
  */
-JNIEXPORT void JNICALL Java_org_jamiga_intuition_Font_nativeDefaultMetrics(JNIEnv *env, jclass clazz, jintArray sizes) {
-    struct TextFont *font = GfxBase->DefaultFont;
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Font_nativeMetrics(JNIEnv *env, jclass clazz, jint textFontPtr, jintArray sizes) {
+    struct TextFont *font = textFontPtr ? (struct TextFont *)textFontPtr : GfxBase->DefaultFont;
     struct RastPort rp;
     jint widths[64];
     int i, n;
@@ -262,4 +263,20 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Font_nativeDefaultMetrics(JNIEn
         }
         (*env)->SetIntArrayRegion(env, sizes, n + 2, 64, widths);
     }
+}
+
+/**
+ * This method returns the style bits of an open font
+ *
+ * Class:   org_jamiga_int_Font
+ * Method:  nativeGetStyle
+ * Type:    (I)I
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the Font class
+ * @param textFontPtr (jint) the font
+ * @return FSF_BOLD and the others
+ */
+JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Font_nativeGetStyle(JNIEnv *env, jclass clazz, jint textFontPtr) {
+    return textFontPtr ? ((struct TextFont *)textFontPtr)->tf_Style : 0;
 }

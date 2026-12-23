@@ -307,6 +307,39 @@ void Jop_PutField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
 }
 
 /**
+ * Looks for a static field: first in the class itself, then in its
+ * interfaces (constants), then in the superclass. The class that has it gets
+ * initialized.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clInfo (struct ClassInfo *) the class
+ * @param name (char *) the name of the field
+ * @param type (char *) its type
+ * @return the field or NULL
+ */
+static struct FieldInfo *FindStaticField(JNIEnv *env, struct ClassInfo *clInfo, char *name, char *type) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct FieldInfo *found;
+    int i;
+
+    for(;;) {
+        for(i=0; i<clInfo->classVarCount; i++)
+            if(!strcmp(clInfo->classVars[i].name, name) && !strcmp(clInfo->classVars[i].type, type)) return &(clInfo->classVars[i]);
+        for(i=0; i<clInfo->interfaceCount; i++) {
+            struct ClassInfo *inter = GetHeapAddress(*vm, clInfo->interfaces[i]);
+            found = FindStaticField(env, inter, name, type);
+            if(found) {
+                if(!(inter->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clInfo->interfaces[i]);
+                return found;
+            }
+        }
+        if(!clInfo->superClass) return NULL;
+        InitializeClass(env, clInfo->superClass);
+        clInfo = GetHeapAddress(*vm, clInfo->superClass);
+    }
+}
+
+/**
  * This method pushes a value from a static field onto the stack
  *
  * @param env (JNIEnv *) the environment
@@ -322,7 +355,6 @@ void Jop_GetStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
     struct ConstPoolNameAndTypeContent *nameAndTypeCP;
     struct FieldInfo *fieldRef;
     jclass clazz;
-    int i;
 
     if((fieldDesc <= 0) || (fieldDesc >= clInfo->constPoolCount) || (clInfo->constPool[fieldDesc].type != CONSTPOOL_TYPE_FIELDREF)) {
         JA_DEBUGTRACE("Interpreter.exception.7\n");
@@ -358,22 +390,10 @@ void Jop_GetStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
         // does not initialize (getfield, checkcast, ...), so check here.
         if(!(classCP->clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clazz);
         clInf = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-        while(!refCP->reference) {
-            for(i=0; i<clInf->classVarCount; i++) {
-                if(!strcmp(clInf->classVars[i].name, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content) &&
-                   !strcmp(clInf->classVars[i].type, (char *)clInfo->constPool[nameAndTypeCP->descriptorIndex].content)) {
-//                if(clInf->instanceVars[i].entityID == nameAndTypeCP->entityID) {
-                    refCP->reference = &(clInf->classVars[i]);
-                    break;
-                }
-            }
-            if(!refCP->reference) {
-                if(clInf->superClass) {
-                    InitializeClass(env, clInf->superClass);
-                    clInf = GetHeapAddress(*vm, clInf->superClass);
-                }
-                else break;
-            }
+        refCP->reference = FindStaticField(env, clInf, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content, (char *)clInfo->constPool[nameAndTypeCP->descriptorIndex].content);
+        if(!refCP->reference) {
+            RaiseException(env, "java/lang/NoSuchFieldError", NULL);
+            return;
         }
     }
     fieldRef = (struct FieldInfo *)refCP->reference;
@@ -422,7 +442,6 @@ void Jop_PutStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
     struct ConstPoolNameAndTypeContent *nameAndTypeCP;
     struct FieldInfo *fieldRef;
     jclass clazz;
-    int i;
 
     if((fieldDesc <= 0) || (fieldDesc >= clInfo->constPoolCount) || (clInfo->constPool[fieldDesc].type != CONSTPOOL_TYPE_FIELDREF)) {
         JA_DEBUGTRACE("Interpreter.exception.10\n");
@@ -458,22 +477,10 @@ void Jop_PutStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
         // does not initialize (getfield, checkcast, ...), so check here.
         if(!(classCP->clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clazz);
         clInf = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-        while(!refCP->reference) {
-            for(i=0; i<clInf->classVarCount; i++) {
-                if(!strcmp(clInf->classVars[i].name, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content) &&
-                   !strcmp(clInf->classVars[i].type, (char *)clInfo->constPool[nameAndTypeCP->descriptorIndex].content)) {
-//                if(clInf->instanceVars[i].entityID == nameAndTypeCP->entityID) {
-                    refCP->reference = &(clInf->classVars[i]);
-                    break;
-                }
-            }
-            if(!refCP->reference) {
-                if(clInf->superClass) {
-                    InitializeClass(env, clInf->superClass);
-                    clInf = GetHeapAddress(*vm, clInf->superClass);
-                }
-                else break;
-            }
+        refCP->reference = FindStaticField(env, clInf, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content, (char *)clInfo->constPool[nameAndTypeCP->descriptorIndex].content);
+        if(!refCP->reference) {
+            RaiseException(env, "java/lang/NoSuchFieldError", NULL);
+            return;
         }
     }
     fieldRef = (struct FieldInfo *)refCP->reference;
@@ -848,6 +855,54 @@ double Jop_Drem(JNIEnv *env, double value1, double value2) {
 	return fmod(value1, value2);
 }
 
+/* The methods found last by LookupVirtualMethod(). An entry is written under
+   Forbid(), so a reader only has to check that it did not change meanwhile. */
+#define METHOD_CACHE_SLOTS 512
+static struct {
+    struct ClassInfo *clazz;
+    int entityID;
+    struct MethodInfo *method;
+} methodCache[METHOD_CACHE_SLOTS];
+
+/**
+ * Looks for a method in a class and its superclasses.
+ *
+ * @param vm (JavaVM *) the VM
+ * @param clazz (struct ClassInfo *) the class of the object
+ * @param entityID (int) the number of the method's name and type
+ * @return the method or NULL
+ */
+static struct MethodInfo *LookupVirtualMethod(JavaVM *vm, struct ClassInfo *clazz, int entityID) {
+    int slot = (((unsigned long)clazz >> 3) ^ entityID) & (METHOD_CACHE_SLOTS - 1);
+    struct ClassInfo *search = clazz;
+    struct MethodInfo *found = methodCache[slot].method;
+    int min, max, pos;
+
+    if(methodCache[slot].clazz == clazz && methodCache[slot].entityID == entityID && methodCache[slot].method == found && found)
+        return found;
+
+    for(;;) {
+        min = 0;
+        max = search->methodCount - 1;
+        while(min <= max) {
+            pos = (min + max) >> 1;
+            if(search->methods[pos].entityID > entityID) max = pos - 1;
+            else if(search->methods[pos].entityID < entityID) min = pos + 1;
+            else {
+                found = &(search->methods[pos]);
+                Forbid();
+                methodCache[slot].clazz = clazz;
+                methodCache[slot].entityID = entityID;
+                methodCache[slot].method = found;
+                Permit();
+                return found;
+            }
+        }
+        if(!search->superClass) return NULL;
+        search = GetHeapAddress(*vm, search->superClass);
+    }
+}
+
 /**
  * This method obtains a method structure and creates a new frame
  * for its execution
@@ -951,43 +1006,11 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
     if(cpRef->cacheClass == (void *)objInf->clazz) newMethod = (struct MethodInfo *)cpRef->cacheMethod;
 
     // Find Virtual Method
-    if(!newMethod) do {
-//        Printf("Class object at: %lx (%s)\n", (int)objClInfo, objClInfo->className);
-        min = 0;
-        max = objClInfo->methodCount;
-        pos = max/2;
-
-        while (min <= max) {
-//            Printf("Position: %ld, min: %ld, max: %ld, entityID: %ld, search: %ld\n", pos, min, max, objClInfo->methods[pos].entityID, searchMethod->entityID);
-            if(objClInfo->methods[pos].entityID > searchMethod->entityID) {
-                max = pos;
-                pos = (min + max) / 2;
-            }
-            else if(objClInfo->methods[pos].entityID < searchMethod->entityID) {
-                min = pos+1;
-                pos = (min + max) / 2;
-            }
-            else {
-                newMethod = &(objClInfo->methods[pos]);
-//                Printf("Found !!!\n");
-                break;
-            }
-            if(min == max) break;
-        }
-
-        if(!newMethod) {
-            if(objClInfo->superClass) {
-                objClInfo = GetHeapAddress(*vm, objClInfo->superClass);
-            }
-            else {
-                Printf("NOT FOUND !!!!\n");
-        JA_DEBUGTRACE("Interpreter.exception.39\n");
-                RaiseException(env, "java/lang/NoSuchMethodError", NULL);
-                return NULL;
-            }
-        }
-
-    } while(!newMethod);
+    if(!newMethod) newMethod = LookupVirtualMethod(vm, objClInfo, searchMethod->entityID);
+    if(!newMethod) {
+        RaiseException(env, "java/lang/NoSuchMethodError", NULL);
+        return NULL;
+    }
 
     if(!cpRef->cacheClass) {
         Forbid();
@@ -1456,44 +1479,11 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
     newMethod = NULL;
 
     // Find Virtual Method
-    do {
-//        Printf("Looking in class: %s\n", objClInfo->className);
-//        Printf("Class object at: %lx (%s)\n", (int)objClInfo, objClInfo->className);
-        min = 0;
-        max = objClInfo->methodCount;
-        pos = max/2;
-
-        while (min <= max) {
-//            Printf("Position: %ld, min: %ld, max: %ld, entityID: %ld, search: %ld\n", pos, min, max, objClInfo->methods[pos].entityID, searchMethod->entityID);
-            if(objClInfo->methods[pos].entityID > searchMethod->entityID) {
-                max = pos;
-                pos = (min + max) / 2;
-            }
-            else if(objClInfo->methods[pos].entityID < searchMethod->entityID) {
-                min = pos+1;
-                pos = (min + max) / 2;
-            }
-            else {
-                newMethod = &(objClInfo->methods[pos]);
-//                Printf("Found: %s.%s%s, parameters: %ld !!!\n", objClInfo->className, newMethod->name, newMethod->type, newMethod->parameterCount);
-                break;
-            }
-            if(min == max) break;
-        }
-
-        if(!newMethod) {
-            if(objClInfo->superClass) {
-                objClInfo = GetHeapAddress(*vm, objClInfo->superClass);
-            }
-            else {
-                Printf("NOT FOUND !!!!\n");
-        JA_DEBUGTRACE("Interpreter.exception.63\n");
-                RaiseException(env, "java/lang/AbstractMethodError", NULL);
-                return NULL;
-            }
-        }
-
-    } while(!newMethod);
+    newMethod = LookupVirtualMethod(vm, objClInfo, searchMethod->entityID);
+    if(!newMethod) {
+        RaiseException(env, "java/lang/AbstractMethodError", NULL);
+        return NULL;
+    }
 
     // Create new method frame
     newFrame = CreateNewFrame(env, newMethod);
@@ -1686,6 +1676,13 @@ int Jop_CheckCast(JNIEnv *env, struct MethodInfo *method, int classIndex, jobjec
 		return 0;
 	}
 
+	// A class that nobody has loaded yet cannot have objects (its subclasses
+	// would have loaded it): not worth reading it from the disk. Swing asks
+	// for many classes that most programs never use.
+	if(!classCP->classHandle) {
+		const char *name = (const char *)clInf->constPool[classCP->nameIndex].content;
+		if(name[0] != '[' && !FindHeapClass(*vm, (char *)name, NULL)) return 0;
+	}
 	clazz = CachedClass(env, clInf, classCP);
 	if(!clazz) {
         JA_DEBUGTRACE("Interpreter.exception.74\n");
