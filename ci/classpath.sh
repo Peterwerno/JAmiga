@@ -29,7 +29,7 @@ set_cfg INIT_LOAD_LIBRARY true
 set_cfg HAVE_NATIVE_GET_PROXY_CLASS false
 set_cfg HAVE_NATIVE_GET_PROXY_DATA false
 set_cfg HAVE_NATIVE_GENERATE_PROXY_CLASS false
-set_cfg default_awt_peer_toolkit '"org.jamiga.intuition.peer.IntuiToolkit"'
+set_cfg default_awt_peer_toolkit '"de.jamiga.intuition.peer.IntuiToolkit"'
 set_cfg JAVA_LANG_SYSTEM_EXPLICIT_INITIALIZATION false
 grep -nE "^ *[A-Za-z]+ [A-Za-z_]+ *=" "$CFG"
 
@@ -192,7 +192,7 @@ PY
 #   new text invalidates the layout; MenuBar.getMenu() knows the help menu, which getMenuCount()
 #   counts; EventQueue.peekEvent(int) looped forever.
 # BufferedImage: createGraphics() draws into bitplanes of the toolkit, see
-# org.jamiga.intuition.peer.BufferedPicture. ImageState tells when they and
+# de.jamiga.intuition.peer.BufferedPicture. ImageState tells when they and
 # the pixels are to be copied to the other. The two missing types are added.
 python3 - "$CP/java/awt/image/BufferedImage.java" <<'PY'
 import sys
@@ -1996,7 +1996,7 @@ JAVA
 # loadClass() returned null (so Class.forName(name, init, null), e.g. in
 # ObjectInputStream, never found a class) and getResources() built file:
 # URLs, which threw an Error as there is no file: handler. Resources now
-# come from the class path as jres: URLs (org.jamiga.io.Resources), so
+# come from the class path as jres: URLs (de.jamiga.io.Resources), so
 # ResourceBundle, gnu.regexp and the locale data find their .properties.
 # Thread.holdsLock() called notify() and caught the exception. The AWT asks
 # with each event.
@@ -2017,7 +2017,7 @@ new, n = re.subn(r"(  static final Class loadClass\(String name, boolean resolve
                  r"\1    try\n      {\n        return VMClass.forName(name);\n      }\n    catch (ClassNotFoundException e)\n      {\n        return null;\n      }\n", s)
 assert n == 1
 new, n = re.subn(r"(  static Enumeration getResources\(String name\)\n  \{\n).*?\n    return v.elements\(\);\n",
-                 r"\1    Vector v = new Vector();\n    URL url = org.jamiga.io.Resources.find(name);\n    if (url != null)\n      v.add(url);\n    return v.elements();\n", new, flags=re.S)
+                 r"\1    Vector v = new Vector();\n    URL url = de.jamiga.io.Resources.find(name);\n    if (url != null)\n      v.add(url);\n    return v.elements();\n", new, flags=re.S)
 assert n == 1
 open(p, 'w', encoding='latin-1').write(new)
 PY2
@@ -2263,14 +2263,14 @@ if [ "${WITH_AWT:-0}" = 1 ]; then
   ROOTS="$ROOTS $(cd "$CP" && ls java/awt/*.java java/awt/event/*.java java/awt/datatransfer/*.java \
     java/awt/image/*Filter.java java/awt/image/*ImageSource.java java/awt/image/PixelGrabber.java \
     java/awt/image/*Op.java java/awt/image/*Table.java java/awt/geom/*.java java/awt/font/LineMetrics.java | sed "s|^|$CP/|")"
-  ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/intuition" -name "*.java") $(ls "$ROOT"/classpath/Test*.java)"
+  ROOTS="$ROOTS $(find "$ROOT/classpath/de/jamiga/intuition" -name "*.java") $(ls "$ROOT"/classpath/Test*.java)"
   # The own one, not the one with plug-ins
   rm "$CP/javax/imageio/ImageIO.java"
   ROOTS="$ROOTS $ROOT/classpath/javax/imageio/ImageIO.java"
   # Swing, with what is loaded by name
-  ROOTS="$ROOTS $(find "$CP/javax/swing" "$CP/javax/accessibility" "$CP/gnu/javax/swing" "$ROOT/classpath/org/jamiga/swing" -name "*.java")"
+  ROOTS="$ROOTS $(find "$CP/javax/swing" "$CP/javax/accessibility" "$CP/gnu/javax/swing" "$ROOT/classpath/de/jamiga/swing" -name "*.java")"
 fi
-ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/io" "$ROOT/classpath/org/jamiga/msg" -name "*.java") $ROOT/classpath/HelloWorld.java $ROOT/classpath/Bench.java"
+ROOTS="$ROOTS $(find "$ROOT/classpath/de/jamiga/io" "$ROOT/classpath/de/jamiga/msg" -name "*.java") $ROOT/classpath/HelloWorld.java $ROOT/classpath/Bench.java"
 # Loaded by name: resource URLs, locale data (ResourceBundle) for English
 # and German, gnu.regexp (java.util.regex, String.split)
 ROOTS="$ROOTS $ROOT/classpath/gnu/java/net/protocol/jres/Handler.java"
@@ -2301,7 +2301,7 @@ rm -f "$ROOT/classes.zip" "$ROOT/swing.zip"
 cat > "$WORK/mkzip.py" <<'PY'
 import os, struct, sys, zipfile
 root, dest, order_file = sys.argv[1], sys.argv[2], sys.argv[3]
-SWING = ("javax/swing/", "javax/accessibility/", "gnu/javax/swing/", "org/jamiga/swing/")
+SWING = ("javax/swing/", "javax/accessibility/", "gnu/javax/swing/", "de/jamiga/swing/")
 swing = os.path.basename(dest) == "swing.zip"
 names = []
 for d, _, files in os.walk(root):

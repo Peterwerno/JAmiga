@@ -4,7 +4,7 @@
  * Created on 21. Februar 2005, 22:28
  */
 
-import org.jamiga.msg.*;
+import de.jamiga.msg.*;
 
 /**
  *

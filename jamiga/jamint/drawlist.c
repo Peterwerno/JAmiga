@@ -50,7 +50,7 @@
 #include <proto/exec.h>
 
 #include "jni.h"
-#include "org_jamiga_int_RastPort.h"
+#include "de_jamiga_int_RastPort.h"
 
 extern struct SysBase *SysBase;
 extern struct IntuitionBase *IntuitionBase;
@@ -58,7 +58,7 @@ extern struct GfxBase *GfxBase;
 extern struct Library *LayersBase;
 
 /* The list: a head and commands of five ints each. The same numbers are
- * in org/jamiga/intuition/DrawList.java. */
+ * in de/jamiga/intuition/DrawList.java. */
 #define HEAD_ORIGIN_X	0	// the control in the RastPort
 #define HEAD_ORIGIN_Y	1
 #define HEAD_CLIP	2	// x1, y1, x2, y2 in the RastPort
@@ -468,7 +468,7 @@ static void Commands(JNIEnv *env, struct Canvas *c, const jint *list, int n, job
 /**
  * This method draws a control from a list of commands
  *
- * Class:   org_jamiga_int_RastPort
+ * Class:   de_jamiga_int_RastPort
  * Method:  nativePaint
  * Type:    (I[II[Ljava/lang/String;)V
  *
@@ -479,7 +479,7 @@ static void Commands(JNIEnv *env, struct Canvas *c, const jint *list, int n, job
  * @param n (jint) the number of commands
  * @param texts (jobjectArray) the strings for the CMD_TEXT commands
  */
-JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativePaint(JNIEnv *env, jclass clazz, jint rastPortPtr, jintArray list, jint n, jobjectArray texts) {
+JNIEXPORT void JNICALL Java_de_jamiga_intuition_RastPort_nativePaint(JNIEnv *env, jclass clazz, jint rastPortPtr, jintArray list, jint n, jobjectArray texts) {
     struct RastPort *rp = (struct RastPort *)rastPortPtr;
     struct Canvas c;
     struct BitMap bm;

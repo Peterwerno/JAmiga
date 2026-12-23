@@ -28,7 +28,7 @@ import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLStreamHandler;
 
-import org.jamiga.io.Resources;
+import de.jamiga.io.Resources;
 
 /** "jres:/name" URLs: resources on JAmiga's class path */
 public class Handler extends URLStreamHandler

@@ -4,7 +4,7 @@
  * Created on 27. Februar 2005, 15:54
  */
 
-import org.jamiga.intuition.*;
+import de.jamiga.intuition.*;
 
 /**
  *

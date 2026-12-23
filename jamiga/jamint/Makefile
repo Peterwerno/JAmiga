@@ -24,7 +24,7 @@
 
 #
 # MakeFile for jamint.library which contains native methods for the
-# org.jamiga.intuition package
+# de.jamiga.intuition package
 #
 
 CFLAGS = -O2 -c -Wall -I. -I../../include/ -I../../src/ -I../../ -I../../include/SDI/ -D __USE_INLINE__ -D __NOLIBBASE__
@@ -40,44 +40,44 @@ DDIR = ../../build/libs/
 LIBNAME = jamint.library
 
 # examplefuncsgcc.o
-$(DDIR)$(LIBNAME): jamint.o org_jamiga_int_Window.o org_jamiga_int_Screen.o org_jamiga_int_RastPort.o org_jamiga_int_ViewPort.o org_jamiga_int_Gadget.o org_jamiga_int_Menu.o org_jamiga_int_Font.o org_jamiga_int_FileReq.o org_jamiga_int_BitMap.o org_jamiga_int_Clip.o drawlist.o imgdecode.o math32.o
+$(DDIR)$(LIBNAME): jamint.o de_jamiga_int_Window.o de_jamiga_int_Screen.o de_jamiga_int_RastPort.o de_jamiga_int_ViewPort.o de_jamiga_int_Gadget.o de_jamiga_int_Menu.o de_jamiga_int_Font.o de_jamiga_int_FileReq.o de_jamiga_int_BitMap.o de_jamiga_int_Clip.o drawlist.o imgdecode.o math32.o
 	gcc $(LFLAGS) -o $@ *.o $(LIBFLAGS)
 	
 jamint.o: jamint.c jamint.h
 	gcc $(CFLAGS) -o $@ jamint.c
 
-org_jamiga_int_Window.o: org_jamiga_int_Window.c org_jamiga_int_Window.h
-	gcc $(CFLAGS) -o $@ org_jamiga_int_Window.c
+de_jamiga_int_Window.o: de_jamiga_int_Window.c de_jamiga_int_Window.h
+	gcc $(CFLAGS) -o $@ de_jamiga_int_Window.c
 
-org_jamiga_int_Screen.o: org_jamiga_int_Screen.c org_jamiga_int_Screen.h
-	gcc $(CFLAGS) -o $@ org_jamiga_int_Screen.c
+de_jamiga_int_Screen.o: de_jamiga_int_Screen.c de_jamiga_int_Screen.h
+	gcc $(CFLAGS) -o $@ de_jamiga_int_Screen.c
 
-org_jamiga_int_RastPort.o: org_jamiga_int_RastPort.c org_jamiga_int_RastPort.h
-	gcc $(CFLAGS) -o $@ org_jamiga_int_RastPort.c
+de_jamiga_int_RastPort.o: de_jamiga_int_RastPort.c de_jamiga_int_RastPort.h
+	gcc $(CFLAGS) -o $@ de_jamiga_int_RastPort.c
 
-org_jamiga_int_ViewPort.o: org_jamiga_int_ViewPort.c org_jamiga_int_ViewPort.h
-	gcc $(CFLAGS) -o $@ org_jamiga_int_ViewPort.c
+de_jamiga_int_ViewPort.o: de_jamiga_int_ViewPort.c de_jamiga_int_ViewPort.h
+	gcc $(CFLAGS) -o $@ de_jamiga_int_ViewPort.c
 
-org_jamiga_int_Gadget.o: org_jamiga_int_Gadget.c org_jamiga_int_Gadget.h
-	gcc $(CFLAGS) -o $@ org_jamiga_int_Gadget.c
+de_jamiga_int_Gadget.o: de_jamiga_int_Gadget.c de_jamiga_int_Gadget.h
+	gcc $(CFLAGS) -o $@ de_jamiga_int_Gadget.c
 
-org_jamiga_int_Menu.o: org_jamiga_int_Menu.c org_jamiga_int_Menu.h
-	gcc $(CFLAGS) -o $@ org_jamiga_int_Menu.c
+de_jamiga_int_Menu.o: de_jamiga_int_Menu.c de_jamiga_int_Menu.h
+	gcc $(CFLAGS) -o $@ de_jamiga_int_Menu.c
 
-org_jamiga_int_Font.o: org_jamiga_int_Font.c org_jamiga_int_Font.h
-	gcc $(CFLAGS) -o $@ org_jamiga_int_Font.c
+de_jamiga_int_Font.o: de_jamiga_int_Font.c de_jamiga_int_Font.h
+	gcc $(CFLAGS) -o $@ de_jamiga_int_Font.c
 
-org_jamiga_int_FileReq.o: org_jamiga_int_FileReq.c org_jamiga_int_FileReq.h
-	gcc $(CFLAGS) -o $@ org_jamiga_int_FileReq.c
+de_jamiga_int_FileReq.o: de_jamiga_int_FileReq.c de_jamiga_int_FileReq.h
+	gcc $(CFLAGS) -o $@ de_jamiga_int_FileReq.c
 
-drawlist.o: drawlist.c org_jamiga_int_RastPort.h
+drawlist.o: drawlist.c de_jamiga_int_RastPort.h
 	gcc $(CFLAGS) -o $@ drawlist.c
 
-org_jamiga_int_BitMap.o: org_jamiga_int_BitMap.c org_jamiga_int_BitMap.h imgdecode.h
-	gcc $(CFLAGS) -o $@ org_jamiga_int_BitMap.c
+de_jamiga_int_BitMap.o: de_jamiga_int_BitMap.c de_jamiga_int_BitMap.h imgdecode.h
+	gcc $(CFLAGS) -o $@ de_jamiga_int_BitMap.c
 
-org_jamiga_int_Clip.o: org_jamiga_int_Clip.c org_jamiga_int_Clip.h jamint.h
-	gcc $(CFLAGS) -o $@ org_jamiga_int_Clip.c
+de_jamiga_int_Clip.o: de_jamiga_int_Clip.c de_jamiga_int_Clip.h jamint.h
+	gcc $(CFLAGS) -o $@ de_jamiga_int_Clip.c
 
 imgdecode.o: imgdecode.c imgdecode.h
 	gcc $(CFLAGS) -o $@ imgdecode.c

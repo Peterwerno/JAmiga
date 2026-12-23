@@ -317,7 +317,7 @@ static int NotInZip(const char *zipName, const char *name) {
 	int len = strlen(zipName);
 	if(len < 9 || strcmp(zipName + len - 9, SWING_ZIP)) return 0;
 	return strncmp(name, "javax/swing/", 12) && strncmp(name, "javax/accessibility/", 20) &&
-	       strncmp(name, "gnu/javax/swing/", 16) && strncmp(name, "org/jamiga/swing/", 17);
+	       strncmp(name, "gnu/javax/swing/", 16) && strncmp(name, "de/jamiga/swing/", 16);
 }
 
 /**
@@ -759,7 +759,7 @@ static int ReadResourceLocked(JNIEnv *env, const char *name, unsigned char *buf,
 
 /*
  * Returns the bytes of a resource on the class path as a new byte[], or
- * NULL if there is none (see org.jamiga.io.Resources).
+ * NULL if there is none (see de.jamiga.io.Resources).
  */
 jbyteArray JaReadResource(JNIEnv *env, const char *name) {
 	jbyteArray arr;

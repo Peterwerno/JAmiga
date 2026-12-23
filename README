@@ -57,7 +57,7 @@ HAVE_NATIVE_GET_PROXY_DATA = false
 
 HAVE_NATIVE_GENERATE_PROXY_CLASS = false
 
-default_awt_peer_toolkit = "org.jamiga.intuition.peer.IntuiToolkit"
+default_awt_peer_toolkit = "de.jamiga.intuition.peer.IntuiToolkit"
 
 JAVA_LANG_SYSTEM_EXPLICIT_INITIALIZATION = false
 
@@ -66,7 +66,7 @@ JAVA_LANG_SYSTEM_EXPLICIT_INITIALIZATION = false
 
 1.3 Combining GNU Classpath and JAmiga Classpath
 
-JAmiga comes with a couple of classes in the "classpath/org/jamiga" folder.
+JAmiga comes with a couple of classes in the "classpath/de/jamiga" folder.
 Please make sure you also compile them into the same directory as the
 GNU classpath. There currently is no make file available, so you'll need
 to do that manually.

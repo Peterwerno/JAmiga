@@ -5,7 +5,7 @@
  * IDCMP port, as the mouse and the keyboard would. A time is what passes
  * from the message until the program has handled the event, all threads
  * included. In the end it times the garbage collector.
- * Usage: java -cp eventtest/ org.jamiga.intuition.peer.EventTest <file> [part [cold]]
+ * Usage: java -cp eventtest/ de.jamiga.intuition.peer.EventTest <file> [part [cold]]
  * Parts: button, checkbox, key, move, still (moves without a listener), gc
  * With JAMIGAPROF=samples only the parts named "warm", the moves
  * without a listener and the garbage are sampled; with "cold" events 2 to 11
@@ -14,18 +14,18 @@
  * Peter Werno <pwerno@gmx.de>, LGPL 2.1 or later
  */
 
-package org.jamiga.intuition.peer;
+package de.jamiga.intuition.peer;
 
 import java.awt.*;
 import java.awt.event.*;
 import java.io.*;
 import java.util.*;
-import org.jamiga.msg.*;
+import de.jamiga.msg.*;
 
 public class EventTest implements ActionListener, MouseMotionListener, TextListener, ItemListener {
-    static final int BUTTONS = org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS;
-    static final int MOVE = org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE;
-    static final int KEY = org.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY;
+    static final int BUTTONS = de.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS;
+    static final int MOVE = de.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE;
+    static final int KEY = de.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY;
 
     static PrintWriter out;
     static String part;

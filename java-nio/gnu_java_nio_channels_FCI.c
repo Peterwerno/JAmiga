@@ -120,7 +120,7 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_init(JNIEnv *e
     BPTR outStream = 0;
     BPTR inStream = 0;
 
-    clazz_fc = (*env)->FindClass(env, "org/jamiga/io/IOInfo");
+    clazz_fc = (*env)->FindClass(env, "de/jamiga/io/IOInfo");
     field = (*env)->GetStaticFieldID(env, clazz_fc, "STDOUT", "I");
     if(field) outStream = (BPTR)(*env)->GetStaticIntField(env, clazz_fc, field);
     field = (*env)->GetStaticFieldID(env, clazz_fc, "STDIN", "I");
@@ -561,7 +561,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.21\n");
  */
 JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_implCloseChannel(JNIEnv *env, jobject obj) {
     BPTR file = (BPTR)get_native_fd(env, obj);
-    jclass cls = (*env)->FindClass(env, "org/jamiga/io/IOInfo");
+    jclass cls = (*env)->FindClass(env, "de/jamiga/io/IOInfo");
     jfieldID field = (*env)->GetStaticFieldID(env, cls, "STDIN", "I");
     BPTR stdio = (BPTR)((*env)->GetStaticIntField(env, cls, field));
 

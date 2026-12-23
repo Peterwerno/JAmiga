@@ -10,7 +10,7 @@ import java.awt.image.*;
 import java.io.*;
 import java.net.URL;
 import java.util.zip.*;
-import org.jamiga.intuition.BitMap;
+import de.jamiga.intuition.BitMap;
 
 /**
  * Reads pictures (GIF, PNG, JPEG, IFF ILBM) into a BufferedImage, with the

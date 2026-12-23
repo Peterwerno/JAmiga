@@ -1,0 +1,232 @@
+/*
+ * BitMap.java
+ *
+ * Peter Werno <pwerno@gmx.de>, LGPL 2.1 or later
+ */
+
+package de.jamiga.intuition;
+
+/**
+ * A picture in the colours of the Workbench screen, for java.awt.Image: from
+ * a file, from the pixels of a Java program, or one to draw into
+ * ("offscreen"). See jamiga/jamint/de_jamiga_int_BitMap.c.
+ */
+public class BitMap implements Drawable {
+    /** Pointer to the native structure, 0 after close() */
+    private int ptr;
+    private final int width, height;
+    /** Only when offscreen */
+    private RastPort rastPort;
+    /** The memory it takes, about */
+    private int bytes;
+
+    /** Results of decode() */
+    public static final int OK = 1, ERROR = 0, NO_MEMORY = 3;
+
+    static {
+        System.loadLibrary("jamint");
+    }
+
+    /**
+     * Makes an empty picture
+     *
+     * @param width (int)
+     * @param height (int)
+     * @param offscreen (boolean) a program can draw into it
+     * @throws OutOfMemoryError
+     */
+    public BitMap(int width, int height, boolean offscreen) {
+        this(width, height, offscreen, false);
+    }
+
+    /**
+     * Makes an empty picture
+     *
+     * @param masked (boolean) an offscreen one that can have transparent
+     *                         parts; all of it is transparent at first
+     */
+    public BitMap(int width, int height, boolean offscreen, boolean masked) {
+        this.width = width;
+        this.height = height;
+        bytes = (width + 15 >> 3) * height * depth();
+        reserve(bytes);
+        for(int i = 0; ptr == 0; i++) {
+            ptr = offscreen ? nativeCreateOffscreen(width, height, masked) : nativeCreate(width, height);
+            if(ptr != 0) break;
+            // The garbage collector does not know how much memory pictures
+            // take. It frees an object with a finalizer in its third round.
+            if(i == 3) {
+                release();
+                throw new OutOfMemoryError("Image " + width + " x " + height);
+            }
+            System.gc();
+            System.runFinalization();
+        }
+        if(offscreen) {
+            try {
+                rastPort = new RastPort(nativeRastPort(ptr, false), this);
+                if(masked) rastPort.setMask(new RastPort(nativeRastPort(ptr, true), this));
+            }
+            catch(IntuitionException e) {}
+        }
+    }
+
+    /** What pictures have taken since the last collection */
+    private static int taken;
+    private static final int LIMIT = 256 * 1024;
+
+    private static void reserve(int n) {
+        synchronized(BitMap.class) {
+            taken += n;
+            if(taken < LIMIT) return;
+            taken = 0;
+        }
+        System.gc();
+    }
+
+    private void release() {
+        synchronized(BitMap.class) {
+            if(taken > bytes) taken -= bytes;
+            else taken = 0;
+        }
+        bytes = 0;
+    }
+
+    /** Frees the memory. Nothing is drawn after that. */
+    public void close() {
+        if(rastPort != null) rastPort.close();
+        synchronized(this) {
+            if(ptr == 0) return;
+            nativeFree(ptr);
+            ptr = 0;
+            release();
+        }
+    }
+
+    protected void finalize() throws Throwable {
+        super.finalize();
+        close();
+    }
+
+    public int getWidth() {
+        return width;
+    }
+
+    public int getHeight() {
+        return height;
+    }
+
+    /** For drawing into it, null when it is not offscreen */
+    public RastPort getRastPort() {
+        return rastPort;
+    }
+
+    public ViewPort getViewPort() {
+        return Screen.workbenchScreen.getViewPort();
+    }
+
+    /* ----- filling it ----- */
+
+    /**
+     * Finds out the size of a picture file (GIF, PNG, JPEG, IFF ILBM)
+     *
+     * @param data (byte[]) the file
+     * @param length (int) its length
+     * @return width and height, null when it is something else
+     */
+    public static int[] size(byte[] data, int length) {
+        int[] size = new int[2];
+        return nativeSize(data, length, size) ? size : null;
+    }
+
+    /**
+     * Loads a file, scaled to the size of this picture
+     *
+     * @param smooth (boolean) take mean values when it gets smaller
+     * @return OK, ERROR or NO_MEMORY
+     */
+    public synchronized int decode(byte[] data, int length, boolean smooth) {
+        return ptr == 0 ? ERROR : nativeDecode(ptr, data, length, smooth);
+    }
+
+    /** The colours of a file (0xAARRGGBB), null when it is damaged */
+    public static int[] decodePixels(byte[] data, int length, int width, int height) {
+        int[] pixels = new int[width * height];
+        return nativeDecodePixels(data, length, pixels, width, height) ? pixels : null;
+    }
+
+    /**
+     * Prepares for setPixels()
+     *
+     * @param width (int) the size of the pixels that will come: they are
+     * @param height (int) scaled to the size of this picture
+     */
+    public synchronized boolean start(int width, int height, boolean smooth) {
+        return ptr != 0 && nativeStart(ptr, width, height, smooth);
+    }
+
+    public synchronized void setPixels(int x, int y, int w, int h, int[] colours, int offset, int scan) {
+        if(ptr != 0) nativePixels(ptr, x, y, w, h, colours, null, null, offset, scan);
+    }
+
+    public synchronized void setPixels(int x, int y, int w, int h, byte[] indices, int[] palette, int offset, int scan) {
+        if(ptr != 0) nativePixels(ptr, x, y, w, h, null, indices, palette, offset, scan);
+    }
+
+    /** All pixels are there */
+    public synchronized void finish() {
+        if(ptr != 0) nativeFinish(ptr);
+    }
+
+    /* ----- reading it ----- */
+
+    /** The colours as they are on the screen, null: no memory */
+    public synchronized int[] getPixels() {
+        if(ptr == 0) return null;
+        int[] pixels = new int[width * height];
+        return nativeGetPixels(ptr, pixels) ? pixels : null;
+    }
+
+    private static int depth;
+
+    /** The number of bitplanes of the Workbench screen */
+    public static int depth() {
+        if(depth == 0) depth = Math.max(1, getScreenColours(new int[256]));
+        return depth;
+    }
+
+    /**
+     * Returns the colours of the Workbench screen
+     *
+     * @param colours (int[]) receives up to 256 colours
+     * @return the number of bitplanes
+     */
+    public static int getScreenColours(int[] colours) {
+        return nativeScreenColours(colours);
+    }
+
+    /* ----- called by RastPort ----- */
+
+    synchronized void draw(int rastPortPtr, int sx, int sy, int dx, int dy, int w, int h, boolean shape) {
+        if(ptr != 0) nativeDraw(ptr, rastPortPtr, sx, sy, dx, dy, w, h, shape);
+    }
+
+    synchronized void drawScaled(int rastPortPtr, int[] box, boolean shape) {
+        if(ptr != 0) nativeDrawScaled(ptr, rastPortPtr, box, shape);
+    }
+
+    private static native int nativeCreate(int width, int height);
+    private static native int nativeCreateOffscreen(int width, int height, boolean masked);
+    private static native void nativeFree(int ptr);
+    private static native int nativeRastPort(int ptr, boolean mask);
+    private static native boolean nativeSize(byte[] data, int length, int[] size);
+    private static native int nativeDecode(int ptr, byte[] data, int length, boolean smooth);
+    private static native boolean nativeDecodePixels(byte[] data, int length, int[] pixels, int width, int height);
+    private static native boolean nativeStart(int ptr, int width, int height, boolean smooth);
+    private static native void nativeFinish(int ptr);
+    private static native void nativePixels(int ptr, int x, int y, int w, int h, int[] colours, byte[] indices, int[] palette, int offset, int scan);
+    private static native void nativeDraw(int ptr, int rastPortPtr, int sx, int sy, int dx, int dy, int w, int h, boolean shape);
+    private static native void nativeDrawScaled(int ptr, int rastPortPtr, int[] box, boolean shape);
+    private static native boolean nativeGetPixels(int ptr, int[] pixels);
+    private static native int nativeScreenColours(int[] colours);
+}

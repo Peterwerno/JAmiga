@@ -1,0 +1,310 @@
+/*
+ * IntuiToolkit.java
+ *
+ * Created on 5. MŠrz 2005, 09:43
+ */
+
+package de.jamiga.intuition.peer;
+
+import de.jamiga.intuition.*;
+import de.jamiga.msg.*;
+import java.awt.*;
+import java.awt.peer.*;
+import gnu.java.awt.ClasspathToolkit;
+import gnu.java.awt.peer.ClasspathFontPeer;
+import gnu.java.awt.peer.ClasspathTextLayoutPeer;
+
+/**
+ * IntuiToolkit.java - the Toolkit that returns Intuition objects
+ *
+ * @author  peter
+ */
+public class IntuiToolkit extends ClasspathToolkit {
+    public static IntuiToolkit baseKit;
+    public static EventQueue systemEventQueue = new EventQueue();
+    
+    /** Creates a new instance of Toolkit */
+    public IntuiToolkit() {
+        baseKit = this;
+    }
+    
+    /**
+     * Lets the workbench screen flash (the AmigaOS way to beep)
+     */
+    public void beep() {
+        Screen.workbenchScreen.displayBeep();
+    }
+    
+    public int checkImage(Image image, int width, int height, java.awt.image.ImageObserver observer) {
+        return IntuiImage.check(image);
+    }
+    
+    protected ButtonPeer createButton(Button target) {
+        return new IntuiButtonPeer(target);
+    }
+    
+    protected CanvasPeer createCanvas(Canvas target) {
+        return new IntuiCanvasPeer(target);
+    }
+    
+    protected CheckboxPeer createCheckbox(Checkbox target) {
+        return new IntuiCheckboxPeer(target);
+    }
+    
+    protected CheckboxMenuItemPeer createCheckboxMenuItem(CheckboxMenuItem target) {
+        return new IntuiCheckboxMenuItemPeer(target);
+    }
+    
+    protected ChoicePeer createChoice(Choice target) {
+        return new IntuiChoicePeer(target);
+    }
+    
+    protected DialogPeer createDialog(Dialog target) {
+        return new IntuiDialogPeer(target);
+    }
+    
+    public java.awt.dnd.peer.DragSourceContextPeer createDragSourceContextPeer(java.awt.dnd.DragGestureEvent e) {
+        return null;    // COME BACK !!!!
+    }
+    
+    protected FileDialogPeer createFileDialog(FileDialog target) {
+        return new IntuiFileDialogPeer(target);
+    }
+    
+    /**
+     * Returns a new frame peer that creates an intuition frame (window)
+     *
+     * @param target (Frame)
+     * @return the new peer (FramePeer)
+     */
+    protected FramePeer createFrame(Frame target) {
+        return new IntuiFramePeer(target);
+    }
+    
+    public Image createImage(String filename) {
+        return IntuiImage.fromFile(filename);
+    }
+    
+    public Image createImage(java.net.URL url) {
+        return IntuiImage.fromURL(url);
+    }
+    
+    public Image createImage(java.awt.image.ImageProducer producer) {
+        return IntuiImage.fromProducer(producer);
+    }
+    
+    public Image createImage(byte[] data, int offset, int len) {
+        return IntuiImage.fromData(data, offset, len);
+    }
+    
+    protected LabelPeer createLabel(Label target) {
+        return new IntuiLabelPeer(target);
+    }
+    
+    protected ListPeer createList(List target) {
+        return new IntuiListPeer(target);
+    }
+    
+    /**
+     * This method returns a new Menu Peer class which is the representation
+     * for the "real life" menu.
+     *
+     * @param target (Menu) the AWT Menu Object
+     * @return the menu peer (MenuPeer)
+     */
+    protected MenuPeer createMenu(java.awt.Menu target) {
+        return new IntuiMenuPeer(target);
+    }
+    
+    /**
+     * This method returns a new MenuBar Peer which is the "container"
+     * for a window's menu.
+     *
+     * @param target (MenuBar) the "real life" representation of the menubar.
+     * @return the menu bar
+     */
+    protected MenuBarPeer createMenuBar(MenuBar target) {
+        return new IntuiMenuBarPeer(target);
+    }
+    
+    /**
+     * This method returns a new MenuItem Peer which is the representation
+     * of the Menu Item in AWT
+     *
+     * @param target (MenuItem)
+     * @return the new menuitem peer (MenuItemPeer)
+     */
+    protected MenuItemPeer createMenuItem(java.awt.MenuItem target) {
+        return new IntuiMenuItemPeer(target);
+    }
+    
+    protected PanelPeer createPanel(Panel target) {
+        return new IntuiPanelPeer(target);
+    }
+    
+    protected PopupMenuPeer createPopupMenu(PopupMenu target) {
+        return new IntuiPopupMenuPeer(target);
+    }
+    
+    protected ScrollPanePeer createScrollPane(ScrollPane target) {
+        return new IntuiScrollPanePeer(target);
+    }
+    
+    protected ScrollbarPeer createScrollbar(Scrollbar target) {
+        return new IntuiScrollbarPeer(target);
+    }
+    
+    protected TextAreaPeer createTextArea(TextArea target) {
+        return new IntuiTextAreaPeer(target);
+    }
+    
+    protected TextFieldPeer createTextField(TextField target) {
+        return new IntuiTextFieldPeer(target);
+    }
+    
+    /**
+     * Returns a new window peer object for a window target
+     *
+     * @param target (Window)
+     * @return the window peer (WindowPeer)
+     */
+    protected WindowPeer createWindow(java.awt.Window target) {
+        return new IntuiWindowPeer(target);
+    }
+    
+    public java.awt.image.ColorModel getColorModel() {
+        return IntuiImage.screenColours();
+    }
+    
+    public String[] getFontList() {
+        return new String[] { "Dialog", "SansSerif", "Serif", "Monospaced", "DialogInput" };
+    }
+    
+    public FontMetrics getFontMetrics(java.awt.Font name) {
+        return new IntuiFontMetrics(name);
+    }
+    
+    public ClasspathFontPeer getClasspathFontPeer(String name, java.util.Map attrs) {
+        return new IntuiFontPeer(name, attrs);
+    }
+    
+    public ClasspathTextLayoutPeer getClasspathTextLayoutPeer(java.text.AttributedString str, java.awt.font.FontRenderContext frc) {
+        throw new UnsupportedOperationException();
+    }
+    
+    public java.awt.Font createFont(int format, java.io.InputStream stream) {
+        throw new UnsupportedOperationException();
+    }
+    
+    public GraphicsEnvironment getLocalGraphicsEnvironment() {
+        return IntuiGraphicsEnvironment.get();
+    }
+    
+    protected FontPeer getFontPeer(String name, int style) {
+        return null;    // COME BACK !!!!
+    }
+    
+    /**
+     * The images that getImage() has returned last. A program may call it
+     * each time it draws and must get the same one then.
+     */
+    private final java.util.Vector imageNames = new java.util.Vector(), images = new java.util.Vector();
+    private static final int IMAGES = 24;
+
+    private synchronized Image cached(String name, java.net.URL url) {
+        int i = imageNames.indexOf(name);
+        if(i >= 0) return (Image)images.elementAt(i);
+        if(imageNames.size() == IMAGES) {
+            imageNames.removeElementAt(0);
+            images.removeElementAt(0);
+        }
+        Image image = url != null ? createImage(url) : createImage(name);
+        imageNames.addElement(name);
+        images.addElement(image);
+        return image;
+    }
+
+    public Image getImage(java.net.URL url) {
+        return cached(url.toString(), url);
+    }
+    
+    public Image getImage(String name) {
+        return cached(name, null);
+    }
+    
+    public PrintJob getPrintJob(Frame frame, String title, java.util.Properties props) {
+        return null;    // COME BACK !!!!
+    }
+    
+    public int getScreenResolution() {
+        return 72;   // COME BACK !!!! (find out, what this *should* return
+    }
+    
+    /**
+     * Returns the dimensions of the workbench screen.
+     * The general assumption is that all windows will be opened in the
+     * workbench screen. That way, screens won't be really used by the 
+     * Intuition Tookit.
+     *
+     * @return the dimensions of the workbench screen
+     */
+    public Dimension getScreenSize() {
+        return new Dimension(Screen.workbenchScreen.getWidth(), Screen.workbenchScreen.getHeight());
+    }
+    
+    private java.awt.datatransfer.Clipboard clipboard;
+
+    public synchronized java.awt.datatransfer.Clipboard getSystemClipboard() {
+        if(clipboard == null) clipboard = new IntuiClipboard();
+        return clipboard;
+    }
+    
+    /**
+     * Returns the system event queue
+     *
+     * @return the system event queue (EventQueue)
+     */
+    protected EventQueue getSystemEventQueueImpl() {
+/*        System.out.println("IntuiToolkit.getSystemEventQueueImpl");
+        if(systemEventQueue == null) systemEventQueue = new EventQueue();
+        System.out.println("System eventqueue generated!");*/
+        return systemEventQueue;
+    }
+    
+    public java.util.Map mapInputMethodHighlight(java.awt.im.InputMethodHighlight highlight) {
+        return null;    // COME BACK !!!!
+    }
+    
+    public boolean prepareImage(Image image, int width, int height, java.awt.image.ImageObserver observer) {
+        return IntuiImage.prepare(image, observer);
+    }
+    
+    public void sync() {
+        // COME BACK !!!!
+    }
+
+    /* ----- the mouse pointer, see IntuiCursor ----- */
+
+    public Cursor createCustomCursor(Image image, Point hotSpot, String name) {
+        return IntuiCursor.create(image, hotSpot, name);
+    }
+
+    /** For the listeners of the whole AWT all mouse events are posted */
+    public void addAWTEventListener(java.awt.event.AWTEventListener listener, long mask) {
+        super.addAWTEventListener(listener, mask);
+        if((mask & AWTEvent.MOUSE_EVENT_MASK) != 0) IntuiWindowPeer.allMouse = true;
+        if((mask & AWTEvent.MOUSE_MOTION_EVENT_MASK) != 0) IntuiWindowPeer.allMotion = true;
+    }
+
+    public void cursorUsed() {
+        IntuiWindowPeer.cursors = true;
+    }
+
+    public Dimension getBestCursorSize(int width, int height) {
+        return new Dimension(IntuiCursor.SIZE, IntuiCursor.SIZE);
+    }
+
+    public int getMaximumCursorColors() {
+        return 3;
+    }
+}

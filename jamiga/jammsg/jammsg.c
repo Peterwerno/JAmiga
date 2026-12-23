@@ -24,7 +24,7 @@
 
 /*
  * This method collects the native methods that are in the package
- * org.jamiga.msg
+ * de.jamiga.msg
  */
 
 #include "config.h"
@@ -53,8 +53,8 @@
 #include "SDI_lib.h"
 #include "SDI_stdarg.h"
 
-#include "org_jamiga_msg_Message.h"
-#include "org_jamiga_msg_MessagePort.h"
+#include "de_jamiga_msg_Message.h"
+#include "de_jamiga_msg_MessagePort.h"
 
 #define VERSION		1
 #define REVISION		0
@@ -416,77 +416,77 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 }
 
 static struct JNINativeMethod vmNativeMethodList[] = {
-/* Native methods of org.jamiga.msg.MessagePort */
+/* Native methods of de.jamiga.msg.MessagePort */
     {
-	"org/jamiga/msg/MessagePort",
+	"de/jamiga/msg/MessagePort",
 	"findPort",
-	"(Ljava/lang/String;)Lorg/jamiga/msg/MessagePort;",
-	&Java_org_jamiga_msg_MessagePort_findPort,
+	"(Ljava/lang/String;)Lde/jamiga/msg/MessagePort;",
+	&Java_de_jamiga_msg_MessagePort_findPort,
         0
     },
     {
-        "org/jamiga/msg/MessagePort",
+        "de/jamiga/msg/MessagePort",
         "openPort",
         "(Ljava/lang/String;)I",
-        &Java_org_jamiga_msg_MessagePort_openPort,
+        &Java_de_jamiga_msg_MessagePort_openPort,
         0
     },
     {
-        "org/jamiga/msg/MessagePort",
+        "de/jamiga/msg/MessagePort",
         "nativeWaitPort",
         "(I)V",
-        &Java_org_jamiga_msg_MessagePort_nativeWaitPort,
+        &Java_de_jamiga_msg_MessagePort_nativeWaitPort,
         0
     },
     {
-        "org/jamiga/msg/MessagePort",
+        "de/jamiga/msg/MessagePort",
         "nativePutMsg",
-        "(ILorg/jamiga/msg/Message;)V",
-        &Java_org_jamiga_msg_MessagePort_nativePutMsg,
+        "(ILde/jamiga/msg/Message;)V",
+        &Java_de_jamiga_msg_MessagePort_nativePutMsg,
         0
     },
     {
-        "org/jamiga/msg/MessagePort",
+        "de/jamiga/msg/MessagePort",
         "nativeGetMsg",
-        "(II)Lorg/jamiga/msg/Message;",
-        &Java_org_jamiga_msg_MessagePort_nativeGetMsg,
+        "(II)Lde/jamiga/msg/Message;",
+        &Java_de_jamiga_msg_MessagePort_nativeGetMsg,
         0
     },
     {
-        "org/jamiga/msg/MessagePort",
+        "de/jamiga/msg/MessagePort",
         "nativeWaitIntuiMsg",
         "(I[I)V",
-        &Java_org_jamiga_msg_MessagePort_nativeWaitIntuiMsg,
+        &Java_de_jamiga_msg_MessagePort_nativeWaitIntuiMsg,
         0
     },
     {
-        "org/jamiga/msg/MessagePort",
+        "de/jamiga/msg/MessagePort",
         "nativeClose",
         "(I)V",
-        &Java_org_jamiga_msg_MessagePort_nativeClose,
+        &Java_de_jamiga_msg_MessagePort_nativeClose,
         0
     },
 
-/* Native methods of org.jamiga.msg.Message */
+/* Native methods of de.jamiga.msg.Message */
     {
-        "org/jamiga/msg/Message",
+        "de/jamiga/msg/Message",
         "nativeCreateMessage",
-        "([BLorg/jamiga/msg/MessagePort;)I",
-        &Java_org_jamiga_msg_Message_nativeCreateMessage,
+        "([BLde/jamiga/msg/MessagePort;)I",
+        &Java_de_jamiga_msg_Message_nativeCreateMessage,
         0
     },
     {
-        "org/jamiga/msg/Message",
+        "de/jamiga/msg/Message",
         "nativeReply",
         "(I)V",
-        &Java_org_jamiga_msg_Message_nativeReply,
+        &Java_de_jamiga_msg_Message_nativeReply,
         0
     },
     {
-        "org/jamiga/msg/Message",
+        "de/jamiga/msg/Message",
         "nativeDeallocateMessage",
         "(I)V",
-        &Java_org_jamiga_msg_Message_nativeDeallicateMessage,
+        &Java_de_jamiga_msg_Message_nativeDeallicateMessage,
         0
     }
 };

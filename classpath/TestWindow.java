@@ -4,12 +4,12 @@
  * Created on 20. Februar 2005, 21:05
  */
 
-import org.jamiga.intuition.Window;
-import org.jamiga.intuition.Screen;
-import org.jamiga.intuition.RastPort;
-import org.jamiga.intuition.Pen;
-import org.jamiga.intuition.IntuiMessage;
-import org.jamiga.msg.*;
+import de.jamiga.intuition.Window;
+import de.jamiga.intuition.Screen;
+import de.jamiga.intuition.RastPort;
+import de.jamiga.intuition.Pen;
+import de.jamiga.intuition.IntuiMessage;
+import de.jamiga.msg.*;
 /**
  *
  * @author  peter
