@@ -34,6 +34,10 @@ commands, from `SYS:`:
 Without `-cp` the VM searches the current directory; the class path
 separator is a comma. The AWT programs end with the window's close gadget.
 
+On the hard disk image `Farben 256 Bilder` runs a program on a screen of its
+own with 256 colours (AGA chips needed, otherwise it takes 16); see
+`tools/Farben.c`.
+
 Licences: SciMark 2.0 is public domain, JUnit 3.8.1 CPL 1.0, BeanShell
 1.3.0 LGPL/SPL, Rhino 1.5R4.1 NPL 1.1/GPL. They are downloaded, not part of
 this repository. The pictures in `bilder/` were made for JAmiga.

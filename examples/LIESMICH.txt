@@ -46,6 +46,13 @@ Bilder und Zwischenablage:
                 mit rechter Amiga-Taste (oder Ctrl) + X, C, V; A markiert
                 alles.
 
+Mehr Farben:
+  Farben 256 Bilder    startet ein Programm auf einem eigenen Bildschirm mit
+                       256 Farben. Dazu gehören die AGA-Chips (A1200, A4000)
+                       und am besten 2 MB Chip-RAM. Andere Amigas zeigen
+                       höchstens 16 Farben, dort nimmt Farben 16.
+  Farben 16 Uhr        geht mit jedem Programm und mit 4 bis 256 Farben
+
 Programme in der Shell:
   Rechner       Taschenrechner, z.B.  2*(3+4)^2  oder  x = sqrt(2)
                 leere Zeile beendet

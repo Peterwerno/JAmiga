@@ -40,6 +40,18 @@ for part in src java-lang java-io java-nio java-util jamiga/jamint jamiga/jammsg
     status=1
   fi
 done
+# Small commands for the hard disk image
+case "$TARGET" in
+  m68k-*)
+    for tool in Farben ChipRev; do
+      if gcc -O2 -Wall -noixemul -s -o "$ROOT/build/$tool" "$ROOT/tools/$tool.c" >> "$LOG" 2>&1; then
+        echo "OK   tools/$tool" | tee -a "$ROOT/out/summary-$TARGET.txt"
+      else
+        echo "FAIL tools/$tool" | tee -a "$ROOT/out/summary-$TARGET.txt"
+        status=1
+      fi
+    done ;;
+esac
 # jamint.library must not use libnix's 32 bit multiply and divide: they call
 # utility.library, which the library does not open, and crash. It has its
 # own for these five (math32.c).
