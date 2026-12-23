@@ -135,8 +135,13 @@ static int SharedPen(struct ColorMap *cm, int r, int g, int b) {
         { OBP_FailIfBad, FALSE },
         { TAG_END, 0 }
     };
-    LONG pen = ObtainBestPenA(cm, (ULONG)r << 24 | (ULONG)r << 16, (ULONG)g << 24 | (ULONG)g << 16,
-                              (ULONG)b << 24 | (ULONG)b << 16, tags);
+    LONG pen;
+    // Callers may leave other parts of the colour above the 8 bits
+    r &= 255;
+    g &= 255;
+    b &= 255;
+    pen = ObtainBestPenA(cm, (ULONG)r << 24 | (ULONG)r << 16, (ULONG)g << 24 | (ULONG)g << 16,
+                         (ULONG)b << 24 | (ULONG)b << 16, tags);
     if(pen < 0 || pen > 255) {
         if(pen > 255) ReleasePen(cm, pen);
         return -1;
