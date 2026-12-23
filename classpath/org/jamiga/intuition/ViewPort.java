@@ -70,7 +70,7 @@ public class ViewPort {
         synchronized (numberRGB) {
             if (numberRGB[slot] == rgb) return number[slot];
         }
-        int n = getPen(rgb >> 16, rgb >> 8, rgb).getPenNumber();
+        int n = getPen(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255).getPenNumber();
         synchronized (numberRGB) {
             numberRGB[slot] = rgb;
             number[slot] = n;
