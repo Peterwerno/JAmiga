@@ -46,6 +46,7 @@
 #include "jnienv.h"
 #include "interpreter.h"
 #include "vmprof.h"
+#include "java_lang_VMSystem.h"
 
 /* Offsets in the generated code and the stubs below (JIT_... in jitemit.h).
    A wrong one stops the compiler here. */
@@ -83,6 +84,19 @@ JIT_CHECK(Special, offsetof(struct ConstPoolRefContent, specialMethod) == JIT_RE
 JIT_CHECK(CastPass, offsetof(struct ConstPoolClassContent, castPass) == JIT_CLASS_PASS);
 JIT_CHECK(CastFail, offsetof(struct ConstPoolClassContent, castFail) == JIT_CLASS_FAIL);
 JIT_CHECK(Direct, offsetof(struct MethodInfo, jitDirect) == JIT_METHOD_DIRECT);
+/* the lock of an object (struct SignalSemaphore) */
+#define JIT_LOCK_NEST       18
+#define JIT_LOCK_OWNER      44
+#define JIT_LOCK_QUEUE      48
+JIT_CHECK(LockNest, offsetof(struct ObjectInfo, lock.semaphore.ss_NestCount) == JIT_LOCK_NEST);
+JIT_CHECK(LockOwner, offsetof(struct ObjectInfo, lock.semaphore.ss_Owner) == JIT_LOCK_OWNER);
+JIT_CHECK(LockQueue, offsetof(struct ObjectInfo, lock.semaphore.ss_QueueCount) == JIT_LOCK_QUEUE);
+#define JIT_EXEC_TASK      276   /* struct ExecBase */
+#define JIT_EXEC_FORBID    295
+#define JIT_EXEC_RESCHED   298
+JIT_CHECK(ExecTask, offsetof(struct ExecBase, ThisTask) == JIT_EXEC_TASK);
+JIT_CHECK(ExecForbid, offsetof(struct ExecBase, TDNestCnt) == JIT_EXEC_FORBID);
+JIT_CHECK(ExecResched, offsetof(struct ExecBase, AttnResched) == JIT_EXEC_RESCHED);
 
 extern struct ExecBase *SysBase;
 extern int debug;
@@ -129,8 +143,16 @@ void Jop_MultiANewArray(JNIEnv *env, struct MethodInfo *method, struct MethodFra
  * method once the VM made the call for the first time (inline cache for
  * virtual calls, then the table jitMethodCache). If the method has native
  * code, the stub calls its direct entry, which creates the frame. All the
- * rest goes through JitInvoke() below: first calls, native and synchronized
- * methods, methods that are not translated.
+ * rest goes through JitInvoke() below: first calls, native methods, methods
+ * that are not translated.
+ *
+ * Locks. JitSyncStub locks for the direct entry of a synchronized method,
+ * JitEnterMonitor and JitExitMonitor are monitorenter and monitorexit. They
+ * do what ObtainSemaphore() and ReleaseSemaphore() do while no other task
+ * wants the lock, on the public fields of the semaphore, and leave the rest
+ * to exec (see also fastsem.h). ss_NestCount belongs to the owner, and one
+ * instruction on ss_QueueCount cannot be interrupted, so only taking a free
+ * lock needs a Forbid().
  */
 struct JitCacheEntry {
 	void *clazz;
@@ -155,6 +177,53 @@ long JitEnterStub(void *code, unsigned long *locals, unsigned long *stackTop,
                   struct MethodFrame *frame, JNIEnv *env);
 extern char JitExitStub[], JitOpStub[], JitNoRoomStub[], JitCastStub[], JitInstanceStub[];
 extern char JitCallVirtual[], JitCallSpecial[], JitCallStatic[];
+extern char JitSyncStub[], JitEnterMonitor[], JitExitMonitor[], JitCopyStub[];
+
+/* The locks of the stubs below when another task has or wants them */
+void JitLockSlow(struct ObjectInfo *obj) {
+	ObtainSemaphore(&obj->lock.semaphore);
+}
+
+void JitUnlockSlow(struct ObjectInfo *obj) {
+	ReleaseSemaphore(&obj->lock.semaphore);
+}
+
+/* System.arraycopy() for native code, which has the five arguments on the
+   operand stack. Only the plain cases (no exception, no check of every
+   element); returns 0 when the VM has to do it. */
+long JitArrayCopy(unsigned long *args) {
+	struct JavaHeapEntry *hs = (struct JavaHeapEntry *)args[0], *hd = (struct JavaHeapEntry *)args[2];
+	struct ArrayObjectInfo *s, *d;
+	long from = args[1], to = args[3], len = args[4];
+	char *f, *t;
+
+	if(!hs || !hd || !(hs->status & MEM_STATUS_ARRAY) || !(hd->status & MEM_STATUS_ARRAY)) return 0;
+	s = (struct ArrayObjectInfo *)hs->address;
+	d = (struct ArrayObjectInfo *)hd->address;
+	if(s->flags != d->flags || s->elementClass != d->elementClass) return 0;
+	if(len < 0 || from < 0 || to < 0 || from > s->arrayLength - len || to > d->arrayLength - len) return 0;
+	switch(s->flags) {
+		case ARRAY_TYPE_BOOLEAN: case ARRAY_TYPE_BYTE: break;
+		case ARRAY_TYPE_CHAR: case ARRAY_TYPE_SHORT: from <<= 1; to <<= 1; len <<= 1; break;
+		case ARRAY_TYPE_LONG: case ARRAY_TYPE_DOUBLE: from <<= 3; to <<= 3; len <<= 3; break;
+		default: from <<= 2; to <<= 2; len <<= 2; break;
+	}
+	f = (char *)s + sizeof(struct ArrayObjectInfo) + from;
+	t = (char *)d + sizeof(struct ArrayObjectInfo) + to;
+	if(len <= 32 && !(len & 1) && !(((unsigned long)f | (unsigned long)t) & 1) && (t <= f || t >= f + len)) {
+		// a few characters, the usual case: faster than calling memmove
+		unsigned short *a = (unsigned short *)f, *b = (unsigned short *)t;
+		for(len >>= 1; len > 0; len--) *b++ = *a++;
+	}
+	else memmove(t, f, len);
+	return 1;
+}
+
+/* A task switch became due while it was forbidden: exec does it */
+void JitReschedule(void) {
+	Forbid();
+	Permit();
+}
 
 #define JSTR2(x) #x
 #define JSTR(x) JSTR2(x)
@@ -164,6 +233,12 @@ extern char JitCallVirtual[], JitCallSpecial[], JitCallStatic[];
 #define F_LOCALS  JSTR(JIT_FRAME_LOCALS) "(a4)"
 #define F_STACK   JSTR(JIT_FRAME_STACK) "(a4)"
 #define T_FRAME   JSTR(JIT_THREAD_FRAME) "(a6)"
+#define L_NEST    JSTR(JIT_LOCK_NEST) "(a0)"
+#define L_OWNER   JSTR(JIT_LOCK_OWNER) "(a0)"
+#define L_QUEUE   JSTR(JIT_LOCK_QUEUE) "(a0)"
+#define X_TASK    JSTR(JIT_EXEC_TASK) "(a1)"
+#define X_FORBID  JSTR(JIT_EXEC_FORBID) "(a1)"
+#define X_RESCHED JSTR(JIT_EXEC_RESCHED) "(a1)"
 
 /* frame->stackPointer = A3 (changes D1) */
 #define SAVE_SP \
@@ -178,6 +253,7 @@ __asm__(
 	"	.globl	_JitEnterStub, _JitExitStub, _JitOpStub, _JitNoRoomStub\n"
 	"	.globl	_JitCallVirtual, _JitCallSpecial, _JitCallStatic\n"
 	"	.globl	_JitCastStub, _JitInstanceStub\n"
+	"	.globl	_JitSyncStub, _JitEnterMonitor, _JitExitMonitor, _JitCopyStub\n"
 
 /* C calls native code: 11 registers saved (44 bytes) + return address */
 	"_JitEnterStub:\n"
@@ -262,6 +338,98 @@ __asm__(
 	"	moveq	#-1,d0\n"
 	"	rts\n"
 
+/* Locks A0 = the object. Changes D0, D1, A1 */
+	".Ljlock:\n"
+	"	move.l	_SysBase,a1\n"
+	"	move.l	" X_TASK ",d0\n"
+	"	cmp.l	" L_OWNER ",d0\n"
+	"	bne	.Ljlock1\n"
+	"	addq.w	#1," L_NEST "\n"		/* once more */
+	"	addq.w	#1," L_QUEUE "\n"
+	"	rts\n"
+	".Ljlock1:\n"
+	"	addq.b	#1," X_FORBID "\n"
+	"	tst.w	" L_QUEUE "\n"
+	"	bpl	.Ljlock2\n"
+	"	clr.w	" L_QUEUE "\n"
+	"	move.w	#1," L_NEST "\n"
+	"	move.l	d0," L_OWNER "\n"
+	"	subq.b	#1," X_FORBID "\n"
+	"	tst.w	" X_RESCHED "\n"
+	"	bne	.Ljresched\n"
+	"	rts\n"
+	".Ljlock2:\n"
+	"	subq.b	#1," X_FORBID "\n"		/* exec looks for a due task switch */
+	"	move.l	a0,-(sp)\n"
+	"	jsr	_JitLockSlow\n"
+	"	addq.l	#4,sp\n"
+	"	rts\n"
+	".Ljresched:\n"
+	"	jmp	_JitReschedule\n"
+
+/* Unlocks A0 = the object, which this task has locked. Changes A0 and A1,
+   keeps D0-D2 (results) */
+	".Ljunlock:\n"
+	"	subq.w	#1," L_NEST "\n"
+	"	beq	.Ljunl1\n"
+	"	subq.w	#1," L_QUEUE "\n"
+	"	rts\n"
+	".Ljunl1:\n"
+	"	move.l	" L_OWNER ",a1\n"
+	"	clr.l	" L_OWNER "\n"
+	"	subq.w	#1," L_QUEUE "\n"
+	"	bpl	.Ljunl2\n"
+	"	rts\n"
+/* Somebody waits (and cannot have got the lock: ss_QueueCount never was
+   -1): as before, and exec hands it over */
+	".Ljunl2:\n"
+	"	addq.w	#1," L_QUEUE "\n"
+	"	move.w	#1," L_NEST "\n"
+	"	move.l	a1," L_OWNER "\n"
+	"	movem.l	d0-d2,-(sp)\n"
+	"	move.l	a0,-(sp)\n"
+	"	jsr	_JitUnlockSlow\n"
+	"	addq.l	#4,sp\n"
+	"	movem.l	(sp)+,d0-d2\n"
+	"	rts\n"
+
+/* Runs a synchronized method, which starts at the return address. A0 = the
+   handle to lock. If the native code stops in the middle, the lock stays:
+   JitFinish() releases it with the frame */
+	"_JitSyncStub:\n"
+	"	move.l	(a0),a0\n"
+	"	move.l	(sp),a1\n"
+	"	move.l	a0,(sp)\n"
+	"	move.l	a1,-(sp)\n"
+	"	bsr	.Ljlock\n"
+	"	move.l	(sp)+,a1\n"
+	"	jsr	(a1)\n"
+	"	move.l	(sp)+,a0\n"
+	"	tst.l	d0\n"
+	"	bpl	.Ljunlock\n"
+	"	rts\n"
+
+/* D0.W = pc, the object is on the operand stack */
+	"_JitEnterMonitor:\n"
+	"	move.l	-4(a3),d1\n"
+	"	beq	_JitOpStub\n"
+	"	move.l	d1,a0\n"
+	"	move.l	(a0),a0\n"
+	"	bsr	.Ljlock\n"
+	"	subq.l	#4,a3\n"
+	"	rts\n"
+	"_JitExitMonitor:\n"
+	"	move.l	-4(a3),d1\n"
+	"	beq	_JitOpStub\n"
+	"	move.l	d1,a0\n"
+	"	move.l	(a0),a0\n"
+	"	move.l	_SysBase,a1\n"
+	"	move.l	" X_TASK ",d1\n"
+	"	cmp.l	" L_OWNER ",d1\n"
+	"	bne	_JitOpStub\n"
+	"	subq.l	#4,a3\n"
+	"	bra	.Ljunlock\n"
+
 	"_JitCallVirtual:\n"
 	"	tst.l	d1\n"
 	"	beq	.Ljslow0\n"			/* null */
@@ -321,6 +489,21 @@ __asm__(
 	"	bne	.Ljslow\n"
 	"	move.l	(a0),a0\n"
 	"	bra	.Ljcall\n"
+
+/* The direct entry of System.arraycopy's native method: needs no frame.
+   Back to the native code that called the call stub */
+	"_JitCopyStub:\n"
+	"	move.l	d0,-(sp)\n"
+	"	pea	-20(a3)\n"
+	"	jsr	_JitArrayCopy\n"
+	"	addq.l	#4,sp\n"
+	"	move.l	d0,d1\n"
+	"	move.l	(sp)+,d0\n"
+	"	tst.l	d1\n"
+	"	beq	_JitNoRoomStub\n"
+	"	lea	-20(a3),a3\n"
+	"	addq.l	#4,sp\n"
+	"	rts\n"
 
 /* From the direct entry of a method: no room in the frame area */
 	"_JitNoRoomStub:\n"
@@ -510,8 +693,12 @@ long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 	if(ip[0] == 0xB6 || ip[0] == 0xB9) JitCacheMethod(method, index, newFrame);
 
 	thrd->currentFrame = newFrame;
-	if(newMethod->flags & METHOD_FLAG_NATIVE)
+	if(newMethod->flags & METHOD_FLAG_NATIVE) {
 		RunMethod(env, newMethod, newFrame);
+		// the next calls do without a frame
+		if(newMethod->address == (void *)JAmiga_java_lang_VMSystem_arraycopy && !newMethod->jitDirect && !vmProfMethods && !vmProfNatives)
+			newMethod->jitDirect = JitCopyStub;
+	}
 	else {
 		newFrame->flags |= METHODFRAME_FLAG_RETURN;
 		newFrame->pc = 0;
@@ -916,6 +1103,8 @@ void JitInit(void) {
 			jitTarget.castStub[0] = (unsigned long)JitCastStub;
 			jitTarget.castStub[1] = (unsigned long)JitInstanceStub;
 			jitTarget.resolveClass = JitResolveClass;
+			jitTarget.monitorStub[0] = (unsigned long)JitEnterMonitor;
+			jitTarget.monitorStub[1] = (unsigned long)JitExitMonitor;
 		}
 	}
 	if(jitCacheMax <= 0) {
@@ -963,9 +1152,10 @@ void JitCompile(void *env, struct MethodInfo *method) {
 
 	jitEnv = (JNIEnv *)env;
 	jitTarget.ctx = method;
-	// No direct entry for synchronized methods (JitInvoke locks and
-	// unlocks), nor when the profiler counts the calls
-	jitTarget.method = ((method->flags & METHOD_FLAG_SYNCHRONIZED) || vmProfMethods) ? 0 : (unsigned long)method;
+	// No direct entry when the profiler counts the calls
+	jitTarget.method = vmProfMethods ? 0 : (unsigned long)method;
+	jitTarget.syncStub = (method->flags & METHOD_FLAG_SYNCHRONIZED) ? (unsigned long)JitSyncStub : 0;
+	jitTarget.syncClass = isStatic ? (unsigned long)method->clazz : 0;
 	jitTarget.argSlots = method->parameterCount + (isStatic ? 0 : 1);
 	jitTarget.maxLocals = method->maxLocals;
 	jitTarget.maxStack = method->maxStack;

@@ -35,6 +35,9 @@ Programme in der Shell:
   Woerter       zählt die Wörter in lizenz.txt
   Sprachtest    prüft Java-Sprachfunktionen (ok/FEHLER je Zeile)
   Bibliothek    prüft die Klassenbibliothek
+  SyncTest      misst synchronized-Methoden, StringBuffer und Hashtable
+                (2000 Aufrufe je Zeile); SyncTest threads = Test mit
+                mehreren Threads an denselben Sperren
   JUnitTest     JUnit 3.8.1 testet den Rechner
   BeanShell     startet das BeanShell-Skript hallo.bsh
   Rhino         startet das JavaScript hallo.js

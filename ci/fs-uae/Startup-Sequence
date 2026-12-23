@@ -9,6 +9,7 @@ C:Assign FONTS: DH0:Fonts
 C:Version LIBS:mathieeedoubbas.library FULL >DH0:out/version.txt
 java <DH0:in.txt >DH0:out/hello.txt HelloWorld
 java >DH0:out/threads.txt TestThreads
+java >DH0:out/sync.txt -cp DH0:test/ SyncTest threads
 java >DH0:out/frame.txt TestFrame
 C:Avail >DH0:out/avail.txt
 C:Status FULL >DH0:out/status.txt
