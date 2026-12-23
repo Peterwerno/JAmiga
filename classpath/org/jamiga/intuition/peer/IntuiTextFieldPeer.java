@@ -64,6 +64,16 @@ public class IntuiTextFieldPeer extends IntuiTextPeer implements TextFieldPeer {
     protected void textChanged(int from) {
     }
 
+    protected boolean canCopy() {
+        return echo == 0;
+    }
+
+    /** Only one line */
+    protected String pasted(String s) {
+        int i = s.indexOf('\n');
+        return i < 0 ? s : s.substring(0, i);
+    }
+
     protected void enter(KeyEvent e) {
         postAction(text.toString(), e.getModifiers());
         e.consume();

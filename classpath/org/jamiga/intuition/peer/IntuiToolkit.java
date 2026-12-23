@@ -36,7 +36,7 @@ public class IntuiToolkit extends ClasspathToolkit {
     }
     
     public int checkImage(Image image, int width, int height, java.awt.image.ImageObserver observer) {
-        return 0;   // COME BACK !!!!
+        return IntuiImage.check(image);
     }
     
     protected ButtonPeer createButton(Button target) {
@@ -82,19 +82,19 @@ public class IntuiToolkit extends ClasspathToolkit {
     }
     
     public Image createImage(String filename) {
-        return null;    // COME BACK !!!!
+        return IntuiImage.fromFile(filename);
     }
     
     public Image createImage(java.net.URL url) {
-        return null;    // COME BACK !!!!
+        return IntuiImage.fromURL(url);
     }
     
     public Image createImage(java.awt.image.ImageProducer producer) {
-        return null;    // COME BACK !!!!
+        return IntuiImage.fromProducer(producer);
     }
     
     public Image createImage(byte[] data, int offset, int len) {
-        return null;    // COME BACK !!!!
+        return IntuiImage.fromData(data, offset, len);
     }
     
     protected LabelPeer createLabel(Label target) {
@@ -173,7 +173,7 @@ public class IntuiToolkit extends ClasspathToolkit {
     }
     
     public java.awt.image.ColorModel getColorModel() {
-        return null;    // COME BACK !!!!
+        return IntuiImage.screenColours();
     }
     
     public String[] getFontList() {
@@ -205,12 +205,32 @@ public class IntuiToolkit extends ClasspathToolkit {
         return null;    // COME BACK !!!!
     }
     
+    /**
+     * The images that getImage() has returned last. A program may call it
+     * each time it draws and must get the same one then.
+     */
+    private final java.util.Vector imageNames = new java.util.Vector(), images = new java.util.Vector();
+    private static final int IMAGES = 24;
+
+    private synchronized Image cached(String name, java.net.URL url) {
+        int i = imageNames.indexOf(name);
+        if(i >= 0) return (Image)images.elementAt(i);
+        if(imageNames.size() == IMAGES) {
+            imageNames.removeElementAt(0);
+            images.removeElementAt(0);
+        }
+        Image image = url != null ? createImage(url) : createImage(name);
+        imageNames.addElement(name);
+        images.addElement(image);
+        return image;
+    }
+
     public Image getImage(java.net.URL url) {
-        return null;    // COME BACK !!!!
+        return cached(url.toString(), url);
     }
     
     public Image getImage(String name) {
-        return null;    // COME BACK !!!!
+        return cached(name, null);
     }
     
     public PrintJob getPrintJob(Frame frame, String title, java.util.Properties props) {
@@ -233,8 +253,11 @@ public class IntuiToolkit extends ClasspathToolkit {
         return new Dimension(Screen.workbenchScreen.getWidth(), Screen.workbenchScreen.getHeight());
     }
     
-    public java.awt.datatransfer.Clipboard getSystemClipboard() {
-        return null;    // COME BACK !!!!
+    private java.awt.datatransfer.Clipboard clipboard;
+
+    public synchronized java.awt.datatransfer.Clipboard getSystemClipboard() {
+        if(clipboard == null) clipboard = new IntuiClipboard();
+        return clipboard;
     }
     
     /**
@@ -254,7 +277,7 @@ public class IntuiToolkit extends ClasspathToolkit {
     }
     
     public boolean prepareImage(Image image, int width, int height, java.awt.image.ImageObserver observer) {
-        return false;   // COME BACK !!!!
+        return IntuiImage.prepare(image, observer);
     }
     
     public void sync() {

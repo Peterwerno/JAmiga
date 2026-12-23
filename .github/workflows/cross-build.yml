@@ -73,6 +73,9 @@ jobs:
       - name: Build GNU Classpath 0.12
         run: |
           ci/fetch-classpath.sh /tmp/classpath-0.12.tar.gz
+          # Once with AWT for the test of java.awt.image
+          WITH_AWT=1 ci/classpath.sh /tmp/classpath-0.12.tar.gz
+          mkdir awt && mv classes.zip awt/
           ci/classpath.sh /tmp/classpath-0.12.tar.gz
       - name: Start the VM
         run: |
@@ -95,6 +98,18 @@ jobs:
           timeout 300 vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp starttest/ StartTest 2>&1 | grep -v mem_alloc | tee starttest.txt
           grep -q '^ALL OK' starttest.txt
+      - name: Picture files (ci/imgtest.py) and java.awt.image (ci/ImageClassTest.java)
+        run: |
+          pip install pillow
+          python3 ci/imgtest.py
+          # The filters and colour models must do the same as in the JDK
+          mkdir imagetest
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip -d imagetest ci/ImageClassTest.java
+          java -cp imagetest ImageClassTest > jdk-images.txt
+          cp -r src build imagetest awt/
+          (cd awt && timeout 300 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+            -- src/java -cp imagetest/ ImageClassTest 2>&1) | grep -v 'mem_alloc\|WARNING' > images.txt
+          diff jdk-images.txt images.txt
       - name: Example programs (class library, collections, JUnit, BeanShell, Rhino)
         run: |
           ci/examples.sh
@@ -205,6 +220,7 @@ jobs:
           grep -q 'Hallo Peter' gui-out/hello.txt
           test "$(grep -c '^Sub-Thread' gui-out/threads.txt)" -eq 50
           grep -q '^ALL OK' gui-out/sync.txt
+          grep -q '^ALL OK' gui-out/image.txt
           grep -q '^done' gui-out/frame.txt
           grep -Eqi 'AWT World|Please wait' gui-out/ocr.txt
       - uses: actions/upload-artifact@v5

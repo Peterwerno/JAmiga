@@ -107,12 +107,16 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_openWindow(JNIEnv *env, 
     // Let Intuition shrink and move the window to fit the screen
     // (a 500x400 frame does not fit a 640x256 PAL Workbench)
     {
+        // On the default public screen, for which pictures get their colours
+        struct Screen *scr = LockPubScreen(NULL);
         struct TagItem tags[] = {
             { WA_AutoAdjust, TRUE },
             { WA_NewLookMenus, TRUE },
+            { scr ? WA_PubScreen : TAG_IGNORE, (ULONG)scr },
             { TAG_END, 0 }
         };
         win = OpenWindowTagList(&newWin, tags);
+        if(scr) UnlockPubScreen(NULL, scr);
     }
 
     if(!win) {

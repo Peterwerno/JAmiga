@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs HelloWorld, TestThreads, ci/SyncTest and TestFrame in FS-UAE (built-in AROS ROM) under Xvfb
+# Runs HelloWorld, TestThreads, ci/SyncTest, ci/ImageTest and TestFrame in FS-UAE (built-in AROS ROM) under Xvfb
 # and takes screenshots. Expects src/java, build/libs
 # and classes.zip (from ci/classpath.sh with WITH_AWT=1). Results go to gui-out/.
 set -u
@@ -18,7 +18,9 @@ chmod -R u+rwX,go+rX "$WORK/dh0"
 echo "Peter" > "$WORK/dh0/in.txt"
 # Several threads on the same locks: only possible here, vamos has no processes
 mkdir -p "$WORK/dh0/test"
-javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip" -d "$WORK/dh0/test" "$ROOT/ci/SyncTest.java"
+javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip" -d "$WORK/dh0/test" "$ROOT/ci/SyncTest.java" "$ROOT/ci/ImageTest.java"
+mkdir -p "$WORK/dh0/bilder"
+cp "$ROOT"/examples/bilder/* "$WORK/dh0/bilder/"
 cp "$ROOT/ci/fs-uae/jamiga.fs-uae" "$WORK/"
 if [ -n "${AROS_FILES:-}" ] && [ -f "$AROS_FILES/../aros-rom/aros-rom.bin" ]; then
   sed -i "s|^kickstart_file = .*|kickstart_file = $AROS_FILES/../aros-rom/aros-rom.bin\nkickstart_ext_file = $AROS_FILES/../aros-rom/aros-ext.bin|" "$WORK/jamiga.fs-uae"
@@ -39,7 +41,7 @@ while [ $t -lt "${GUI_TIMEOUT:-600}" ]; do
 done
 kill $UAE 2>/dev/null; sleep 1; kill $XVFB 2>/dev/null
 cp "$WORK"/dh0/out/* "$OUT/" 2>/dev/null
-for f in boot version hello threads sync frame avail status done; do
+for f in boot version hello threads sync image frame avail status done; do
   echo "----- $f.txt"; cat "$OUT/$f.txt" 2>/dev/null || echo "(missing)"
 done
 echo "----- fs-uae.log (tail)"; tail -15 "$OUT/fs-uae.log"

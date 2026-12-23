@@ -28,6 +28,7 @@
  */
 
 #include "org_jamiga_int_ViewPort.h"
+#include "org_jamiga_int_BitMap.h"
 #include "jni.h"
 
 #include <proto/graphics.h>
@@ -60,10 +61,7 @@ JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_ViewPort_nativeGetPen(JNIEnv
     if(vp && penCl) {
         method = (*env)->GetMethodID(env, penCl, "<init>", "(I)V");
         if(method) {
-            r <<= 24;
-            g <<= 24;
-            b <<= 24;
-            penNumber = FindColor(vp->ColorMap, r, g, b, -1);
+            penNumber = JamintFindPen(vp, r, g, b);
 
             retVal = ((*env)->NewObject)(env, penCl, method, (jint)penNumber);
         }

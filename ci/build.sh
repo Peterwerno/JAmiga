@@ -41,10 +41,11 @@ for part in src java-lang java-io java-nio java-util jamiga/jamint jamiga/jammsg
   fi
 done
 # jamint.library must not use libnix's 32 bit multiply and divide: they call
-# utility.library, which the library does not open, and crash
+# utility.library, which the library does not open, and crash. It has its
+# own for these five (math32.c).
 if [ "${TARGET#m68k-}" != "$TARGET" ] &&
-   "$TARGET-nm" -A "$ROOT"/jamiga/jamint/*.o | grep -E ' U ___(u?div|u?mod|mul)si3'; then
-  echo "FAIL jamiga/jamint: 32 bit multiply or divide" | tee -a "$ROOT/out/summary-$TARGET.txt"
+   "$TARGET-nm" "$ROOT"/jamiga/jamint/*.o | grep -oE ' U ___[a-z]+[sd]i[34]$' | grep -vE '___(u?div|u?mod|mul)si3$'; then
+  echo "FAIL jamiga/jamint: arithmetic of libnix" | tee -a "$ROOT/out/summary-$TARGET.txt"
   status=1
 fi
 # Symbol list of the VM for ci/vamos-prof.py: link once more without -s

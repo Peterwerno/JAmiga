@@ -23,6 +23,7 @@ commands, from `SYS:`:
 | `java -cp Programs/examples.jar Mandelbrot` | AWT: integer Mandelbrot, click zooms in, any key zooms out |
 | `java -cp Programs/examples.jar Bedienelemente [file]` | AWT: menus (shortcuts, check marks, submenus, items added and removed while the window is open), modal and other dialogs, all controls; logs every action |
 | `java -cp Programs/examples.jar Zeichenbrett [file]` | AWT: drawing board; the sheet is in a ScrollPane, the right button opens a PopupMenu (colour, pen, grid, undo), the menu loads and saves with a FileDialog |
+| `java -cp Programs/examples.jar Bilder [drawer or picture]` | AWT: shows GIF, PNG, JPEG and IFF pictures in several sizes, a transparent ball flies over them (double buffer), text goes to and from the clipboard |
 | `java -cp Programs/examples.jar Schlange` | AWT: snake, cursor keys or W A S D, space starts again |
 | `java -cp Programs/scimark-2.0.jar jnt.scimark2.commandline` | SciMark 2.0 benchmark (NIST, public domain), takes minutes |
 | `java -cp Programs/bsh-1.3.0.jar bsh.Interpreter Programs/hallo.bsh` | BeanShell 1.3.0 script |
@@ -33,4 +34,4 @@ separator is a comma. The AWT programs end with the window's close gadget.
 
 Licences: SciMark 2.0 is public domain, JUnit 3.8.1 CPL 1.0, BeanShell
 1.3.0 LGPL/SPL, Rhino 1.5R4.1 NPL 1.1/GPL. They are downloaded, not part of
-this repository.
+this repository. The pictures in `bilder/` were made for JAmiga.

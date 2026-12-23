@@ -9,6 +9,7 @@ package org.jamiga.intuition.peer;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.peer.*;
+import org.jamiga.intuition.Clip;
 
 /**
  * Common part of TextField and TextArea: the text, the cursor, the marked
@@ -158,8 +159,48 @@ public abstract class IntuiTextPeer extends IntuiControlPeer implements TextComp
         marking = false;
     }
 
+    /** False for a password, which must not get into the clipboard */
+    protected boolean canCopy() {
+        return true;
+    }
+
+    /**
+     * The keys for the clipboard: right Amiga (as on the Amiga) or control
+     * with X, C, V, and A to mark everything
+     */
+    private boolean clipboardKey(int k) {
+        boolean marked = caret != anchor;
+        switch(k) {
+            case KeyEvent.VK_C:
+            case KeyEvent.VK_X:
+                if(marked && canCopy()) {
+                    int a = getSelectionStart(), b = getSelectionEnd();
+                    Clip.write(text.substring(a, b));
+                    if(k == KeyEvent.VK_X && editable) replace("", a, b, true);
+                }
+                return true;
+            case KeyEvent.VK_V:
+                String s = editable ? Clip.read() : null;
+                if(s != null) replace(pasted(s), getSelectionStart(), getSelectionEnd(), true);
+                return true;
+            case KeyEvent.VK_A:
+                select(0, text.length());
+                return true;
+        }
+        return false;
+    }
+
+    /** What to insert when a text comes from the clipboard */
+    protected String pasted(String s) {
+        return s;
+    }
+
     protected synchronized void keyPressed(KeyEvent e) {
         int k = e.getKeyCode(), pos = caret;
+        if((e.isControlDown() || e.isMetaDown()) && !e.isAltDown() && clipboardKey(k)) {
+            e.consume();
+            return;
+        }
         boolean shift = e.isShiftDown();
         switch(k) {
             case KeyEvent.VK_LEFT:
