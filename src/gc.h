@@ -61,6 +61,9 @@
 #define MEM_STATUS_FRAME			128	// This points to a method frame
 #define MEM_STATUS_THREAD			256	// Defines an OS Thread (not a java thread!!)
 
+#define MEM_STATUS_UNREACHED		512	// The last GC did not reach this object: freed if the next one doesn't either
+#define MEM_STATUS_FINALIZE			1024	// Waits for its finalize() method, see RunFinalizers
+
 #define MEM_ALIGNMENT	4		// Make sure, addresses are aligned on 4 bytes
 
 // This structure defines an entry in the heap. This is a chained list of
@@ -131,6 +134,7 @@ int IsValidHeap(struct JNIInvokeInterface *vm, HEAPHANDLE address);
 void *OSAllocMemory(int size);
 void OSFreeMemory(void *mem);
 void OSFreeAllMemory(void);
+extern int osMemEmergency;		// > 0: may use memory kept for the system
 void *ClassMemAlloc(int size);
 void *ClassMemAllocForbidden(int size);
 void ClassMemFreeAll(void);

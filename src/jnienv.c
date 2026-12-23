@@ -1026,13 +1026,15 @@ void J_DeleteLocalRef(JNIEnv *env, jobject localRef) {
 jobject J_AllocObject(JNIEnv *env, jclass clazz) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ObjectInfo) + clInfo->instanceVarEnd, MEM_STATUS_OBJECT);
+	HEAPHANDLE h;
 	struct ObjectInfo *objInf;
 	int i;
 	unsigned char *buf;
 
+	// before the memory is requested: this may run Java code (and the GC)
         if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
 
+	h = RequestHeapMem(*vm, sizeof(struct ObjectInfo) + clInfo->instanceVarEnd, MEM_STATUS_OBJECT);
 	if(!h) return NULL;
 	objInf = LockHeapMem(*vm, h);
 	if(!objInf) return NULL;

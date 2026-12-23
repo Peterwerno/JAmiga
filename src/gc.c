@@ -176,6 +176,47 @@ void DestructHeap(struct JNIInvokeInterface *vm) {
  * @param attributes (int)
  * @return a pointer to the address (or null if error)
  */
+/*
+ * When to collect garbage. This used to be only when 3/4 of the handles were
+ * in use, which an Amiga with 8 MB never reached: the garbage of an AWT
+ * program (every mouse movement and every click leaves some) filled the
+ * memory first, chip memory included, and the whole system stopped. Now the
+ * heap collects after a certain number of bytes, which depends on the
+ * memory that is left.
+ */
+#define GC_BYTES_MIN	(128L * 1024L)
+#define GC_BYTES_MAX	(512L * 1024L)
+#define GC_HANDLES_MIN	2048	/* new handles between two rounds */
+
+static int inGC = 0;
+static long gcBytes = 0;			/* requested since the last GC */
+static long gcHandles = 0;
+static long gcLimit = GC_BYTES_MAX;
+static long OSFreeEstimate(void);
+
+static int NeedGC(struct JavaHeapDescriptor *heap, int size) {
+    return gcBytes + size > gcLimit ||
+           (heap->usedEntries > JAMIGA_HEAP_GC_THRESHOLD && gcHandles > GC_HANDLES_MIN);
+}
+
+/* The environment of the calling task, NULL if it is no thread of the VM (yet) */
+static JNIEnv *CurrentEnvironment(struct JavaHeapDescriptor *heap) {
+    struct Task *task = FindTask(NULL);
+    struct VMThread *thrd;
+    JNIEnv *env = NULL;
+    int i;
+
+    JAmigaLock(&(heap->lock));
+    for(i=0; i<heap->entryCount && !env; i++) {
+        if(!(heap->entryList[i].status & MEM_STATUS_THREAD)) continue;
+        thrd = (struct VMThread *)heap->entryList[i].address;
+        if(thrd && thrd->systemTask == task && thrd->env && (*(JNIEnv *)thrd->env)->reserved1 == (void *)thrd)
+            env = (JNIEnv *)thrd->env;
+    }
+    JAmigaUnlock(&(heap->lock));
+    return env;
+}
+
 HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attributes) {
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
     void **retVal = NULL;
@@ -183,9 +224,17 @@ HEAPHANDLE RequestHeapMem(struct JNIInvokeInterface *vm, int size, int attribute
     int gcDone = 0;
 
     if(!size) return NULL;
-    JAmigaLock(&(heap->lock));
+
+    // heap->env: not before the VM is complete
+    if(heap->env && !inGC && NeedGC(heap, size)) {
+        // (once more: this may have waited for the GC of another thread)
+        JNIEnv *env = CurrentEnvironment(heap);
+        if(env && NeedGC(heap, size)) RunGC(env);
+    }
 
 retry:
+    JAmigaLock(&(heap->lock));
+
     // First reuse a released handle. (Searching upwards from the lowest
     // released one went over every used handle again after each release:
     // ~400,000 cycles per println with 19,000 handles in use.)
@@ -201,15 +250,7 @@ retry:
             heap->usedEntries++;
         }
     }
-
-    // Running out of handles: collect garbage once, then look again
-    if(!retVal && !gcDone && (heap->usedEntries > JAMIGA_HEAP_GC_THRESHOLD)) {
-        RunVMGC(&vm);
-        gcDone = 1;
-        goto retry;
-    }
-
-    if(!retVal && (heap->entryCount < JAMIGA_HEAP_ENTRIES)) {
+    else if(heap->entryCount < JAMIGA_HEAP_ENTRIES) {
         heap->entryList[heap->entryCount].address = OSAllocMemory(size);
         if(heap->entryList[heap->entryCount].address) {
             heap->entryList[heap->entryCount].status = attributes;
@@ -221,8 +262,20 @@ retry:
             heap->lastEntry = heap->entryCount;
         }
     }
+    if(retVal) {
+        gcBytes += size;
+        gcHandles++;
+    }
 
     JAmigaUnlock(&(heap->lock));
+
+    // Out of memory or handles: an object is freed in the second round that
+    // does not reach it, one with a finalizer in the third
+    if(!retVal && !gcDone && heap->env && !inGC) {
+        for(i=0; i<3; i++) RunVMGC(&vm);
+        gcDone = 1;
+        goto retry;
+    }
 
     return retVal;
 }
@@ -583,6 +636,43 @@ static int memPoolReady = 0;
 static ULONG *smallFree[SMALL_LISTS];
 static long smallBytes = 0;
 
+/*
+ * The VM never takes the last memory: AmigaOS has no memory protection and
+ * Intuition, layers and the file system stop working without any. Java gets
+ * an OutOfMemoryError instead. While that is thrown (osMemEmergency), the VM
+ * may take a part of the reserve.
+ */
+#define OS_RESERVE		(256L * 1024L)
+#define OS_RESERVE_EMERGENCY	(128L * 1024L)
+#define OS_CHECK_BYTES		8192
+
+int osMemEmergency = 0;
+static long osInUse = 0;		/* bytes handed out, for JAMIGAPROF */
+static long osUnchecked = 0;		/* taken from the pool since the last look */
+
+/* May the pool take this many bytes more? memPoolSem must be held.
+   Blocks of at least OS_LARGE bytes are allocated from the system one by
+   one, smaller ones may still fit into what the pool has. */
+#define OS_LARGE		4096
+static long osSmall = 0, osSmallMax = 0;	/* small blocks out of the pool, now and at most */
+
+static int OSRoomFor(long full) {
+	if(full < OS_LARGE && osSmall + full <= osSmallMax) return 1;
+	osUnchecked += full;
+	if(osUnchecked < OS_CHECK_BYTES) return 1;
+	if((long)AvailMem(MEMF_ANY) - full < (osMemEmergency ? OS_RESERVE_EMERGENCY : OS_RESERVE)) {
+		osUnchecked = OS_CHECK_BYTES;	// look again next time
+		return 0;
+	}
+	osUnchecked = 0;
+	return 1;
+}
+
+/* Memory the heap can still take, about */
+static long OSFreeEstimate(void) {
+	return (long)AvailMem(MEMF_ANY) - OS_RESERVE + smallBytes;
+}
+
 /* Gives all kept blocks back to the pool; memPoolSem must be held */
 static void SmallFlush(void) {
 	int i;
@@ -590,6 +680,7 @@ static void SmallFlush(void) {
 	for(i = 0; i < SMALL_LISTS; i++) {
 		while((p = smallFree[i]) != NULL) {
 			smallFree[i] = (ULONG *)p[1];
+			osSmall -= p[0];
 			FreePooled(memPool, p, p[0]);
 		}
 	}
@@ -615,16 +706,21 @@ static void *PoolAllocMemory(int size) {
 		memset(p, 0, full);		// pool memory comes cleared (MEMF_CLEAR)
 	}
 	else {
-		if(!memPool) memPool = CreatePool(MEMF_PUBLIC | MEMF_CLEAR, 32768, 4096);
-		p = memPool ? (ULONG *)AllocPooled(memPool, full) : NULL;
+		if(!memPool) memPool = CreatePool(MEMF_PUBLIC | MEMF_CLEAR, 32768, OS_LARGE);
+		p = (memPool && OSRoomFor(full)) ? (ULONG *)AllocPooled(memPool, full) : NULL;
 		if(!p && memPool && smallBytes) {
 			SmallFlush();
-			p = (ULONG *)AllocPooled(memPool, full);
+			if(OSRoomFor(full)) p = (ULONG *)AllocPooled(memPool, full);
+		}
+		if(p && full < OS_LARGE) {
+			osSmall += full;
+			if(osSmall > osSmallMax) osSmallMax = osSmall;
 		}
 		ReleaseSemaphore(&memPoolSem);
 		if(!p) return NULL;
 	}
 	p[0] = full;
+	osInUse += full;
 	return (void *)(p + 2);		// keep 8 byte alignment
 }
 
@@ -641,6 +737,7 @@ void OSFreeAllMemory(void) {
     for(i = 0; i < SMALL_LISTS; i++)
         smallFree[i] = NULL;
     smallBytes = 0;
+    osInUse = osUnchecked = osSmall = osSmallMax = 0;
 }
 
 static void PoolFreeMemory(void *mem) {
@@ -650,16 +747,26 @@ static void PoolFreeMemory(void *mem) {
 	p = ((ULONG *)mem) - 2;
 	list = (p[0] <= SMALL_MAX && !(p[0] & (SMALL_STEP - 1))) ? (int)(p[0] / SMALL_STEP) - 1 : -1;
 	ObtainSemaphore(&memPoolSem);
+	osInUse -= p[0];
 	if(list >= 0 && smallBytes < SMALL_KEEP_BYTES) {
 		p[1] = (ULONG)smallFree[list];
 		smallFree[list] = p;
 		smallBytes += p[0];
 	}
-	else
+	else {
+		if(p[0] < OS_LARGE) osSmall -= p[0];
 		FreePooled(memPool, p, p[0]);
+	}
 	ReleaseSemaphore(&memPoolSem);
 }
 #else
+int osMemEmergency = 0;
+static long osInUse = 0;
+
+static long OSFreeEstimate(void) {
+	return 4 * GC_BYTES_MAX;
+}
+
 void OSFreeAllMemory(void) {
 }
 #endif
@@ -900,9 +1007,8 @@ void DeallocateEnvironment(JNIEnv *env) {
     ReleaseHeapMem(*vm, (HEAPHANDLE)env);
 }
 
-static int inGC = 0;
 extern int debug;
-static int HasFinalizer(JNIEnv *env, jclass clazz, jmethodID objectFinalize);
+static int HasFinalizer(JNIEnv *env, jclass clazz);
 
 /**
  * This method calls all finalizers, just before the VM exits
@@ -933,7 +1039,7 @@ void CallFinalizersForExit(JNIEnv *env) {
                 objInf->isFinalized = 1;
                 // Object.finalize() does nothing: skip the Java call that
                 // every object cost at exit
-                if(HasFinalizer(env, (jclass)objInf->clazz, method)) {
+                if(HasFinalizer(env, (jclass)objInf->clazz)) {
                     (*env)->ExceptionClear(env);
                     (*env)->CallVoidMethod(env, (jobject)&heap->entryList[i], method);
                 }
@@ -961,7 +1067,7 @@ int IsHeapEntry(struct JavaHeapDescriptor *heap, unsigned long pointer) {
     unsigned long firstEntry = (unsigned long)heap->entryList;
     unsigned long  whichEntry = ((pointer - firstEntry) / sizeof(struct JavaHeapEntry));
 
-    if((whichEntry < 0) || (whichEntry > heap->entryCount)) return 0;
+    if((whichEntry < 0) || (whichEntry >= heap->entryCount)) return 0;
 
     whichEntry = (whichEntry * (unsigned long)sizeof(struct JavaHeapEntry)) + firstEntry;
 
@@ -1015,7 +1121,8 @@ static void ScanEntry(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *ent
     if((entry->status & MEM_STATUS_OBJECT) || (entry->status & MEM_STATUS_CLASS)) {
         objInf = (struct ObjectInfo *)entry->address;
         instanceVars = (unsigned long *)((int)objInf + objInf->instanceVarStart);
-        for(i=0; i<objInf->instanceVarCount; i++) {
+        // instanceVarCount is in bytes
+        for(i=0; i<(objInf->instanceVarCount + 3) / 4; i++) {
             if(IsHeapEntry(heap, instanceVars[i]))
                 MarkChild(heap, (struct JavaHeapEntry *)instanceVars[i]);
         }
@@ -1041,38 +1148,75 @@ void TagAsReached(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *entry) 
 
 /*
  * Does the class override Object.finalize()? The answer is kept in the
- * class (it was a GetMethodID() per dead object whenever a small cache
- * missed).
+ * class. Only looks through the method tables: the GC must not wait for a
+ * lock of the class loader, whose owner may wait for the GC.
  */
-static int HasFinalizer(JNIEnv *env, jclass clazz, jmethodID objectFinalize) {
+static int HasFinalizer(JNIEnv *env, jclass clazz) {
     JavaVM *vm = (JavaVM *)((*env)->reserved0);
     struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
-    jmethodID m;
-    if(clInfo && clInfo->finalizerState) return clInfo->finalizerState == 2;
-    m = (*env)->GetMethodID(env, clazz, "finalize", "()V");
-    (*env)->ExceptionClear(env);
-    if(clInfo) clInfo->finalizerState = (m && m != objectFinalize) ? 2 : 1;
-    return (m && m != objectFinalize) ? 1 : 0;
+    struct ClassInfo *c;
+    int i, found = 0;
+
+    if(!clInfo) return 0;
+    if(clInfo->finalizerState) return clInfo->finalizerState == 2;
+    for(c = clInfo; c && c->superClass && !found; c = (struct ClassInfo *)GetHeapAddress(*vm, c->superClass)) {
+        for(i=0; i<c->methodCount && !found; i++)
+            found = !strcmp((char *)c->methods[i].name, "finalize") && !strcmp((char *)c->methods[i].type, "()V");
+    }
+    clInfo->finalizerState = found ? 2 : 1;
+    return found;
 }
 
-int finalized = 0;
-int removed = 0;
+static int missed = 0;		/* objects a GC did not reach for the first time */
+static int removed = 0;
 static int javaFinalized = 0;	/* calls of a finalize() method in Java */
 
 /**
+ * Marks what the C stack of a thread refers to: natives, the interpreter and
+ * the JIT's code hold objects in C variables and registers. The registers of
+ * a task that is not running are on its stack, too.
+ */
+static void MarkTaskStack(struct JavaHeapDescriptor *heap, struct VMThread *thrd) {
+#if (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AROS)
+    struct Task *task = thrd->systemTask;
+    unsigned long first = (unsigned long)heap->entryList;
+    unsigned long last = (unsigned long)&heap->entryList[heap->entryCount];
+    unsigned long v;
+    char *p, *end;
+    unsigned long regs[11];
+
+    // the calling task: also the registers its functions keep
+    __asm__ __volatile__("movem.l d2-d7/a2-a6,%0" : "=m" (regs));
+    if(!task) return;
+    p = (task == FindTask(NULL)) ? (char *)regs : (char *)task->tc_SPReg;
+    end = (char *)task->tc_SPUpper - sizeof(unsigned long);
+    if(p < (char *)task->tc_SPLower || p > end) return;
+    for(p = (char *)(((unsigned long)p + 1) & ~1UL); p <= end; p += 2) {
+        v = *(unsigned long *)p;
+        if(v >= first && v < last && IsHeapEntry(heap, v))
+            TagAsReached(heap, (struct JavaHeapEntry *)v);
+    }
+#endif
+}
+
+/**
  * This method runs a garbage collection round
+ *
+ * The other threads go on while the heap is marked, so an object may be
+ * missed though it is in use (on its way from one place to another).
+ * It is therefore freed only when two rounds in a row did not reach it.
+ * Objects with a finalize() method are finalized in the second and freed in
+ * a later round; RunFinalizers() calls the methods when the heap is unlocked
+ * again, as they may need locks of other threads.
  *
  * @param vm (JavaVM *) the virtual machine
  */
 static void RunGCInner(JNIEnv *env) {
     JavaVM *vm = (JavaVM *)((*env)->reserved0);
-    jclass objCl;
-    jmethodID method;
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)((*vm)->reserved0);
     int i, j;
     struct MethodFrame *frame;
     struct ObjectInfo *objInf;
-    jclass someCl;
     struct ClassInfo *clInfo;
     struct VMThread *thrd;
 
@@ -1086,11 +1230,11 @@ static void RunGCInner(JNIEnv *env) {
     int countFrame = 0;
     int countThread = 0;
 
-    if(inGC) return;
-
-//    Printf("Inside Garbage Collection\n");
     JAmigaLock(&(heap->lock));
-//    Printf("Locked !!!!\n");
+    if(inGC) {
+        JAmigaUnlock(&(heap->lock));
+        return;
+    }
     inGC = 1;
 
     // Remove all "REACHED" tags (classes too: otherwise the fields of a
@@ -1126,13 +1270,18 @@ static void RunGCInner(JNIEnv *env) {
             }
         }
         // Objects that always stay (interned strings) keep what they refer to
-        if((heap->entryList[i].status & (MEM_STATUS_ALWAYSREACHED | MEM_STATUS_OBJECT)) == (MEM_STATUS_ALWAYSREACHED | MEM_STATUS_OBJECT))
+        // and so do those that wait for their finalizer
+        if((heap->entryList[i].status & (MEM_STATUS_ALWAYSREACHED | MEM_STATUS_OBJECT)) == (MEM_STATUS_ALWAYSREACHED | MEM_STATUS_OBJECT) ||
+           (heap->entryList[i].status & MEM_STATUS_FINALIZE))
             TagAsReached(heap, &heap->entryList[i]);
         if(heap->entryList[i].status & MEM_STATUS_THREAD) {
             thrd = (struct VMThread *)heap->entryList[i].address;
             if(IsHeapEntry(heap, (int)thrd->javaThread)) {
                 TagAsReached(heap, (struct JavaHeapEntry *)thrd->javaThread);
             }
+            if(IsHeapEntry(heap, (int)thrd->exception))
+                TagAsReached(heap, (struct JavaHeapEntry *)thrd->exception);
+            MarkTaskStack(heap, thrd);
             // Its frame area up to the end of the current frame. All longs
             // in there, not frame by frame: the thread may be anywhere in a
             // call or return, and in native code the arguments of a call
@@ -1161,52 +1310,57 @@ static void RunGCInner(JNIEnv *env) {
     }
 
     if(vmProfOn) VmProfSwitch(PROF_GCSWEEP);
-    // Get finalizer method ID
-    objCl = (*env)->FindClass(env, "java/lang/Object");
-    method = (*env)->GetMethodID(env, objCl, "finalize", "()V");
+    // Objects missed for the second time that have a finalizer: they and all
+    // they refer to stay until it has run
+#define GC_IS_DEAD(e) (((e)->status & (MEM_STATUS_OBJECT | MEM_STATUS_REACHED | MEM_STATUS_UNREACHED | \
+                        MEM_STATUS_ALWAYSREACHED | MEM_STATUS_CLASS)) == (MEM_STATUS_OBJECT | MEM_STATUS_UNREACHED))
     j = 0;
-    // Now remove all objects that aren't reached:
     for(i=0; i<heap->entryCount; i++) {
-        if(!(heap->entryList[i].status & (MEM_STATUS_ALWAYSREACHED | MEM_STATUS_CLASS))) {
+        if(!GC_IS_DEAD(&heap->entryList[i])) continue;
+        objInf = (struct ObjectInfo *)heap->entryList[i].address;
+        if(!objInf->isFinalized && HasFinalizer(env, (jclass)objInf->clazz)) {
+            heap->entryList[i].status |= MEM_STATUS_FINALIZE;
             j++;
-            if((heap->entryList[i].status & (MEM_STATUS_OBJECT | MEM_STATUS_REACHED)) == MEM_STATUS_OBJECT) {
-                objInf = (struct ObjectInfo *)heap->entryList[i].address;
-                someCl = (jclass)objInf->clazz;
-                // Most classes keep Object.finalize(), which does nothing:
-                // skip that Java call. The object is still freed only in
-                // the next GC, as before: natives and the interpreter hold
-                // new objects in C variables that the GC cannot see, and
-                // that grace period keeps them alive.
-                if(!objInf->isFinalized && !HasFinalizer(env, someCl, method)) {
-                    objInf->isFinalized = 1;
-                    finalized++;
-                }
-                else if(!objInf->isFinalized) {
-//                    Printf("Finalizing %ld, addr: %lx, status: %ld, size: %ld, class: %s\n", i, (int)&heap->entryList[i], heap->entryList[i].status, heap->entryList[i].size, clInfo->className);
-
-                    if(vmProfOn) VmProfSwitch(PROF_GCFINAL);
-                    (*env)->CallVoidMethod(env, (jobject)(&heap->entryList[i]), method);
-                    if(vmProfOn) VmProfSwitch(PROF_GCSWEEP);
-                    javaFinalized++;
-
-                    (*env)->ExceptionClear(env);
-                    objInf->isFinalized = 1;
-                    finalized++;
-                }
-                else {
-                    ReleaseLock(vm, &(objInf->lock));
-//                    Printf("Releasing %ld, class: %s\n", i, clInfo->className);
-                    ReleaseHeapMem(*vm, (HEAPHANDLE)&heap->entryList[i]);
-                    removed++;
-                }
-            }
         }
     }
+    for(i=0; j && i<heap->entryCount; i++) {
+        if((heap->entryList[i].status & (MEM_STATUS_FINALIZE | MEM_STATUS_REACHED)) == MEM_STATUS_FINALIZE)
+            TagAsReached(heap, &heap->entryList[i]);
+    }
 
-    JAmigaUnlock(&(heap->lock));
+    // Now remove all objects that aren't reached:
+    for(i=0; i<heap->entryCount; i++) {
+        if((heap->entryList[i].status & (MEM_STATUS_OBJECT | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_CLASS)) != MEM_STATUS_OBJECT) continue;
+        // (keeps UNREACHED: freed in the next round unless in use again)
+        if(heap->entryList[i].status & MEM_STATUS_FINALIZE) continue;
+        if(heap->entryList[i].status & MEM_STATUS_REACHED) {
+            heap->entryList[i].status &= ~MEM_STATUS_UNREACHED;
+            continue;
+        }
+        objInf = (struct ObjectInfo *)heap->entryList[i].address;
+        // no class yet: another thread is just creating it
+        if(!objInf || !objInf->clazz) continue;
+        if(!(heap->entryList[i].status & MEM_STATUS_UNREACHED)) {
+            heap->entryList[i].status |= MEM_STATUS_UNREACHED;
+            missed++;
+            continue;
+        }
+        ReleaseLock(vm, &(objInf->lock));
+        ReleaseHeapMem(*vm, (HEAPHANDLE)&heap->entryList[i]);
+        removed++;
+    }
+
+    // The next round: a dead object stays for two rounds, so three times the
+    // limit must fit into the free memory
+    gcBytes = 0;
+    gcHandles = 0;
+    gcLimit = OSFreeEstimate() / 4;
+    if(gcLimit < GC_BYTES_MIN) gcLimit = GC_BYTES_MIN;
+    if(gcLimit > GC_BYTES_MAX) gcLimit = GC_BYTES_MAX;
+
     inGC = 0;
-    if(vmProfOn) Printf("GC: %ld entries, %ld used, %ld finalized (%ld by finalize()), %ld freed so far\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)finalized, (LONG)javaFinalized, (LONG)removed);
-//    Printf("Finishing GC, fnlzd: %ld, rem: %ld chk: %ld, highest: %ld, ttl: %ld\n", finalized, removed, j, heap->entryCount, heap->usedEntries);
+    JAmigaUnlock(&(heap->lock));
+    if(vmProfOn) Printf("GC: %ld entries, %ld used, %ld missed (%ld by finalize()), %ld freed so far, %ld KB in use\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)missed, (LONG)javaFinalized, (LONG)removed, (LONG)(osInUse / 1024));
 //    Printf("Lk: %ld, Alw: %ld, Rch: %ld, DNL: %ld, Obj: %ld, Cls: %ld, Arr: %ld, Frm: %ld, Thr: %ld\n", countLocked, countAlways, countReached, countDoNotLock, countObject, countClass, countArray, countFrame, countThread);
 }
 
@@ -1218,22 +1372,11 @@ static void RunGCInner(JNIEnv *env) {
  */
 
 void RunVMGC(JavaVM *vm) {
-    struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)((*vm)->reserved0);
-    JNIEnv *env = heap->env;
-    jclass gcThrCl;
-    jmethodID method;
+    // The finalizers run in the calling thread, so with its environment
+    // (they ran on the main thread's frames before, whatever thread it was)
+    JNIEnv *env = CurrentEnvironment((struct JavaHeapDescriptor *)((*vm)->reserved0));
 
-    Printf("Running Garbage Collector from VM\n");
-
-/*    // Get Class and method
-    gcThrCl = (*env)->FindClass(env, "org/jamiga/gc/GCThread");
-    method = (*env)->GetStaticMethodID(env, gcThrCl, "runGC", "()V");
-
-    // Start GC
-    (*env)->CallStaticVoidMethod(env, gcThrCl, method);
-    */
-
-    RunGC(env);
+    if(env) RunGC(env);
 }
 
 /**
@@ -1446,9 +1589,49 @@ void ClassMemFreeAll(void) {
     }
 }
 
+/*
+ * Calls the finalize() methods of the objects that the GC found. Only one
+ * thread does this at a time; MEM_STATUS_FINALIZE protects an object until
+ * its method has returned.
+ */
+static int inFinalizers = 0;
+
+static void RunFinalizers(JNIEnv *env) {
+    JavaVM *vm = (JavaVM *)((*env)->reserved0);
+    struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)((*vm)->reserved0);
+    jmethodID method = 0;
+    int i;
+
+    Forbid();
+    if(inFinalizers) {
+        Permit();
+        return;
+    }
+    inFinalizers = 1;
+    Permit();
+
+    for(i=0; i<heap->entryCount; i++) {
+        struct JavaHeapEntry *e = &heap->entryList[i];
+        if(!(e->status & MEM_STATUS_FINALIZE)) continue;
+        if(!method) method = (*env)->GetMethodID(env, (*env)->FindClass(env, "java/lang/Object"), "finalize", "()V");
+        ((struct ObjectInfo *)e->address)->isFinalized = 1;
+        if(method) (*env)->CallVoidMethod(env, (jobject)e, method);
+        (*env)->ExceptionClear(env);
+        javaFinalized++;
+        e->status &= ~MEM_STATUS_FINALIZE;
+    }
+    inFinalizers = 0;
+}
+
 void RunGC(JNIEnv *env) {
+	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+	HEAPHANDLE exception = thrd->exception;
+
 	PROF_ENTER(PROF_GC, profSave);
 	RunGCInner(env);
+	if(vmProfOn) VmProfSwitch(PROF_GCFINAL);
+	// not in the middle of throwing an exception: the next round does it
+	if(!exception) RunFinalizers(env);
 	PROF_LEAVE(profSave);
 }
 
