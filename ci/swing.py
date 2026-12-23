@@ -1912,6 +1912,199 @@ patch('javax/swing/JLayeredPane.java', [
     ('    super.addImpl(comp, layerConstraint, newIdx);\n', '    super.addImpl(comp, layerConstraint, newIdx);\n    if (getPeer() != null && comp.getPeer() == null)\n      comp.addNotify();\n'),
 ])
 
+# The user widens a column of a table: the others gave more than they have
+# and were pushed out of the table; one mode took the wrong column
+s = read('javax/swing/JTable.java')
+a = s.index('  /**\n   * This distributes the superfluous width in a table evenly on its columns.')
+b = s.index('  /**\n   * Get the left boundary of the rectangle which changes during the column', a)
+s = s[:a] + """  /**
+   * Sets the widths of all columns. While the user changes the width of one,
+   * the others give or take the difference, depending on the auto resize
+   * mode; otherwise the preferred widths are made to fit into the table.
+   */
+  public void doLayout()
+  {
+    int n = getColumnCount();
+    if (n < 1)
+      return;
+
+    TableColumn resized = tableHeader == null ? null
+                                              : tableHeader.getResizingColumn();
+    int[] w = new int[n];
+    int r = -1;
+    int rest = getWidth();
+    for (int i = 0; i < n; i++)
+      {
+        TableColumn c = columnModel.getColumn(i);
+        if (c == resized)
+          r = i;
+        w[i] = resized == null || c == resized
+               || autoResizeMode == AUTO_RESIZE_OFF ? c.getPreferredWidth()
+                                                    : c.getWidth();
+        rest -= w[i];
+      }
+
+    if (r < 0)
+      spread(w, 0, n, -1, rest);
+    else if (autoResizeMode != AUTO_RESIZE_OFF
+             // a table that wants to fill its place all the same
+             || (rest > 0 && getScrollableTracksViewportWidth()))
+      {
+        int from = r + 1;
+        int to = n;
+        if (autoResizeMode == AUTO_RESIZE_ALL_COLUMNS)
+          from = 0;
+        else if (autoResizeMode == AUTO_RESIZE_LAST_COLUMN)
+          from = n - 1;
+        else if (autoResizeMode == AUTO_RESIZE_NEXT_COLUMN)
+          to = Math.min(n, from + 1);
+        // What the others cannot give the column does not get
+        w[r] += spread(w, from, to, r, rest);
+      }
+    for (int i = 0; i < n; i++)
+      columnModel.getColumn(i).setWidth(w[i]);
+
+    if (editorComp != null)
+      moveToCellBeingEdited(editorComp);
+
+    int leftBoundary = getLeftResizingBoundary();
+    int width = getWidth() - leftBoundary;
+    repaint(leftBoundary, 0, width, getHeight());
+    if (tableHeader != null)
+      tableHeader.repaint(leftBoundary, 0, width, tableHeader.getHeight());
+  }
+
+  /**
+   * Shares out pixels (or takes them, when rest is negative) evenly between
+   * the columns from to to - 1, except one, within their limits.
+   *
+   * @return what is left because all columns are at their limits
+   */
+  private int spread(int[] w, int from, int to, int except, int rest)
+  {
+    while (rest != 0)
+      {
+        int n = 0;
+        for (int i = from; i < to; i++)
+          if (i != except && w[i] != limit(i, rest))
+            n++;
+        if (n == 0)
+          break;
+        for (int i = from; i < to; i++)
+          {
+            int limit = limit(i, rest);
+            if (i == except || rest == 0 || w[i] == limit)
+              continue;
+            int share = rest / Math.max(1, n--);
+            int most = limit - w[i];
+            if (rest > 0 ? share > most : share < most)
+              share = most;
+            w[i] += share;
+            rest -= share;
+          }
+      }
+    return rest;
+  }
+
+  private int limit(int column, int rest)
+  {
+    TableColumn c = columnModel.getColumn(column);
+    return rest > 0 ? c.getMaxWidth() : c.getMinWidth();
+  }
+
+""" + s[b:]
+write('javax/swing/JTable.java', s)
+patch('javax/swing/plaf/basic/BasicTableHeaderUI.java', [
+    ('import javax.swing.JComponent;\n', 'import javax.swing.JComponent;\nimport javax.swing.JTable;\n'),
+    # The preferred width of the table counts from the start of the change on
+    ("""              resizingColumn.setPreferredWidth(resizingColumn.getWidth());
+              return;
+""", """              keepWidths();
+              return;
+"""),
+    ("""      TableColumnModel model = header.getColumnModel();
+      int n = model.getColumnCount();
+      if (n > 2)
+        {
+          TableColumn c;
+          for (int i = 0; i < n; i++)
+            {
+              c = model.getColumn(i);
+              c.setPreferredWidth(c.getWidth());
+            }
+        }
+      header.setResizingColumn(null);
+""", """      keepWidths();
+      header.setResizingColumn(null);
+"""),
+    ("""    /**
+     * Stop resizing session.
+     */
+""", """    private void keepWidths()
+    {
+      TableColumnModel model = header.getColumnModel();
+      for (int i = 0; i < model.getColumnCount(); i++)
+        {
+          TableColumn c = model.getColumn(i);
+          c.setPreferredWidth(c.getWidth());
+        }
+    }
+
+    /**
+     * Stop resizing session.
+     */
+"""),
+    # A table that does not fill its place has a right edge to move too
+    ("""          Scan: for (int i = 0; i < n - 1; i++)
+""", """          if (header.getTable() == null || header.getTable()
+              .getAutoResizeMode() != JTable.AUTO_RESIZE_OFF)
+            n--;
+          Scan: for (int i = 0; i < n; i++)
+"""),
+])
+
+# Nobody heard that a column has another width: the scroll bar of the table
+# stayed as it was
+patch('javax/swing/table/DefaultTableColumnModel.java', [
+    ("""    if (event.getPropertyName().equals("width"))
+	  invalidateWidthCache(); 
+""", """    String name = event.getPropertyName();
+    if (name.equals("width") || name.equals("preferredWidth"))
+      {
+        invalidateWidthCache();
+        fireColumnMarginChanged();
+      }
+"""),
+])
+
+# No scroll bar for what always gets the size of the place it is in (tables,
+# texts that wrap), as in the JDK
+patch('javax/swing/ScrollPaneLayout.java', [
+    ("""    boolean showVsb = 
+      (vsb != null)
+""", """    Scrollable fits = view instanceof Scrollable ? (Scrollable) view : null;
+    if (fits != null && fits.getScrollableTracksViewportHeight())
+      viewSize.height = 0;
+
+    boolean showVsb = 
+      (vsb != null)
+"""),
+    ("""    boolean showHsb = 
+      (hsb != null)
+""", """    if (fits != null)
+      {
+        // It may decide by the width it will have
+        if (viewport.getWidth() != x4 - x2 - vsWidth)
+          viewport.setSize(x4 - x2 - vsWidth, viewport.getHeight());
+        if (fits.getScrollableTracksViewportWidth())
+          viewSize.width = 0;
+      }
+
+    boolean showHsb = 
+      (hsb != null)
+"""),
+])
+
 # ---------------------------------------------------------------- speed
 #
 # What a click or a key does many times over. Measured with
@@ -2190,6 +2383,21 @@ patch('javax/swing/JViewport.java', [
 """, """  void paintBlit(Graphics g)
   {
     moved = false;
+"""),
+    # A component that is moved is dirty as a whole, but the viewport takes
+    # care of that: only what was dirty before counts
+    ("""        Point q = new Point(-p.x, -p.y);
+        view.setLocation(q);
+""", """        JComponent v = view instanceof JComponent ? (JComponent) view : null;
+        RepaintManager m = RepaintManager.currentManager(this);
+        Rectangle dirty = v == null ? null
+                                    : new Rectangle(m.getDirtyRegion(v));
+        view.setLocation(-p.x, -p.y);
+        if (v != null)
+          {
+            m.markCompletelyClean(v);
+            m.addDirtyRegion(v, dirty.x, dirty.y, dirty.width, dirty.height);
+          }
 """),
     ("""    if (canBlit && isPaintRoot)
       {

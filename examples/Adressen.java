@@ -24,7 +24,12 @@ public class Adressen extends JFrame implements ActionListener, ListSelectionLis
     /** The addresses, each one a String[] with FIELDS.length texts */
     final Vector rows = new Vector();
     final Model model = new Model();
-    final JTable table = new JTable(model);
+    final JTable table = new JTable(model) {
+        /** Fills the window; wider columns get a scroll bar */
+        public boolean getScrollableTracksViewportWidth() {
+            return getParent() != null && getPreferredSize().width <= getParent().getWidth();
+        }
+    };
     final JTextField[] fields = new JTextField[FIELDS.length];
     final JTextField search = new JTextField(12);
     final JLabel status = new JLabel(" ");
@@ -82,6 +87,7 @@ public class Adressen extends JFrame implements ActionListener, ListSelectionLis
         top.add(search);
         top.add(button("Weiter", "search"));
 
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setRowHeight(table.getFontMetrics(table.getFont()).getHeight() + 2);
         table.getSelectionModel().addListSelectionListener(this);
