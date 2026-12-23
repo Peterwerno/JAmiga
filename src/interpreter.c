@@ -40,7 +40,6 @@
 #include "java_lang_VMSystem.h"
 
 int debug=0;
-extern int lockCount;
 
 /**
  * This method raises an exception into the current environment
@@ -1945,7 +1944,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			}
 			else if(method->jitState == 0) {
 				if(frame->pc == 0) method->jitCount++;
-				if(method->jitCount >= JIT_THRESHOLD) {
+				if(method->jitCount >= jitThreshold) {
 					JitCompile(env, method);
 					if(method->jitCode) continue;
 				}
@@ -1959,7 +1958,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			addr = 0;
 			if(frame->stackPointer>0) addr = frame->stack[frame->stackPointer-1];
 			Forbid();
-			printf("%x: %s.%s%s ->%3x %s, Stack: %x, stackpointer: %i, locks: %i\n", (int)thrd->systemTask, clInfo ? (char *)clInfo->className : "?", method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer, lockCount);
+			printf("%x: %s.%s%s ->%3x %s, Stack: %x, stackpointer: %i\n", (int)thrd->systemTask, clInfo ? (char *)clInfo->className : "?", method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer);
 			Permit();
 		}
 

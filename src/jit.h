@@ -26,7 +26,7 @@
  * JIT compiler for 68k (classic AmigaOS, 68000 and 68020+ in one binary).
  *
  * The interpreter counts method calls and backward branches per method.
- * At JIT_THRESHOLD the method is translated (jitemit.c); afterwards the
+ * At jitThreshold the method is translated (jitemit.c); afterwards the
  * interpreter enters the native code wherever it is about to execute a
  * byte code that has native code, and the native code returns to the
  * interpreter at the first byte code it does not translate.
@@ -57,10 +57,16 @@
 struct MethodInfo;
 struct MethodFrame;
 
-/* calls + backward branches before a method is translated */
-#define JIT_THRESHOLD 40
+/*
+ * Calls + backward branches before a method is translated: a few only, so
+ * that the first clicks in a window are fast too. With more than half of the
+ * code cache in use the rest is kept for the methods that run often.
+ */
+#define JIT_THRESHOLD 6
+#define JIT_THRESHOLD_LATE 40
 
 extern int jitEnabled;
+extern int jitThreshold;
 
 void JitInit(void);
 void JitCompile(void *env, struct MethodInfo *method);

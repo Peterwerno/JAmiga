@@ -454,6 +454,13 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     },
     {
         "org/jamiga/msg/MessagePort",
+        "nativeWaitIntuiMsg",
+        "(I[I)V",
+        &Java_org_jamiga_msg_MessagePort_nativeWaitIntuiMsg,
+        0
+    },
+    {
+        "org/jamiga/msg/MessagePort",
         "nativeClose",
         "(I)V",
         &Java_org_jamiga_msg_MessagePort_nativeClose,

@@ -815,6 +815,14 @@ jboolean J_IsAssignableFrom(JNIEnv *env, jclass clazz1, jclass clazz2) {
 	if(clInfo1 == clInfo2) return JNI_TRUE;
 	if(!clInfo1 || !clInfo2) return JNI_FALSE;
 
+	// A class (not an interface): only the superclasses count
+	if(!((clInfo1->accessFlags | clInfo2->accessFlags) & (CLASS_FLAG_ARRAY | CLASS_FLAG_INTERFACE))) {
+		HEAPHANDLE super;
+		for(super = clInfo1->superClass; super; super = ((struct ClassInfo *)*super)->superClass)
+			if(super == (HEAPHANDLE)clazz2) return JNI_TRUE;
+		return JNI_FALSE;
+	}
+
 	// Arrays of references: String[] is an Object[], MouseListener[] an
 	// EventListener[] (component types compared, arrays are covariant)
 	if((clInfo1->accessFlags & CLASS_FLAG_ARRAY) && (clInfo2->accessFlags & CLASS_FLAG_ARRAY)) {
@@ -1028,8 +1036,6 @@ jobject J_AllocObject(JNIEnv *env, jclass clazz) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	HEAPHANDLE h;
 	struct ObjectInfo *objInf;
-	int i;
-	unsigned char *buf;
 
 	// before the memory is requested: this may run Java code (and the GC)
         if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
@@ -1045,12 +1051,7 @@ jobject J_AllocObject(JNIEnv *env, jclass clazz) {
 	objInf->instanceVarStart = sizeof(struct ObjectInfo);
 	objInf->instanceVarCount = clInfo->instanceVarEnd;
 
-	// Initializing everything to zero
-	buf = (unsigned char *)((int)objInf + objInf->instanceVarStart);
-	for(i=0; i<clInfo->instanceVarEnd; buf[i++] = 0);
-
-	UnlockHeapMem(*vm, h);
-
+	// (the fields are zero: OSAllocMemory() clears the memory)
 	return h;
 }
 
@@ -5608,9 +5609,11 @@ jobjectArray J_NewObjectArray(JNIEnv *env, jsize length, jclass elementClass, jo
 	objInf->arrayLength = length;
 	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
-	// Initialize array elements
-	buf2 = (jobject *)((int)objInf + objInf->arrayStartOffset);
-	for(i=0; i<length; buf2[i++] = initialElement);
+	// Initialize array elements (null: OSAllocMemory() clears the memory)
+	if(initialElement) {
+		buf2 = (jobject *)((int)objInf + objInf->arrayStartOffset);
+		for(i=0; i<length; buf2[i++] = initialElement);
+	}
 
 	UnlockHeapMem(*vm, h);
 
@@ -5696,8 +5699,6 @@ jbooleanArray J_NewBooleanArray(JNIEnv *env, jsize length) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jboolean)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
 	struct ArrayObjectInfo *objInf;
-	int i;
-	jboolean *buf2;
 
 	if(!h) return NULL;
 	objInf = LockHeapMem(*vm, h);
@@ -5713,9 +5714,7 @@ jbooleanArray J_NewBooleanArray(JNIEnv *env, jsize length) {
 	objInf->arrayLength = length;
 	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
-	// Initialize array elements
-	buf2 = (jboolean *)((int)objInf + objInf->arrayStartOffset);
-	for(i=0; i<length; buf2[i++] = JNI_FALSE);
+	// (the elements are zero: OSAllocMemory() clears the memory)
 
 	UnlockHeapMem(*vm, h);
 
@@ -5735,8 +5734,6 @@ jbyteArray J_NewByteArray(JNIEnv *env, jsize length) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jbyte)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
 	struct ArrayObjectInfo *objInf;
-	int i;
-	jbyte *buf2;
 
 	if(!h) return NULL;
 	objInf = LockHeapMem(*vm, h);
@@ -5752,9 +5749,7 @@ jbyteArray J_NewByteArray(JNIEnv *env, jsize length) {
 	objInf->arrayLength = length;
 	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
-	// Initialize array elements
-	buf2 = (jbyte *)((int)objInf + objInf->arrayStartOffset);
-	for(i=0; i<length; buf2[i++] = 0);
+	// (the elements are zero: OSAllocMemory() clears the memory)
 
 	UnlockHeapMem(*vm, h);
 
@@ -5774,8 +5769,6 @@ jcharArray J_NewCharArray(JNIEnv *env, jsize length) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jchar)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
 	struct ArrayObjectInfo *objInf;
-	int i;
-	jchar *buf2;
 
 	if(!h) return NULL;
 	objInf = LockHeapMem(*vm, h);
@@ -5791,9 +5784,7 @@ jcharArray J_NewCharArray(JNIEnv *env, jsize length) {
 	objInf->arrayLength = length;
 	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
-	// Initialize array elements
-	buf2 = (jchar *)((int)objInf + objInf->arrayStartOffset);
-	for(i=0; i<length; buf2[i++] = 0);
+	// (the elements are zero: OSAllocMemory() clears the memory)
 
 	UnlockHeapMem(*vm, h);
 
@@ -5813,8 +5804,6 @@ jshortArray J_NewShortArray(JNIEnv *env, jsize length) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jshort)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
 	struct ArrayObjectInfo *objInf;
-	int i;
-	jshort *buf2;
 
 	if(!h) return NULL;
 	objInf = LockHeapMem(*vm, h);
@@ -5830,9 +5819,7 @@ jshortArray J_NewShortArray(JNIEnv *env, jsize length) {
 	objInf->arrayLength = length;
 	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
-	// Initialize array elements
-	buf2 = (jshort *)((int)objInf + objInf->arrayStartOffset);
-	for(i=0; i<length; buf2[i++] = 0);
+	// (the elements are zero: OSAllocMemory() clears the memory)
 
 	UnlockHeapMem(*vm, h);
 
@@ -5852,8 +5839,6 @@ jintArray J_NewIntArray(JNIEnv *env, jsize length) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jint)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
 	struct ArrayObjectInfo *objInf;
-	int i;
-	jint *buf2;
 
 	if(!h) return NULL;
 	objInf = LockHeapMem(*vm, h);
@@ -5869,9 +5854,7 @@ jintArray J_NewIntArray(JNIEnv *env, jsize length) {
 	objInf->arrayLength = length;
 	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
-	// Initialize array elements
-	buf2 = (jint *)((int)objInf + objInf->arrayStartOffset);
-	for(i=0; i<length; buf2[i++] = 0);
+	// (the elements are zero: OSAllocMemory() clears the memory)
 
 	UnlockHeapMem(*vm, h);
 
@@ -5891,8 +5874,6 @@ jlongArray J_NewLongArray(JNIEnv *env, jsize length) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jlong)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
 	struct ArrayObjectInfo *objInf;
-	int i;
-	jlong *buf2;
 
 	if(!h) return NULL;
 	objInf = LockHeapMem(*vm, h);
@@ -5908,9 +5889,7 @@ jlongArray J_NewLongArray(JNIEnv *env, jsize length) {
 	objInf->arrayLength = length;
 	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
-	// Initialize array elements
-	buf2 = (jlong *)((int)objInf + objInf->arrayStartOffset);
-	for(i=0; i<length; buf2[i++] = 0);
+	// (the elements are zero: OSAllocMemory() clears the memory)
 
 	UnlockHeapMem(*vm, h);
 
@@ -5930,8 +5909,6 @@ jfloatArray J_NewFloatArray(JNIEnv *env, jsize length) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jfloat)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
 	struct ArrayObjectInfo *objInf;
-	int i;
-	jfloat *buf2;
 
 	if(!h) return NULL;
 	objInf = LockHeapMem(*vm, h);
@@ -5947,9 +5924,7 @@ jfloatArray J_NewFloatArray(JNIEnv *env, jsize length) {
 	objInf->arrayLength = length;
 	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
-	// Initialize array elements
-	buf2 = (jfloat *)((int)objInf + objInf->arrayStartOffset);
-	for(i=0; i<length; buf2[i++] = 0.0);
+	// (the elements are zero: OSAllocMemory() clears the memory)
 
 	UnlockHeapMem(*vm, h);
 
@@ -5969,8 +5944,6 @@ jdoubleArray J_NewDoubleArray(JNIEnv *env, jsize length) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jdouble)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
 	struct ArrayObjectInfo *objInf;
-	int i;
-	jdouble *buf2;
 
 	if(!h) return NULL;
 	objInf = LockHeapMem(*vm, h);
@@ -5986,9 +5959,7 @@ jdoubleArray J_NewDoubleArray(JNIEnv *env, jsize length) {
 	objInf->arrayLength = length;
 	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
-	// Initialize array elements
-	buf2 = (jdouble *)((int)objInf + objInf->arrayStartOffset);
-	for(i=0; i<length; buf2[i++] = 0.0);
+	// (the elements are zero: OSAllocMemory() clears the memory)
 
 	UnlockHeapMem(*vm, h);
 

@@ -624,6 +624,201 @@ s = s[:a] + """  if (item.parent != null)
 open(sys.argv[1] + '/Menu.java', 'w', encoding='latin-1').write(s)
 PY
 
+# java.awt: less work for each event (round 19).
+# - The focus manager is asked for with every event, the focus owner two or
+#   three times with every key: remember the last manager found, and look
+#   into the map of the owners instead of walking through it.
+# - No copies of the empty lists of key dispatchers and post processors, no
+#   TreeSet for delayed keys that nobody asked for, and no AWTKeyStrokes for
+#   a letter or digit while only the default focus traversal keys (Tab) are
+#   in use. KEY_TYPED never is a traversal key: these have a key code.
+# - The peer gets to know which mouse events somebody wants
+#   (addMouseMotionListener() did not enable MOUSE_MOTION events).
+# - As in the JDK, a component with listeners or enableEvents() gets no
+#   events of AWT 1.0 on top (newEventsOnly was never set).
+python3 - "$CP/java/awt" <<'PY'
+import sys
+def patch(name, reps):
+    p = sys.argv[1] + '/' + name
+    s = open(p, encoding='latin-1').read()
+    for old, new in reps:
+        assert s.count(old) == 1, (name, s.count(old), old)
+        s = s.replace(old, new)
+    open(p, 'w', encoding='latin-1').write(s)
+
+patch('KeyboardFocusManager.java', [
+("""    ThreadGroup currentGroup = Thread.currentThread ().getThreadGroup ();
+    Object manager;
+
+    synchronized (currentKeyboardFocusManagers)
+      {
+        manager = currentKeyboardFocusManagers.get (currentGroup);
+      }
+""", """    ThreadGroup currentGroup = Thread.currentThread ().getThreadGroup ();
+    Object manager;
+
+    Object[] last = lastManager;
+    if (last != null && last[0] == currentGroup)
+      return (KeyboardFocusManager) last[1];
+    synchronized (currentKeyboardFocusManagers)
+      {
+        manager = currentKeyboardFocusManagers.get (currentGroup);
+        if (manager != null)
+          lastManager = new Object[] { currentGroup, manager };
+      }
+"""),
+("""  private static Map currentKeyboardFocusManagers = new HashMap ();
+""", """  private static Map currentKeyboardFocusManagers = new HashMap ();
+
+  /** The ThreadGroup and the manager that were asked for last; the array
+      is never changed, only replaced (with the lock of the map). */
+  private static volatile Object[] lastManager;
+
+  /** True once a program has set focus traversal keys of its own. */
+  static volatile boolean ownTraversalKeys;
+"""),
+("""        currentKeyboardFocusManagers.put (currentGroup, manager);
+      }
+  }""", """        currentKeyboardFocusManagers.put (currentGroup, manager);
+        lastManager = null;
+      }
+  }"""),
+("""    KeyboardFocusManager managerForCallingThread;
+    synchronized (currentKeyboardFocusManagers)
+      {
+        managerForCallingThread
+          = (KeyboardFocusManager) currentKeyboardFocusManagers.get (currentGroup);
+      }
+
+    if (this != managerForCallingThread)
+      throw new SecurityException ("Attempted to retrieve an object from a "
+                                   + "keyboard focus manager that isn't "
+                                   + "associated with the current thread group.");
+
+    synchronized (globalMap)
+      {
+""", """    KeyboardFocusManager managerForCallingThread;
+    Object[] last = lastManager;
+    if (last != null && last[0] == currentGroup)
+      managerForCallingThread = (KeyboardFocusManager) last[1];
+    else
+      synchronized (currentKeyboardFocusManagers)
+        {
+          managerForCallingThread
+            = (KeyboardFocusManager) currentKeyboardFocusManagers.get (currentGroup);
+        }
+
+    if (this != managerForCallingThread)
+      throw new SecurityException ("Attempted to retrieve an object from a "
+                                   + "keyboard focus manager that isn't "
+                                   + "associated with the current thread group.");
+
+    synchronized (globalMap)
+      {
+        // Only one group has an object, and mostly it is this one
+        Object own = globalMap.get (currentGroup);
+        if (own != null || globalMap.isEmpty ())
+          return own;
+
+"""),
+("    defaultFocusKeys[id] = keystrokes;\n", "    defaultFocusKeys[id] = keystrokes;\n    ownTraversalKeys = true;\n"),
+("    return (List) keyEventDispatchers.clone ();", """    if (keyEventDispatchers.isEmpty ())
+      return Collections.EMPTY_LIST;
+    return (List) keyEventDispatchers.clone ();"""),
+("    return (List) keyEventPostProcessors.clone ();", """    if (keyEventPostProcessors.isEmpty ())
+      return Collections.EMPTY_LIST;
+    return (List) keyEventPostProcessors.clone ();"""),
+])
+
+patch('DefaultKeyboardFocusManager.java', [
+("""        Iterator i = getKeyEventDispatchers().iterator();
+
+        while (i.hasNext ())""", """        List dispatchers = getKeyEventDispatchers ();
+        Iterator i = dispatchers.isEmpty () ? null : dispatchers.iterator ();
+
+        while (i != null && i.hasNext ())"""),
+("""    Iterator i = getKeyEventPostProcessors().iterator();
+
+    while (i.hasNext ())""", """    List processors = getKeyEventPostProcessors ();
+    Iterator i = processors.isEmpty () ? null : processors.iterator ();
+
+    while (i != null && i.hasNext ())"""),
+("""  private boolean enqueueKeyEvent (KeyEvent e)
+  {
+""", """  private boolean enqueueKeyEvent (KeyEvent e)
+  {
+    if (delayRequests == null)
+      return false;
+"""),
+("""    AWTKeyStroke eventKeystroke = AWTKeyStroke.getAWTKeyStrokeForEvent (e);
+""", """    if (e.id == KeyEvent.KEY_TYPED
+        || (e.getKeyCode () != KeyEvent.VK_TAB && ! ownTraversalKeys))
+      return;
+    AWTKeyStroke eventKeystroke = AWTKeyStroke.getAWTKeyStrokeForEvent (e);
+"""),
+("import java.util.LinkedList;\n", "import java.util.LinkedList;\nimport java.util.List;\n"),
+])
+
+patch('Container.java', [
+("    focusTraversalKeys[id] = keystrokes;\n", "    focusTraversalKeys[id] = keystrokes;\n    KeyboardFocusManager.ownTraversalKeys = true;\n"),
+])
+
+patch('Component.java', [
+("    focusTraversalKeys[id] = keystrokes;\n", "    focusTraversalKeys[id] = keystrokes;\n    KeyboardFocusManager.ownTraversalKeys = true;\n"),
+("""    if (mouseMotionListener != null)
+      enableEvents(AWTEvent.MOUSE_EVENT_MASK);
+""", """    if (mouseMotionListener != null)
+      enableEvents(AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK);
+"""),
+("""  protected final void enableEvents(long eventsToEnable)
+  {
+    eventMask |= eventsToEnable;
+""", """  protected final void enableEvents(long eventsToEnable)
+  {
+    newEventsOnly = true;
+    enableEventsImpl(eventsToEnable);
+  }
+
+  /** Also for a container that gets the events for its lightweight children */
+  final void enableEventsImpl(long eventsToEnable)
+  {
+    eventMask |= eventsToEnable;
+"""),
+("      parent.enableEvents(eventsToEnable);\n", "      parent.enableEventsImpl(eventsToEnable);\n"),
+("""    Event oldEvent = translateEvent (e);
+
+    if (oldEvent != null)
+      postEvent (oldEvent);
+""", """    if (! newEventsOnly)
+      {
+        Event oldEvent = translateEvent (e);
+
+        if (oldEvent != null)
+          postEvent (oldEvent);
+      }
+"""),
+("""                || mouseMotionListener != null
+                || (eventMask & AWTEvent.MOUSE_EVENT_MASK) != 0);
+""", """                || mouseMotionListener != null
+                || (eventMask & (AWTEvent.MOUSE_EVENT_MASK
+                                 | AWTEvent.MOUSE_MOTION_EVENT_MASK)) != 0);
+"""),
+])
+
+# A container gets the events for its lightweight children
+p = sys.argv[1] + '/Container.java'
+s = open(p, encoding='latin-1').read()
+assert s.count("enableEvents (") == 3 and s.count("enableEvents(comp") == 1
+s = s.replace("enableEvents (", "enableEventsImpl (").replace("enableEvents(comp", "enableEventsImpl(comp")
+open(p, 'w', encoding='latin-1').write(s)
+
+for name, listeners in (('Button.java', ('action',)), ('Checkbox.java', ('item',)),
+                        ('Choice.java', ('item',)), ('List.java', ('action', 'item'))):
+    patch(name, [("  %s_listeners = AWTEventMulticaster.add(%s_listeners, listener);\n" % (l, l),
+                  "  %s_listeners = AWTEventMulticaster.add(%s_listeners, listener);\n  newEventsOnly = true;\n" % (l, l))
+                 for l in listeners])
+PY
+
 # java.awt.AWTKeyStroke: the static initializer filled a table of all
 # VK_ names by reflection over KeyEvent (getFields() and Field.get() for
 # 240 fields). On an A1200 that took 28 s, and every AWT program paid it

@@ -52,7 +52,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
      */
     class WindowPortListener extends Thread {
         /** The window's IDCMP port (owned by this process) */
-        MessagePort port;
+        WindowMessagePort port;
         /** Stores the system's event queue */
         EventQueue queue;
         /** Set once the window was opened (or opening failed) */
@@ -88,7 +88,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         public void run() {
             try {
                 win.open();
-                this.port = win.getMessagePort();
+                this.port = (WindowMessagePort)win.getMessagePort();
                 opened = true;
             }
             catch (Exception e) {
@@ -107,9 +107,12 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             // correction of the size that happens with its NEWSIZE message)
             if(!resized) queue.postEvent(new PaintEvent(component, PaintEvent.PAINT, new Rectangle(0, 0, width, height)));
             
+            // The message is copied into this array and replied at once, the
+            // event is handled by the dispatch thread
+            int[] msg = new int[6];
             while(!stopping) {
                 try {
-                    port.waitPort();
+                    port.waitMsg(msg);
                 }
                 catch (Exception e) {
                     // Only stopListener() and the VM's exit interrupt this
@@ -118,42 +121,17 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                     break;
                 }
                 
-                // One signal can stand for several messages: read them all
-                IntuiMessage msg;
-                while(!stopping) {
-                    try {
-                        msg = (IntuiMessage)port.getMsg();
-                    }
-                    catch (Exception e) {
-                        break;
-                    }
-                    if(msg == null) break;
-                    
-                    int type = msg.getMessageType();
-                    int code = msg.getCode();
-                    int mouseX = 0, mouseY = 0, qualifier = 0, source = msg.getWindowPtr();
-                    try {
-                        mouseX = msg.getMouseX();
-                        mouseY = msg.getMouseY();
-                        qualifier = msg.getQualifier();
-                    }
-                    catch (Exception e) {}
-                    
-                    // Reply first, the event is handled by the dispatch thread
-                    try {
-                        msg.reply();
-                    }
-                    catch (Exception e) {}
-                    
-                    try {
-                        IntuiPopup menu = popup;
-                        if(menu == null || !popupMessage(menu, type, code, mouseX, mouseY, qualifier, source))
-                            handleMessage(type, code, mouseX, mouseY, qualifier);
-                    }
-                    catch (Exception e) {
-                        System.out.println("JAmiga: window event failed: " + e);
-                        e.printStackTrace(System.out);
-                    }
+                int type = msg[WindowMessagePort.CLASS], code = msg[WindowMessagePort.CODE];
+                int qualifier = msg[WindowMessagePort.QUALIFIER];
+                int mouseX = msg[WindowMessagePort.MOUSE_X], mouseY = msg[WindowMessagePort.MOUSE_Y];
+                try {
+                    IntuiPopup menu = popup;
+                    if(menu == null || !popupMessage(menu, type, code, mouseX, mouseY, qualifier, msg[WindowMessagePort.WINDOW]))
+                        handleMessage(type, code, mouseX, mouseY, qualifier);
+                }
+                catch (Exception e) {
+                    System.out.println("JAmiga: window event failed: " + e);
+                    e.printStackTrace(System.out);
                 }
             }
             
@@ -162,8 +140,8 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             // Drop pending messages and close the window in this process,
             // which owns the port and its signal
             try {
-                IntuiMessage msg;
-                while((msg = (IntuiMessage)port.getMsg()) != null) msg.reply();
+                Message m;
+                while((m = port.getMsg()) != null) m.reply();
             }
             catch (Exception e) {}
             try {
@@ -428,6 +406,18 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             if(c.isEnabled()) queue.postEvent(new MouseEvent(c, id, when, mods, x - hitX, y - hitY, clicks, popup));
         }
         
+        /** Tells if somebody wants MOUSE_CLICKED, MOUSE_ENTERED and MOUSE_EXITED */
+        private boolean wantsMouse(Component c) {
+            Object p = c.getPeer();
+            return p instanceof IntuiComponentPeer && ((IntuiComponentPeer)p).mouseWanted;
+        }
+        
+        /** Tells if somebody wants MOUSE_MOVED and MOUSE_DRAGGED */
+        private boolean wantsMotion(Component c) {
+            Object p = c.getPeer();
+            return p instanceof IntuiComponentPeer && ((IntuiComponentPeer)p).motionWanted;
+        }
+        
         void mouseButton(int button, boolean down, int mods, int x, int y) {
             long when = System.currentTimeMillis();
             if(down) {
@@ -448,7 +438,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             if(c != null) {
                 locate(c);
                 postMouse(c, MouseEvent.MOUSE_RELEASED, when, mods, x, y, clickCount, false);
-                if(pressedButton == button && x >= hitX && y >= hitY && x < hitX + c.getWidth() && y < hitY + c.getHeight())
+                if(wantsMouse(c) && pressedButton == button && x >= hitX && y >= hitY && x < hitX + c.getWidth() && y < hitY + c.getHeight())
                     postMouse(c, MouseEvent.MOUSE_CLICKED, when, mods, x, y, clickCount, false);
             }
             pressedButton = 0;
@@ -460,7 +450,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             if(c != null) {
                 // Only for components that listen: REPORTMOUSE sends a lot
                 if(c.getPeer() instanceof IntuiControlPeer || c.getPeer() instanceof IntuiScrollPanePeer ||
-                   c.getMouseMotionListeners().length > 0) {
+                   wantsMotion(c)) {
                     locate(c);
                     postMouse(c, MouseEvent.MOUSE_DRAGGED, System.currentTimeMillis(), mods, x, y, 0, false);
                 }
@@ -471,17 +461,17 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             if(c != entered) {
                 long when = System.currentTimeMillis();
                 int hx = hitX, hy = hitY;
-                if(entered != null && entered.getMouseListeners().length > 0) {
+                if(entered != null && wantsMouse(entered)) {
                     locate(entered);
                     postMouse(entered, MouseEvent.MOUSE_EXITED, when, mods, x, y, 0, false);
                 }
                 entered = c;
                 hitX = hx;
                 hitY = hy;
-                if(c != null && c.getMouseListeners().length > 0)
+                if(c != null && wantsMouse(c))
                     postMouse(c, MouseEvent.MOUSE_ENTERED, when, mods, x, y, 0, false);
             }
-            if(c != null && c.getMouseMotionListeners().length > 0)
+            if(c != null && wantsMotion(c))
                 postMouse(c, MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), mods, x, y, 0, false);
         }
         

@@ -30,6 +30,7 @@
 
 #include <proto/dos.h>
 #include <proto/exec.h>
+#include <intuition/intuition.h>
 
 #include "jni.h"
 #include "org_jamiga_msg_MessagePort.h"
@@ -171,6 +172,57 @@ JNIEXPORT void JNICALL Java_org_jamiga_msg_MessagePort_nativeWaitPort(JNIEnv *en
         obj = (*env)->NewObject(env, excCl, method);
         (*env)->Throw(env, obj);
     }
+}
+
+/**
+ * This method waits for the next message of Intuition, copies what the
+ * window peers need into an array and replies to it. Without an object for
+ * the message it costs a small part of nativeGetMsg(). Movements of the mouse
+ * that pile up are merged into the last one.
+ *
+ * Class:   org_jamiga_msg_MessagePort
+ * Method:  nativeWaitIntuiMsg
+ * Type:    (I[I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the MessagePort class
+ * @param portPtr (jint) the pointer to the port structure
+ * @param data (jintArray) gets class, code, qualifier, mouse x, mouse y
+ *             and the pointer to the window
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_msg_MessagePort_nativeWaitIntuiMsg(JNIEnv *env, jclass clazz, jint portPtr, jintArray data) {
+    struct MsgPort *port = (struct MsgPort *)portPtr;
+    struct IntuiMessage *msg, *next;
+    jint values[6];
+
+    while(!(msg = (struct IntuiMessage *)GetMsg(port))) {
+        Java_org_jamiga_msg_MessagePort_nativeWaitPort(env, clazz, portPtr);
+        if((*env)->ExceptionOccurred(env)) return;
+    }
+
+    if(msg->Class == IDCMP_MOUSEMOVE) {
+        // Only this process takes messages from the port, so the first one
+        // stays where it is
+        for(;;) {
+            next = (struct IntuiMessage *)port->mp_MsgList.lh_Head;
+            if(!next->ExecMessage.mn_Node.ln_Succ) break;
+            if(next->Class != IDCMP_MOUSEMOVE || next->Qualifier != msg->Qualifier ||
+               next->IDCMPWindow != msg->IDCMPWindow) break;
+            next = (struct IntuiMessage *)GetMsg(port);
+            ReplyMsg((struct Message *)msg);
+            msg = next;
+        }
+    }
+
+    values[0] = msg->Class;
+    values[1] = msg->Code;
+    values[2] = msg->Qualifier;
+    values[3] = msg->MouseX;
+    values[4] = msg->MouseY;
+    values[5] = (jint)msg->IDCMPWindow;
+    ReplyMsg((struct Message *)msg);
+
+    (*env)->SetIntArrayRegion(env, data, 0, 6, values);
 }
 
 /**

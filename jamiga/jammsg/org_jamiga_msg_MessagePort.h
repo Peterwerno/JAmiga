@@ -39,6 +39,7 @@ JNIEXPORT jint JNICALL Java_org_jamiga_msg_MessagePort_openPort(JNIEnv *env, jcl
 JNIEXPORT void JNICALL Java_org_jamiga_msg_MessagePort_nativeWaitPort(JNIEnv *env, jclass clazz, jint portPtr);
 JNIEXPORT void JNICALL Java_org_jamiga_msg_MessagePort_nativePutMsg(JNIEnv *env, jclass clazz, jint portPtr, jobject message);
 JNIEXPORT jobject JNICALL Java_org_jamiga_msg_MessagePort_nativeGetMsg(JNIEnv *env, jclass clazz, jint portPtr, jint expectedLength);
+JNIEXPORT void JNICALL Java_org_jamiga_msg_MessagePort_nativeWaitIntuiMsg(JNIEnv *env, jclass clazz, jint portPtr, jintArray data);
 JNIEXPORT void JNICALL Java_org_jamiga_msg_MessagePort_nativeClose(JNIEnv *env, jclass clazz, jint portPtr);
 
 #endif /* ORG_JAMIGA_MSG_MESSAGEPORT_H */

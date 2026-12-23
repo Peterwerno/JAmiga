@@ -26,17 +26,23 @@
 #include "config.h"
 #include "vmprof.h"
 #include "class.h"
+#include "gc.h"
+#include "locking.h"
+#include "runtime.h"
 
 #include <stdlib.h>
+#include <string.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <dos/dostags.h>
 #include <exec/execbase.h>
+#include <exec/resident.h>
 
 int vmProfOn = 0;
 int vmProfClasses = 0;
 int vmProfNatives = 0;
 int vmProfMethods = 0;
+int vmProfSamples = 0;
 
 #if (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
 void VmProfInit(void) {}
@@ -47,6 +53,8 @@ long VmProfNow(void) { return 0; }
 unsigned long VmProfTicks(void) { return 0; }
 unsigned long VmProfMs(unsigned long ticks) { return 0; }
 void VmProfNativeDone(struct MethodInfo *m, const char *cls, unsigned long startTicks) {}
+void VmProfSampling(int on) {}
+void VmProfReportSamples(void *javaVM) {}
 #else
 #include <devices/timer.h>
 #include <proto/timer.h>
@@ -120,6 +128,94 @@ static void SampleNow(void) {
 	Enable();
 }
 
+/*
+ * JAMIGAPROF=samples: between Runtime.traceMethodCalls(true) and (false) a
+ * high-priority process notes every 3 ms which task has the CPU, at which
+ * address, and in which Java method. VmProfReportSamples() prints the raw
+ * samples; ci/samples.py adds them up.
+ */
+#define SAMPLES_MAX 16384
+#define SAMPLES_MICROS 3000
+struct ProfSample {
+	struct Task *task;
+	unsigned long pc;
+	unsigned long from;	/* which code of the VM called the ROM or a library */
+	struct MethodInfo *method;
+	struct MethodInfo *caller;
+};
+static struct ProfSample *samples = NULL;
+static volatile long samplesUsed = 0;
+static volatile int samplesOn = 0;
+static struct Task *sampleThreadTask[SAMPLE_TASKS];
+static struct VMThread *sampleThread[SAMPLE_TASKS];
+static char sampleThreadName[SAMPLE_TASKS][28];
+
+void VmProfSampling(int on) {
+	struct JavaHeapDescriptor *heap;
+	extern JNIEnv *jamigaMainEnv;
+	JavaVM *vm;
+	int i, n = 0;
+	if(!vmProfSamples || !samples || !jamigaMainEnv) return;
+	samplesOn = 0;
+	if(!on) return;
+	// the threads that exist now
+	vm = (JavaVM *)(*jamigaMainEnv)->reserved0;
+	heap = (struct JavaHeapDescriptor *)(*vm)->reserved0;
+	JAmigaLock(&heap->lock);
+	for(i = 0; i < heap->entryCount && n < SAMPLE_TASKS; i++) {
+		if(!(heap->entryList[i].status & MEM_STATUS_THREAD) || !heap->entryList[i].address) continue;
+		sampleThread[n] = (struct VMThread *)heap->entryList[i].address;
+		sampleThreadTask[n] = sampleThread[n]->systemTask;
+		strncpy(sampleThreadName[n], sampleThreadTask[n] == profTask ? "main" : sampleThreadTask[n]->tc_Node.ln_Name, 27);
+		n++;
+	}
+	while(n < SAMPLE_TASKS) sampleThreadTask[n++] = NULL;
+	JAmigaUnlock(&heap->lock);
+	samplesOn = 1;
+}
+
+static void SampleAddress(void) {
+	struct ProfSample *s;
+	struct Task *t;
+	struct MethodFrame *f;
+	unsigned short *p, *end;
+	unsigned long v, vm = (unsigned long)VmProfInit;
+	int i;
+	if(!samplesOn || samplesUsed >= SAMPLES_MAX) return;
+	s = &samples[samplesUsed];
+	Disable();
+	t = (struct Task *)SysBase->TaskReady.lh_Head;
+	if(!t->tc_Node.ln_Succ) t = NULL;
+	s->task = t;
+	// exec saves PC, SR, D0-D7, A0-A6 on the stack of a task
+	s->pc = t ? *(unsigned long *)t->tc_SPReg : 0;
+	s->method = s->caller = NULL;
+	s->from = 0;
+	if(t && s->pc - vm + 0x40000 >= 0x80000) {
+		// the first return address into the VM on the stack
+		p = (unsigned short *)((char *)t->tc_SPReg + 66);
+		end = (unsigned short *)t->tc_SPUpper - 2;
+		for(i = 0; i < 100 && p < end && !s->from; i++, p++) {
+			v = *(unsigned long *)p;
+			// after a jsr d16(An), jsr (An) or jsr xxx.l
+			if(!(v & 1) && v - vm + 0x40000 < 0x80000 &&
+			   ((((unsigned short *)v)[-2] & 0xFFF8) == 0x4EA8 || (((unsigned short *)v)[-1] & 0xFFF8) == 0x4E90 ||
+			    ((unsigned short *)v)[-3] == 0x4EB9)) s->from = v;
+		}
+	}
+	for(i = 0; t && i < SAMPLE_TASKS && sampleThreadTask[i]; i++) {
+		if(sampleThreadTask[i] != t) continue;
+		f = sampleThread[i]->currentFrame;
+		if(f) {
+			s->method = f->runningMethod;
+			if(f->caller) s->caller = f->caller->runningMethod;
+		}
+		break;
+	}
+	Enable();
+	samplesUsed++;
+}
+
 static void TaskSampler(void) {
 	struct MsgPort *port = CreateMsgPort();
 	struct timerequest *req = port ? (struct timerequest *)CreateIORequest(port, sizeof(struct timerequest)) : NULL;
@@ -128,9 +224,10 @@ static void TaskSampler(void) {
 		while(!samplerStop) {
 			req->tr_node.io_Command = TR_ADDREQUEST;
 			req->tr_time.tv_secs = 0;
-			req->tr_time.tv_micro = 10000;
+			req->tr_time.tv_micro = vmProfSamples ? SAMPLES_MICROS : 10000;
 			DoIO((struct IORequest *)req);
-			SampleNow();
+			if(vmProfSamples) SampleAddress();
+			else SampleNow();
 		}
 		CloseDevice((struct IORequest *)req);
 	}
@@ -152,6 +249,8 @@ void VmProfInit(void) {
 	vmProfNatives = (var[0] == 'n');	// JAMIGAPROF=natives: slow native calls too
 	vmProfClasses = (var[0] == 'c') || vmProfNatives;	// JAMIGAPROF=classes: list loaded classes
 	vmProfMethods = (var[0] == 'm');
+	vmProfSamples = (var[0] == 's');
+	if(vmProfSamples) samples = AllocVec(SAMPLES_MAX * sizeof(struct ProfSample), MEMF_PUBLIC);
 	if(OpenDevice(TIMERNAME, UNIT_ECLOCK, (struct IORequest *)&profReq, 0)) return;
 	TimerBase = profReq.tr_node.io_Device;
 	profFreq = ReadEClock(&ev);
@@ -161,7 +260,7 @@ void VmProfInit(void) {
 	if(CreateNewProcTags(NP_Entry, (ULONG)IdleMeter, NP_Priority, -127, NP_Name, (ULONG)"JAmiga idle meter", TAG_END)) {
 		while(!idleRunning) Delay(1);
 	}
-	if(vmProfNatives && CreateNewProcTags(NP_Entry, (ULONG)TaskSampler, NP_Priority, 50, NP_Name, (ULONG)"JAmiga task sampler", TAG_END)) {
+	if((vmProfNatives || samples) && CreateNewProcTags(NP_Entry, (ULONG)TaskSampler, NP_Priority, 50, NP_Name, (ULONG)"JAmiga task sampler", TAG_END)) {
 		int n = 50;
 		while(!samplerRunning && n--) Delay(1);
 	}
@@ -248,7 +347,11 @@ void VmProfReport(void) {
 	Printf("  %-32s %7ld\n", (LONG)"CPU idle (all tasks)", (LONG)(idleTicks / (profFreq / 1000)));
 	idleStop = 1;
 	while(idleRunning) Delay(1);
-	if(samplerRunning) {
+	if(samplerRunning && vmProfSamples) {
+		samplerStop = 1;
+		while(samplerRunning) Delay(1);
+	}
+	else if(samplerRunning) {
 		int i;
 		samplerStop = 1;
 		while(samplerRunning) Delay(1);
@@ -259,5 +362,41 @@ void VmProfReport(void) {
 		if(sampleOther) Printf("  %6ld  (other)\n", (LONG)sampleOther);
 	}
 	CloseDevice((struct IORequest *)&profReq);
+}
+
+/* Must run while the classes still exist, after VmProfReport() */
+void VmProfReportSamples(void *javaVM) {
+	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)((struct JNIInvokeInterface *)javaVM)->reserved0;
+	long i, j, n = samplesUsed;
+	struct Library *lib;
+	struct Resident *res;
+	unsigned long *mod;
+	if(!samples) return;
+	Printf("SAMPLES %ld\nbase %lx VmProfInit\n", n, (ULONG)VmProfInit);
+	for(i = 0; i < SAMPLE_TASKS && sampleThreadTask[i]; i++)
+		Printf("task %lx %s\n", (ULONG)sampleThreadTask[i], (ULONG)sampleThreadName[i]);
+	for(mod = (unsigned long *)SysBase->ResModules; mod && *mod; mod++) {
+		if(*mod & 0x80000000UL) { mod = (unsigned long *)(*mod & 0x7FFFFFFFUL) - 1; continue; }
+		res = (struct Resident *)*mod;
+		Printf("rom %lx %s\n", (ULONG)res, (ULONG)res->rt_Name);
+	}
+	for(lib = (struct Library *)SysBase->LibList.lh_Head; lib->lib_Node.ln_Succ; lib = (struct Library *)lib->lib_Node.ln_Succ)
+		Printf("lib %lx %s %lx\n", (ULONG)lib, (ULONG)lib->lib_Node.ln_Name, *(unsigned long *)((char *)lib - 28));
+	for(i = 0; i < n; i++) {
+		// (their names follow below)
+		if(samples[i].method) samples[i].method->profCalls = 1;
+		if(samples[i].caller) samples[i].caller->profCalls = 1;
+		Printf("s %lx %lx %lx %lx %lx\n", (ULONG)samples[i].task, samples[i].pc, samples[i].from, (ULONG)samples[i].method, (ULONG)samples[i].caller);
+	}
+	for(i = 0; i < heap->entryCount; i++) {
+		struct ClassInfo *cl = (struct ClassInfo *)heap->entryList[i].address;
+		if(!(heap->entryList[i].status & MEM_STATUS_CLASS) || !cl) continue;
+		for(j = 0; j < cl->methodCount; j++) {
+			if(cl->methods[j].profCalls) Printf("method %lx %s.%s%s\n", (ULONG)&cl->methods[j], (ULONG)cl->className, (ULONG)cl->methods[j].name, (ULONG)cl->methods[j].type);
+		}
+	}
+	Printf("END\n");
+	FreeVec(samples);
+	samples = NULL;
 }
 #endif
