@@ -27,6 +27,7 @@
  * java.lang.VMSecurityManager class
  */
 
+#include <string.h>
 #include "config.h"
 #include "java_lang_VMSecurityMgr.h"
 #include "natives.h"
@@ -44,22 +45,29 @@
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMSecurityManager_getClassContext(JNIEnv *env, struct MethodFrame *frame) {
-    struct MethodFrame *currFrame = frame->prev;
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct MethodFrame *currFrame = frame->caller;
+    struct ClassInfo *clInfo;
     struct MethodFrame *start;
     int count = 0;
     jobjectArray retVal = NULL;
     jclass clCls;
 
-    // First, skip over VMSecurityManager and SecurityManager
-    if(currFrame) currFrame = currFrame->prev;
-    if(currFrame) currFrame = currFrame->prev;
+    // Entry 0 is the method that asked. frame is this native method, the one
+    // before it is the caller: java.lang.Class and others call directly,
+    // programs through SecurityManager.getClassContext(), which is skipped.
+    // (prev is no use here: RunMethod() clears it.)
+    if(currFrame && currFrame->runningMethod && currFrame->runningMethod->clazz) {
+        clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)currFrame->runningMethod->clazz);
+        if(clInfo && !strcmp((char *)clInfo->className, "java/lang/SecurityManager")) currFrame = currFrame->caller;
+    }
 
     start = currFrame;
     while(start) {
         if(start->runningMethod) {
             if(start->runningMethod->clazz) count++;
         }
-        start = start->prev;
+        start = start->caller;
     }
 
     clCls = (*env)->FindClass(env, "java/lang/Class");
@@ -73,7 +81,7 @@ void JAmiga_java_lang_VMSecurityManager_getClassContext(JNIEnv *env, struct Meth
                 (*env)->SetObjectArrayElement(env, retVal, count++, start->runningMethod->clazz);
             }
         }
-        start = start->prev;
+        start = start->caller;
     }
 
     // Return result

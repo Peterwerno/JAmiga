@@ -1008,7 +1008,18 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 
         // Now, store the standard in & out:
         vmIOCls = (*env)->FindClass(env, "de/jamiga/io/IOInfo");
-        if(vmIOCls) {
+        if(!vmIOCls) {
+            // Without its own classes the VM would crash further down
+            Printf("JAmiga: classes.zip not found, or it belongs to another version\n");
+            DestroyLibraries((JavaVM *)&vm->reserved1);
+            CloseClassPathZips((JavaVM *)&vm->reserved1);
+            DestructHeap(vm);
+            ClassMemFreeAll();
+            InternFreeAll();
+            OSFreeAllMemory();
+            return JNI_ERR;
+        }
+        else {
             fieldID = (*env)->GetStaticFieldID(env, vmIOCls, "STDIN", "I");
             if(fieldID) (*env)->SetStaticIntField(env, vmIOCls, fieldID, (int)myArgs->stdIn);
             fieldID = (*env)->GetStaticFieldID(env, vmIOCls, "STDOUT", "I");

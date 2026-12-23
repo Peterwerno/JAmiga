@@ -9,10 +9,13 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$ROOT/examples/jars
 mkdir -p "$OUT"
 M2=https://repo1.maven.org/maven2
+# Google's copy of Maven Central, which answers 429 (too many requests) at times
+M2COPY=https://maven-central.storage.googleapis.com/maven2
 
 # name, URL, sha256 (Maven Central)
 fetch() {
-  [ -f "$OUT/$1.orig" ] || curl -sSfL -o "$OUT/$1.orig" "$2"
+  [ -f "$OUT/$1.orig" ] || curl -sSfL -o "$OUT/$1.orig" "$2" ||
+    curl -sSfL -o "$OUT/$1.orig" "$M2COPY${2#"$M2"}"
   echo "$3  $OUT/$1.orig" | sha256sum -c --quiet
 }
 fetch scimark-2.0.jar "$M2/gov/nist/math/scimark/2.0/scimark-2.0.jar" \
