@@ -26,6 +26,8 @@ if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   cp "$ROOT"/examples/bilder/* "$D/Programs/Galerie/"
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/LIESMICH.txt" > "$D/Programs/LIESMICH"
   cp "$ROOT/LICENSE" "$D/Programs/lizenz.txt"
+  # Runs a program on a screen with more colours (tools/Farben.c)
+  [ ! -f "$ROOT/build/Farben" ] || cp "$ROOT/build/Farben" "$D/Programs/"
   # One-word start scripts (script bit set below): CD SYS:Programs, TicTacToe
   # What follows the name goes to the program; after "|": the default for it
   P=SYS:Programs
@@ -68,15 +70,21 @@ if [ -n "$AROS" ]; then
     n=$(basename "$f"); [ ${#n} -le 30 ] && cp -r "$f" "$D/Fonts/"
   done
 fi
+[ ! -f "$ROOT/build/ChipRev" ] || { mkdir -p "$D/C"; cp "$ROOT/build/ChipRev" "$D/C/"; }
 cat > "$D/S/Startup-Sequence" <<'SEQ'
-Stack 65536
 FailAt 30
+If EXISTS SYS:C/ChipRev
+  SYS:C/ChipRev
+EndIf
+Stack 65536
 CD SYS:
 C:Assign LIBS: SYS:Libs
 C:Assign FONTS: SYS:Fonts
 If EXISTS SYS:Devs
   C:Assign DEVS: SYS:Devs
 EndIf
+C:MakeDir RAM:T
+C:Assign T: RAM:T
 Echo "JAmiga - Java for Amiga"
 Echo "Try: java -version, java HelloWorld, java TestFrame, java TestGraphics"
 If EXISTS SYS:Programs
