@@ -69,7 +69,8 @@ class JitTarget(ctypes.Structure):
                 ("maxStack", ctypes.c_int), ("isInstance", ctypes.c_int),
                 ("castStub", ctypes.c_ulong * 2), ("resolveClass", ctypes.c_void_p),
                 ("syncStub", ctypes.c_ulong), ("syncClass", ctypes.c_ulong),
-                ("monitorStub", ctypes.c_ulong * 2)]
+                ("monitorStub", ctypes.c_ulong * 2),
+                ("newStub", ctypes.c_ulong * 3)]
 
 
 # ---------------------------------------------------------------- fake heap

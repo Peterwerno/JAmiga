@@ -168,6 +168,12 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   memory then frees four of the dead objects (`FreeDead` in `src/gc.c`). A
   thread that is about to wait runs a round early if nothing else wants the
   CPU (`IdleGC`), so an AWT program collects between two clicks.
+- **New objects:** `FastHeapObject` in `src/gc.c` makes them under one
+  `Forbid()` from lists of free blocks and handles; native code calls it
+  directly (`JitNewStub` in `src/jit68k.c`). Blocks of up to 512 bytes are
+  cut from chunks of 2 KB. When that is not possible (GC due, list empty,
+  another task in the heap) `RequestHeapMem` does it as before.
+  `ci/ObjectTest.java` measures and tests this.
 - **Events:** the listener of a window reads messages with
   `WindowMessagePort.waitMsg()`, which makes no objects and merges
   movements of the mouse that pile up. Peers learn from `setEventMask()`

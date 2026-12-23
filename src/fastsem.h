@@ -88,6 +88,8 @@ static __inline__ void SemRelease(struct SignalSemaphore *s) {
 #else
 #define SemObtain(s) ObtainSemaphore(s)
 #define SemRelease(s) ReleaseSemaphore(s)
+#define FastForbid() Forbid()
+#define FastPermit() Permit()
 #endif
 #endif
 

@@ -163,6 +163,26 @@ struct ArrayObjectInfo {
 	int arrayStartOffset;       // always sizeof(struct ArrayObjectInfo), the JIT relies on it
 };
 
+// Type codes of the newarray byte code
+#define T_BOOLEAN	4
+#define T_CHAR		5
+#define T_FLOAT		6
+#define T_DOUBLE	7
+#define T_BYTE		8
+#define T_SHORT		9
+#define T_INT		10
+#define T_LONG		11
+
+struct PrimitiveArray {
+	const char *name;
+	HEAPHANDLE clazz;	// NULL until the first array
+	int flags;		// ARRAY_TYPE_...
+	int shift;		// log2 of the size of an element
+};
+extern struct PrimitiveArray primitiveArrays[];
+
+HEAPHANDLE NewArrayObject(JavaVM *vm, HEAPHANDLE clazz, int flags, HEAPHANDLE elementClass, jsize length, int shift, int fast);
+
 // Initialization functions
 void InitializeNativeInterface(JavaVM *vm, struct JNINativeInterface *env);
 void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs);

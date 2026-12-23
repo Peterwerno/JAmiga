@@ -150,18 +150,22 @@ static int threadEntryCount = 0, threadsLost = 0;
 
 /* See FreeDead */
 static int deadHead = -1;		/* a dead entry keeps the next in lockCount */
-static long deadBytes = 0;
+static long deadBytes = 0;	/* found in the last round */
 
 void DestructHeap(struct JNIInvokeInterface *vm) {
     struct JavaHeapDescriptor *jhd = (struct JavaHeapDescriptor *)vm->reserved0;
     int i;
 
     if(!jhd) return;
+#if !(JA_TARGETOS == JA_CLASSIC)
     for(i=0; i<jhd->entryCount; i++) {
         if(jhd->entryList[i].address) {
             OSFreeMemory(jhd->entryList[i].address);
         }
     }
+#else
+    (void)i;		// OSFreeAllMemory() frees them all at once
+#endif
     OSFreeMemory(jhd);
     deadHead = -1;
     deadBytes = 0;
@@ -241,7 +245,8 @@ static void RemoveThreadEntry(struct JavaHeapEntry *e) {
  * the time until the next round.
  */
 #define FREE_PER_REQUEST 4
-static int removed = 0;
+#define FREE_PER_OBJECT 2		/* (FastHeapObject; at least one, or the garbage piles up) */
+static int removed = 0;			/* found so far, for JAMIGAPROF */
 
 /* Frees up to count dead objects; the heap lock must be held */
 static void FreeDead(JavaVM *vm, struct JavaHeapDescriptor *heap, int count) {
@@ -252,7 +257,6 @@ static void FreeDead(JavaVM *vm, struct JavaHeapDescriptor *heap, int count) {
     while(deadHead >= 0 && count-- > 0) {
         e = &heap->entryList[deadHead];
         deadHead = e->lockCount;
-        deadBytes -= e->size;
         ReleaseLock(vm, &((struct ObjectInfo *)e->address)->lock);
         PoolFreeLocked(e->address);
         e->address = NULL;
@@ -261,7 +265,6 @@ static void FreeDead(JavaVM *vm, struct JavaHeapDescriptor *heap, int count) {
         e->size = heap->freeHead;
         heap->freeHead = e - heap->entryList;
         heap->usedEntries--;
-        removed++;
     }
     SemRelease(&memPoolSem);
 }
@@ -676,6 +679,28 @@ int IsValidHeap(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
     return 1;
 }
 
+/* The header of a new object in cleared memory */
+static __inline__ void InitObject(struct ObjectInfo *obj, HEAPHANDLE clazz, int size, int attributes) {
+#ifndef LOCK_PTHREAD
+	// InitSemaphore(), without the call
+	struct SignalSemaphore *s = &obj->lock.semaphore;
+
+	s->ss_Link.ln_Type = NT_SIGNALSEM;
+	s->ss_WaitQueue.mlh_Head = (struct MinNode *)&s->ss_WaitQueue.mlh_Tail;
+	s->ss_WaitQueue.mlh_TailPred = (struct MinNode *)&s->ss_WaitQueue.mlh_Head;
+	s->ss_QueueCount = -1;
+#else
+	InitializeLock(NULL, &obj->lock);
+#endif
+	if(attributes & MEM_STATUS_ARRAY)
+		obj->instanceVarStart = sizeof(struct ArrayObjectInfo);
+	else {
+		obj->instanceVarStart = sizeof(struct ObjectInfo);
+		obj->instanceVarCount = size - sizeof(struct ObjectInfo);
+	}
+	obj->clazz = clazz;
+}
+
 /**
  * This method actually requests the memory from the OS. It needs to
  * be separated to support the various ways of requesting memory depending
@@ -688,27 +713,47 @@ int IsValidHeap(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
 /*
  * Classic AmigaOS: thousands of small AllocVec() calls make the system's
  * free list long and every allocation slow on a 68000. Small blocks come
- * from an exec memory pool (V39+) instead; each block keeps its size in
- * front for FreePooled().
+ * from exec memory pools (V39+) instead. Each block has two longs in front:
+ * its size, and for a block of up to SMALL_MAX bytes its chunk.
  */
-static APTR memPool = NULL;
+static APTR memPool = NULL;		/* cleared memory */
+static APTR chunkPool = NULL;		/* chunks, not cleared */
 static int memPoolReady = 0;
 
 /*
- * Freed small blocks are kept in free lists by size (16 byte steps up to
- * 512 bytes) and handed out again: FreePooled() has to find the block's
- * puddle and its place in the puddle's free list, which cost 1-2 ms per
- * object on a 14 MHz 68020 (AROS), so a System.gc() that freed a few
- * thousand objects took seconds. The lists hold at most SMALL_KEEP_BYTES;
- * when the pool runs dry they are given back to it first.
+ * Blocks of up to 512 bytes (in steps of 16) are cut from chunks of 2 KB
+ * and kept in free lists by size: AllocPooled() and FreePooled() cost about
+ * 0.4 and 1 to 2 ms per object on a 14 MHz 68020 (AROS). A free block has
+ * the next one behind its chunk. When there is too much in the lists or a
+ * pool runs dry, SmallFlush() gives the chunks back that are not in use.
+ * Blocks between 512 and 3968 bytes (buffers, longer strings) come from the
+ * pool one by one, but wait in lists too when they are freed.
  */
 #define SMALL_STEP	16
 #define SMALL_MAX	512
 #define SMALL_LISTS	(SMALL_MAX / SMALL_STEP)
 #define SMALL_KEEP_BYTES (1024L * 1024L)
+#define CHUNK_BYTES	2048
+
+struct Chunk {
+	struct Chunk *next;	/* only used by SmallFlush() */
+	ULONG size;
+	short count;		/* blocks */
+	short unused;		/* 0, only used by SmallFlush() */
+	ULONG pad;
+};
 
 static ULONG *smallFree[SMALL_LISTS];
 static long smallBytes = 0;
+
+#define MEDIUM_STEP	128
+#define MEDIUM_MAX	(31 * MEDIUM_STEP)	/* below OS_LARGE */
+#define MEDIUM_LIST(full) ((full) / MEDIUM_STEP - SMALL_MAX / MEDIUM_STEP - 1)
+#define MEDIUM_LISTS	(MEDIUM_LIST(MEDIUM_MAX) + 1)
+
+static ULONG *mediumFree[MEDIUM_LISTS];	/* the next one is in the second long */
+static long mediumBytes = 0;
+static long smallLimit = SMALL_KEEP_BYTES;
 
 /*
  * The VM never takes the last memory: AmigaOS has no memory protection and
@@ -721,17 +766,18 @@ static long smallBytes = 0;
 #define OS_CHECK_BYTES		8192
 
 int osMemEmergency = 0;
-static long osInUse = 0;		/* bytes handed out, for JAMIGAPROF */
+static long osLargeUse = 0;		/* bytes of blocks above SMALL_MAX, for JAMIGAPROF */
 static long osUnchecked = 0;		/* taken from the pool since the last look */
 
 /* May the pool take this many bytes more? memPoolSem must be held.
    Blocks of at least OS_LARGE bytes are allocated from the system one by
    one, smaller ones may still fit into what the pool has. */
 #define OS_LARGE		4096
-static long osSmall = 0, osSmallMax = 0;	/* small blocks out of the pool, now and at most */
+struct PoolUse { long now, max; };	/* small blocks out of a pool, now and at most */
+static struct PoolUse memPoolUse, chunkPoolUse;
 
-static int OSRoomFor(long full) {
-	if(full < OS_LARGE && osSmall + full <= osSmallMax) return 1;
+static int OSRoomFor(struct PoolUse *use, long full) {
+	if(full < OS_LARGE && use->now + full <= use->max) return 1;
 	osUnchecked += full;
 	if(osUnchecked < OS_CHECK_BYTES) return 1;
 	if((long)AvailMem(MEMF_ANY) - full < (osMemEmergency ? OS_RESERVE_EMERGENCY : OS_RESERVE)) {
@@ -742,71 +788,173 @@ static int OSRoomFor(long full) {
 	return 1;
 }
 
-/* Memory the heap can still take, about */
-static long OSFreeEstimate(void) {
-	return (long)AvailMem(MEMF_ANY) - OS_RESERVE + smallBytes;
+/* Bytes handed out, for JAMIGAPROF */
+static long OSMemoryInUse(void) {
+	return osLargeUse + chunkPoolUse.now - smallBytes;
 }
 
-/* Gives all kept blocks back to the pool; memPoolSem must be held */
+/* Memory the heap can still take, about */
+static long OSFreeEstimate(void) {
+	return (long)AvailMem(MEMF_ANY) - OS_RESERVE + smallBytes + mediumBytes;
+}
+
+static void *PoolTake(APTR *pool, struct PoolUse *use, ULONG flags, long full) {
+	void *p;
+
+	if(!*pool) *pool = CreatePool(flags, 32768, OS_LARGE);
+	if(!*pool || !OSRoomFor(use, full)) return NULL;
+	p = AllocPooled(*pool, full);
+	if(p && full < OS_LARGE) {
+		use->now += full;
+		if(use->now > use->max) use->max = use->now;
+	}
+	return p;
+}
+
+/* Gives the free medium blocks back, and the chunks of which no block is in
+   use; memPoolSem must be held */
 static void SmallFlush(void) {
+	struct Chunk *c, *empty;
+	ULONG *p, **link;
 	int i;
-	ULONG *p;
-	for(i = 0; i < SMALL_LISTS; i++) {
-		while((p = smallFree[i]) != NULL) {
-			smallFree[i] = (ULONG *)p[1];
-			osSmall -= p[0];
+
+	for(i = 0; i < MEDIUM_LISTS; i++) {
+		while((p = mediumFree[i]) != NULL) {
+			mediumFree[i] = (ULONG *)p[1];
+			memPoolUse.now -= p[0];
 			FreePooled(memPool, p, p[0]);
 		}
 	}
-	smallBytes = 0;
+	mediumBytes = 0;
+
+	for(i = 0; i < SMALL_LISTS; i++) {
+		empty = NULL;
+		for(p = smallFree[i]; p; p = (ULONG *)p[2]) ((struct Chunk *)p[1])->unused++;
+		for(link = &smallFree[i]; (p = *link) != NULL; ) {
+			c = (struct Chunk *)p[1];
+			if(c->unused == c->count) {
+				c->unused = -1;
+				c->next = empty;
+				empty = c;
+			}
+			if(c->unused < 0) {
+				*link = (ULONG *)p[2];
+				smallBytes -= p[0];
+			}
+			else link = (ULONG **)&p[2];
+		}
+		for(p = smallFree[i]; p; p = (ULONG *)p[2]) ((struct Chunk *)p[1])->unused = 0;
+		while((c = empty) != NULL) {
+			empty = c->next;
+			chunkPoolUse.now -= c->size;
+			FreePooled(chunkPool, c, c->size);
+		}
+	}
+	smallLimit = smallBytes + SMALL_KEEP_BYTES / 2;
+	if(smallLimit < SMALL_KEEP_BYTES) smallLimit = SMALL_KEEP_BYTES;
+}
+
+/* Cuts a new chunk into free blocks; memPoolSem must be held */
+static int NewChunk(int list) {
+	long full = (list + 1) * SMALL_STEP;
+	int n = (CHUNK_BYTES - sizeof(struct Chunk)) / full;
+	struct Chunk *c = PoolTake(&chunkPool, &chunkPoolUse, MEMF_PUBLIC, sizeof(struct Chunk) + n * full);
+	ULONG *p;
+
+	if(!c) return 0;
+	c->size = sizeof(struct Chunk) + n * full;
+	c->count = n;
+	c->unused = 0;
+	smallBytes += n * full;
+	for(p = (ULONG *)(c + 1); n > 0; n--) {
+		p[0] = full;
+		p[1] = (ULONG)c;
+		p[2] = (ULONG)smallFree[list];
+		smallFree[list] = p;
+		p = (ULONG *)((char *)p + full);
+	}
+	return 1;
+}
+
+/* Clears a small block behind its two longs. full is a multiple of 16 */
+static __inline__ void ClearSmall(ULONG *p, long full) {
+#if (JA_TARGETOS == JA_CLASSIC)
+	int n = full / SMALL_STEP - 1;
+
+	p += 2;
+	// move.l takes half the time of clr.l on a 68000
+	__asm__ __volatile__(
+		"	move.l	%2,(%0)+\n"
+		"	move.l	%2,(%0)+\n"
+		"	bra	2f\n"
+		"1:	move.l	%2,(%0)+\n"
+		"	move.l	%2,(%0)+\n"
+		"	move.l	%2,(%0)+\n"
+		"	move.l	%2,(%0)+\n"
+		"2:	dbra	%1,1b\n"
+		: "+&a"(p), "+&d"(n) : "d"(0) : "cc", "memory");
+#else
+	memset(p + 2, 0, full - 8);
+#endif
 }
 
 static void *PoolAllocMemory(int size) {
 	ULONG *p;
-	int full = size + 8, list = -1;
+	int full = size + 8, list, i;
 	if(!memPoolReady) {
 		Forbid();
 		if(!memPoolReady) { InitSemaphore(&memPoolSem); memPoolReady = 1; }
 		Permit();
 	}
 	if(full <= SMALL_MAX) {
-		full = (full + SMALL_STEP - 1) & ~(SMALL_STEP - 1);
-		list = full / SMALL_STEP - 1;
-	}
-	SemObtain(&memPoolSem);
-	if(list >= 0 && smallFree[list]) {
-		p = smallFree[list];
-		smallFree[list] = (ULONG *)p[1];
-		smallBytes -= full;
-		SemRelease(&memPoolSem);
-		{
-			// pool memory comes cleared (MEMF_CLEAR). The size is a
-			// multiple of 16
-			ULONG *c = p;
-			int n = list;
-			do {
-				c[0] = 0; c[1] = 0; c[2] = 0; c[3] = 0;
-				c += 4;
-				__asm__ __volatile__("" : "+a"(c));	// no memset()
-			} while(--n >= 0);
+		list = (full + SMALL_STEP - 1) / SMALL_STEP - 1;
+		SemObtain(&memPoolSem);
+		if(!smallFree[list] && !NewChunk(list)) {
+			// no room for a chunk: a larger block will do
+			for(i = list + 1; i < SMALL_LISTS && !smallFree[i]; i++);
+			if(i < SMALL_LISTS) list = i;
+			else if(smallBytes + mediumBytes) {
+				SmallFlush();
+				NewChunk(list);
+			}
 		}
+		p = smallFree[list];
+		if(!p) {
+			SemRelease(&memPoolSem);
+			return NULL;
+		}
+		smallFree[list] = (ULONG *)p[2];
+		smallBytes -= p[0];
+		SemRelease(&memPoolSem);
+		ClearSmall(p, p[0]);
 	}
 	else {
-		if(!memPool) memPool = CreatePool(MEMF_PUBLIC | MEMF_CLEAR, 32768, OS_LARGE);
-		p = (memPool && OSRoomFor(full)) ? (ULONG *)AllocPooled(memPool, full) : NULL;
-		if(!p && memPool && smallBytes) {
-			SmallFlush();
-			if(OSRoomFor(full)) p = (ULONG *)AllocPooled(memPool, full);
+		list = -1;
+		if(full <= MEDIUM_MAX) {
+			full = (full + MEDIUM_STEP - 1) & ~(MEDIUM_STEP - 1);
+			list = MEDIUM_LIST(full);
 		}
-		if(p && full < OS_LARGE) {
-			osSmall += full;
-			if(osSmall > osSmallMax) osSmallMax = osSmall;
+		SemObtain(&memPoolSem);
+		if(list >= 0 && (p = mediumFree[list]) != NULL) {
+			mediumFree[list] = (ULONG *)p[1];
+			mediumBytes -= full;
+			osLargeUse += full;
+			SemRelease(&memPoolSem);
+			memset(p + 2, 0, full - 8);
+			return (void *)(p + 2);
+		}
+		p = PoolTake(&memPool, &memPoolUse, MEMF_PUBLIC | MEMF_CLEAR, full);
+		if(!p && smallBytes + mediumBytes) {
+			SmallFlush();
+			p = PoolTake(&memPool, &memPoolUse, MEMF_PUBLIC | MEMF_CLEAR, full);
+		}
+		if(p) {
+			p[0] = full;
+			osLargeUse += full;
 		}
 		SemRelease(&memPoolSem);
 		if(!p) return NULL;
 	}
-	p[0] = full;
-	osInUse += full;
 	return (void *)(p + 2);		// keep 8 byte alignment
 }
 
@@ -820,26 +968,41 @@ void OSFreeAllMemory(void) {
         DeletePool(memPool);
         memPool = NULL;
     }
+    if(chunkPool) {
+        DeletePool(chunkPool);
+        chunkPool = NULL;
+    }
     for(i = 0; i < SMALL_LISTS; i++)
         smallFree[i] = NULL;
-    smallBytes = 0;
-    osInUse = osUnchecked = osSmall = osSmallMax = 0;
+    smallBytes = mediumBytes = 0;
+    for(i = 0; i < MEDIUM_LISTS; i++)
+        mediumFree[i] = NULL;
+    smallLimit = SMALL_KEEP_BYTES;
+    osLargeUse = osUnchecked = 0;
+    memPoolUse.now = memPoolUse.max = chunkPoolUse.now = chunkPoolUse.max = 0;
 }
 
 /* memPoolSem must be held */
 static void PoolFreeLocked(void *mem) {
-	ULONG *p;
-	int list;
-	p = ((ULONG *)mem) - 2;
-	list = (p[0] <= SMALL_MAX && !(p[0] & (SMALL_STEP - 1))) ? (int)(p[0] / SMALL_STEP) - 1 : -1;
-	osInUse -= p[0];
-	if(list >= 0 && smallBytes < SMALL_KEEP_BYTES) {
-		p[1] = (ULONG)smallFree[list];
-		smallFree[list] = p;
+	ULONG *p = ((ULONG *)mem) - 2, **slot;
+
+	if(p[0] <= SMALL_MAX) {
+		slot = &smallFree[p[0] / SMALL_STEP - 1];
+		p[2] = (ULONG)*slot;
+		*slot = p;
 		smallBytes += p[0];
+		if(smallBytes >= smallLimit) SmallFlush();
 	}
 	else {
-		if(p[0] < OS_LARGE) osSmall -= p[0];
+		osLargeUse -= p[0];
+		if(p[0] <= MEDIUM_MAX && smallBytes + mediumBytes + (long)p[0] < smallLimit) {
+			slot = &mediumFree[MEDIUM_LIST(p[0])];
+			p[1] = (ULONG)*slot;
+			*slot = p;
+			mediumBytes += p[0];
+			return;
+		}
+		if(p[0] < OS_LARGE) memPoolUse.now -= p[0];
 		FreePooled(memPool, p, p[0]);
 	}
 }
@@ -850,13 +1013,104 @@ static void PoolFreeMemory(void *mem) {
 	PoolFreeLocked(mem);
 	SemRelease(&memPoolSem);
 }
+
+/**
+ * A new object or array from the lists of free blocks and handles, NULL if
+ * that is not possible right now (then NewHeapObject() has to do it). Never
+ * runs the GC and never waits.
+ *
+ * RequestHeapMem() takes two semaphores and goes through five functions for
+ * every object. Here one Forbid() covers it all. The code that changes the
+ * heap or the lists elsewhere holds heap->lock or memPoolSem, so nobody is
+ * in the middle of that if both are free.
+ *
+ * @param vm (struct JNIInvokeInterface *)
+ * @param clazz (HEAPHANDLE) the class of the object
+ * @param size (int) its size with the header
+ * @param attributes (int) MEM_STATUS_OBJECT, for arrays also MEM_STATUS_ARRAY
+ * @return the object: all zero but the header (arrays: struct ObjectInfo)
+ */
+HEAPHANDLE FastHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int size, int attributes) {
+	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
+	struct JavaHeapEntry *e;
+	struct ObjectInfo *obj;
+	ULONG *p, **slot;
+	int full, n;
+
+	if((unsigned int)size > SMALL_MAX - 8) return NULL;
+	full = (size + 8 + SMALL_STEP - 1) & ~(SMALL_STEP - 1);
+
+	FastForbid();
+	if(heap->lock.semaphore.ss_QueueCount != -1 || memPoolSem.ss_QueueCount != -1 ||
+	   inGC || NeedGC(heap, size)) goto slow;
+
+	// As in RequestHeapMem(): free some of the garbage
+	for(n = FREE_PER_OBJECT; deadHead >= 0 && n > 0; n--) {
+		e = &heap->entryList[deadHead];
+		obj = (struct ObjectInfo *)e->address;
+		p = (ULONG *)obj - 2;
+		// a large block, or somebody waited for the object
+		if(p[0] > SMALL_MAX || obj->lock.taskList || smallBytes >= smallLimit) goto slow;
+		slot = &smallFree[p[0] / SMALL_STEP - 1];
+		p[2] = (ULONG)*slot;
+		*slot = p;
+		smallBytes += p[0];
+		e->address = NULL;
+		e->status = 0;
+		e->size = heap->freeHead;
+		heap->freeHead = deadHead;
+		deadHead = e->lockCount;
+		e->lockCount = 0;
+		heap->usedEntries--;
+	}
+
+	slot = &smallFree[full / SMALL_STEP - 1];
+	p = *slot;
+	if(!p) goto slow;
+	if(heap->freeHead >= 0) {
+		e = &heap->entryList[heap->freeHead];
+		heap->freeHead = e->size;
+	}
+	else if(heap->entryCount < JAMIGA_HEAP_ENTRIES) {
+		e = &heap->entryList[heap->entryCount++];
+		heap->lastEntry = heap->entryCount;
+	}
+	else goto slow;
+	*slot = (ULONG *)p[2];
+	smallBytes -= full;
+	heap->usedEntries++;
+	gcBytes += size;
+	gcHandles++;
+
+	ClearSmall(p, full);
+	obj = (struct ObjectInfo *)(p + 2);
+	InitObject(obj, clazz, size, attributes);
+
+	e->size = size;
+	e->lockCount = 0;
+	e->address = obj;
+	e->status = attributes;
+	FastPermit();
+	return (HEAPHANDLE)e;
+
+slow:
+	FastPermit();
+	return NULL;
+}
 #else
+HEAPHANDLE FastHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int size, int attributes) {
+	return NULL;
+}
+
 static void PoolFreeLocked(void *mem) {
 	OSFreeMemory(mem);
 }
 
 int osMemEmergency = 0;
-static long osInUse = 0;
+
+static long OSMemoryInUse(void) {
+	return 0;
+}
 
 static long OSFreeEstimate(void) {
 	return 4 * GC_BYTES_MAX;
@@ -876,6 +1130,25 @@ void *OSAllocMemory(int size) {
 	retVal = PoolAllocMemory(size);
 #endif
 	return retVal;
+}
+
+/**
+ * Creates an object or an array (the caller fills in the rest of struct
+ * ArrayObjectInfo). May run the GC.
+ *
+ * @param vm (struct JNIInvokeInterface *)
+ * @param clazz (HEAPHANDLE) the class of the object
+ * @param size (int) its size with the header
+ * @param attributes (int) MEM_STATUS_OBJECT, for arrays also MEM_STATUS_ARRAY
+ * @return the object or NULL (no memory)
+ */
+HEAPHANDLE NewHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int size, int attributes) {
+	HEAPHANDLE h = FastHeapObject(vm, clazz, size, attributes);
+
+	if(h) return h;
+	h = RequestHeapMem(vm, size, attributes);
+	if(h) InitObject((struct ObjectInfo *)GetHeapAddress(vm, h), clazz, size, attributes);
+	return h;
 }
 
 /**
@@ -1325,6 +1598,7 @@ static void RunGCInner(JNIEnv *env) {
     pri = SetTaskPri(FindTask(NULL), FindTask(NULL)->tc_Node.ln_Pri + 1);
 #endif
     FreeDead(vm, heap, JAMIGA_HEAP_ENTRIES);
+    deadBytes = 0;
     end = &heap->entryList[heap->entryCount];
 
     // Remove all "REACHED" tags (classes too: otherwise the fields of a
@@ -1428,6 +1702,7 @@ static void RunGCInner(JNIEnv *env) {
         e->lockCount = deadHead;
         deadHead = e - heap->entryList;
         deadBytes += e->size;
+        removed++;
     }
 
     // The next round: a dead object stays for two rounds, so three times the
@@ -1443,7 +1718,7 @@ static void RunGCInner(JNIEnv *env) {
     SetTaskPri(FindTask(NULL), pri);
 #endif
     JAmigaUnlock(&(heap->lock));
-    if(vmProfOn) Printf("GC: %ld entries, %ld used, %ld missed (%ld by finalize()), %ld freed so far, %ld KB garbage, %ld KB in use\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)missed, (LONG)javaFinalized, (LONG)removed, (LONG)(deadBytes / 1024), (LONG)(osInUse / 1024));
+    if(vmProfOn) Printf("GC: %ld entries, %ld used, %ld missed (%ld by finalize()), %ld garbage so far, %ld KB garbage, %ld KB in use\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)missed, (LONG)javaFinalized, (LONG)removed, (LONG)(deadBytes / 1024), (LONG)(OSMemoryInUse() / 1024));
 }
 
 /**

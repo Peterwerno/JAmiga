@@ -177,6 +177,7 @@ long JitEnterStub(void *code, unsigned long *locals, unsigned long *stackTop,
                   struct MethodFrame *frame, JNIEnv *env);
 extern char JitExitStub[], JitOpStub[], JitNoRoomStub[], JitCastStub[], JitInstanceStub[];
 extern char JitCallVirtual[], JitCallSpecial[], JitCallStatic[];
+extern char JitNewStub[], JitNewArrayStub[], JitAnewArrayStub[], JitEmptyStub[];
 extern char JitSyncStub[], JitEnterMonitor[], JitExitMonitor[], JitCopyStub[];
 
 /* The locks of the stubs below when another task has or wants them */
@@ -219,6 +220,36 @@ long JitArrayCopy(unsigned long *args) {
 	return 1;
 }
 
+/* new, newarray, anewarray for native code. Only what needs neither the GC
+   nor an exception nor a class to be loaded; NULL when JitSlowOp() has to do
+   it. what: the class entry in the constant pool, or the type code */
+HEAPHANDLE JitNew(JNIEnv *env, struct ConstPoolClassContent *what) {
+	HEAPHANDLE clazz = (HEAPHANDLE)what->classHandle;
+	struct ClassInfo *clInfo;
+
+	if(!clazz) return NULL;
+	clInfo = *(struct ClassInfo **)clazz;
+	if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) return NULL;
+	return FastHeapObject(*(JavaVM *)(*env)->reserved0, clazz, sizeof(struct ObjectInfo) + clInfo->instanceVarEnd, MEM_STATUS_OBJECT);
+}
+
+HEAPHANDLE JitNewArray(JNIEnv *env, long what, long length) {
+	struct PrimitiveArray *a = &primitiveArrays[what];
+
+	if(!a->clazz) return NULL;
+	return NewArrayObject((JavaVM *)(*env)->reserved0, a->clazz, a->flags, NULL, length, a->shift, 1);
+}
+
+HEAPHANDLE JitAnewArray(JNIEnv *env, struct ConstPoolClassContent *what, long length) {
+	HEAPHANDLE clazz = (HEAPHANDLE)what->classHandle;
+	struct ClassInfo *clInfo;
+
+	if(!clazz) return NULL;
+	clInfo = *(struct ClassInfo **)clazz;
+	if(!clInfo->arrayClass) return NULL;
+	return NewArrayObject((JavaVM *)(*env)->reserved0, clInfo->arrayClass, ARRAY_TYPE_REF, clazz, length, 2, 1);
+}
+
 /* A task switch became due while it was forbidden: exec does it */
 void JitReschedule(void) {
 	Forbid();
@@ -253,6 +284,7 @@ __asm__(
 	"	.globl	_JitEnterStub, _JitExitStub, _JitOpStub, _JitNoRoomStub\n"
 	"	.globl	_JitCallVirtual, _JitCallSpecial, _JitCallStatic\n"
 	"	.globl	_JitCastStub, _JitInstanceStub\n"
+	"	.globl	_JitNewStub, _JitNewArrayStub, _JitAnewArrayStub, _JitEmptyStub\n"
 	"	.globl	_JitSyncStub, _JitEnterMonitor, _JitExitMonitor, _JitCopyStub\n"
 
 /* C calls native code: 11 registers saved (44 bytes) + return address */
@@ -313,6 +345,46 @@ __asm__(
 	"	cmp.l	" JSTR(JIT_CLASS_FAIL) "(a1),d1\n"
 	"	bne	_JitOpStub\n"
 	"	clr.l	-4(a3)\n"
+	"	rts\n"
+
+/* new, newarray, anewarray: A1 = the class entry or the type code */
+	"_JitNewStub:\n"
+	"	lea	_JitNew,a0\n"
+	"	bsr	.Ljnew\n"
+	"	move.l	d1,(a3)+\n"
+	"	rts\n"
+	"_JitNewArrayStub:\n"
+	"	lea	_JitNewArray,a0\n"
+	"	bra	.Ljnewa\n"
+	"_JitAnewArrayStub:\n"
+	"	lea	_JitAnewArray,a0\n"
+	".Ljnewa:\n"
+	"	bsr	.Ljnew\n"
+	"	move.l	d1,-4(a3)\n"
+	"	rts\n"
+/* Calls the C function in A0, result in D1. If it has none, the VM does the
+   byte code, instead of the stub above */
+	".Ljnew:\n"
+	"	move.l	d0,-(sp)\n"
+	"	move.l	-4(a3),-(sp)\n"		/* the length of an array */
+	"	move.l	a1,-(sp)\n"
+	"	move.l	a5,-(sp)\n"
+	"	jsr	(a0)\n"
+	"	lea	12(sp),sp\n"
+	"	move.l	d0,d1\n"
+	"	movem.l	(sp)+,d0\n"			/* (keeps the flags) */
+	"	beq	.Ljnew0\n"
+	"	rts\n"
+	".Ljnew0:\n"
+	"	addq.l	#4,sp\n"
+	"	bra	_JitOpStub\n"
+
+/* The direct entry of a method that only returns and has one argument: the
+   constructor of Object, which every new object calls. Needs no frame.
+   Back to the native code that called the call stub */
+	"_JitEmptyStub:\n"
+	"	addq.l	#4,sp\n"
+	"	subq.l	#4,a3\n"
 	"	rts\n"
 
 /* A byte code done by JitSlowOp() */
@@ -1105,6 +1177,9 @@ void JitInit(void) {
 			jitTarget.resolveClass = JitResolveClass;
 			jitTarget.monitorStub[0] = (unsigned long)JitEnterMonitor;
 			jitTarget.monitorStub[1] = (unsigned long)JitExitMonitor;
+			jitTarget.newStub[0] = (unsigned long)JitNewStub;
+			jitTarget.newStub[1] = (unsigned long)JitNewArrayStub;
+			jitTarget.newStub[2] = (unsigned long)JitAnewArrayStub;
 		}
 	}
 	if(jitCacheMax <= 0) {
@@ -1181,7 +1256,11 @@ void JitCompile(void *env, struct MethodInfo *method) {
 		method->jitState = 1;
 		method->jitReturnPc = stats.returnPc < 0 ? 0 : stats.returnPc;
 		method->jitCode = code;		// last: the interpreter tests jitCode
-		if(stats.directEntry >= 0 && jitTarget.callStub[0]) method->jitDirect = code + stats.directEntry;
+		if(stats.directEntry >= 0 && jitTarget.callStub[0]) {
+			method->jitDirect = code + stats.directEntry;
+			if(method->code[0] == 0xB1 && jitTarget.argSlots == 1 && !jitTarget.syncStub)
+				method->jitDirect = JitEmptyStub;
+		}
 		if(debug || jitVerbose) {
 			Printf("JIT: %s%s: %ld bytes byte code -> %ld bytes, %ld native, %ld exits, cache %ld\n",
 			       method->name, method->type, (long)method->codeLength, (long)size,

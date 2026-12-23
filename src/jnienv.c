@@ -1034,25 +1034,11 @@ void J_DeleteLocalRef(JNIEnv *env, jobject localRef) {
 jobject J_AllocObject(JNIEnv *env, jclass clazz) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-	HEAPHANDLE h;
-	struct ObjectInfo *objInf;
 
 	// before the memory is requested: this may run Java code (and the GC)
         if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
 
-	h = RequestHeapMem(*vm, sizeof(struct ObjectInfo) + clInfo->instanceVarEnd, MEM_STATUS_OBJECT);
-	if(!h) return NULL;
-	objInf = LockHeapMem(*vm, h);
-	if(!objInf) return NULL;
-
-	objInf->clazz = (HEAPHANDLE)clazz;
-	InitializeLock(vm, &(objInf->lock));
-        objInf->isFinalized = 0;
-	objInf->instanceVarStart = sizeof(struct ObjectInfo);
-	objInf->instanceVarCount = clInfo->instanceVarEnd;
-
-	// (the fields are zero: OSAllocMemory() clears the memory)
-	return h;
+	return NewHeapObject(*vm, (HEAPHANDLE)clazz, sizeof(struct ObjectInfo) + clInfo->instanceVarEnd, MEM_STATUS_OBJECT);
 }
 
 /**
@@ -5568,7 +5554,6 @@ jobjectArray J_NewObjectArray(JNIEnv *env, jsize length, jclass elementClass, jo
 	jclass clazz;
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)elementClass);
 	HEAPHANDLE h;
-	struct ArrayObjectInfo *objInf;
 	int i, n;
 	jobject *buf2;
 	char nameBuf[260];
@@ -5578,44 +5563,33 @@ jobjectArray J_NewObjectArray(JNIEnv *env, jsize length, jclass elementClass, jo
 		RaiseException(env, "java/lang/NegativeArraySizeException", NULL);
 		return NULL;
 	}
-	// Array class name: "[" + "[I" for arrays, "[Lname;" for classes
-	// (FindClass keeps its own copy of the name of a new array class)
-	n = strlen(clInfo->className);
-	if(n + 4 > (int)sizeof(nameBuf)) return NULL;
-	if(clInfo->className[0] == '[') {
-		nameBuf[0] = '[';
-		strcpy(nameBuf + 1, clInfo->className);
+	clazz = (jclass)clInfo->arrayClass;
+	if(!clazz) {
+		// Array class name: "[" + "[I" for arrays, "[Lname;" for classes
+		// (FindClass keeps its own copy of the name of a new array class)
+		n = strlen(clInfo->className);
+		if(n + 4 > (int)sizeof(nameBuf)) return NULL;
+		if(clInfo->className[0] == '[') {
+			nameBuf[0] = '[';
+			strcpy(nameBuf + 1, clInfo->className);
+		}
+		else {
+			nameBuf[0] = '['; nameBuf[1] = 'L';
+			strcpy(nameBuf + 2, clInfo->className);
+			nameBuf[n + 2] = ';'; nameBuf[n + 3] = 0;
+		}
+		clazz = (*env)->FindClass(env, nameBuf);
+		clInfo->arrayClass = (HEAPHANDLE)clazz;
 	}
-	else {
-		nameBuf[0] = '['; nameBuf[1] = 'L';
-		strcpy(nameBuf + 2, clInfo->className);
-		nameBuf[n + 2] = ';'; nameBuf[n + 3] = 0;
-	}
-	clazz = (*env)->FindClass(env, nameBuf);
 
-	h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jobject)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+	h = NewArrayObject(vm, (HEAPHANDLE)clazz, ARRAY_TYPE_REF, (HEAPHANDLE)elementClass, length, 2, 0);
 	if(!h) return NULL;
-	objInf = LockHeapMem(*vm, h);
-	if(!objInf) return NULL;
-
-	objInf->object.clazz = (HEAPHANDLE)clazz;
-	InitializeLock(vm, &(objInf->object.lock));
-        objInf->object.isFinalized = 0;
-	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-	objInf->object.instanceVarCount = 0;
-
-	objInf->flags = ARRAY_TYPE_REF;
-	objInf->elementClass = elementClass;
-	objInf->arrayLength = length;
-	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
 
 	// Initialize array elements (null: OSAllocMemory() clears the memory)
 	if(initialElement) {
-		buf2 = (jobject *)((int)objInf + objInf->arrayStartOffset);
+		buf2 = (jobject *)((int)GetHeapAddress(*vm, h) + sizeof(struct ArrayObjectInfo));
 		for(i=0; i<length; buf2[i++] = initialElement);
 	}
-
-	UnlockHeapMem(*vm, h);
 
 	return h;
 }
@@ -5686,6 +5660,60 @@ void J_SetObjectArrayElement(JNIEnv *env, jobjectArray array, jsize index, jobje
 	UnlockHeapMem(*vm, array);
 }
 
+/*
+ * Arrays of primitive types by the type code of the newarray byte code
+ * (T_BOOLEAN ... T_LONG). The class is looked up only once.
+ */
+struct PrimitiveArray primitiveArrays[T_LONG + 1] = {
+	{ NULL, NULL, 0, 0 }, { NULL, NULL, 0, 0 }, { NULL, NULL, 0, 0 }, { NULL, NULL, 0, 0 },
+	{ "[Z", NULL, ARRAY_TYPE_BOOLEAN, 0 },
+	{ "[C", NULL, ARRAY_TYPE_CHAR, 1 },
+	{ "[F", NULL, ARRAY_TYPE_FLOAT, 2 },
+	{ "[D", NULL, ARRAY_TYPE_DOUBLE, 3 },
+	{ "[B", NULL, ARRAY_TYPE_BYTE, 0 },
+	{ "[S", NULL, ARRAY_TYPE_SHORT, 1 },
+	{ "[I", NULL, ARRAY_TYPE_INT, 2 },
+	{ "[J", NULL, ARRAY_TYPE_LONG, 3 },
+};
+
+/**
+ * Creates an array of any type with all elements zero
+ *
+ * @param vm (JavaVM *) the virtual machine
+ * @param clazz (HEAPHANDLE) the class of the array
+ * @param flags (int) ARRAY_TYPE_...
+ * @param elementClass (HEAPHANDLE) the class of the elements (ARRAY_TYPE_REF), or NULL
+ * @param length (jsize) the number of elements
+ * @param shift (int) log2 of the size of an element
+ * @param fast (int) nonzero: only if that needs neither the GC nor waiting
+ * @return the array, or NULL
+ */
+HEAPHANDLE NewArrayObject(JavaVM *vm, HEAPHANDLE clazz, int flags, HEAPHANDLE elementClass, jsize length, int shift, int fast) {
+	struct ArrayObjectInfo *objInf;
+	HEAPHANDLE h;
+	int size;
+
+	// (also negative lengths)
+	if((unsigned long)length > (0x7FFFFFFFUL - 1024) >> shift) return NULL;
+	size = sizeof(struct ArrayObjectInfo) + (length << shift);
+	h = fast ? FastHeapObject(*vm, clazz, size, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY) :
+	           NewHeapObject(*vm, clazz, size, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
+	if(!h) return NULL;
+	objInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, h);
+	objInf->elementClass = elementClass;
+	objInf->arrayLength = length;
+	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
+	objInf->flags = flags;
+	return h;
+}
+
+static jarray NewPrimitiveArray(JNIEnv *env, int type, jsize length) {
+	struct PrimitiveArray *a = &primitiveArrays[type];
+
+	if(!a->clazz) a->clazz = (HEAPHANDLE)(*env)->FindClass(env, a->name);
+	return (jarray)NewArrayObject((JavaVM *)(*env)->reserved0, a->clazz, a->flags, NULL, length, a->shift, 0);
+}
+
 /**
  * This method creates a new array of booleans
  *
@@ -5694,31 +5722,7 @@ void J_SetObjectArrayElement(JNIEnv *env, jobjectArray array, jsize index, jobje
  * @return the array (jbooleanArray)
  */
 jbooleanArray J_NewBooleanArray(JNIEnv *env, jsize length) {
-	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-        jclass clazz = (*env)->FindClass(env, "[Z");
-	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jboolean)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
-	struct ArrayObjectInfo *objInf;
-
-	if(!h) return NULL;
-	objInf = LockHeapMem(*vm, h);
-	if(!objInf) return NULL;
-
-	objInf->object.clazz = (HEAPHANDLE)clazz;
-	InitializeLock(vm, &(objInf->object.lock));
-	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-	objInf->object.instanceVarCount = 0;
-
-	objInf->flags = ARRAY_TYPE_BOOLEAN;
-	objInf->elementClass = NULL;
-	objInf->arrayLength = length;
-	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-
-	// (the elements are zero: OSAllocMemory() clears the memory)
-
-	UnlockHeapMem(*vm, h);
-
-	return h;
+	return NewPrimitiveArray(env, T_BOOLEAN, length);
 }
 
 /**
@@ -5729,31 +5733,7 @@ jbooleanArray J_NewBooleanArray(JNIEnv *env, jsize length) {
  * @return the array (jbyteArray)
  */
 jbyteArray J_NewByteArray(JNIEnv *env, jsize length) {
-	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-        jclass clazz = (*env)->FindClass(env, "[B");
-	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jbyte)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
-	struct ArrayObjectInfo *objInf;
-
-	if(!h) return NULL;
-	objInf = LockHeapMem(*vm, h);
-	if(!objInf) return NULL;
-
-	objInf->object.clazz = (HEAPHANDLE)clazz;
-	InitializeLock(vm, &(objInf->object.lock));
-	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-	objInf->object.instanceVarCount = 0;
-
-	objInf->flags = ARRAY_TYPE_BYTE;
-	objInf->elementClass = NULL;
-	objInf->arrayLength = length;
-	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-
-	// (the elements are zero: OSAllocMemory() clears the memory)
-
-	UnlockHeapMem(*vm, h);
-
-	return h;
+	return NewPrimitiveArray(env, T_BYTE, length);
 }
 
 /**
@@ -5764,31 +5744,7 @@ jbyteArray J_NewByteArray(JNIEnv *env, jsize length) {
  * @return the array (jcharArray)
  */
 jcharArray J_NewCharArray(JNIEnv *env, jsize length) {
-	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-        jclass clazz = (*env)->FindClass(env, "[C");
-	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jchar)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
-	struct ArrayObjectInfo *objInf;
-
-	if(!h) return NULL;
-	objInf = LockHeapMem(*vm, h);
-	if(!objInf) return NULL;
-
-	objInf->object.clazz = (HEAPHANDLE)clazz;
-	InitializeLock(vm, &(objInf->object.lock));
-	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-	objInf->object.instanceVarCount = 0;
-
-	objInf->flags = ARRAY_TYPE_CHAR;
-	objInf->elementClass = NULL;
-	objInf->arrayLength = length;
-	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-
-	// (the elements are zero: OSAllocMemory() clears the memory)
-
-	UnlockHeapMem(*vm, h);
-
-	return h;
+	return NewPrimitiveArray(env, T_CHAR, length);
 }
 
 /**
@@ -5799,31 +5755,7 @@ jcharArray J_NewCharArray(JNIEnv *env, jsize length) {
  * @return the array (jshortArray)
  */
 jshortArray J_NewShortArray(JNIEnv *env, jsize length) {
-	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-        jclass clazz = (*env)->FindClass(env, "[S");
-	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jshort)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
-	struct ArrayObjectInfo *objInf;
-
-	if(!h) return NULL;
-	objInf = LockHeapMem(*vm, h);
-	if(!objInf) return NULL;
-
-	objInf->object.clazz = (HEAPHANDLE)clazz;
-	InitializeLock(vm, &(objInf->object.lock));
-	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-	objInf->object.instanceVarCount = 0;
-
-	objInf->flags = ARRAY_TYPE_SHORT;
-	objInf->elementClass = NULL;
-	objInf->arrayLength = length;
-	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-
-	// (the elements are zero: OSAllocMemory() clears the memory)
-
-	UnlockHeapMem(*vm, h);
-
-	return h;
+	return NewPrimitiveArray(env, T_SHORT, length);
 }
 
 /**
@@ -5834,31 +5766,7 @@ jshortArray J_NewShortArray(JNIEnv *env, jsize length) {
  * @return the array (jintArray)
  */
 jintArray J_NewIntArray(JNIEnv *env, jsize length) {
-	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-        jclass clazz = (*env)->FindClass(env, "[I");
-	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jint)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
-	struct ArrayObjectInfo *objInf;
-
-	if(!h) return NULL;
-	objInf = LockHeapMem(*vm, h);
-	if(!objInf) return NULL;
-
-	objInf->object.clazz = (HEAPHANDLE)clazz;
-	InitializeLock(vm, &(objInf->object.lock));
-	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-	objInf->object.instanceVarCount = 0;
-
-	objInf->flags = ARRAY_TYPE_INT;
-	objInf->elementClass = NULL;
-	objInf->arrayLength = length;
-	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-
-	// (the elements are zero: OSAllocMemory() clears the memory)
-
-	UnlockHeapMem(*vm, h);
-
-	return h;
+	return NewPrimitiveArray(env, T_INT, length);
 }
 
 /**
@@ -5869,31 +5777,7 @@ jintArray J_NewIntArray(JNIEnv *env, jsize length) {
  * @return the array (jlongArray)
  */
 jlongArray J_NewLongArray(JNIEnv *env, jsize length) {
-	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-        jclass clazz = (*env)->FindClass(env, "[J");
-	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jlong)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
-	struct ArrayObjectInfo *objInf;
-
-	if(!h) return NULL;
-	objInf = LockHeapMem(*vm, h);
-	if(!objInf) return NULL;
-
-	objInf->object.clazz = (HEAPHANDLE)clazz;
-	InitializeLock(vm, &(objInf->object.lock));
-	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-	objInf->object.instanceVarCount = 0;
-
-	objInf->flags = ARRAY_TYPE_LONG;
-	objInf->elementClass = NULL;
-	objInf->arrayLength = length;
-	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-
-	// (the elements are zero: OSAllocMemory() clears the memory)
-
-	UnlockHeapMem(*vm, h);
-
-	return h;
+	return NewPrimitiveArray(env, T_LONG, length);
 }
 
 /**
@@ -5904,31 +5788,7 @@ jlongArray J_NewLongArray(JNIEnv *env, jsize length) {
  * @return the array (jfloatArray)
  */
 jfloatArray J_NewFloatArray(JNIEnv *env, jsize length) {
-	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-        jclass clazz = (*env)->FindClass(env, "[F");
-	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jfloat)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
-	struct ArrayObjectInfo *objInf;
-
-	if(!h) return NULL;
-	objInf = LockHeapMem(*vm, h);
-	if(!objInf) return NULL;
-
-	objInf->object.clazz = (HEAPHANDLE)clazz;
-	InitializeLock(vm, &(objInf->object.lock));
-	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-	objInf->object.instanceVarCount = 0;
-
-	objInf->flags = ARRAY_TYPE_FLOAT;
-	objInf->elementClass = NULL;
-	objInf->arrayLength = length;
-	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-
-	// (the elements are zero: OSAllocMemory() clears the memory)
-
-	UnlockHeapMem(*vm, h);
-
-	return h;
+	return NewPrimitiveArray(env, T_FLOAT, length);
 }
 
 /**
@@ -5939,31 +5799,7 @@ jfloatArray J_NewFloatArray(JNIEnv *env, jsize length) {
  * @return the array (jdoubleArray)
  */
 jdoubleArray J_NewDoubleArray(JNIEnv *env, jsize length) {
-	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-        jclass clazz = (*env)->FindClass(env, "[D");
-	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-	HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ArrayObjectInfo) + (length * sizeof(jdouble)), MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
-	struct ArrayObjectInfo *objInf;
-
-	if(!h) return NULL;
-	objInf = LockHeapMem(*vm, h);
-	if(!objInf) return NULL;
-
-	objInf->object.clazz = (HEAPHANDLE)clazz;
-	InitializeLock(vm, &(objInf->object.lock));
-	objInf->object.instanceVarStart = sizeof(struct ArrayObjectInfo);
-	objInf->object.instanceVarCount = 0;
-
-	objInf->flags = ARRAY_TYPE_DOUBLE;
-	objInf->elementClass = NULL;
-	objInf->arrayLength = length;
-	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-
-	// (the elements are zero: OSAllocMemory() clears the memory)
-
-	UnlockHeapMem(*vm, h);
-
-	return h;
+	return NewPrimitiveArray(env, T_DOUBLE, length);
 }
 
 /**
