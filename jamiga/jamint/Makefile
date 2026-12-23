@@ -40,7 +40,7 @@ DDIR = ../../build/libs/
 LIBNAME = jamint.library
 
 # examplefuncsgcc.o
-$(DDIR)$(LIBNAME): jamint.o org_jamiga_int_Window.o org_jamiga_int_Screen.o org_jamiga_int_RastPort.o org_jamiga_int_ViewPort.o org_jamiga_int_Gadget.o org_jamiga_int_Menu.o org_jamiga_int_Font.o org_jamiga_int_FileReq.o drawlist.o
+$(DDIR)$(LIBNAME): jamint.o org_jamiga_int_Window.o org_jamiga_int_Screen.o org_jamiga_int_RastPort.o org_jamiga_int_ViewPort.o org_jamiga_int_Gadget.o org_jamiga_int_Menu.o org_jamiga_int_Font.o org_jamiga_int_FileReq.o org_jamiga_int_BitMap.o org_jamiga_int_Clip.o drawlist.o imgdecode.o math32.o
 	gcc $(LFLAGS) -o $@ *.o $(LIBFLAGS)
 	
 jamint.o: jamint.c jamint.h
@@ -72,6 +72,18 @@ org_jamiga_int_FileReq.o: org_jamiga_int_FileReq.c org_jamiga_int_FileReq.h
 
 drawlist.o: drawlist.c org_jamiga_int_RastPort.h
 	gcc $(CFLAGS) -o $@ drawlist.c
+
+org_jamiga_int_BitMap.o: org_jamiga_int_BitMap.c org_jamiga_int_BitMap.h imgdecode.h
+	gcc $(CFLAGS) -o $@ org_jamiga_int_BitMap.c
+
+org_jamiga_int_Clip.o: org_jamiga_int_Clip.c org_jamiga_int_Clip.h jamint.h
+	gcc $(CFLAGS) -o $@ org_jamiga_int_Clip.c
+
+imgdecode.o: imgdecode.c imgdecode.h
+	gcc $(CFLAGS) -o $@ imgdecode.c
+
+math32.o: math32.c
+	gcc $(CFLAGS) -o $@ math32.c
 
 clean:
 	rm *.o

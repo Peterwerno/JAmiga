@@ -178,8 +178,7 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   and set). Label, Button, Checkbox, Choice, List, Scrollbar, TextField,
   TextArea, Panel and Canvas are drawn by the peers in the Workbench's
   pens, not GadTools gadgets, which cannot be moved, resized or removed
-  one by one. Try them with `examples/Bedienelemente.java`. Missing:
-  images, clipboard.
+  one by one. Try them with `examples/Bedienelemente.java`.
 - **PopupMenu, ScrollPane, FileDialog:** a popup menu is a window without
   borders whose input goes to the port of the window it belongs to. Over a
   component with a popup menu the right button is taken away from the menu
@@ -189,6 +188,26 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   the hook of asl.library; the one of AROS/68k (50.11) calls that hook with
   the wrong registers, so all files are shown there. Try them with
   `examples/Zeichenbrett.java`.
+- **Images** (`IntuiImage`, `BitMap`, `jamiga/jamint/imgdecode.c`): GIF
+  (first frame), PNG, JPEG (baseline and progressive) and IFF ILBM are
+  decoded in C, row by row, and go straight into bitplanes in the colours
+  of the default public screen (error diffusion). Only the planes and a
+  mask stay in memory, in fast RAM; drawing copies the visible part
+  through at most 32 KB of chip RAM and blits it. With four colours these
+  are the pens of the Workbench; deeper screens get up to 125 shared pens.
+  `createImage(w, h)` is a bitmap with its own layer. Files are loaded by
+  a thread that ends after three idle seconds; `getSource()` reads the file
+  again. `java.awt.image` of Classpath 0.12 needed many corrections
+  (`ci/classpath.sh`). Missing: further frames of animated GIFs, CMYK
+  JPEGs, `setXORMode`, `BufferedImage.createGraphics`. Screens of graphics
+  cards are untested.
+- **Clipboard** (`IntuiClipboard`, `Clip`): text goes to unit 0 of
+  clipboard.device as IFF FTXT, everything else stays inside of the
+  program. Text fields know right Amiga or Ctrl with X, C, V and A.
+- **Tests for both:** `ci/imgtest.py` (decoders on the host, against
+  Pillow, with damaged files), `ci/ImageClassTest.java` (same output as the
+  JDK), `ci/ImageTest.java` (draws and reads back, in FS-UAE);
+  `examples/Bilder.java` to try them.
 - **AmigaOS 4:** does not build yet. The library code uses the early OS4
   interface style (`IDOS` in the library manager, one-argument `Open`,
   `mathieeedoub*` libraries that OS4 no longer has). The CI job runs but

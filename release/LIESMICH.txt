@@ -88,6 +88,8 @@ Beispielprogramme
   Bedienelemente  Menüs, Dialoge und alle Bedienelemente in einem Fenster
   Zeichenbrett  zeichnen, laden und speichern; rechte Maustaste öffnet
                 ein Popup-Menü
+  Bilder        zeigt Bilder (GIF, PNG, JPEG, IFF) und benutzt die
+                Zwischenablage
   Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
   Schlange      Cursortasten oder W A S D, Leertaste = neues Spiel
   Rechner       Taschenrechner in der Shell, leere Zeile beendet
@@ -128,8 +130,8 @@ Bekannte Grenzen
   - Java 1.4, nur ein Teil der Klassenbibliothek; kein Netzwerk, kein
     Swing, kein javac auf dem Amiga
   - Fließkomma-Rechnung ist langsam
-  - AWT: noch keine Bilder, keine Zwischenablage
-  - AWT benutzt die vier Farben der Workbench
+  - AWT: animierte GIFs zeigen nur das erste Bild
+  - AWT benutzt die Farben der Workbench; Bilder werden gerastert
 
 
 Quelltext und Lizenz

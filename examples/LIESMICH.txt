@@ -29,6 +29,15 @@ Dateiauswahl, ScrollPane und Popup-Menü:
                 Fenster und lässt sich scrollen. Über dem Rahmen zeigt die
                 rechte Maustaste das Menü "Projekt": Öffnen und Speichern.
 
+Bilder und Zwischenablage:
+  Bilder        zeigt die Bilder einer Schublade (GIF, PNG, JPEG, IFF) in
+                den Farben der Workbench. Unter der Liste stellst du die
+                Größe ein, "Ball" lässt einen Ball über das Bild fliegen.
+                "Kopieren" und "Einfügen" benutzen die Zwischenablage, die
+                alle Amiga-Programme teilen. In Textfeldern geht das auch
+                mit rechter Amiga-Taste (oder Ctrl) + X, C, V; A markiert
+                alles.
+
 Programme in der Shell:
   Rechner       Taschenrechner, z.B.  2*(3+4)^2  oder  x = sqrt(2)
                 leere Zeile beendet
@@ -47,6 +56,7 @@ Diese Kurzbefehle sind kleine Skripte. Was hinter dem Namen steht,
 bekommt das Programm, z.B.:
   Bedienelemente RAM:Protokoll.txt    schreibt mit, was benutzt wurde
   Zeichenbrett RAM:Mein.bild          öffnet dieses Bild
+  Bilder SYS:MeineBilder              zeigt die Bilder dieser Schublade
   MineSweeper 3                       beginnt mit Stufe 3
   Woerter LIESMICH                    zählt in dieser Datei
 Wer Java direkt aufrufen

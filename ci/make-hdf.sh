@@ -21,6 +21,8 @@ cp "$ROOT/classes.zip" "$D/classes.zip"
 if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   mkdir -p "$D/Programs"
   cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$ROOT"/examples/*.bild "$D/Programs/"
+  mkdir -p "$D/Programs/Galerie"
+  cp "$ROOT"/examples/bilder/* "$D/Programs/Galerie/"
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/LIESMICH.txt" > "$D/Programs/LIESMICH"
   cp "$ROOT/LICENSE" "$D/Programs/lizenz.txt"
   # One-word start scripts (script bit set below): CD SYS:Programs, TicTacToe
@@ -38,6 +40,7 @@ TicTacToe -cp $P/examples.jar TicTacToe
 MineSweeper -cp $P/examples.jar MineSweeper
 Bedienelemente -cp $P/examples.jar Bedienelemente
 Zeichenbrett -cp $P/examples.jar Zeichenbrett|$P/Haus.bild
+Bilder -cp $P/examples.jar Bilder|$P/Galerie/Landschaft.jpg
 Mandelbrot -cp $P/examples.jar Mandelbrot
 Schlange -cp $P/examples.jar Schlange
 Rechner -cp $P/examples.jar Rechner
@@ -54,6 +57,8 @@ fi
 if [ -n "$AROS" ]; then
   cp -r "$AROS/C" "$D/"
   cp "$AROS"/Libs/* "$D/Libs/"
+  mkdir -p "$D/Devs"
+  cp "$AROS"/Devs/* "$D/Devs/"
   # FFS allows 30 characters per name
   for f in "$AROS"/Fonts/*; do
     n=$(basename "$f"); [ ${#n} -le 30 ] && cp -r "$f" "$D/Fonts/"
@@ -65,6 +70,9 @@ FailAt 30
 CD SYS:
 C:Assign LIBS: SYS:Libs
 C:Assign FONTS: SYS:Fonts
+If EXISTS SYS:Devs
+  C:Assign DEVS: SYS:Devs
+EndIf
 Echo "JAmiga - Java for Amiga"
 Echo "Try: java -version, java HelloWorld, java TestFrame, java TestGraphics"
 If EXISTS SYS:Programs

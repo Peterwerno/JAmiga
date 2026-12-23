@@ -256,6 +256,27 @@ public class RastPort {
         currentPen = -1;
     }
 
+    /** Draws a part of a picture */
+    public synchronized void drawBitMap(BitMap b, int sx, int sy, int dx, int dy, int w, int h) {
+        if(rastPortPtr != 0) b.draw(rastPortPtr, sx, sy, dx, dy, w, h);
+    }
+
+    /**
+     * Draws a part of a picture in another size
+     *
+     * @param box (int[]) x1, y1, x2, y2 of the part (x2 and y2 are the
+     *                    first pixel after it; x2 < x1: mirrored), x, y,
+     *                    width and height here, x1, y1, x2, y2 to clip to
+     */
+    public synchronized void drawBitMap(BitMap b, int[] box) {
+        if(rastPortPtr != 0) b.drawScaled(rastPortPtr, box);
+    }
+
+    /** Copies a rectangle to another place */
+    public synchronized void copy(int x, int y, int w, int h, int toX, int toY) {
+        if(rastPortPtr != 0) nativeCopy(rastPortPtr, x, y, w, h, toX, toY);
+    }
+
     /**
      * Moves the content of a rectangle left (dx > 0) or right and up
      * (dy > 0) or down and clears the part that comes free
@@ -585,6 +606,11 @@ public class RastPort {
      * Moves the content of a rectangle
      */
     protected static native void nativeScroll(int rastPortPtr, int dx, int dy, int xmin, int ymin, int xmax, int ymax);
+
+    /**
+     * Copies a rectangle to another place
+     */
+    protected static native void nativeCopy(int rastPortPtr, int x, int y, int w, int h, int toX, int toY);
 
     /**
      * Carries out the commands of a DrawList

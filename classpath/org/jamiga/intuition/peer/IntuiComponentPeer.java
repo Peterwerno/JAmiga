@@ -60,7 +60,7 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     public int checkImage(Image img, int width, int height, java.awt.image.ImageObserver ob) {
-        return 0;   // COME BACK !!!!
+        return IntuiImage.check(img);
     }
     
     public void coalescePaintEvent(java.awt.event.PaintEvent e) {
@@ -72,11 +72,17 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     public Image createImage(java.awt.image.ImageProducer prod) {
-        return null;    // COME BACK !!!!
+        return IntuiImage.fromProducer(prod);
     }
     
+    /** An image to draw into, in the component's background colour */
     public Image createImage(int width, int height) {
-        return null;    // COME BACK !!!!
+        Color color = null;
+        for(Component c = component; c != null && color == null; c = c.getParent()) {
+            if(c.isBackgroundSet()) color = c.getBackground();
+            if(c instanceof java.awt.Window) break;
+        }
+        return IntuiImage.offscreen(width, height, color);
     }
     
     public java.awt.image.VolatileImage createVolatileImage(int width, int height) {
@@ -110,7 +116,7 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     public java.awt.image.ColorModel getColorModel() {
-        return null;    // COME BACK !!!!
+        return IntuiImage.screenColours();
     }
     
     public FontMetrics getFontMetrics(java.awt.Font f) {
@@ -475,7 +481,7 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     public boolean prepareImage(Image img, int width, int height, java.awt.image.ImageObserver ob) {
-        return false;   // COME BACK !!!!
+        return IntuiImage.prepare(img, ob);
     }
     
     public void print(Graphics graphics) {

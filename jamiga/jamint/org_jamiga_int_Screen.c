@@ -208,6 +208,8 @@ JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Screen_nativeGetRastPort(JNI
  */
 JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Screen_nativeGetViewPort(JNIEnv *env, jobject obj, jint screenPtr) {
     struct Screen *scr = (struct Screen *)screenPtr;
+    // 0 stands for the Workbench screen, which stays open while we use it
+    struct Screen *locked = scr ? NULL : (scr = LockPubScreen(NULL));
     jclass vpCl = ((*env)->FindClass)(env, "org/jamiga/intuition/ViewPort");
     jmethodID method;
     jobject retVal = NULL;
@@ -216,6 +218,7 @@ JNIEXPORT jobject JNICALL Java_org_jamiga_intuition_Screen_nativeGetViewPort(JNI
         method = (*env)->GetMethodID(env, vpCl, "<init>", "(ILorg/jamiga/intuition/Drawable;)V");
         if(method) retVal = ((*env)->NewObject)(env, vpCl, method, (int)&(scr->ViewPort), obj);
     }
+    if(locked) UnlockPubScreen(NULL, locked);
 
     return retVal;
 }

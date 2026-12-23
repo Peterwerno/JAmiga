@@ -26,6 +26,8 @@ public class IntuiListPeer extends IntuiControlPeer implements ListPeer {
         count = target.getItemCount();
         chosen = new boolean[count + 8];
         multiple = target.isMultipleMode();
+        int[] s = target.getSelectedIndexes();
+        for(int i = 0; i < s.length; i++) if(s[i] < count) chosen[cursor = s[i]] = true;
     }
 
     /* ----- rows ----- */

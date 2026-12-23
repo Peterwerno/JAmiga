@@ -326,6 +326,30 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeScroll(JNIEnv *e
 }
 
 /**
+ * This method copies a rectangle to another place
+ *
+ * Class:   org_jamiga_int_RastPort
+ * Method:  nativeCopy
+ * Type:    (IIIIIII)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the RastPort class
+ * @param rastPortPtr (jint) a pointer to the rastport
+ * @param x (jint)
+ * @param y (jint)
+ * @param w (jint)
+ * @param h (jint)
+ * @param toX (jint)
+ * @param toY (jint)
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeCopy(JNIEnv *env, jclass clazz, jint rastPortPtr, jint x, jint y, jint w, jint h, jint toX, jint toY) {
+    struct RastPort *rp = (struct RastPort *)rastPortPtr;
+
+    if(!rp) return;
+    ClipBlit(rp, x, y, rp, toX, toY, w, h, 0xC0);
+}
+
+/**
  * This method changes the font of the rastport
  *
  * Class:   org_jamiga_int_RastPort

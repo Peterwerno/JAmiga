@@ -182,6 +182,7 @@ PY
 # - Component.getGraphics() of a closed dialog drew into the owner window,
 #   Window.requestFocus() ended in a NullPointerException.
 # - TextComponent.select() compared with the old end of the selection.
+# - List.select() did nothing before the window was open.
 # - A Checkbox that is created or set "on" becomes the selected one of its
 #   group; Button.setLabel() leaves a chosen action command alone, and a
 #   new text invalidates the layout; MenuBar.getMenu() knows the help menu, which getMenuCount()
@@ -240,6 +241,39 @@ patch('Component.java', [
 
 patch('TextComponent.java', [
 ("  if (selectionStart > getSelectionEnd())", "  if (selectionStart > selectionEnd)")])
+
+patch('List.java', [
+("private int[] selected;", "private int[] selected = new int[0];"),
+("""  items.clear();
+""", """  items.clear();
+  selected = new int[0];
+"""),
+("""  if (lp != null)
+    lp.select(index);
+""", """  if (lp != null)
+    lp.select(index);
+  else if (index >= 0 && index < items.size() && !isIndexSelected(index))
+    {
+      int n = multipleMode ? selected.length : 0;
+      int[] s = new int[n + 1];
+      System.arraycopy(selected, 0, s, 0, n);
+      s[n] = index;
+      selected = s;
+    }
+"""),
+("""  if (lp != null)
+    lp.deselect(index);
+""", """  if (lp != null)
+    lp.deselect(index);
+  else if (isIndexSelected(index))
+    {
+      int[] s = new int[selected.length - 1];
+      for (int i = 0, n = 0; i < selected.length; i++)
+        if (selected[i] != index)
+          s[n++] = selected[i];
+      selected = s;
+    }
+""")])
 
 patch('Checkbox.java', [
 ("""  this.label = label;
@@ -819,6 +853,713 @@ for name, listeners in (('Button.java', ('action',)), ('Checkbox.java', ('item',
                  for l in listeners])
 PY
 
+# java.awt images. Classpath 0.12 was in the middle of this:
+# - MediaTracker noticed an image that is complete at once only by its
+#   observer, waitForAll(ms) waited forever and forgot what it had found out.
+# - PixelGrabber reported an error for each complete image, and took a
+#   byte above 127 as a negative colour number.
+# - MemoryImageSource copied the array (a program that changes it for an
+#   animation, as the JDK allows, never saw anything) and sent the wrong
+#   rows and the wrong status for a changed part.
+# - The scale filters lost rows; RGBImageFilter went through the pixels in
+#   the wrong order and made them brighter; CropImageFilter sent them to
+#   the old place.
+# - IndexColorModel ignored the transparent colour, returned wrong single
+#   colours and needed BigInteger for each new one; DirectColorModel had
+#   transparent pixels when there is no alpha.
+# - The first ColorModel made the ICC profile of sRGB, tables with thousands
+#   of floating point powers: more than 15 s on an A1200, minutes on an A500.
+python3 - "$CP/java/awt" <<'PY'
+import sys
+def load(name):
+    global p, s
+    p = sys.argv[1] + '/' + name
+    s = open(p, encoding='latin-1').read()
+def save():
+    open(p, 'w', encoding='latin-1').write(s)
+def rep(old, new, n=1):
+    global s
+    assert s.count(old) == n, (p, s.count(old), old)
+    s = s.replace(old, new)
+def body(start, new):
+    """Replaces a method (from its first line to the brace that closes it)"""
+    global s
+    a = s.index(start)
+    i = s.index('{', a)
+    level = 0
+    while True:
+        level += {'{': 1, '}': -1}.get(s[i], 0)
+        i += 1
+        if level == 0:
+            break
+    s = s[:a] + new.strip('\n').lstrip() + s[i:]
+
+load('MediaTracker.java')
+body("    public boolean imageUpdate(Image img", """
+    public boolean imageUpdate(Image img, int flags, int x, int y,
+                               int width, int height)
+    {
+      synchronized (MediaTracker.this)
+        {
+          if (set(flags))
+            MediaTracker.this.notifyAll();
+          // If the image is not done then we need more updates.
+          return !done();
+        }
+    }
+
+    /** Takes over a final state; returns false when there is none yet */
+    private boolean set(int flags)
+    {
+      if ((flags & ERROR) != 0)
+        status = ERRORED;
+      else if ((flags & ABORT) != 0)
+        status = ABORTED;
+      else if ((flags & (ALLBITS | FRAMEBITS)) != 0)
+        status = COMPLETE;
+      else
+        return false;
+      return true;
+    }
+
+    boolean done()
+    {
+      return (status & (COMPLETE | ERRORED | ABORTED)) != 0;
+    }
+
+    /** Starts loading if that has not happened yet */
+    void load()
+    {
+      if (status != 0)
+        return;
+      status = LOADING;
+      if (width > 0 && height > 0
+          ? target.prepareImage(image, width, height, this)
+          : target.prepareImage(image, this))
+        status = COMPLETE;
+    }
+""")
+for sig, test in (("checkAll(boolean load)", ""), ("checkID(int id, boolean load)", "e.id == id && ")):
+    body("  public boolean " + sig, "  public synchronized boolean " + sig + """
+  {
+    boolean result = true;
+    for (MediaEntry e = head; e != null; e = e.next)
+      if (""" + test + """!e.done())
+        {
+          if (load)
+            e.load();
+          if (!e.done())
+            result = false;
+        }
+    return result;
+  }""")
+for sig, test in (("statusAll(boolean load)", ""), ("statusID(int id, boolean load)", "if (e.id == id)\n        ")):
+    body("  public int " + sig, "  public synchronized int " + sig + """
+  {
+    int result = 0;
+    for (MediaEntry e = head; e != null; e = e.next)
+      """ + test + """{
+          if (load)
+            e.load();
+          result |= e.status;
+        }
+    return result;
+  }""")
+for sig, call in (("waitForAll(long ms)", "checkAll("), ("waitForID(int id, long ms)", "checkID(id, ")):
+    body("  public boolean " + sig, "  public synchronized boolean " + sig + """ throws InterruptedException
+  {
+    long end = System.currentTimeMillis() + ms;
+    while (!""" + call + """true))
+      {
+        if (ms == 0)
+          wait();
+        else
+          {
+            long left = end - System.currentTimeMillis();
+            if (left <= 0)
+              return false;
+            wait(left);
+          }
+      }
+    return (""" + ("statusAll(false)" if "All" in sig else "statusID(id, false)") + """ & (ERRORED | ABORTED)) == 0;
+  }""")
+rep("""	    else
+	      prev.next = e.next;
+	  }
+	prev = e;
+""", """	    else
+	      prev.next = e.next;
+	  }
+	else
+	  prev = e;
+""")
+save()
+
+load('image/PixelGrabber.java')
+rep("    byte_pixel_buffer = new byte[pix.length * 4];\n", "")
+rep("""    // Initialize the byte array in case ip sends us byte-formatted
+    // pixel data.
+""", "")
+rep("""	int_pixel_buffer = new int[width * height];
+	byte_pixel_buffer = new byte[width * height];
+""", """	scansize = width;
+""")
+rep("""    if (int_pixel_buffer == null)
+      int_pixel_buffer = new int[this.width * this.height];
+
+    if (byte_pixel_buffer == null)
+      byte_pixel_buffer = new byte[this.width * this.height];
+""", "")
+# In the caller's thread, as the JDK does it: no process for each grab
+body("  public synchronized void startGrabbing()", """
+  public synchronized void startGrabbing()
+  {
+    if (grabbing)
+      return;
+    grabbing = true;
+    consumerStatus = 0;
+    observerStatus &= ~ImageObserver.ABORT;
+    ip.startProduction (this);
+  }""")
+rep("""	// Interrupt the grabbing thread.
+        Thread moribund = grabberThread;
+        grabberThread = null;
+        moribund.interrupt();
+
+""", "")
+rep("  private Thread grabberThread;\n", "")
+rep("""    else
+      wait ();
+""", """    else
+      while (grabbing)
+        wait ();
+""")
+for f in ("IMAGEERROR", "IMAGEABORTED", "STATICIMAGEDONE", "SINGLEFRAMEDONE"):
+    rep("(consumerStatus & " + f + ") != 0", "consumerStatus == " + f)
+def grab(kind, inner):
+    return """  public synchronized void setPixels(int x, int y, int w, int h,
+                                     ColorModel model, """ + kind + """[] pixels,
+                                     int offset, int scansize)
+  {
+    if (model == null)
+      model = this.model;
+
+    // Only the pixels that we are grabbing
+    int x1 = Math.max(x, this.x), y1 = Math.max(y, this.y);
+    int x2 = Math.min(x + w, this.x + this.width);
+    int y2 = Math.min(y + h, this.y + this.height);
+    int n = x2 - x1;
+    if (n <= 0)
+      return;
+
+    for (int yp = y1; yp < y2; yp++)
+      {
+        int i = (yp - this.y) * this.scansize + (x1 - this.x) + this.offset;
+        int p = (yp - y) * scansize + (x1 - x) + offset;
+""" + inner + """      }
+  }"""
+ints = """            if (int_pixel_buffer == null)
+              int_pixel_buffer = new int[width * height];
+            ints_delivered = true;
+"""
+body("  public synchronized void setPixels(int x, int y, int w, int h, \n				     ColorModel model, byte[]", grab("byte", """        if (forceRGB)
+          {
+""" + ints + """            for (int k = 0; k < n; k++)
+              int_pixel_buffer[i + k] = model.getRGB(pixels[p + k] & 0xff);
+          }
+        else
+          {
+            if (byte_pixel_buffer == null)
+              byte_pixel_buffer = new byte[width * height];
+            bytes_delivered = true;
+            this.model = model;
+            System.arraycopy(pixels, p, byte_pixel_buffer, i, n);
+          }
+"""))
+body("  public synchronized void setPixels(int x, int y, int w, int h, \n				     ColorModel model, int[]", grab("int", "        {\n" + ints + """            if (!forceRGB)
+              this.model = model;
+            if (!forceRGB || model == ColorModel.getRGBdefault())
+              System.arraycopy(pixels, p, int_pixel_buffer, i, n);
+            else
+              for (int k = 0; k < n; k++)
+                int_pixel_buffer[i + k] = model.getRGB(pixels[p + k]);
+        }
+"""))
+save()
+
+load('image/MemoryImageSource.java')
+for t in ("byte", "int"):
+    v = "pixel" + t[0]
+    rep("	int max = (( scansize > width ) ? scansize : width );\n	" + v + " = new " + t + "[ max  * height ];\n"
+        "	System.arraycopy( pix, 0, " + v + ", 0, max * height );\n", "	" + v + " = pix;\n")
+body("    public void startProduction(ImageConsumer ic)", """
+    public void startProduction(ImageConsumer ic) {
+	addConsumer(ic);
+	sendPicture(ic);
+	ic.imageComplete(animated ? ImageConsumer.SINGLEFRAMEDONE
+			 : ImageConsumer.STATICIMAGEDONE);
+    }""")
+rep("ic.imageComplete( ImageConsumer.SINGLEFRAME );\n		}	", "ic.imageComplete( ImageConsumer.SINGLEFRAMEDONE );\n		}	")
+rep("""	ic.setHints( ImageConsumer.TOPDOWNLEFTRIGHT );
+	if( props""", """	ic.setHints( animated ? ImageConsumer.RANDOMPIXELORDER
+		     : ImageConsumer.TOPDOWNLEFTRIGHT | ImageConsumer.COMPLETESCANLINES
+		       | ImageConsumer.SINGLEPASS | ImageConsumer.SINGLEFRAME );
+	if( props""")
+i = s.index("				       int h,\n				       boolean framenotify)")
+a = s.rindex("    public synchronized void newPixels(", 0, i)
+rest = s[a:]
+s = s[:a]
+body("    public synchronized void newPixels(int x", """
+    public void newPixels(int x, int y, int w, int h)
+    {
+	newPixels(x, y, w, h, true);
+    }""")
+keep = s
+s = rest
+body("    public synchronized void newPixels(int x", """
+    public synchronized void newPixels(int x,
+				       int y,
+				       int w,
+				       int h,
+				       boolean framenotify)
+    {
+	if( !animated )
+	    return;
+	if( fullbuffers )
+	    {
+		x = y = 0;
+		w = width;
+		h = height;
+	    }
+	// Only what there is
+	if( x < 0 ) { w += x; x = 0; }
+	if( y < 0 ) { h += y; y = 0; }
+	if( w > width - x ) w = width - x;
+	if( h > height - y ) h = height - y;
+	boolean some = w > 0 && h > 0;
+	if( !some && !framenotify )
+	    return;
+	Vector list = (Vector) consumers.clone();
+	for(int i = 0; i < list.size(); i++) {
+	    ImageConsumer ic = (ImageConsumer) list.elementAt(i);
+	    int start = offset + y * scansize + x;
+	    if( some && pixeli != null )
+		ic.setPixels( x, y, w, h, cm, pixeli, start, scansize );
+	    else if( some )
+		ic.setPixels( x, y, w, h, cm, pixelb, start, scansize );
+	    if( framenotify )
+		ic.imageComplete( ImageConsumer.SINGLEFRAMEDONE );
+	}
+    }""")
+s = keep + s
+save()
+
+load('image/ReplicateScaleFilter.java')
+rep("destWidth = (int) (width * ((double) destHeight / srcHeight));",
+    "destWidth = Math.max(1, (int) ((long) width * destHeight / srcHeight));")
+rep("destHeight = (int) (height * ((double) destWidth / srcWidth));",
+    "destHeight = Math.max(1, (int) ((long) height * destWidth / srcWidth));")
+a = s.index("setPixels(int x, int y")
+a = s.rindex("    /**", 0, a)
+def scale(t):
+    return """    public void setPixels(int x, int y, int w, int h,
+	   ColorModel model, """ + t + """[] pixels, int offset, int scansize)
+    {
+	if (srccols == null)
+	    makeTables();
+	// The columns and rows whose middle is in this part
+	int x1 = 0, x2, y1 = 0, y2;
+	while (x1 < destWidth && srccols[x1] < x) x1++;
+	for (x2 = x1; x2 < destWidth && srccols[x2] < x + w; x2++);
+	while (y1 < destHeight && srcrows[y1] < y) y1++;
+	for (y2 = y1; y2 < destHeight && srcrows[y2] < y + h; y2++);
+	int n = x2 - x1;
+	if (n == 0)
+	    return;
+	""" + t + """[] row = new """ + t + """[n];
+	int last = -1;
+	for (int yp = y1; yp < y2; yp++)
+	{
+	    if (srcrows[yp] != last)
+	    {
+		last = srcrows[yp];
+		int start = offset + (last - y) * scansize - x;
+		for (int i = 0; i < n; i++)
+		    row[i] = pixels[start + srccols[x1 + i]];
+	    }
+	    consumer.setPixels(x1, yp, n, 1, model, row, 0, n);
+	}
+    }
+
+"""
+s = s[:a] + """    /** The source column and row for each one of the result */
+    private void makeTables()
+    {
+	srccols = new int[destWidth];
+	for (int i = 0; i < destWidth; i++)
+	    srccols[i] = (2 * i + 1) * srcWidth / (2 * destWidth);
+	srcrows = new int[destHeight];
+	for (int i = 0; i < destHeight; i++)
+	    srcrows[i] = (2 * i + 1) * srcHeight / (2 * destHeight);
+    }
+
+""" + scale("byte") + scale("int") + "}\n"
+save()
+
+load('image/AreaAveragingScaleFilter.java')
+a = s.index("setHints(int flags)")
+a = s.rindex("    /**", 0, a)
+s = s[:a] + """    /** True when whole rows come from top to bottom, false: replicate */
+    private boolean inOrder;
+
+    /** The rows that make up the next row of the result: how much of each
+	colour (and of alpha) there is, and how much of it is still missing */
+    private int[] sum;
+    private int destRow, missing;
+
+    public void setHints(int flags)
+    {
+	int needed = TOPDOWNLEFTRIGHT | COMPLETESCANLINES;
+	inOrder = (flags & needed) == needed;
+	consumer.setHints(flags);
+    }
+
+    public void setColorModel(ColorModel model)
+    {
+	consumer.setColorModel(ColorModel.getRGBdefault());
+    }
+
+    public void setPixels(int x, int y, int w, int h,
+	   ColorModel model, byte[] pixels, int offset, int scansize)
+    {
+	if (!inOrder)
+	{
+	    super.setPixels(x, y, w, h, model, pixels, offset, scansize);
+	    return;
+	}
+	int[] row = new int[w];
+	for (int i = 0; i < h; i++)
+	{
+	    for (int k = 0; k < w; k++)
+		row[k] = model.getRGB(pixels[offset + i * scansize + k] & 0xff);
+	    addRow(y + i, row, 0);
+	}
+    }
+
+    public void setPixels(int x, int y, int w, int h,
+	   ColorModel model, int[] pixels, int offset, int scansize)
+    {
+	if (!inOrder)
+	{
+	    super.setPixels(x, y, w, h, model, pixels, offset, scansize);
+	    return;
+	}
+	boolean direct = model == ColorModel.getRGBdefault();
+	int[] row = direct ? pixels : new int[w];
+	for (int i = 0; i < h; i++)
+	{
+	    int start = offset + i * scansize;
+	    if (!direct)
+	    {
+		for (int k = 0; k < w; k++)
+		    row[k] = model.getRGB(pixels[start + k]);
+		start = 0;
+	    }
+	    addRow(y + i, row, start);
+	}
+    }
+
+    /** Adds a row of the source. All sums fit into an int up to 8192 pixels */
+    private void addRow(int y, int[] pixels, int start)
+    {
+	if (y == 0)
+	{
+	    sum = new int[4 * destWidth];
+	    destRow = 0;
+	    missing = srcHeight;
+	}
+
+	// The means in this row, 0 to 255 * 16. A pixel of the source is
+	// destWidth wide, one of the result srcWidth.
+	int[] mean = new int[4 * destWidth];
+	int d = 0, room = srcWidth, a = 0, r = 0, g = 0, b = 0;
+	for (int x = 0; x < srcWidth; x++)
+	{
+	    int c = pixels[start + x];
+	    int ca = c >>> 24, cr = (c >> 16) & 0xff, cg = (c >> 8) & 0xff, cb = c & 0xff;
+	    if (ca != 255)
+	    {
+		// Transparent colours do not count
+		cr = cr * ca / 255;
+		cg = cg * ca / 255;
+		cb = cb * ca / 255;
+	    }
+	    int left = destWidth;
+	    while (left > 0)
+	    {
+		int n = left < room ? left : room;
+		a += n * ca;
+		r += n * cr;
+		g += n * cg;
+		b += n * cb;
+		left -= n;
+		room -= n;
+		if (room == 0)
+		{
+		    mean[d] = (a << 4) / srcWidth;
+		    mean[d + 1] = (r << 4) / srcWidth;
+		    mean[d + 2] = (g << 4) / srcWidth;
+		    mean[d + 3] = (b << 4) / srcWidth;
+		    d += 4;
+		    a = r = g = b = 0;
+		    room = srcWidth;
+		}
+	    }
+	}
+
+	int left = destHeight;
+	while (left > 0 && destRow < destHeight)
+	{
+	    int n = left < missing ? left : missing;
+	    for (int i = 0; i < mean.length; i++)
+		sum[i] += n * mean[i];
+	    left -= n;
+	    missing -= n;
+	    if (missing == 0)
+	    {
+		int[] row = new int[destWidth];
+		int all = srcHeight << 4, half = all >> 1;
+		for (int i = 0, k = 0; i < destWidth; i++, k += 4)
+		{
+		    int ma = (sum[k] + half) / all;
+		    int mr = (sum[k + 1] + half) / all;
+		    int mg = (sum[k + 2] + half) / all;
+		    int mb = (sum[k + 3] + half) / all;
+		    if (ma != 0 && ma != 255)
+		    {
+			mr = Math.min(255, mr * 255 / ma);
+			mg = Math.min(255, mg * 255 / ma);
+			mb = Math.min(255, mb * 255 / ma);
+		    }
+		    row[i] = ma << 24 | mr << 16 | mg << 8 | mb;
+		    sum[k] = sum[k + 1] = sum[k + 2] = sum[k + 3] = 0;
+		}
+		consumer.setPixels(0, destRow++, destWidth, 1, ColorModel.getRGBdefault(), row, 0, destWidth);
+		missing = srcHeight;
+	    }
+	}
+    }
+}
+"""
+save()
+
+load('image/RGBImageFilter.java')
+rep("""	origmodel = model;
+	newmodel = model;
+
+	if( ( model instanceof IndexColorModel) && canFilterIndexColorModel  ) {
+		newmodel = filterIndexColorModel( (IndexColorModel) model );
+""", """	if( ( model instanceof IndexColorModel) && canFilterIndexColorModel  ) {
+		substituteColorModel( model, filterIndexColorModel( (IndexColorModel) model ) );
+""")
+body("    public void filterRGBPixels(int x", """
+    public void filterRGBPixels(int x,
+				int y,
+				int w,
+				int h,
+				int[] pixels,
+				int off,
+				int scansize)
+    {
+	for (int yp = y; yp < y + h; yp++, off += scansize)
+	    for (int i = 0; i < w; i++)
+		pixels[off + i] = filterRGB(x + i, yp, pixels[off + i]);
+	consumer.setPixels(x, y, w, h, ColorModel.getRGBdefault(), pixels, off - h * scansize, scansize);
+    }""")
+a = s.index("    public void setPixels(int x")
+a = s.rindex("    /**", 0, a)
+b = s.index("    /**", s.index("private int makeColor( int a"))
+def flt(t, mask):
+    return """    public void setPixels(int x, int y, int w, int h,
+                          ColorModel model, """ + t + """[] pixels,
+                          int offset, int scansize)
+    {
+	if (model == origmodel && model != null)
+	{
+	    consumer.setPixels(x, y, w, h, newmodel, pixels, offset, scansize);
+	    return;
+	}
+	int[] row = new int[w];
+	for (int i = 0; i < h; i++, offset += scansize)
+	{
+	    for (int k = 0; k < w; k++)
+		row[k] = model.getRGB(pixels[offset + k]""" + mask + """);
+	    filterRGBPixels(x, y + i, w, 1, row, 0, w);
+	}
+    }
+
+"""
+s = s[:a] + flt("byte", " & 0xff") + flt("int", "") + s[b:]
+save()
+
+load('image/CropImageFilter.java')
+a = s.index("    public void setPixels(int x")
+a = s.rindex("    /**", 0, a)
+def crop(t):
+    return """    public void setPixels(int x, int y, int w, int h,
+	   ColorModel model, """ + t + """[] pixels, int offset, int scansize)
+    {
+	int x1 = Math.max(x, this.x), y1 = Math.max(y, this.y);
+	int x2 = Math.min(x + w, this.x + width);
+	int y2 = Math.min(y + h, this.y + height);
+	if (x1 < x2 && y1 < y2)
+	    consumer.setPixels(x1 - this.x, y1 - this.y, x2 - x1, y2 - y1, model, pixels,
+			       offset + (y1 - y) * scansize + x1 - x, scansize);
+    }
+
+"""
+s = s[:a] + crop("byte") + crop("int") + "}\n"
+save()
+
+load('image/IndexColorModel.java')
+rep("  private BigInteger validBits = BigInteger.ZERO;", "  /** null: all of them (made when a program asks for it) */\n  private BigInteger validBits;")
+rep("""    // Generate a bigint with 1's for every pixel
+    validBits = validBits.setBit(size).subtract(BigInteger.ONE);
+""", "    init(bits);\n", 3)
+rep("    if (!hasAlpha)\n      for (int i = 0; i < size; i++)\n	rgb[i] = cmap[i + start] | 0xff000000;\n    else\n      System.arraycopy(cmap, start, rgb, 0, size);\n  }",
+    "    System.arraycopy(cmap, start, rgb, 0, size);\n    init(bits);\n  }")
+rep("    this (bits, size, reds, greens, blues, (byte[]) null);\n    this.trans = trans;",
+    "    this (bits, size, reds, greens, blues, (byte[]) null);\n    this.trans = trans;\n    init(bits);")
+# A completely transparent colour is the transparent pixel
+rep("                      | (blues[i] & 0xff));\n          }\n      }\n\n    init", "                      | (blues[i] & 0xff));\n            if (alphas[i] == 0 && trans < 0)\n              trans = i;\n          }\n      }\n\n    init")
+rep("  public final int getMapSize ()", """  private void init (int bits)
+  {
+    // The constructors of ColorModel take these for the size of a colour
+    pixel_bits = bits;
+    this.bits = nArray(8, 4);
+    transferType = bits <= 8 ? DataBuffer.TYPE_BYTE : DataBuffer.TYPE_USHORT;
+    if (trans >= 0 && trans < map_size)
+      {
+        rgb[trans] &= 0xffffff;
+        hasAlpha = true;
+        if (opaque)
+          transparency = BITMASK;
+      }
+    else
+      {
+        trans = -1;
+        hasAlpha = !opaque;
+        if (opaque)
+          transparency = OPAQUE;
+      }
+  }
+
+  public final int getMapSize ()""")
+rep("(byte) ((generateMask (ci)  & rgb[i]) >> (ci * pixel_bits))", "(byte) (rgb[i] >> (ci * 8))")
+for i, c in enumerate(("Blue", "Green", "Red", "Alpha")):
+    body("  public final int get" + c + " (int pixel)", "  public final int get" + c + " (int pixel)\n  {\n    return (getRGB (pixel) >> " + str(8 * i) + ") & 0xff;\n  }")
+rep("    if (pixel < map_size)\n	    return rgb[pixel];", "    if (pixel >= 0 && pixel < map_size)\n	    return rgb[pixel];")
+a = s.index("   //pixel_bits is number of bits to be in generated mask")
+b = s.index("  private int generateMask")
+s = s[:a] + s[b:]
+body("  private int generateMask (int offset)", """
+  private BigInteger allBits ()
+  {
+    return BigInteger.ONE.shiftLeft (map_size).subtract (BigInteger.ONE);
+  }""")
+rep("return validBits.testBit(pixel);", "return pixel >= 0 && pixel < map_size && (validBits == null || validBits.testBit(pixel));")
+body("  public boolean isValid()", "  public boolean isValid()\n  {\n    return validBits == null || validBits.equals (allBits ());\n  }")
+rep("    return validBits;", "    if (validBits == null)\n      validBits = allBits ();\n    return validBits;")
+save()
+
+load('image/ColorModel.java')
+rep("    return new DirectColorModel(32, 0xff0000, 0xff00, 0xff, 0xff000000);", """    synchronized (ColorModel.class)
+      {
+        if (rgbDefault == null)
+          rgbDefault = new DirectColorModel(32, 0xff0000, 0xff00, 0xff, 0xff000000);
+        return rgbDefault;
+      }""")
+rep("  int[] bits;\n", "  private static ColorModel rgbDefault;\n\n  int[] bits;\n")
+save()
+
+load('color/ColorSpace.java')
+rep("            ICC_Profile profile = new ICC_Profile(colorspace);\n", "")
+rep("new ICC_ColorSpace(profile);", """colorspace == CS_sRGB
+              ? new ICC_ColorSpace()
+              : new ICC_ColorSpace(new ICC_Profile(colorspace));""")
+save()
+
+load('color/ICC_ColorSpace.java')
+rep("    converter = getConverter(profile);\n    thisProfile = profile;\n    nComponents = profile.getNumComponents();\n    type = profile.getColorSpaceType();\n    makeArrays();\n  }\n",
+    "    converter = getConverter(profile);\n    thisProfile = profile;\n    nComponents = profile.getNumComponents();\n    type = profile.getColorSpaceType();\n    makeArrays();\n  }\n" """
+  /** sRGB: its profile is only made when a program asks for it */
+  ICC_ColorSpace()
+  {
+    super(TYPE_RGB, 3);
+    converter = new SrgbConverter();
+    nComponents = 3;
+    type = TYPE_RGB;
+    makeArrays();
+  }
+
+  private void writeObject(java.io.ObjectOutputStream s) throws IOException
+  {
+    getProfile();
+    s.defaultWriteObject();
+  }
+""")
+body("  public ICC_Profile getProfile()", """
+  public synchronized ICC_Profile getProfile()
+  {
+    if (thisProfile == null)
+      thisProfile = new ICC_Profile(CS_sRGB);
+    return thisProfile;
+  }""")
+save()
+
+load('image/DirectColorModel.java')
+rep("    if (!hasAlpha())\n      return 0;", "    if (!hasAlpha())\n      return 255;")
+rep("""    int field = pixel & getMask(component);
+    int to8BitShift =
+      8 - shifts[component] - getComponentSize(component);
+    return (to8BitShift>0) ?
+      (field << to8BitShift) :
+      (field >>> (-to8BitShift));""", """    int size = getComponentSize(component);
+    int value = (pixel & getMask(component)) >>> shifts[component];
+    if (size == 8 || size == 0)
+      return value;
+    if (size > 8)
+      return value >>> (size - 8);
+    return value * 255 / ((1 << size) - 1);""")
+rep("      value = value*255/getAlpha(pixel);", """      {
+        int alpha = getAlpha(pixel);
+        value = alpha == 0 ? 0 : Math.min(255, value * 255 / alpha);
+      }""")
+body("  public final int getRGB(int pixel)", """
+  public final int getRGB(int pixel)
+  {
+    if (this == getRGBdefault())
+      return pixel;
+    return super.getRGB(pixel);
+  }""")
+save()
+
+load('Image.java')
+body("  public Image getScaledInstance(int width, int height, int flags)", """
+  public Image getScaledInstance(int width, int height, int flags)
+  {
+    boolean smooth = (flags & (SCALE_SMOOTH | SCALE_AREA_AVERAGING)) != 0;
+    ReplicateScaleFilter filter = smooth
+      ? new AreaAveragingScaleFilter(width, height)
+      : new ReplicateScaleFilter(width, height);
+    return Toolkit.getDefaultToolkit().createImage(
+      new FilteredImageSource(getSource(), filter));
+  }""")
+if "AreaAveragingScaleFilter;" not in s:
+    rep("import java.awt.image.ReplicateScaleFilter;", "import java.awt.image.AreaAveragingScaleFilter;\nimport java.awt.image.ReplicateScaleFilter;")
+save()
+PY
+
 # java.awt.AWTKeyStroke: the static initializer filled a table of all
 # VK_ names by reflection over KeyEvent (getFields() and Field.get() for
 # 240 fields). On an A1200 that took 28 s, and every AWT program paid it
@@ -1148,7 +1889,8 @@ ROOTS=$(cd "$CP" && ls java/lang/*.java java/io/*.java java/util/*.java gnu/clas
 ROOTS="$ROOTS $(ls "$CP"/vm/reference/java/lang/*.java "$CP"/vm/reference/java/io/*.java 2>/dev/null || true)"
 if [ "${WITH_AWT:-0}" = 1 ]; then
   # AWT with the Intuition peers and the AWT test programs
-  ROOTS="$ROOTS $(cd "$CP" && ls java/awt/*.java java/awt/event/*.java | sed "s|^|$CP/|")"
+  ROOTS="$ROOTS $(cd "$CP" && ls java/awt/*.java java/awt/event/*.java java/awt/datatransfer/*.java \
+    java/awt/image/*Filter.java java/awt/image/*ImageSource.java java/awt/image/PixelGrabber.java | sed "s|^|$CP/|")"
   ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/intuition" -name "*.java") $(ls "$ROOT"/classpath/Test*.java)"
 fi
 ROOTS="$ROOTS $(find "$ROOT/classpath/org/jamiga/io" "$ROOT/classpath/org/jamiga/msg" -name "*.java") $ROOT/classpath/HelloWorld.java $ROOT/classpath/Bench.java"

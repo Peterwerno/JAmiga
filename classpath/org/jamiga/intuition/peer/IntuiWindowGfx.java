@@ -378,8 +378,24 @@ public class IntuiWindowGfx extends Graphics {
         clipTo(x + tx, y + ty, x + tx + width - 1, y + ty + height - 1);
     }
     
+    /**
+     * Copies a rectangle to a place dx to the right and dy below. (Parts of
+     * the window that another one covers cannot be copied.)
+     */
     public void copyArea(int x, int y, int width, int height, int dx, int dy) {
-        // COME BACK !!!!
+        int x1 = Math.max(0, x + tx), y1 = Math.max(0, y + ty), x2 = x + tx + width - 1, y2 = y + ty + height - 1;
+        // Only what comes out inside of the clip rectangle
+        if(clipped) {
+            x1 = Math.max(x1, clipX1 - dx);
+            y1 = Math.max(y1, clipY1 - dy);
+            x2 = Math.min(x2, clipX2 - dx);
+            y2 = Math.min(y2, clipY2 - dy);
+        }
+        x1 = Math.max(x1, -dx);
+        y1 = Math.max(y1, -dy);
+        x2 = Math.min(x2, drawable.getWidth() - 1);
+        y2 = Math.min(y2, drawable.getHeight() - 1);
+        if(x1 <= x2 && y1 <= y2) rastPort.copy(x1, y1, x2 - x1 + 1, y2 - y1 + 1, x1 + dx, y1 + dy);
     }
     
     /**
@@ -579,36 +595,171 @@ public class IntuiWindowGfx extends Graphics {
         return res;
     }
     
+    /**
+     * Returns the picture to draw, null when it is not loaded yet: then the
+     * observer (mostly the component, which draws itself again) gets to know
+     * when it is
+     */
+    private static BitMap picture(Image image, java.awt.image.ImageObserver observer) {
+        if(image == null) return null;
+        IntuiImage i = IntuiImage.of(image);
+        i.prepare(observer);
+        return i.picture();
+    }
+
+    /**
+     * Draws a part of a picture. The rows and columns of the picture that
+     * the clip rectangle hides are left out: no need for a region.
+     *
+     * @param b (BitMap) the picture
+     * @param x (int) where its top left corner is (RastPort coordinates)
+     * @param y (int)
+     * @param color (Color) for its transparent pixels, or null
+     */
+    private void draw(BitMap b, int x, int y, Color color) {
+        int x1 = x, y1 = y, x2 = x + b.getWidth() - 1, y2 = y + b.getHeight() - 1;
+        if(color != null) fillPen(penFor(color), Math.max(0, x1), Math.max(0, y1), x2, y2);
+        if(clipped) {
+            if(x1 < clipX1) x1 = clipX1;
+            if(y1 < clipY1) y1 = clipY1;
+            if(x2 > clipX2) x2 = clipX2;
+            if(y2 > clipY2) y2 = clipY2;
+        }
+        if(x1 < 0) x1 = 0;
+        if(y1 < 0) y1 = 0;
+        if(x1 > x2 || y1 > y2) return;
+        rastPort.drawBitMap(b, x1 - x, y1 - y, x1, y1, x2 - x1 + 1, y2 - y1 + 1);
+    }
+
+    private int penFor(Color c) {
+        return rastPort.findPen(c.getRed(), c.getGreen(), c.getBlue());
+    }
+
+    /** One that was made for a single drawImage() is not needed any more */
+    private static void drawn(Image image, BitMap b) {
+        if(!(image instanceof IntuiImage)) b.close();
+    }
+
+    private static boolean complete(Image image) {
+        return (IntuiImage.check(image) & java.awt.image.ImageObserver.ALLBITS) != 0;
+    }
+
     public boolean drawImage(Image image, int x, int y, java.awt.image.ImageObserver observer) {
-        // COME BACK !!!!
-        return false;
+        return drawImage(image, x, y, null, observer);
     }
-    
+
+    /**
+     * Draws an image
+     *
+     * @param image (Image)
+     * @param x (int)
+     * @param y (int)
+     * @param bgcolor (Color) for its transparent pixels, or null
+     * @param observer (ImageObserver) learns when more of it is loaded
+     * @return false when it is not complete yet
+     */
     public boolean drawImage(Image image, int x, int y, Color bgcolor, java.awt.image.ImageObserver observer) {
-        // COME BACK !!!!
-        return false;
+        if(image == null) return true;
+        BitMap b = picture(image, observer);
+        if(b == null) return false;
+        draw(b, x + tx, y + ty, bgcolor);
+        drawn(image, b);
+        return complete(image);
     }
-    
+
     public boolean drawImage(Image image, int x, int y, int width, int height, java.awt.image.ImageObserver observer) {
-        // COME BACK !!!!
-        return false;
+        return drawImage(image, x, y, width, height, null, observer);
     }
-    
+
+    /** Draws an image in another size; -1: in proportion */
     public boolean drawImage(Image image, int x, int y, int width, int height, Color bgcolor, java.awt.image.ImageObserver observer) {
-        // COME BACK !!!!
-        return false;
+        if(image == null || width == 0 || height == 0) return true;
+        BitMap b = picture(image, observer);
+        if(b == null) return false;
+        int w = b.getWidth(), h = b.getHeight();
+        if(width < 0 && height < 0) {
+            width = w;
+            height = h;
+        }
+        else if(width < 0) width = Math.max(1, w * height / h);
+        else if(height < 0) height = Math.max(1, h * width / w);
+        if(width == w && height == h) draw(b, x + tx, y + ty, bgcolor);
+        else drawPart(b, x, y, x + width, y + height, 0, 0, w, h, bgcolor);
+        drawn(image, b);
+        return complete(image);
     }
-    
+
     public boolean drawImage(Image image, int dx1, int dy1, int dx2, int dy2, int sx1, int sy1, int sx2, int sy2, java.awt.image.ImageObserver observer) {
-        // COME BACK !!!!
-        return false;
+        return drawImage(image, dx1, dy1, dx2, dy2, sx1, sy1, sx2, sy2, null, observer);
     }
-    
+
+    /**
+     * Draws the part of an image between two corners into the box between
+     * two others; the image is mirrored when they are the other way round
+     */
     public boolean drawImage(Image image, int dx1, int dy1, int dx2, int dy2, int sx1, int sy1, int sx2, int sy2, Color bgcolor, java.awt.image.ImageObserver observer) {
-        // COME BACK !!!!
-        return false;
+        if(image == null || dx1 == dx2 || dy1 == dy2) return true;
+        BitMap b = picture(image, observer);
+        if(b == null) return false;
+        drawPart(b, dx1, dy1, dx2, dy2, sx1, sy1, sx2, sy2, bgcolor);
+        drawn(image, b);
+        return complete(image);
     }
-    
+
+    private void drawPart(BitMap b, int dx1, int dy1, int dx2, int dy2, int sx1, int sy1, int sx2, int sy2, Color color) {
+        int t;
+        if(dx1 > dx2) { t = dx1; dx1 = dx2; dx2 = t; t = sx1; sx1 = sx2; sx2 = t; }
+        if(dy1 > dy2) { t = dy1; dy1 = dy2; dy2 = t; t = sy1; sy1 = sy2; sy2 = t; }
+        // Only what the image has: a part outside of it moves the box
+        int w = b.getWidth(), h = b.getHeight();
+        if(sx1 < 0 || sx2 < 0 || sx1 > w || sx2 > w) {
+            int d = dx2 - dx1, s = sx2 - sx1, x = dx1;
+            if(s == 0) return;
+            int a = limit(sx1, w), e = limit(sx2, w);
+            dx1 = x + (int)((long)(a - sx1) * d / s);
+            dx2 = x + (int)((long)(e - sx1) * d / s);
+            sx1 = a;
+            sx2 = e;
+        }
+        if(sy1 < 0 || sy2 < 0 || sy1 > h || sy2 > h) {
+            int d = dy2 - dy1, s = sy2 - sy1, y = dy1;
+            if(s == 0) return;
+            int a = limit(sy1, h), e = limit(sy2, h);
+            dy1 = y + (int)((long)(a - sy1) * d / s);
+            dy2 = y + (int)((long)(e - sy1) * d / s);
+            sy1 = a;
+            sy2 = e;
+        }
+        if(sx1 == sx2 || sy1 == sy2 || dx1 >= dx2 || dy1 >= dy2) return;
+        dx1 += tx;
+        dy1 += ty;
+        dx2 += tx;
+        dy2 += ty;
+        if(color != null) fillPen(penFor(color), Math.max(0, dx1), Math.max(0, dy1), dx2 - 1, dy2 - 1);
+        int x1 = 0, y1 = 0, x2 = drawable.getWidth() - 1, y2 = drawable.getHeight() - 1;
+        if(clipped) {
+            if(x1 < clipX1) x1 = clipX1;
+            if(y1 < clipY1) y1 = clipY1;
+            if(x2 > clipX2) x2 = clipX2;
+            if(y2 > clipY2) y2 = clipY2;
+        }
+        if(dx2 - dx1 == sx2 - sx1 && dy2 - dy1 == sy2 - sy1) {
+            // The same size
+            if(x1 < dx1) x1 = dx1;
+            if(y1 < dy1) y1 = dy1;
+            if(x2 >= dx2) x2 = dx2 - 1;
+            if(y2 >= dy2) y2 = dy2 - 1;
+            if(x1 <= x2 && y1 <= y2)
+                rastPort.drawBitMap(b, sx1 + x1 - dx1, sy1 + y1 - dy1, x1, y1, x2 - x1 + 1, y2 - y1 + 1);
+            return;
+        }
+        rastPort.drawBitMap(b, new int[] { sx1, sy1, sx2, sy2, dx1, dy1, dx2 - dx1, dy2 - dy1, x1, y1, x2, y2 });
+    }
+
+    private static int limit(int v, int max) {
+        return v < 0 ? 0 : v > max ? max : v;
+    }
+
     /**
      * Draws a line from one to another point
      *

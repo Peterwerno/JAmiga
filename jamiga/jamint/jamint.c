@@ -61,6 +61,8 @@
 #include "org_jamiga_int_Menu.h"
 #include "org_jamiga_int_Font.h"
 #include "org_jamiga_int_FileReq.h"
+#include "org_jamiga_int_BitMap.h"
+#include "org_jamiga_int_Clip.h"
 
 #define VERSION		1
 #define REVISION		0
@@ -378,6 +380,7 @@ static struct LibraryHeader * LIBFUNC LibInit(REG(a0, BPTR librarySegment), REG(
         LayersBase = OpenLibrary("layers.library", 0);
         GadToolsBase = (struct GadToolsBase *)OpenLibrary("gadtools.library", 0);
         DiskfontBase = (struct DiskfontBase *)OpenLibrary("diskfont.library", 0);
+	JamintInitBitMaps();
 	return(base);
 }
 
@@ -441,6 +444,8 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 #endif
 
 	if(base->libBase.lib_OpenCnt > 0 && --base->libBase.lib_OpenCnt == 0) {
+		JamintFreeBitMaps();
+		JamintFreeClip();
 		JamintCloseAllFonts();
 		if(base->libBase.lib_Flags & LIBF_DELEXP) {
 			#if (JA_TARGETOS == JA_AMIGAOS4)
@@ -955,6 +960,133 @@ static struct JNINativeMethod vmNativeMethodList[] = {
         "nativeTrapRightButton",
         "(IZ)V",
         &Java_org_jamiga_intuition_Window_nativeTrapRightButton,
+        0
+    },
+    {
+        "org/jamiga/intuition/RastPort",
+        "nativeCopy",
+        "(IIIIIII)V",
+        &Java_org_jamiga_intuition_RastPort_nativeCopy,
+        0
+    },
+/* Native methods of org.jamiga.intuition.BitMap and Clip */
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeCreate",
+        "(II)I",
+        &Java_org_jamiga_intuition_BitMap_nativeCreate,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeCreateOffscreen",
+        "(II)I",
+        &Java_org_jamiga_intuition_BitMap_nativeCreateOffscreen,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeFree",
+        "(I)V",
+        &Java_org_jamiga_intuition_BitMap_nativeFree,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeRastPort",
+        "(I)I",
+        &Java_org_jamiga_intuition_BitMap_nativeRastPort,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeSize",
+        "([BI[I)Z",
+        &Java_org_jamiga_intuition_BitMap_nativeSize,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeDecode",
+        "(I[BIZ)I",
+        &Java_org_jamiga_intuition_BitMap_nativeDecode,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeDecodePixels",
+        "([BI[III)Z",
+        &Java_org_jamiga_intuition_BitMap_nativeDecodePixels,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeStart",
+        "(IIIZ)Z",
+        &Java_org_jamiga_intuition_BitMap_nativeStart,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeFinish",
+        "(I)V",
+        &Java_org_jamiga_intuition_BitMap_nativeFinish,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativePixels",
+        "(IIIII[I[B[III)V",
+        &Java_org_jamiga_intuition_BitMap_nativePixels,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeDraw",
+        "(IIIIIIII)V",
+        &Java_org_jamiga_intuition_BitMap_nativeDraw,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeDrawScaled",
+        "(II[I)V",
+        &Java_org_jamiga_intuition_BitMap_nativeDrawScaled,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeGetPixels",
+        "(I[I)Z",
+        &Java_org_jamiga_intuition_BitMap_nativeGetPixels,
+        0
+    },
+    {
+        "org/jamiga/intuition/BitMap",
+        "nativeScreenColours",
+        "([I)I",
+        &Java_org_jamiga_intuition_BitMap_nativeScreenColours,
+        0
+    },
+    {
+        "org/jamiga/intuition/Clip",
+        "nativeWrite",
+        "(Ljava/lang/String;)I",
+        &Java_org_jamiga_intuition_Clip_nativeWrite,
+        0
+    },
+    {
+        "org/jamiga/intuition/Clip",
+        "nativeCurrent",
+        "()I",
+        &Java_org_jamiga_intuition_Clip_nativeCurrent,
+        0
+    },
+    {
+        "org/jamiga/intuition/Clip",
+        "nativeRead",
+        "()Ljava/lang/String;",
+        &Java_org_jamiga_intuition_Clip_nativeRead,
         0
     },
 };

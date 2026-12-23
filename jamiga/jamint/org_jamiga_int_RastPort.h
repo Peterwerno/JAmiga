@@ -49,6 +49,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeDrawString(JNIEn
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeSetFont(JNIEnv *env, jclass clazz, jint rastPortPtr, jint textFontPtr);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeSetClip(JNIEnv *env, jclass clazz, jint rastPortPtr, jint xmin, jint ymin, jint xmax, jint ymax);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeScroll(JNIEnv *env, jclass clazz, jint rastPortPtr, jint dx, jint dy, jint xmin, jint ymin, jint xmax, jint ymax);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeCopy(JNIEnv *env, jclass clazz, jint rastPortPtr, jint x, jint y, jint w, jint h, jint toX, jint toY);
 // in drawlist.c
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativePaint(JNIEnv *env, jclass clazz, jint rastPortPtr, jintArray list, jint n, jobjectArray texts);
 
