@@ -2,6 +2,7 @@ classpath-build/
 gui-out/
 out/
 classes.zip
+swing.zip
 *.hdf
 *.o
 build/

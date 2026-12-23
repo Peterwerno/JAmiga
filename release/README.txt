@@ -2,7 +2,7 @@ JAmiga @VERSION@ - Java for the Amiga
 ==============================
 
 JAmiga runs Java programs (Java 1.4) on classic Amigas, including programs
-with windows (AWT). This is a test version: so far it has only run in
+with windows (AWT and Swing). This is a test version: so far it has only run in
 emulators with the free AROS Kickstart. It has NOT been tried on real
 Amigas with AmigaOS yet, which is what this package is for. Please save
 your work first, a crash is possible.
@@ -36,10 +36,10 @@ Requirements
   - 68000 or better. An FPU is not used.
   - AmigaOS 3.0 or newer (Kickstart 39 or higher)
   - 3 MB of free memory for programs in the Shell, 4 MB for programs with
-    a window, more is better. The examples Bedienelemente, Zeichenbrett
+    a window, 6 MB for Swing, more is better. The examples Bedienelemente, Zeichenbrett
     and Bilder need 6 MB, with less their window stays empty or does not
     open. An A1200 without a memory expansion is not enough.
-  - about 4 MB of hard disk space
+  - about 7 MB of hard disk space
 
 An A1200 at 14 MHz takes about 6 seconds for HelloWorld and about 15
 seconds for a program with a window (measured in an emulator). A 68000 at
@@ -57,7 +57,8 @@ does not change your system. To remove it, delete the drawer. (It has no
 icon. To see it on the Workbench, choose to show all files in the Window
 menu.)
 
-"java", "classes.zip" and "Libs" must stay together in one drawer.
+"java", "classes.zip", "swing.zip" and "Libs" must stay together in one
+drawer.
 
 
 First start
@@ -99,6 +100,8 @@ Example programs (in German)
   Bedienelemente  menus, dialogs and all controls in one window
   Zeichenbrett  draw, load and save; the right button opens a popup menu
   Bilder        shows pictures (GIF, PNG, JPEG, IFF) and uses the clipboard
+  Adressen      address book with Swing: table, form, search, load and save
+  Uhr           a clock, drawn with Graphics2D
   Mandelbrot    click to zoom in, any key zooms out
   Schlange      snake: cursor keys or W A S D, space = new game
   Rechner       calculator in the Shell, an empty line ends it
@@ -111,6 +114,9 @@ Your own programs
 Compile on a PC or Mac with JDK 8:
 
   javac -source 1.4 -target 1.4 -bootclasspath classes.zip Hello.java
+
+Programs with windows need  -bootclasspath classes.zip:swing.zip  (on
+Windows a semicolon instead of the colon).
 
 Copy Hello.class to the Amiga and start it in the Shell:
 
@@ -136,7 +142,7 @@ If something does not work
 
 Known limits
 ------------
-  - Java 1.4, only a part of the class library; no network, no Swing, no
+  - Java 1.4, only a part of the class library; no network, no
     javac on the Amiga
   - floating point is slow
   - AWT: animated GIFs show only their first picture
@@ -147,7 +153,8 @@ Source code and license
 -----------------------
 JAmiga: Peter Werno <pwerno@gmx.de>, GNU LGPL 2.1 or later
   https://github.com/Peterwerno/JAmiga
-classes.zip contains parts of GNU Classpath 0.12 (GNU GPL with a linking
-exception), adapted for JAmiga by ci/classpath.sh in the source code. The
-license texts are in the drawer Licenses, the sources of both parts are
+classes.zip contains parts of GNU Classpath 0.12 and swing.zip those of
+GNU Classpath 0.92 (GNU GPL with a linking exception), adapted for JAmiga
+by ci/classpath.sh and ci/swing.py in the source code. The
+license texts are in the drawer Licenses, the sources of all parts are
 with the release on GitHub.

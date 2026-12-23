@@ -46,12 +46,15 @@ TMP=$(mktemp -d)
 # The AWT programs only when classes.zip was built with WITH_AWT=1
 SRC="$ROOT/ci/SyncTest.java $ROOT/ci/ObjectTest.java"
 HAVE_AWT=$(python3 -c "import sys, zipfile; print(int('java/awt/Frame.class' in zipfile.ZipFile(sys.argv[1]).namelist()))" "$ROOT/classes.zip")
+# Swing has a ZIP of its own
+BOOT=$ROOT/classes.zip
+[ "$HAVE_AWT" = 1 ] && BOOT=$BOOT:$ROOT/swing.zip
 for f in "$ROOT"/examples/*.java; do
-  if [ "$HAVE_AWT" = 1 ] || ! grep -q '^import java\.awt' "$f"; then SRC="$SRC $f"; fi
+  if [ "$HAVE_AWT" = 1 ] || ! grep -q '^import javax*\.\(awt\|swing\)' "$f"; then SRC="$SRC $f"; fi
 done
 [ "$HAVE_AWT" = 1 ] || echo "classes.zip without AWT: AWT examples left out"
 javac -nowarn -source 1.4 -target 1.4 -encoding ISO-8859-1 \
-  -bootclasspath "$ROOT/classes.zip" -classpath "$OUT/junit-3.8.1.jar" \
+  -bootclasspath "$BOOT" -classpath "$OUT/junit-3.8.1.jar" \
   -d "$TMP" $SRC > "$TMP.log" 2>&1 || { cat "$TMP.log"; exit 1; }
 grep -v '^warning\|^Note:\|^[0-9]* warning' "$TMP.log" || true
 rm -f "$TMP.log"
