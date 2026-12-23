@@ -143,6 +143,12 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   time; once a method lookup in the event thread still failed without
   breaking the test. The CI job does not fail the workflow until it has
   been green for a while.
+- **Garbage collection:** runs after at most 512 KB of new objects, less
+  when memory is short, in the thread that asks for memory. An object is
+  freed when two rounds in a row did not reach it (three with a
+  `finalize()` method). The VM leaves the system 256 KB and throws an
+  `OutOfMemoryError` instead. `ci/GarbageTest.java` tests this, also with
+  several threads (in FS-UAE; vamos has no threads).
 - **AWT menus, dialogs and controls:** menus with shortcuts, check marks
   and one level of submenus are Intuition menus; items can be added and
   removed while the window is open (the strip is taken off, built again
