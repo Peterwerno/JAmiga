@@ -25,7 +25,7 @@ cp "$ROOT/src/java" "$ROOT/classes.zip" "$D/"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
 cp "$ROOT/examples/jars/examples.jar" "$D/Programs/"
 # Start scripts, to be run in the drawer Programs ("/" is the parent drawer)
-for p in TicTacToe MineSweeper Mandelbrot Schlange Rechner; do
+for p in TicTacToe MineSweeper Bedienelemente Mandelbrot Schlange Rechner; do
   echo "/java -cp examples.jar $p" > "$D/Programs/$p"
 done
 cp "$ROOT/release/Testlauf" "$D/"
@@ -41,7 +41,8 @@ cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"
 (cd "$WORK" && jlha a level2.lha JAmiga) >/dev/null
 # Header level 0 for old LhA versions, script bit for the start scripts
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" JAmiga/Testlauf \
-  JAmiga/Programs/TicTacToe JAmiga/Programs/MineSweeper JAmiga/Programs/Mandelbrot \
-  JAmiga/Programs/Schlange JAmiga/Programs/Rechner
+  JAmiga/Programs/TicTacToe JAmiga/Programs/MineSweeper JAmiga/Programs/Bedienelemente \
+  JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange \
+  JAmiga/Programs/Rechner
 rm -rf "${WORK:?}"
 ls -l "$OUT/$ARCHIVE"

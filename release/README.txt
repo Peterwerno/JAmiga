@@ -8,6 +8,17 @@ Amigas with AmigaOS yet, which is what this package is for. Please save
 your work first, a crash is possible.
 
 
+New since 0.0.6
+---------------
+  - No more freeze after running for a while: 0.0.6 could use up all
+    memory, for example after a few games of MineSweeper.
+  - The JIT compiler now translates method calls directly as well.
+    Programs that compute a lot run about three times as fast in the
+    emulator.
+  - Menus, dialogs and controls (buttons, lists, text fields, scroll
+    bars ...), with the example program Bedienelemente
+
+
 Requirements
 ------------
   - 68000 or better. An FPU is not used.
@@ -72,6 +83,7 @@ Example programs (in German)
   TicTacToe     click a field, the Amiga answers with O
   MineSweeper   left button opens, right button sets a flag
                 keys 1 2 3 = level, N = new game
+  Bedienelemente  menus, dialogs and all controls in one window
   Mandelbrot    click to zoom in, any key zooms out
   Schlange      snake: cursor keys or W A S D, space = new game
   Rechner       calculator in the Shell, an empty line ends it
@@ -112,6 +124,7 @@ Known limits
   - Java 1.4, only a part of the class library; no network, no Swing, no
     javac on the Amiga
   - floating point is slow
+  - AWT: no file dialog, ScrollPane or popup menus yet
   - AWT uses the four Workbench colours
 
 

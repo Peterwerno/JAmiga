@@ -8,6 +8,16 @@ mit AmigaOS ist sie noch NICHT erprobt. Genau dafür ist dieses Paket da.
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 
+Neu seit 0.0.6
+--------------
+  - Kein Einfrieren mehr nach längerer Laufzeit: 0.0.6 konnte den ganzen
+    Speicher belegen, zum Beispiel nach einigen Runden MineSweeper.
+  - Der JIT-Compiler übersetzt jetzt auch Methodenaufrufe direkt.
+    Rechenlastige Programme laufen im Emulator etwa dreimal so schnell.
+  - Menüs, Dialoge und Bedienelemente (Knöpfe, Listen, Textfelder,
+    Rollbalken ...), dazu das Beispielprogramm Bedienelemente
+
+
 Was du brauchst
 ---------------
   - Prozessor 68000 oder besser. Eine FPU wird nicht benutzt.
@@ -74,6 +84,7 @@ Beispielprogramme
   TicTacToe     Feld anklicken, der Amiga antwortet mit O
   MineSweeper   linke Maustaste öffnet, rechte setzt eine Fahne
                 Tasten 1 2 3 = Stufe, N = neues Spiel
+  Bedienelemente  Menüs, Dialoge und alle Bedienelemente in einem Fenster
   Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
   Schlange      Cursortasten oder W A S D, Leertaste = neues Spiel
   Rechner       Taschenrechner in der Shell, leere Zeile beendet
@@ -114,6 +125,7 @@ Bekannte Grenzen
   - Java 1.4, nur ein Teil der Klassenbibliothek; kein Netzwerk, kein
     Swing, kein javac auf dem Amiga
   - Fließkomma-Rechnung ist langsam
+  - AWT: noch keine Dateiauswahl, kein ScrollPane, keine Popup-Menüs
   - AWT benutzt die vier Farben der Workbench
 
 
