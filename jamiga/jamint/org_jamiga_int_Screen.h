@@ -41,6 +41,7 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_nativeDisplayBeep(JNIEnv
 JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Screen_nativeGetVisualInfo(JNIEnv *env, jobject obj, jint screenPtr);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_nativeFreeVisualInfo(JNIEnv *env, jobject obj, jint vi);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_nativeGetDrawPens(JNIEnv *env, jobject obj, jint screenPtr, jintArray pens);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_nativeGetBorders(JNIEnv *env, jobject obj, jint screenPtr, jintArray sizes);
 
 #endif /* ORG_JAMIGA_INTUITION_SCREEN_H */
 

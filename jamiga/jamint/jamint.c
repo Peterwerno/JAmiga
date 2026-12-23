@@ -884,6 +884,13 @@ static struct JNINativeMethod vmNativeMethodList[] = {
         &Java_org_jamiga_intuition_Screen_nativeGetDrawPens,
         0
     },
+    {
+        "org/jamiga/intuition/Screen",
+        "nativeGetBorders",
+        "(I[I)V",
+        &Java_org_jamiga_intuition_Screen_nativeGetBorders,
+        0
+    },
 };
 
 struct JNINativeLibrary vmLibrary = {

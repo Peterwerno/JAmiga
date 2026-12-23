@@ -323,4 +323,20 @@ public class Screen implements Drawable {
      * Fills in the pen numbers
      */
     protected native void nativeGetDrawPens(int screenPtr, int[] pens);
+
+    /**
+     * Returns the borders of a window with a title bar on this screen
+     *
+     * @return top, left, bottom, right, bottom with a size gadget (int[])
+     */
+    public int[] getWindowBorders() {
+        int[] sizes = { 11, 4, 2, 4, 10 };
+        nativeGetBorders(this.screenPtr, sizes);
+        return sizes;
+    }
+
+    /**
+     * Fills in the border sizes
+     */
+    protected native void nativeGetBorders(int screenPtr, int[] sizes);
 }

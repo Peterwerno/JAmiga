@@ -300,7 +300,7 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
     /**
      * The window borders and title bar: the Graphics origin is the top
      * left corner of the window, as in AWT. Before the window is open
-     * the usual sizes of the Workbench screen's font are assumed.
+     * those that a window gets on the Workbench screen are assumed.
      *
      * @return the insets (Insets)
      */
@@ -310,12 +310,18 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
         return assumedInsets();
     }
 
+    /** Border sizes, see Screen.getWindowBorders() */
+    private static int[] borders;
+    
     /**
-     * The insets assumed before the window is open (the real ones depend
-     * on the screen font and the size gadget); the window is corrected to
-     * them when it opens
+     * The insets assumed before the window is open. Should the real ones
+     * be different, the window is corrected when it opens.
      */
     protected Insets assumedInsets() {
-        return new Insets(11, 4, resizable ? 10 : 2, 4);
+        if(assumed == null) {
+            if(borders == null) borders = Screen.workbenchScreen.getWindowBorders();
+            assumed = new Insets(borders[0], borders[1], borders[resizable ? 4 : 2], borders[3]);
+        }
+        return (Insets)assumed.clone();
     }
 }

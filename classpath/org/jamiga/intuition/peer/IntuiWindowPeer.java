@@ -101,10 +101,11 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             if(!opened) return;
             // The program planned its layout with the insets known before
             // the window was open; keep the inner size it asked for
-            fitToInsets();
+            boolean resized = fitToInsets();
             syncBounds();
-            // The window is new: let the component draw itself
-            queue.postEvent(new PaintEvent(component, PaintEvent.PAINT, new Rectangle(0, 0, width, height)));
+            // The window is new: let the component draw itself (after a
+            // correction of the size that happens with its NEWSIZE message)
+            if(!resized) queue.postEvent(new PaintEvent(component, PaintEvent.PAINT, new Rectangle(0, 0, width, height)));
             
             while(!stopping) {
                 try {
@@ -618,6 +619,9 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
     }
     
     /** The insets the program could see before the window was open */
+    Insets assumed;
+    
+    /** Returns the insets of a window that is not open yet */
     protected Insets assumedInsets() {
         return new Insets(0, 0, 0, 0);
     }
@@ -626,10 +630,14 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
      * Grows or shrinks the new window by the difference between its real
      * borders and the assumed ones, so the inner size is what the program
      * planned (Intuition limits it to the screen).
+     *
+     * @return true if the window has another size now
      */
-    void fitToInsets() {
+    boolean fitToInsets() {
         Insets a = assumedInsets();
         Insets r = getInsets();
+        // when the window is opened again the program knows the real ones
+        assumed = r;
         int dw = (r.left + r.right) - (a.left + a.right);
         int dh = (r.top + r.bottom) - (a.top + a.bottom);
         if(dw != 0 || dh != 0) {
@@ -639,10 +647,11 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             // for the new size (the NEWSIZE message follows as well)
             for(int i = 0; i < 25; i++) {
                 win.updateCoordinates();
-                if(win.getWidth() != width || win.getHeight() != height) break;
+                if(win.getWidth() != width || win.getHeight() != height) return true;
                 try { Thread.sleep(20); } catch (InterruptedException ie) { break; }
             }
         }
+        return false;
     }
 
     /**

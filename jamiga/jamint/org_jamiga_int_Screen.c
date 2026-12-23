@@ -32,6 +32,7 @@
 #include <proto/graphics.h>
 #include <proto/gadtools.h>
 #include <proto/exec.h>
+#include <intuition/imageclass.h>
 
 #include "jni.h"
 #include "org_jamiga_int_Screen.h"
@@ -284,13 +285,68 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_nativeFreeVisualInfo(JNI
  */
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_nativeGetDrawPens(JNIEnv *env, jobject obj, jint screenPtr, jintArray pens) {
     static const UBYTE which[6] = { TEXTPEN, SHINEPEN, SHADOWPEN, FILLPEN, FILLTEXTPEN, BACKGROUNDPEN };
-    struct Screen *scr = (struct Screen *)screenPtr;
-    struct DrawInfo *di = scr ? GetScreenDrawInfo(scr) : NULL;
+    struct Screen *scr = (struct Screen *)screenPtr, *locked = NULL;
+    struct DrawInfo *di;
     jint result[6];
     int i;
 
-    if(!di) return;
-    for(i = 0; i < 6; i++) result[i] = which[i] < di->dri_NumPens ? di->dri_Pens[which[i]] : 0;
-    FreeScreenDrawInfo(scr, di);
-    (*env)->SetIntArrayRegion(env, pens, 0, 6, result);
+    // 0 stands for the Workbench screen
+    if(!scr) scr = locked = LockPubScreen(NULL);
+    if(!scr) return;
+    di = GetScreenDrawInfo(scr);
+    if(di) {
+        for(i = 0; i < 6; i++) result[i] = which[i] < di->dri_NumPens ? di->dri_Pens[which[i]] : 0;
+        FreeScreenDrawInfo(scr, di);
+        (*env)->SetIntArrayRegion(env, pens, 0, 6, result);
+    }
+    if(locked) UnlockPubScreen(NULL, locked);
+}
+
+/**
+ * This method returns the border sizes that a window with a title bar gets
+ * on the screen, before one is open: a Java program lays out its window
+ * with them
+ *
+ * Class:   org_jamiga_int_Screen
+ * Method:  nativeGetBorders
+ * Type:    (I[I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param screenPtr (jint) a pointer to the screen
+ * @param sizes (jintArray) receives top, left, bottom, right and the
+ *                          bottom border with a size gadget in it
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Screen_nativeGetBorders(JNIEnv *env, jobject obj, jint screenPtr, jintArray sizes) {
+    struct Screen *scr = (struct Screen *)screenPtr, *locked = NULL;
+    struct DrawInfo *di;
+    jint result[5];
+
+    // 0 stands for the Workbench screen
+    if(!scr) scr = locked = LockPubScreen(NULL);
+    if(!scr) return;
+    result[0] = scr->WBorTop + scr->Font->ta_YSize + 1;
+    result[1] = scr->WBorLeft;
+    result[2] = scr->WBorBottom;
+    result[3] = scr->WBorRight;
+    result[4] = 10;
+    di = GetScreenDrawInfo(scr);
+    if(di) {
+        // The size gadget makes the border as high as its picture
+        struct TagItem tags[] = {
+            { SYSIA_DrawInfo, (ULONG)di },
+            { SYSIA_Which, SIZEIMAGE },
+            { SYSIA_Size, (scr->Flags & SCREENHIRES) ? SYSISIZE_MEDRES : SYSISIZE_LOWRES },
+            { TAG_END, 0 }
+        };
+        struct Image *image = (struct Image *)NewObjectA(NULL, (CONST_STRPTR)"sysiclass", tags);
+        if(image) {
+            result[4] = image->Height;
+            DisposeObject(image);
+        }
+        FreeScreenDrawInfo(scr, di);
+    }
+    if(locked) UnlockPubScreen(NULL, locked);
+    if(result[4] < result[2]) result[4] = result[2];
+    (*env)->SetIntArrayRegion(env, sizes, 0, 5, result);
 }
