@@ -24,8 +24,9 @@ Requirements
   - 68000 or better. An FPU is not used.
   - AmigaOS 3.0 or newer (Kickstart 39 or higher)
   - 3 MB of free memory for programs in the Shell, 4 MB for programs with
-    a window, more is better. An A1200 without a memory expansion is not
-    enough.
+    a window, more is better. The example Bedienelemente needs 6 MB, with
+    less its window stays empty. An A1200 without a memory expansion is
+    not enough.
   - about 4 MB of hard disk space
 
 An A1200 at 14 MHz takes about 6 seconds for HelloWorld and about 15

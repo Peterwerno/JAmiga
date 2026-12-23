@@ -23,8 +23,9 @@ Was du brauchst
   - Prozessor 68000 oder besser. Eine FPU wird nicht benutzt.
   - AmigaOS 3.0 oder neuer (Kickstart 39 oder höher)
   - 3 MB freier Speicher für Programme in der Shell, 4 MB für Programme
-    mit Fenster, mehr ist besser. Ein A1200 ohne Speichererweiterung
-    reicht nicht.
+    mit Fenster, mehr ist besser. Das Beispiel Bedienelemente braucht
+    6 MB, mit weniger bleibt sein Fenster leer. Ein A1200 ohne
+    Speichererweiterung reicht nicht.
   - etwa 4 MB Platz auf der Festplatte
 
 Ein A1200 mit 14 MHz braucht für HelloWorld etwa 6 Sekunden, für ein
