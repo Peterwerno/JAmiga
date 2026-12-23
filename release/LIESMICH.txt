@@ -86,6 +86,8 @@ Beispielprogramme
   MineSweeper   linke Maustaste öffnet, rechte setzt eine Fahne
                 Tasten 1 2 3 = Stufe, N = neues Spiel
   Bedienelemente  Menüs, Dialoge und alle Bedienelemente in einem Fenster
+  Zeichenbrett  zeichnen, laden und speichern; rechte Maustaste öffnet
+                ein Popup-Menü
   Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
   Schlange      Cursortasten oder W A S D, Leertaste = neues Spiel
   Rechner       Taschenrechner in der Shell, leere Zeile beendet
@@ -126,7 +128,7 @@ Bekannte Grenzen
   - Java 1.4, nur ein Teil der Klassenbibliothek; kein Netzwerk, kein
     Swing, kein javac auf dem Amiga
   - Fließkomma-Rechnung ist langsam
-  - AWT: noch keine Dateiauswahl, kein ScrollPane, keine Popup-Menüs
+  - AWT: noch keine Bilder, keine Zwischenablage
   - AWT benutzt die vier Farben der Workbench
 
 

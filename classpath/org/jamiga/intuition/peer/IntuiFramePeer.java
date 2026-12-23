@@ -132,6 +132,7 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
         
         this.intuiMenu = intuiMenu;
         if(this.win != null) this.win.setMenu(intuiMenu);
+        checkRightButton();
     }
     
     /**
@@ -239,9 +240,35 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
                 if(sub >= m.getItemCount()) continue;
                 item = m.getItem(sub);
             }
+            if(item.getPeer() == null) item.addNotify();
             MenuComponentPeer p = item.getPeer();
             if(p instanceof IntuiMenuItemPeer) ((IntuiMenuItemPeer)p).picked(modifiers);
         }
+    }
+    
+    protected boolean shortcut(char key, int modifiers) {
+        MenuBar mb = this.menu;
+        if(mb == null) return false;
+        for(int i = 0; i < mb.getMenuCount(); i++)
+            if(mb.getMenu(i).isEnabled() && shortcut(mb.getMenu(i), Character.toUpperCase(key), modifiers)) return true;
+        return false;
+    }
+    
+    private boolean shortcut(java.awt.Menu m, char key, int modifiers) {
+        for(int i = 0; i < m.getItemCount(); i++) {
+            java.awt.MenuItem item = m.getItem(i);
+            if(!item.isEnabled()) continue;
+            if(item instanceof java.awt.Menu) {
+                if(shortcut((java.awt.Menu)item, key, modifiers)) return true;
+                continue;
+            }
+            if(item.getShortcut() == null || Character.toUpperCase((char)item.getShortcut().getKey()) != key) continue;
+            if(item.getPeer() == null) item.addNotify();
+            ((IntuiMenuItemPeer)item.getPeer()).picked(modifiers);
+            updateMenuItem(item);
+            return true;
+        }
+        return false;
     }
     
     /**

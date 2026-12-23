@@ -23,6 +23,12 @@ Menüs, Dialoge und Bedienelemente:
                 zum nächsten Element, rechte Amiga-Taste + Buchstabe
                 wählt einen Menüpunkt.
 
+Dateiauswahl, ScrollPane und Popup-Menü:
+  Zeichenbrett  links zeichnen, rechts öffnet ein Popup-Menü mit Farbe,
+                Stift, Raster und Rückgängig. Das Blatt ist größer als das
+                Fenster und lässt sich scrollen. Über dem Rahmen zeigt die
+                rechte Maustaste das Menü "Projekt": Öffnen und Speichern.
+
 Programme in der Shell:
   Rechner       Taschenrechner, z.B.  2*(3+4)^2  oder  x = sqrt(2)
                 leere Zeile beendet
@@ -34,7 +40,13 @@ Programme in der Shell:
   Rhino         startet das JavaScript hallo.js
   SciMark       Benchmark, dauert einige Minuten
 
-Diese Kurzbefehle sind kleine Skripte. Wer Java direkt aufrufen
+Diese Kurzbefehle sind kleine Skripte. Was hinter dem Namen steht,
+bekommt das Programm, z.B.:
+  Bedienelemente RAM:Protokoll.txt    schreibt mit, was benutzt wurde
+  Zeichenbrett RAM:Mein.bild          öffnet dieses Bild
+  MineSweeper 3                       beginnt mit Stufe 3
+  Woerter LIESMICH                    zählt in dieser Datei
+Wer Java direkt aufrufen
 will, sieht mit  Type TicTacToe  wie es geht, z.B.:
   SYS:java -cp SYS:Programs/examples.jar TicTacToe
 (Mehrere JARs im Klassenpfad werden mit Komma getrennt.)

@@ -161,7 +161,16 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   TextArea, Panel and Canvas are drawn by the peers in the Workbench's
   pens, not GadTools gadgets, which cannot be moved, resized or removed
   one by one. Try them with `examples/Bedienelemente.java`. Missing:
-  FileDialog, ScrollPane, PopupMenu, images, clipboard.
+  images, clipboard.
+- **PopupMenu, ScrollPane, FileDialog:** a popup menu is a window without
+  borders whose input goes to the port of the window it belongs to. Over a
+  component with a popup menu the right button is taken away from the menu
+  bar (`WFLG_RMBTRAP`). A ScrollPane moves what is in sight with the
+  blitter and draws only the new strip. FileDialog is the requester of
+  asl.library in a process of its own. A `FilenameFilter` is asked through
+  the hook of asl.library; the one of AROS/68k (50.11) calls that hook with
+  the wrong registers, so all files are shown there. Try them with
+  `examples/Zeichenbrett.java`.
 - **AmigaOS 4:** does not build yet. The library code uses the early OS4
   interface style (`IDOS` in the library manager, one-argument `Open`,
   `mathieeedoub*` libraries that OS4 no longer has). The CI job runs but

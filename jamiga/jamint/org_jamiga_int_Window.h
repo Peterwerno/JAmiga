@@ -50,6 +50,9 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeRemoveGadget(JNIEn
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSetWindowLimits(JNIEnv *env, jobject obj, jint windowPtr, jint minWidth, jint minHeight, jint maxWidth, jint maxHeight);
 JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_nativeSetTitle(JNIEnv *env, jobject obj, jint windowPtr, jint titlePtr, jstring title);
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeActivate(JNIEnv *env, jobject obj, jint windowPtr);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSharePort(JNIEnv *env, jobject obj, jint windowPtr, jint otherPtr, jint events);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeUnsharePort(JNIEnv *env, jobject obj, jint windowPtr);
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeTrapRightButton(JNIEnv *env, jobject obj, jint windowPtr, jboolean trap);
 
 #endif /* ORG_JAMIGA_INTUITION_WINDOW_H */
 

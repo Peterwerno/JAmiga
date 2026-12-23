@@ -4,7 +4,7 @@
 # VM looks for classes (CLASSPATH, default "classes.zip,classpath/"), or
 # use ./classes.zip, which is built as well.
 # Only java.lang, java.io, java.util and what they reference are built,
-# plus the charset coders that are loaded by name; AWT is not included yet.
+# plus the charset coders that are loaded by name, and AWT with WITH_AWT=1.
 # Usage: ci/classpath.sh <classpath-0.12.tar.gz>
 # Needs a JDK 8 javac on PATH.
 set -eu
@@ -416,6 +416,212 @@ for m in ("hide", "dispose"):
     s = s.replace(old, "public void\n" + m + " ()\n{\n  super." + m + "();\n  unblock ();\n")
 s = s.replace("private EventQueue eq2 = null;", "")
 open(p, 'w', encoding='latin-1').write(s)
+PY
+
+# java.awt: ScrollPane, popup menus.
+# - ScrollPane: the child stayed where it was when the scroll position
+#   changed, a position was never limited, and without scroll bars there was
+#   none at all. add() did a layout before there was a peer, and any child
+#   but a Panel was put into one, so getComponent(0) returned the wrong one
+#   (now only lightweight ones, as documented).
+# - ScrollPaneAdjustable: listeners were never stored nor called, setValue()
+#   did not scroll, paramString() threw an Error. The unit increment starts
+#   with 8, a step of one pixel is of no use.
+# - Popup menus of a component got their peer when they were shown for the
+#   first time; the peer has to know before that where the right mouse
+#   button is not for the menu bar.
+# - Menu.insert() did nothing without a peer and never set the parent.
+python3 - "$CP/java/awt" <<'PY'
+import sys
+def patch(name, reps):
+    p = sys.argv[1] + '/' + name
+    s = open(p, encoding='latin-1').read()
+    for old, new in reps:
+        assert old in s, old
+        s = s.replace(old, new, 1)
+    open(p, 'w', encoding='latin-1').write(s)
+
+def method(name, start, new, end="\n}\n"):
+    """Replaces a method, from its first line to the closing brace"""
+    p = sys.argv[1] + '/' + name
+    s = open(p, encoding='latin-1').read()
+    assert s.count(start) == 1, start
+    a = s.index(start)
+    b = s.index(end, a) + len(end)
+    open(p, 'w', encoding='latin-1').write(s[:a] + new + s[b:])
+
+method('ScrollPane.java', "public Point\ngetScrollPosition()\n", """public Point
+getScrollPosition()
+{
+  return(new Point(scrollPosition));
+}
+""")
+method('ScrollPane.java', "public void\nsetScrollPosition(int x, int y)\n", """public void
+setScrollPosition(int x, int y)
+{
+  // Before the first layout any position is kept, layout() limits it
+  if (viewWidth >= 0)
+    {
+      Component c = ncomponents > 0 ? component[0] : null;
+      x = Math.min(x, (c == null ? 0 : c.width) - viewWidth);
+      y = Math.min(y, (c == null ? 0 : c.height) - viewHeight);
+    }
+  x = Math.max(0, x);
+  y = Math.max(0, y);
+  boolean h = x != scrollPosition.x, v = y != scrollPosition.y;
+  scrollPosition.x = x;
+  scrollPosition.y = y;
+  if (hAdjustable != null)
+    hAdjustable.value = x;
+  if (vAdjustable != null)
+    vAdjustable.value = y;
+  if (viewWidth >= 0 && ncomponents > 0)
+    {
+      // Not setLocation(): nothing needs a new layout
+      Component c = component[0];
+      Insets in = getInsets();
+      c.x = in.left - x;
+      c.y = in.top - y;
+      if ((h || v) && c.componentListener != null)
+        getToolkit().getSystemEventQueue().postEvent
+          (new java.awt.event.ComponentEvent(c, java.awt.event.ComponentEvent.COMPONENT_MOVED));
+      ScrollPanePeer spp = (ScrollPanePeer)getPeer();
+      if (spp != null)
+        spp.setScrollPosition(x, y);
+    }
+  if (h && hAdjustable != null)
+    hAdjustable.changed();
+  if (v && vAdjustable != null)
+    vAdjustable.changed();
+}
+""")
+method('ScrollPane.java', "public void\nlayout()\n", """public void
+layout()
+{
+  Dimension vp = getViewportSize ();
+  viewWidth = Math.max(0, vp.width);
+  viewHeight = Math.max(0, vp.height);
+  ScrollPanePeer spp = (ScrollPanePeer) getPeer ();
+  int w = 0, h = 0;
+  if (ncomponents > 0)
+    {
+      Component c = component[0];
+      Dimension dim = c.getPreferredSize ();
+      w = Math.max(dim.width, viewWidth);
+      h = Math.max(dim.height, viewHeight);
+      int x = Math.max(0, Math.min(scrollPosition.x, w - viewWidth));
+      int y = Math.max(0, Math.min(scrollPosition.y, h - viewHeight));
+      Insets in = getInsets();
+      c.setBounds(in.left - x, in.top - y, w, h);
+      setScrollPosition(x, y);
+    }
+  if (hAdjustable != null)
+    hAdjustable.setSpan(w, viewWidth);
+  if (vAdjustable != null)
+    vAdjustable.setSpan(h, viewHeight);
+  if (spp != null)
+    spp.childResized (w, h);
+}
+
+/** The part in sight after the last layout, -1: none yet */
+private int viewWidth = -1, viewHeight = -1;
+""")
+patch('ScrollPane.java', [
+("""  setPeer((ComponentPeer)getToolkit().createScrollPane(this));
+""", """  if (getPeer() == null)
+    setPeer((ComponentPeer)getToolkit().createScrollPane(this));
+"""),
+("list.length > 0 && ! (list[0] instanceof Panel))", "list.length > 0 && list[0].isLightweight())"),
+("""  super.addImpl(component, constraints, -1);
+
+  doLayout();
+""", """  super.addImpl(component, constraints, -1);
+"""),
+])
+patch('ScrollPaneAdjustable.java', [
+("  int unitIncrement = 1;", "  int unitIncrement = 8;"),
+("    AWTEventMulticaster.add (adjustmentListener", "    adjustmentListener = AWTEventMulticaster.add (adjustmentListener"),
+("    AWTEventMulticaster.remove (adjustmentListener", "    adjustmentListener = AWTEventMulticaster.remove (adjustmentListener"),
+("    throw new Error (\"not implemented\");", """    return (orientation == HORIZONTAL ? "horizontal" : "vertical") + ",[0.." + maximum
+           + "],val=" + value + ",vis=" + visibleAmount + ",unit=" + unitIncrement
+           + ",block=" + blockIncrement + ",isAdjusting=" + valueIsAdjusting;"""),
+])
+method('ScrollPaneAdjustable.java', "  public void setValue (int value)\n", """  public void setValue (int value)
+  {
+    Point p = sp.getScrollPosition ();
+    if (orientation == HORIZONTAL)
+      sp.setScrollPosition (value, p.y);
+    else
+      sp.setScrollPosition (p.x, value);
+  }
+
+  /** The ScrollPane was laid out */
+  void setSpan (int maximum, int visibleAmount)
+  {
+    this.minimum = 0;
+    this.maximum = maximum;
+    this.visibleAmount = visibleAmount;
+    this.blockIncrement = Math.max (1, visibleAmount * 9 / 10);
+  }
+
+  /** The value has changed */
+  void changed ()
+  {
+    if (adjustmentListener != null)
+      adjustmentListener.adjustmentValueChanged
+        (new java.awt.event.AdjustmentEvent (this, java.awt.event.AdjustmentEvent.ADJUSTMENT_VALUE_CHANGED,
+                                             java.awt.event.AdjustmentEvent.TRACK, value, valueIsAdjusting));
+  }
+""", end="\n  }\n")
+patch('Component.java', [
+("""    peer.setEventMask(eventMask);
+    /* We do not invalidate here""", """    peer.setEventMask(eventMask);
+    if (popups != null)
+      for (int i = 0; i < popups.size(); i++)
+        ((PopupMenu) popups.elementAt(i)).addNotify();
+    /* We do not invalidate here"""),
+("""  public void removeNotify()
+  {
+""", """  public void removeNotify()
+  {
+    if (popups != null)
+      for (int i = 0; i < popups.size(); i++)
+        ((PopupMenu) popups.elementAt(i)).removeNotify();
+"""),
+("""    if (popups != null)
+      popups.remove(popup);
+""", """    if (popups != null && popups.remove(popup))
+      {
+        popup.removeNotify();
+        popup.parent = null;
+      }
+"""),
+("""    if (popups == null)
+      popups = new Vector();
+    popups.add(popup);
+
+    if (popup.parent != null)
+      popup.parent.remove(popup);
+""", """    if (popup.parent != null)
+      popup.parent.remove(popup);
+
+    if (popups == null)
+      popups = new Vector();
+    popups.add(popup);
+"""),
+])
+s = open(sys.argv[1] + '/Menu.java', encoding='latin-1').read()
+a = s.index("  MenuPeer peer = (MenuPeer) getPeer();\n  if (peer == null)\n    return;\n")
+end = "  items.insertElementAt(item, index);\n"
+b = s.index(end, a) + len(end)
+s = s[:a] + """  if (item.parent != null)
+    item.parent.remove(item);
+  items.insertElementAt(item, Math.min(index, items.size()));
+  item.parent = this;
+  if (peer != null)
+    ((MenuPeer) peer).addItem(item);
+""" + s[b:]
+open(sys.argv[1] + '/Menu.java', 'w', encoding='latin-1').write(s)
 PY
 
 # java.awt.AWTKeyStroke: the static initializer filled a table of all

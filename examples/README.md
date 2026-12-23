@@ -7,7 +7,8 @@ kind of JAR JAmiga reads). `ci/make-hdf.sh` copies them to `Programs/` on
 the hard disk image.
 
 On the image each program also has a one-word start script: `CD SYS:Programs`,
-then e.g. `TicTacToe` (list in `SYS:Programs/LIESMICH`, German). The full
+then e.g. `TicTacToe` (list in `SYS:Programs/LIESMICH`, German); arguments after the name are
+passed on. The full
 commands, from `SYS:`:
 
 | Command | What it does |
@@ -21,6 +22,7 @@ commands, from `SYS:`:
 | `java -cp Programs/examples.jar MineSweeper [1-3]` | AWT: MineSweeper in three levels; left button opens, right button (or Shift + left) flags, keys 1 2 3 = level, N = new game |
 | `java -cp Programs/examples.jar Mandelbrot` | AWT: integer Mandelbrot, click zooms in, any key zooms out |
 | `java -cp Programs/examples.jar Bedienelemente [file]` | AWT: menus (shortcuts, check marks, submenus, items added and removed while the window is open), modal and other dialogs, all controls; logs every action |
+| `java -cp Programs/examples.jar Zeichenbrett [file]` | AWT: drawing board; the sheet is in a ScrollPane, the right button opens a PopupMenu (colour, pen, grid, undo), the menu loads and saves with a FileDialog |
 | `java -cp Programs/examples.jar Schlange` | AWT: snake, cursor keys or W A S D, space starts again |
 | `java -cp Programs/scimark-2.0.jar jnt.scimark2.commandline` | SciMark 2.0 benchmark (NIST, public domain), takes minutes |
 | `java -cp Programs/bsh-1.3.0.jar bsh.Interpreter Programs/hallo.bsh` | BeanShell 1.3.0 script |

@@ -33,9 +33,16 @@ public class IntuiDialogPeer extends IntuiFramePeer implements DialogPeer {
         return super.createWindow();
     }
 
+    /** Notes that this dialog keeps the other windows from getting input */
+    void setModal(boolean on) {
+        synchronized(modal) {
+            modal.removeElement(component);
+            if(on) modal.addElement(component);
+        }
+    }
+
     public void setVisible(boolean visible) {
-        if(!visible) modal.removeElement(component);
-        else if(((Dialog)component).isModal() && !modal.contains(component)) modal.addElement(component);
+        if(!visible || !modal.contains(component)) setModal(visible && ((Dialog)component).isModal());
         super.setVisible(visible);
         // opening the window failed: do not lock the program
         if(visible && listener == null) {

@@ -257,11 +257,11 @@ public class RastPort {
     }
 
     /**
-     * Moves the content of a rectangle up (dy > 0) or down and clears the
-     * part that comes free
+     * Moves the content of a rectangle left (dx > 0) or right and up
+     * (dy > 0) or down and clears the part that comes free
      */
-    public synchronized void scroll(int dy, int xmin, int ymin, int xmax, int ymax) {
-        if(rastPortPtr != 0) nativeScroll(rastPortPtr, dy, xmin, ymin, xmax, ymax);
+    public synchronized void scroll(int dx, int dy, int xmin, int ymin, int xmax, int ymax) {
+        if(rastPortPtr != 0) nativeScroll(rastPortPtr, dx, dy, xmin, ymin, xmax, ymax);
     }
 
     /**
@@ -584,7 +584,7 @@ public class RastPort {
     /**
      * Moves the content of a rectangle
      */
-    protected static native void nativeScroll(int rastPortPtr, int dy, int xmin, int ymin, int xmax, int ymax);
+    protected static native void nativeScroll(int rastPortPtr, int dx, int dy, int xmin, int ymin, int xmax, int ymax);
 
     /**
      * Carries out the commands of a DrawList

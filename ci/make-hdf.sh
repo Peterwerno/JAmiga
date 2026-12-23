@@ -20,27 +20,33 @@ cp "$ROOT/classes.zip" "$D/classes.zip"
 # Example and test programs (ci/examples.sh), if built
 if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   mkdir -p "$D/Programs"
-  cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$D/Programs/"
+  cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$ROOT"/examples/*.bild "$D/Programs/"
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/LIESMICH.txt" > "$D/Programs/LIESMICH"
   cp "$ROOT/LICENSE" "$D/Programs/lizenz.txt"
   # One-word start scripts (script bit set below): CD SYS:Programs, TicTacToe
+  # What follows the name goes to the program; after "|": the default for it
   P=SYS:Programs
-  while read -r name args; do
-    echo "SYS:java $args" > "$D/Programs/$name"
+  while IFS='|' read -r line default; do
+    name=${line%% *}
+    {
+      printf '.KEY args/F\n.BRA {\n.KET }\n'
+      echo "SYS:java ${line#* } {args${default:+\$$default}}"
+    } > "$D/Programs/$name"
     SCRIPTS="$SCRIPTS Programs/$name"
   done <<LIST
 TicTacToe -cp $P/examples.jar TicTacToe
 MineSweeper -cp $P/examples.jar MineSweeper
 Bedienelemente -cp $P/examples.jar Bedienelemente
+Zeichenbrett -cp $P/examples.jar Zeichenbrett|$P/Haus.bild
 Mandelbrot -cp $P/examples.jar Mandelbrot
 Schlange -cp $P/examples.jar Schlange
 Rechner -cp $P/examples.jar Rechner
-Woerter -cp $P/examples.jar Woerter $P/lizenz.txt
+Woerter -cp $P/examples.jar Woerter|$P/lizenz.txt
 Sprachtest -cp $P/examples.jar Sprachtest
 Bibliothek -cp $P/examples.jar Bibliothek
 JUnitTest -cp $P/examples.jar,$P/junit-3.8.1.jar junit.textui.TestRunner RechnerTest
-BeanShell -cp $P/bsh-1.3.0.jar bsh.Interpreter $P/hallo.bsh
-Rhino -cp $P/js-1.5R4.1.jar org.mozilla.javascript.tools.shell.Main $P/hallo.js
+BeanShell -cp $P/bsh-1.3.0.jar bsh.Interpreter|$P/hallo.bsh
+Rhino -cp $P/js-1.5R4.1.jar org.mozilla.javascript.tools.shell.Main|$P/hallo.js
 SciMark -cp $P/scimark-2.0.jar jnt.scimark2.commandline
 LIST
 fi

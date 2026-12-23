@@ -526,3 +526,76 @@ JNIEXPORT jint JNICALL Java_org_jamiga_intuition_Window_nativeSetTitle(JNIEnv *e
 JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeActivate(JNIEnv *env, jobject obj, jint windowPtr) {
     if(windowPtr) ActivateWindow((struct Window *)windowPtr);
 }
+
+/**
+ * This method lets a window that was opened without IDCMP events send
+ * them to the message port of another window
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeSharePort
+ * Type:    (III)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ * @param otherPtr (jint) the window that has the port
+ * @param events (jint) the events
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeSharePort(JNIEnv *env, jobject obj, jint windowPtr, jint otherPtr, jint events) {
+    struct Window *win = (struct Window *)windowPtr;
+
+    win->UserPort = ((struct Window *)otherPtr)->UserPort;
+    ModifyIDCMP(win, events);
+}
+
+/**
+ * This method ends nativeSharePort(); only for the process that reads the
+ * port. Messages of the window that still wait there are answered, and the
+ * port is taken away from it, or CloseWindow() would free the port.
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeUnsharePort
+ * Type:    (I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeUnsharePort(JNIEnv *env, jobject obj, jint windowPtr) {
+    struct Window *win = (struct Window *)windowPtr;
+    struct Node *node, *next;
+
+    if(!win->UserPort) return;
+    Forbid();
+    for(node = win->UserPort->mp_MsgList.lh_Head; (next = node->ln_Succ); node = next) {
+        if(((struct IntuiMessage *)node)->IDCMPWindow == win) {
+            Remove(node);
+            ReplyMsg((struct Message *)node);
+        }
+    }
+    win->UserPort = NULL;
+    ModifyIDCMP(win, 0);
+    Permit();
+}
+
+/**
+ * This method sets what the right mouse button does while the window is
+ * the active one
+ *
+ * Class:   org_jamiga_int_Window
+ * Method:  nativeTrapRightButton
+ * Type:    (IZ)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ * @param trap (jboolean) true: the window gets it, false: it shows the menu
+ */
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_Window_nativeTrapRightButton(JNIEnv *env, jobject obj, jint windowPtr, jboolean trap) {
+    struct Window *win = (struct Window *)windowPtr;
+
+    Forbid();
+    if(trap) win->Flags |= WFLG_RMBTRAP;
+    else win->Flags &= ~WFLG_RMBTRAP;
+    Permit();
+}

@@ -306,22 +306,23 @@ JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeSetClip(JNIEnv *
  *
  * Class:   org_jamiga_int_RastPort
  * Method:  nativeScroll
- * Type:    (IIIIII)V
+ * Type:    (IIIIIII)V
  *
  * @param env (JNIEnv *) the environment
  * @param clazz (jclass) the RastPort class
  * @param rastPortPtr (jint) a pointer to the rastport
+ * @param dx (jint) by how many pixels, to the left when positive
  * @param dy (jint) by how many lines, up when positive
  * @param xmin (jint)
  * @param ymin (jint)
  * @param xmax (jint)
  * @param ymax (jint)
  */
-JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeScroll(JNIEnv *env, jclass clazz, jint rastPortPtr, jint dy, jint xmin, jint ymin, jint xmax, jint ymax) {
+JNIEXPORT void JNICALL Java_org_jamiga_intuition_RastPort_nativeScroll(JNIEnv *env, jclass clazz, jint rastPortPtr, jint dx, jint dy, jint xmin, jint ymin, jint xmax, jint ymax) {
     struct RastPort *rp = (struct RastPort *)rastPortPtr;
 
     if(!rp) return;
-    ScrollRaster(rp, 0, dy, xmin, ymin, xmax, ymax);
+    ScrollRaster(rp, dx, dy, xmin, ymin, xmax, ymax);
 }
 
 /**

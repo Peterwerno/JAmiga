@@ -144,10 +144,19 @@ public class IntuiComponentPeer implements ComponentPeer {
             py += cy; y1 += cy; y2 += cy;
             c = c.getParent();
             if(c == null) return null;
-            if(x1 < 0) x1 = 0;
-            if(y1 < 0) y1 = 0;
-            if(x2 > c.getWidth()) x2 = c.getWidth();
-            if(y2 > c.getHeight()) y2 = c.getHeight();
+            int left = 0, top = 0, right = c.getWidth(), bottom = c.getHeight();
+            if(c.getPeer() instanceof IntuiScrollPanePeer) {
+                // its frame and scroll bars are not for the child
+                IntuiScrollPanePeer sp = (IntuiScrollPanePeer)c.getPeer();
+                left = IntuiScrollPanePeer.FX;
+                top = IntuiScrollPanePeer.FY;
+                right = sp.viewRight();
+                bottom = sp.viewBottom();
+            }
+            if(x1 < left) x1 = left;
+            if(y1 < top) y1 = top;
+            if(x2 > right) x2 = right;
+            if(y2 > bottom) y2 = bottom;
         }
         Object p = c.getPeer();
         if(!(p instanceof IntuiWindowPeer)) return null;
@@ -304,9 +313,13 @@ public class IntuiComponentPeer implements ComponentPeer {
         }
     }
 
-    private static void paint(Component c, IntuiWindowGfx g, boolean update) {
+    static void paint(Component c, IntuiWindowGfx g, boolean update) {
         Container k = c instanceof Container && ((Container)c).getComponentCount() > 0 ? (Container)c : null;
         Object p = c.getPeer();
+        if(p instanceof IntuiScrollPanePeer) {
+            ((IntuiScrollPanePeer)p).paintAll(g);
+            return;
+        }
         if(p instanceof IntuiPanelPeer && ((IntuiPanelPeer)p).drawsAll()) {
             g.begin(0, 0, c.getWidth(), c.getHeight());
             record((Container)c, g);
@@ -395,6 +408,24 @@ public class IntuiComponentPeer implements ComponentPeer {
             new PaintEvent(component, PaintEvent.UPDATE, new Rectangle(0, 0, component.getWidth(), component.getHeight())));
     }
     
+    /** How many popup menus the component has */
+    private int popups;
+
+    void popupAdded(int n) {
+        popups += n;
+        IntuiWindowPeer w = windowPeer();
+        if(w != null) w.checkRightButton();
+    }
+
+    /** Tells if the component or one around it has a popup menu */
+    static boolean hasPopup(Component c) {
+        for(; c != null; c = c.getParent()) {
+            if(c.getPeer() instanceof IntuiComponentPeer && ((IntuiComponentPeer)c.getPeer()).popups > 0) return true;
+            if(c instanceof java.awt.Window) break;
+        }
+        return false;
+    }
+
     /** The component left a place in its container: draw that again */
     protected void repaintParent() {
         Container k = component.getParent();

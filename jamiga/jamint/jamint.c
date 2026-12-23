@@ -60,6 +60,7 @@
 #include "org_jamiga_int_Gadget.h"
 #include "org_jamiga_int_Menu.h"
 #include "org_jamiga_int_Font.h"
+#include "org_jamiga_int_FileReq.h"
 
 #define VERSION		1
 #define REVISION		0
@@ -866,7 +867,7 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     {
         "org/jamiga/intuition/RastPort",
         "nativeScroll",
-        "(IIIIII)V",
+        "(IIIIIII)V",
         &Java_org_jamiga_intuition_RastPort_nativeScroll,
         0
     },
@@ -896,6 +897,64 @@ static struct JNINativeMethod vmNativeMethodList[] = {
         "nativeGetBorders",
         "(I[I)V",
         &Java_org_jamiga_intuition_Screen_nativeGetBorders,
+        0
+    },
+
+/* File requester, popup menus */
+    {
+        "org/jamiga/intuition/FileRequester",
+        "nativeCreate",
+        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZII)I",
+        &Java_org_jamiga_intuition_FileRequester_nativeCreate,
+        0
+    },
+    {
+        "org/jamiga/intuition/FileRequester",
+        "nativeRequest",
+        "(I)Z",
+        &Java_org_jamiga_intuition_FileRequester_nativeRequest,
+        0
+    },
+    {
+        "org/jamiga/intuition/FileRequester",
+        "nativeResult",
+        "(IZ)Ljava/lang/String;",
+        &Java_org_jamiga_intuition_FileRequester_nativeResult,
+        0
+    },
+    {
+        "org/jamiga/intuition/FileRequester",
+        "nativeAbort",
+        "(I)V",
+        &Java_org_jamiga_intuition_FileRequester_nativeAbort,
+        0
+    },
+    {
+        "org/jamiga/intuition/FileRequester",
+        "nativeFree",
+        "(I)V",
+        &Java_org_jamiga_intuition_FileRequester_nativeFree,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeSharePort",
+        "(III)V",
+        &Java_org_jamiga_intuition_Window_nativeSharePort,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeUnsharePort",
+        "(I)V",
+        &Java_org_jamiga_intuition_Window_nativeUnsharePort,
+        0
+    },
+    {
+        "org/jamiga/intuition/Window",
+        "nativeTrapRightButton",
+        "(IZ)V",
+        &Java_org_jamiga_intuition_Window_nativeTrapRightButton,
         0
     },
 };

@@ -40,7 +40,7 @@ DDIR = ../../build/libs/
 LIBNAME = jamint.library
 
 # examplefuncsgcc.o
-$(DDIR)$(LIBNAME): jamint.o org_jamiga_int_Window.o org_jamiga_int_Screen.o org_jamiga_int_RastPort.o org_jamiga_int_ViewPort.o org_jamiga_int_Gadget.o org_jamiga_int_Menu.o org_jamiga_int_Font.o drawlist.o
+$(DDIR)$(LIBNAME): jamint.o org_jamiga_int_Window.o org_jamiga_int_Screen.o org_jamiga_int_RastPort.o org_jamiga_int_ViewPort.o org_jamiga_int_Gadget.o org_jamiga_int_Menu.o org_jamiga_int_Font.o org_jamiga_int_FileReq.o drawlist.o
 	gcc $(LFLAGS) -o $@ *.o $(LIBFLAGS)
 	
 jamint.o: jamint.c jamint.h
@@ -66,6 +66,9 @@ org_jamiga_int_Menu.o: org_jamiga_int_Menu.c org_jamiga_int_Menu.h
 
 org_jamiga_int_Font.o: org_jamiga_int_Font.c org_jamiga_int_Font.h
 	gcc $(CFLAGS) -o $@ org_jamiga_int_Font.c
+
+org_jamiga_int_FileReq.o: org_jamiga_int_FileReq.c org_jamiga_int_FileReq.h
+	gcc $(CFLAGS) -o $@ org_jamiga_int_FileReq.c
 
 drawlist.o: drawlist.c org_jamiga_int_RastPort.h
 	gcc $(CFLAGS) -o $@ drawlist.c

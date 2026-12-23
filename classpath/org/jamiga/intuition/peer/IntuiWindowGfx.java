@@ -206,6 +206,38 @@ public class IntuiWindowGfx extends Graphics {
         list.clip(x1, y1, x2 - x1 + 1, y2 - y1 + 1);
     }
 
+    /** Limits this object for good to a rectangle, also after setClip() */
+    void limitArea(int x, int y, int width, int height) {
+        x += tx;
+        y += ty;
+        int x2 = x + width - 1, y2 = y + height - 1;
+        if(hasArea) {
+            if(x < areaX1) x = areaX1;
+            if(y < areaY1) y = areaY1;
+            if(x2 > areaX2) x2 = areaX2;
+            if(y2 > areaY2) y2 = areaY2;
+        }
+        areaX1 = x;
+        areaY1 = y;
+        areaX2 = x2;
+        areaY2 = y2;
+        hasArea = true;
+        noClip();
+    }
+
+    /**
+     * Moves the content of the area left (dx > 0) or right and up (dy > 0)
+     * or down
+     *
+     * @return false when nothing of it would stay: it must be drawn again
+     */
+    boolean scroll(int dx, int dy) {
+        if(!hasArea || areaX1 < 0 || areaY1 < 0) return false;
+        if(Math.abs(dx) > areaX2 - areaX1 || Math.abs(dy) > areaY2 - areaY1) return false;
+        rastPort.scroll(dx, dy, areaX1, areaY1, areaX2, areaY2);
+        return true;
+    }
+
     /**
      * Moves the content of a rectangle up (dy > 0) or down
      *
@@ -216,7 +248,7 @@ public class IntuiWindowGfx extends Graphics {
         y += ty;
         int x2 = x + width - 1, y2 = y + height - 1;
         if(x < 0 || y < 0 || where(x, y, x2, y2) != INSIDE) return false;
-        rastPort.scroll(dy, x, y, x2, y2);
+        rastPort.scroll(0, dy, x, y, x2, y2);
         return true;
     }
 

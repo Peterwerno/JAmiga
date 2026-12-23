@@ -262,6 +262,9 @@ public class Window implements Drawable {
         // remove menu
         if(menu != null) menu.setWindow(null);
         
+        if(shared) nativeUnsharePort(this.windowPtr);
+        shared = false;
+        
         // close window
         closeWindow(this.windowPtr);
         screen.removeWindow(this);
@@ -847,4 +850,53 @@ public class Window implements Drawable {
      * Makes the window the active one
      */
     protected native void nativeActivate(int windowPtr);
+
+    /** Events go to the port of another window, see openWith() */
+    private boolean shared = false;
+
+    /**
+     * Opens this window as an addition to another one, e.g. for a popup
+     * menu: its messages arrive at the port of the other window, see
+     * isSource(). It must be closed by the process that reads the port.
+     *
+     * @param other (Window) the other window, which is open
+     * @param events (int) the events
+     */
+    public void openWith(Window other, int events) throws IntuitionException {
+        synchronized(other) {
+            if(other.windowPtr == 0) throw new IntuitionException("Window not open");
+            synchronized(this) {
+                this.eventFlags = 0;
+                open();
+                this.eventFlags = events;
+                nativeSharePort(this.windowPtr, other.windowPtr, events);
+                shared = true;
+            }
+        }
+    }
+
+    /**
+     * Tells if a message comes from this window
+     *
+     * @param ptr (int) the result of IntuiMessage.getWindowPtr()
+     */
+    public boolean isSource(int ptr) {
+        return ptr != 0 && ptr == this.windowPtr;
+    }
+
+    /**
+     * Sets what the right mouse button does while this window is active
+     *
+     * @param trap (boolean) true: it sends MOUSEBUTTONS events, false: it
+     *             shows the menu
+     */
+    public synchronized void trapRightButton(boolean trap) {
+        if(this.windowPtr != 0) nativeTrapRightButton(this.windowPtr, trap);
+    }
+
+    protected native void nativeSharePort(int windowPtr, int otherPtr, int events);
+
+    protected native void nativeUnsharePort(int windowPtr);
+
+    protected native void nativeTrapRightButton(int windowPtr, boolean trap);
 }
