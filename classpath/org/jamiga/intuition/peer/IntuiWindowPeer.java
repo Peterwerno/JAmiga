@@ -131,7 +131,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                     
                     int type = msg.getMessageType();
                     int code = msg.getCode();
-                    int mouseX = 0, mouseY = 0, qualifier = 0;
+                    int mouseX = 0, mouseY = 0, qualifier = 0, source = msg.getWindowPtr();
                     try {
                         mouseX = msg.getMouseX();
                         mouseY = msg.getMouseY();
@@ -146,7 +146,9 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                     catch (Exception e) {}
                     
                     try {
-                        handleMessage(type, code, mouseX, mouseY, qualifier);
+                        IntuiPopup menu = popup;
+                        if(menu == null || !popupMessage(menu, type, code, mouseX, mouseY, qualifier, source))
+                            handleMessage(type, code, mouseX, mouseY, qualifier);
                     }
                     catch (Exception e) {
                         System.out.println("JAmiga: window event failed: " + e);
@@ -155,6 +157,8 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 }
             }
             
+            IntuiPopup menu = popup;
+            if(menu != null) menu.close();
             // Drop pending messages and close the window in this process,
             // which owns the port and its signal
             try {
@@ -169,6 +173,31 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         }
         
         /**
+         * Hands a message to the open popup menu
+         *
+         * @return false when the window has to handle it
+         */
+        private boolean popupMessage(IntuiPopup menu, int type, int code, int mouseX, int mouseY, int qualifier, int source) {
+            if(!menu.handle(type, code, mouseX, mouseY, modifiers(qualifier), source)) {
+                // Another window is active now. The message may come from the
+                // menu's window; the window itself lost the activity before.
+                return !win.isSource(source) && type != org.jamiga.intuition.Window.WINDOW_EVENT_INACTIVEWINDOW;
+            }
+            // The component that got the press also gets the release, but
+            // no click
+            Component c = pressedOn;
+            if(type == org.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS && code == (pressedButton | 0x80) && c != null) {
+                locate(c);
+                int mods = modifiers(qualifier) | (pressedButton == 0x69 ? InputEvent.BUTTON3_MASK :
+                                                   pressedButton == 0x68 ? InputEvent.BUTTON1_MASK : InputEvent.BUTTON2_MASK);
+                postMouse(c, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(), mods, mouseX, mouseY, clickCount, false);
+                pressedButton = 0;
+                pressedOn = null;
+            }
+            return true;
+        }
+
+        /**
          * Turns an IDCMP message into AWT events
          *
          * @param type (int) the IDCMP class
@@ -178,10 +207,13 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
          * @param qualifier (int) shift, alt, control and mouse button state
          */
         void handleMessage(int type, int code, int mouseX, int mouseY, int qualifier) {
-            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_ACTIVEWINDOW) != 0) {
+            if((type & org.jamiga.intuition.Window.WINDOW_EVENT_ACTIVEWINDOW) != 0 && !skipActive) {
                 queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_ACTIVATED));
                 queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_GAINED_FOCUS));
             }
+            
+            if((type & (org.jamiga.intuition.Window.WINDOW_EVENT_ACTIVEWINDOW |
+                        org.jamiga.intuition.Window.WINDOW_EVENT_INACTIVEWINDOW)) != 0) skipActive = false;
             
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_INACTIVEWINDOW) != 0) {
                 queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_LOST_FOCUS));
@@ -250,6 +282,8 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             
             if((type & org.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY) != 0) {
                 char c = (char)(code & 0xFF);
+                // Without the menu button Intuition ignores the shortcuts too
+                if(trapped && (qualifier & 0x0080) != 0 && shortcut(c, modifiers(qualifier))) return;
                 int vk = KeyEvent.VK_UNDEFINED;
                 if(c > 0 && c <= 26 && (qualifier & 0x0008) != 0) vk = c - 1 + KeyEvent.VK_A;     // control and a letter
                 else if(c >= 'a' && c <= 'z') vk = c - 'a' + KeyEvent.VK_A;
@@ -352,6 +386,8 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         }
         
         private Component find(Container k, int kx, int ky, int x, int y) {
+            // The child of a ScrollPane is larger than the part in sight
+            if(k.getPeer() instanceof IntuiScrollPanePeer && !((IntuiScrollPanePeer)k.getPeer()).inView(x - kx, y - ky)) return null;
             // The first component is on top
             for(int i = 0; i < k.getComponentCount(); i++) {
                 Component c;
@@ -423,13 +459,15 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             Component c = pressedOn;
             if(c != null) {
                 // Only for components that listen: REPORTMOUSE sends a lot
-                if(c.getPeer() instanceof IntuiControlPeer || c.getMouseMotionListeners().length > 0) {
+                if(c.getPeer() instanceof IntuiControlPeer || c.getPeer() instanceof IntuiScrollPanePeer ||
+                   c.getMouseMotionListeners().length > 0) {
                     locate(c);
                     postMouse(c, MouseEvent.MOUSE_DRAGGED, System.currentTimeMillis(), mods, x, y, 0, false);
                 }
                 return;
             }
             c = find(x, y);
+            if(menu != null) rightButton(c, x, y);
             if(c != entered) {
                 long when = System.currentTimeMillis();
                 int hx = hitX, hy = hitY;
@@ -445,6 +483,28 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             }
             if(c != null && c.getMouseMotionListeners().length > 0)
                 postMouse(c, MouseEvent.MOUSE_MOVED, System.currentTimeMillis(), mods, x, y, 0, false);
+        }
+        
+        /** For which component the right mouse button was set last */
+        private Component rightFor;
+        private boolean trapped;
+
+        /**
+         * In a window with a menu bar the right mouse button shows the menu,
+         * except over a component with a popup menu
+         */
+        private void rightButton(Component c, int x, int y) {
+            if(c instanceof java.awt.Window) {
+                // not over the title bar and the borders
+                Insets in = getInsets();
+                if(x < in.left || y < in.top || x >= c.getWidth() - in.right || y >= c.getHeight() - in.bottom) c = null;
+            }
+            if(c == rightFor && !rightChanged) return;
+            boolean trap = c != null && hasPopup(c);
+            if(trap != trapped || rightChanged) win.trapRightButton(trap);
+            rightChanged = false;
+            trapped = trap;
+            rightFor = c;
         }
         
         /** AWT modifiers from an Intuition qualifier */
@@ -526,6 +586,57 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
     /** The user chose something from the menu, see IntuiFramePeer */
     protected void menuPicked(int code, int modifiers) {}
     
+    /** The popup menu that is open, null: none */
+    volatile IntuiPopup popup;
+    /**
+     * The right Amiga key and a letter
+     *
+     * @return true when it was the shortcut of a menu item
+     */
+    protected boolean shortcut(char key, int modifiers) {
+        return false;
+    }
+
+    /** The window got a menu or a popup menu, see rightButton() */
+    volatile boolean rightChanged;
+
+    void checkRightButton() {
+        rightChanged = true;
+    }
+
+    /** Opens a popup menu at a place in this window */
+    void showPopup(PopupMenu menu, int x, int y) {
+        synchronized(popupLock) {
+            WindowPortListener l = listener;
+            // One at a time: the open one gets all the input
+            if(l == null || popup != null) return;
+            try {
+                IntuiPopup p = new IntuiPopup(this, menu, x, y);
+                popup = p;
+                // The button can be up again already
+                if(l.pressedButton == 0) p.clicked = true;
+            }
+            catch(IntuitionException e) {}      // no items, no memory
+        }
+    }
+
+    private final Object popupLock = new Object();
+
+    /** The program did not see that the window was not active for a moment */
+    private volatile boolean skipActive;
+
+    /**
+     * A popup menu was closed (listener)
+     *
+     * @param activate (boolean) its window took the activity from this one
+     */
+    void popupClosed(boolean activate) {
+        popup = null;
+        if(!activate) return;
+        skipActive = true;
+        win.activate();
+    }
+
     /** True while the components get new places that are drawn later */
     boolean quiet = false;
     
@@ -607,9 +718,13 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         // Back to the window the closed one belongs to
         java.awt.Window owner = ((java.awt.Window)component).getOwner();
         if(owner != null && owner.getPeer() instanceof IntuiWindowPeer) {
-            IntuiWindowPeer p = (IntuiWindowPeer)owner.getPeer();
-            if(p.listener != null) p.win.activate();
+            ((IntuiWindowPeer)owner.getPeer()).activate();
         }
+    }
+
+    /** Makes the window the active one, if it is open */
+    void activate() {
+        if(listener != null) win.activate();
     }
     
     public void handleEvent(AWTEvent e) {

@@ -85,6 +85,7 @@ Example programs (in German)
   MineSweeper   left button opens, right button sets a flag
                 keys 1 2 3 = level, N = new game
   Bedienelemente  menus, dialogs and all controls in one window
+  Zeichenbrett  draw, load and save; the right button opens a popup menu
   Mandelbrot    click to zoom in, any key zooms out
   Schlange      snake: cursor keys or W A S D, space = new game
   Rechner       calculator in the Shell, an empty line ends it
@@ -125,7 +126,7 @@ Known limits
   - Java 1.4, only a part of the class library; no network, no Swing, no
     javac on the Amiga
   - floating point is slow
-  - AWT: no file dialog, ScrollPane or popup menus yet
+  - AWT: no images and no clipboard yet
   - AWT uses the four Workbench colours
 
 

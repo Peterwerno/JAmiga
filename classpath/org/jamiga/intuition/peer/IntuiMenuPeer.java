@@ -21,6 +21,7 @@ public class IntuiMenuPeer extends IntuiMenuItemPeer implements MenuPeer {
     }
     
     public void addItem(MenuItem item) {
+        if(item.getPeer() == null) item.addNotify();
         rebuild();
     }
     

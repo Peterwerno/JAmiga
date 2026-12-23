@@ -68,7 +68,7 @@ public class IntuiToolkit extends ClasspathToolkit {
     }
     
     protected FileDialogPeer createFileDialog(FileDialog target) {
-        return null;    // COME BACK !!!!
+        return new IntuiFileDialogPeer(target);
     }
     
     /**
@@ -143,11 +143,11 @@ public class IntuiToolkit extends ClasspathToolkit {
     }
     
     protected PopupMenuPeer createPopupMenu(PopupMenu target) {
-        return null;    // COME BACK !!!!
+        return new IntuiPopupMenuPeer(target);
     }
     
     protected ScrollPanePeer createScrollPane(ScrollPane target) {
-        return null;    // COME BACK !!!!
+        return new IntuiScrollPanePeer(target);
     }
     
     protected ScrollbarPeer createScrollbar(Scrollbar target) {

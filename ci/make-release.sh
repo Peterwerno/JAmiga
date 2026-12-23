@@ -23,10 +23,13 @@ if 'java/awt/Frame.class' not in zipfile.ZipFile(sys.argv[1]).namelist():
 PY
 cp "$ROOT/src/java" "$ROOT/classes.zip" "$D/"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
-cp "$ROOT/examples/jars/examples.jar" "$D/Programs/"
-# Start scripts, to be run in the drawer Programs ("/" is the parent drawer)
-for p in TicTacToe MineSweeper Bedienelemente Mandelbrot Schlange Rechner; do
-  echo "/java -cp examples.jar $p" > "$D/Programs/$p"
+cp "$ROOT/examples/jars/examples.jar" "$ROOT"/examples/*.bild "$D/Programs/"
+# Start scripts, to be run in the drawer Programs ("/" is the parent drawer).
+# What follows the name goes to the program
+for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Mandelbrot Schlange Rechner; do
+  args='{args}'
+  [ $p != Zeichenbrett ] || args='{args$Haus.bild}'
+  printf '.KEY args/F\n.BRA {\n.KET }\n%s\n' "/java -cp examples.jar $p $args" > "$D/Programs/$p"
 done
 cp "$ROOT/release/Testlauf" "$D/"
 for f in LIESMICH README; do
@@ -42,7 +45,7 @@ cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"
 # Header level 0 for old LhA versions, script bit for the start scripts
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" JAmiga/Testlauf \
   JAmiga/Programs/TicTacToe JAmiga/Programs/MineSweeper JAmiga/Programs/Bedienelemente \
-  JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange \
+  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange \
   JAmiga/Programs/Rechner
 rm -rf "${WORK:?}"
 ls -l "$OUT/$ARCHIVE"
