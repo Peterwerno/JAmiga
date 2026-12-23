@@ -129,6 +129,15 @@ struct JitTarget {
 	   0 or no entry: opStub. */
 	unsigned long castStub[2];
 	unsigned long (*resolveClass)(void *ctx, int cpIndex);
+
+	/* Synchronized methods: the direct entry calls syncStub once the frame
+	   is there, with A0 = the handle of the object to lock (static methods:
+	   syncClass, otherwise local 0). The method starts behind that call. */
+	unsigned long syncStub;   /* 0 = not synchronized */
+	unsigned long syncClass;  /* static methods: handle of the class, else 0 */
+
+	/* monitorenter, monitorexit: called like opStub, 0 = opStub */
+	unsigned long monitorStub[2];
 };
 
 struct JitStats {

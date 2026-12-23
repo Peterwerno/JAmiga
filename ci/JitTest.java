@@ -85,6 +85,45 @@ public class JitTest {
     static synchronized int syncThrow(int n) { if (n > 0) throw new RuntimeException(); return 1; }
     int block(int n) { synchronized (this) { if (n < 0) return 0; return n + field; } }
 
+    synchronized int syncDeep(int n, int[] a) { return n == 0 ? a[a.length - 1] : syncDeep(n - 1, a) + 1; }
+    synchronized long syncLong(long a, int b) { return a * b; }
+    static synchronized double syncDouble(double a) { return a / 2; }
+    static synchronized void syncBounds(int[] a) { a[a.length] = 1; }
+    int blockThrow(int n) { synchronized (this) { synchronized (JitTest.class) { return 10 / n; } } }
+    int blockNull(Object o) { try { synchronized (o) { return 1; } } catch (NullPointerException e) { return -1; } }
+    /** 1 if this thread does not have the lock of o (any more) */
+    static int free(Object o) { try { o.notify(); return 0; } catch (IllegalMonitorStateException e) { return 1; } }
+    synchronized int held() { return free(this); }
+
+    // --- System.arraycopy
+    static int copy(Object a, int from, Object b, int to, int n) {
+        try { System.arraycopy(a, from, b, to, n); return 1; }
+        catch (NullPointerException e) { return 100; }
+        catch (ArrayStoreException e) { return 1000; }
+        catch (IndexOutOfBoundsException e) { return 10000; }
+    }
+    static String copies(int size) {
+        StringBuffer r = new StringBuffer();
+        char[] c = new char[size];
+        byte[] b = new byte[size];
+        long[] l = new long[size];
+        int[] n = new int[size];
+        Object[] o = new Object[size];
+        String[] s = new String[size];
+        int i, k = 0, h = 0;
+        for (i = 0; i < size; i++) { c[i] = (char) (65 + i); b[i] = (byte) i; l[i] = (long) i << 30; n[i] = -i; s[i] = "s" + i; }
+        k += copy(c, 0, c, 3, size - 3) + copy(b, 0, b, 1, size - 1) + copy(l, 0, l, 1, size - 1) + copy(n, 1, n, 0, size - 1);
+        k += copy(s, 0, o, 0, size) + copy(o, 0, s, 1, size - 1) + copy(s, 2, s, 1, size - 2) + copy(c, 5, c, 1, 4);
+        k += copy(b, 3, b, 2, size - 4) + copy(c, size, c, 0, 0) + copy(b, 1, new byte[size], 0, 3);
+        k += copy(null, 0, c, 0, 1) + copy(c, 0, null, 0, 1) + copy("x", 0, c, 0, 1) + copy(c, 0, b, 0, 1) + copy(l, 0, n, 0, 1);
+        k += copy(c, -1, c, 0, 1) + copy(c, 0, c, -1, 1) + copy(c, 0, c, 0, -1) + copy(c, 1, c, 0, size) + copy(c, 0, c, 1, size);
+        k += copy(c, 0x7FFFFFFF, c, 0, 2);
+        o[1] = new Integer(1);
+        k += copy(o, 0, s, 0, 2);
+        for (i = 0; i < size; i++) h = h * 31 + c[i] + b[i] * 7 + (int) (l[i] >> 29) + n[i] + s[i].hashCode();
+        return r.append(k).append(' ').append(h).toString();
+    }
+
     // --- objects that are only on the operand stack or in locals of native frames
     static class Node { Node left, right; int v; Node(int v) { this.v = v; } }
     static Node tree(int d) {
@@ -140,6 +179,19 @@ public class JitTest {
             try { k += syncThrow(i & 1); } catch (RuntimeException e) { k += 1000; }
         }
         check("synchronized", k, 50781);
+        for (i = k = 0; i < 30; i++) {
+            k += t.syncLong(3, i) + (int) syncDouble(i) + t.blockNull(i % 3 == 0 ? null : (Object) s) + t.held();
+            try { syncBounds(arr); } catch (ArrayIndexOutOfBoundsException e) { k += 100; }
+            try { k += t.blockThrow(i & 1); } catch (ArithmeticException e) { k += 1000; }
+            try { t.syncDeep(i, new int[0]); } catch (ArrayIndexOutOfBoundsException e) { k += 10000; }
+            k += free(t) + free(JitTest.class);
+        }
+        check("locks after exceptions", k, 319735);
+        for (i = k = 0; i < 3; i++) k += t.syncDeep(400, arr) + free(t);
+        check("deep synchronized calls", k, 1227);
+        String cs = null;
+        for (i = k = 0; i < 20; i++) { cs = copies(20 + i); k = k * 7 + cs.hashCode(); }
+        check("arraycopy", k, -1121823761);
         for (i = k = 0; i < 20; i++) k += sum(tree(6));
         check("object trees", k, 20 * 120);
         for (i = k = 0; i < 3; i++) k += gcDeep(60);

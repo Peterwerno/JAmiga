@@ -139,6 +139,12 @@ jobs:
             echo "== $run"; grep -v '^ok' jittest.txt
             grep -q '^ALL OK' jittest.txt
           done
+      - name: Cost of synchronized methods and blocks (ci/SyncTest.java)
+        run: |
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/SyncTest.java
+          timeout 300 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+            -- src/java -cp jittest/ SyncTest time 20000 2>&1 | grep -v mem_alloc | tee synctest.txt
+          test "$(grep -c '^time' synctest.txt)" -eq 10
       - name: Garbage collection when memory runs low (ci/GarbageTest.java)
         run: |
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/GarbageTest.java
@@ -198,6 +204,7 @@ jobs:
           grep -v '^\s*$' gui-out/ocr.txt | uniq | head -60
           grep -q 'Hallo Peter' gui-out/hello.txt
           test "$(grep -c '^Sub-Thread' gui-out/threads.txt)" -eq 50
+          grep -q '^ALL OK' gui-out/sync.txt
           grep -q '^done' gui-out/frame.txt
           grep -Eqi 'AWT World|Please wait' gui-out/ocr.txt
       - uses: actions/upload-artifact@v5

@@ -74,6 +74,7 @@ enum {
 	OP_IRETURN = 0xAC, OP_LRETURN = 0xAD, OP_FRETURN = 0xAE, OP_DRETURN = 0xAF,
 	OP_ARETURN = 0xB0, OP_RETURN = 0xB1, OP_ATHROW = 0xBF,
 	OP_CHECKCAST = 0xC0, OP_INSTANCEOF = 0xC1, OP_RET = 0xA9,
+	OP_MONITORENTER = 0xC2, OP_MONITOREXIT = 0xC3,
 	OP_LADD = 0x61, OP_LSUB = 0x65, OP_LNEG = 0x75, OP_LAND = 0x7F, OP_LOR = 0x81,
 	OP_LXOR = 0x83, OP_LCMP = 0x94
 };
@@ -1014,6 +1015,14 @@ static int EmitDirectEntry(struct Emit *e) {
 	w16(e, 0x26C8);                              /* end = a0 */
 	w16(e, 0x49EB); w16(e, (-JIT_FRAME_SIZE) & 0xFFFF);  /* lea -48(a3),a4 */
 	w16(e, 0x2D4C); w16(e, JIT_THREAD_FRAME);    /* move.l a4,currentFrame(a6) */
+	if(t->syncStub) {
+		if(t->syncClass) {
+			w16(e, 0x207C); w32(e, t->syncClass);    /* movea.l #class,a0 */
+		}
+		else
+			w16(e, 0x2052);                          /* movea.l (a2),a0 */
+		w16(e, 0x4EB9); w32(e, t->syncStub);         /* jsr syncStub */
+	}
 	return start;
 }
 
@@ -1911,6 +1920,8 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 						w16(e, 0x227C); w32(e, ref);             /* movea.l #ref,a1 */
 						stub = target->castStub[op - OP_CHECKCAST];
 					}
+					if((op == OP_MONITORENTER || op == OP_MONITOREXIT) && target->monitorStub[op - OP_MONITORENTER])
+						stub = target->monitorStub[op - OP_MONITORENTER];
 					LoadPc(e, pc);
 					w16(e, 0x4EB9); w32(e, stub);                    /* jsr stub */
 					ForgetRegs(e);
