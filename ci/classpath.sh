@@ -1010,6 +1010,20 @@ patch('DefaultKeyboardFocusManager.java', [
 ("import java.util.LinkedList;\n", "import java.util.LinkedList;\nimport java.util.List;\n"),
 ])
 
+# Layout managers with a memory of their own (those of the windows of Swing)
+# were not told that the size of the container has changed
+patch('Container.java', [
+("""  public void invalidate()
+  {
+    super.invalidate();
+""", """  public void invalidate()
+  {
+    super.invalidate();
+    if (layoutMgr instanceof LayoutManager2)
+      ((LayoutManager2) layoutMgr).invalidateLayout(this);
+"""),
+])
+
 patch('Container.java', [
 ("    focusTraversalKeys[id] = keystrokes;\n", "    focusTraversalKeys[id] = keystrokes;\n    KeyboardFocusManager.ownTraversalKeys = true;\n"),
 ])
