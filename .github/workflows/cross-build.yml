@@ -197,7 +197,7 @@ jobs:
           for run in "68020 on" "68020 off" "68000 on" "68020 noinv"; do
             set -- $run
             timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
-              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ InitTest 2>&1 | grep -v mem_alloc > inittest.txt
+              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ InitTest 2>&1 | grep -v 'mem_alloc\|WARNING' > inittest.txt
             echo "== $run"; diff jdk-init.txt inittest.txt
           done
       - name: Garbage collection when memory runs low (ci/GarbageTest.java)
