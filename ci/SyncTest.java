@@ -179,6 +179,75 @@ public class SyncTest {
         }
     }
 
+    // a lock taken by one thread several times, wanted by others meanwhile
+    static class Nested extends Thread {
+        Object o; int depth, order; boolean ok = true;
+        static int inside;
+        Nested(Object o, int depth) { this.o = o; this.depth = depth; }
+        void enter(int d) {
+            synchronized (o) {
+                if (d > 1) enter(d - 1);
+                else {
+                    if (inside++ != 0) ok = false;
+                    for (int i = 0; i < 4; i++) { Thread.yield(); spin(); }
+                    try { Thread.sleep(20); } catch (InterruptedException e) { }
+                    if (--inside != 0) ok = false;
+                }
+                if (!Thread.holdsLock(o)) ok = false;
+            }
+        }
+        public void run() {
+            for (int i = 0; i < 5; i++) enter(depth);
+            if (Thread.holdsLock(o)) ok = false;
+        }
+    }
+
+    /* Every change of a lock: free, one thread, more than one, wait() */
+    static int states() throws Exception {
+        int wrong = 0;
+        Object[] all = { new Object(), new int[3], "text", SyncTest.class, String[].class };
+        for (int k = 0; k < all.length; k++) {
+            Object o = all[k];
+            if (Thread.holdsLock(o)) wrong++;
+            synchronized (o) {
+                synchronized (o) {
+                    o.notify();
+                    if (!Thread.holdsLock(o)) wrong++;
+                    o.wait(20);         // gives both up, takes both again
+                    if (!Thread.holdsLock(o)) wrong++;
+                }
+                if (!Thread.holdsLock(o)) wrong++;
+                o.notifyAll();
+            }
+            if (Thread.holdsLock(o)) wrong++;
+            try { o.wait(1); wrong++; } catch (IllegalMonitorStateException e) { }
+
+            Object p = k == 1 ? (Object) new int[3] : new Object();
+            Nested[] t = { new Nested(p, 1), new Nested(p, 3), new Nested(p, 40) };
+            for (int i = 0; i < t.length; i++) t[i].start();
+            for (int i = 0; i < t.length; i++) { t[i].join(); if (!t[i].ok) wrong++; }
+            synchronized (p) { p.notify(); }
+        }
+        return wrong;
+    }
+
+    // more threads, one after the other and at the same time
+    static int left;
+    static class Short extends Thread {
+        Object own = new Object();
+        public void run() {
+            synchronized (own) { synchronized (lock) { left--; lock.notifyAll(); } }
+        }
+    }
+    static void crowd(int n) throws Exception {
+        left = 3 * n;
+        for (int k = 0; k < 3; k++) {
+            for (int i = 0; i < n; i++) new Short().start();
+            synchronized (lock) { while (left > (2 - k) * n) lock.wait(); }
+        }
+        check(3 * n + " short threads", left, 0);
+    }
+
     static void threads(int n) throws Exception {
         SyncTest t = new SyncTest();
         Worker[] w = new Worker[4];
@@ -197,6 +266,9 @@ public class SyncTest {
         for (i = 0; i < n; i++) s += ((Integer) b.take()).intValue();
         p.join();
         check("wait and notifyAll", s, (long) n * (n + 1) / 2);
+
+        check("locks as they were", states(), 0);
+        crowd(30);
 
         // wait() and notify() without the lock
         for (i = 0; i < 20; i++) {

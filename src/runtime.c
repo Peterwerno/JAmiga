@@ -40,6 +40,7 @@
 #include "class.h"
 #include "gc.h"
 #include "locking.h"
+#include "monitor.h"
 #include "interpreter.h"
 #include "libs.h"
 #include "jit.h"
@@ -103,7 +104,6 @@ void SetThreadStack(struct VMThread *thrd) {
 void RunMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	HEAPHANDLE syncHdl = NULL;
-	struct ObjectInfo *syncObj = NULL;
 	struct ClassInfo *clInfo;
 	int nativeFlags;
         struct MethodFrame *prev = frame->prev;
@@ -129,8 +129,7 @@ void RunMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame
 			syncHdl = (HEAPHANDLE)frame->locals[0];
 
 		if(!syncHdl) return;		// COME BACK !!!! and throw some exception here
-		syncObj = (struct ObjectInfo *)LockHeapMem(*vm, syncHdl);
-		JAmigaLock(&(syncObj->lock));
+		ObjectLock(env, syncHdl);
 	}
 
         frame->prev = NULL;
@@ -154,10 +153,7 @@ JA_DEBUGTRACE("runtime.exception.1\n");
 				RaiseException(env, "java/lang/UnsatisfiedLinkError", NULL);
 //                                printf("Native method not found: %s %s%s\n", clInfo->className, method->name, method->type);
                                 frame->prev = prev;
-                                if(syncObj) {
-                                    JAmigaUnlock(&(syncObj->lock));
-                                    UnlockHeapMem(*vm, syncHdl);
-                                }
+                                if(syncHdl) ObjectUnlock(env, syncHdl);
 				return;
 			}
 		}
@@ -210,10 +206,7 @@ JA_DEBUGTRACE("runtime.exception.1\n");
 
         frame->prev = prev;
 	// Finally, if synchronized, release lock
-	if(syncObj) {
-		JAmigaUnlock(&(syncObj->lock));
-		UnlockHeapMem(*vm, syncHdl);
-	}
+	if(syncHdl) ObjectUnlock(env, syncHdl);
 }
 
 /**

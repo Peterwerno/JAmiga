@@ -155,8 +155,13 @@ struct ConstPoolEntry {
 
 struct ObjectInfo;
 
+// Room for the fields of java.lang.Class (4 in GNU Classpath), whose objects
+// the classes are. They are where every object has its fields.
+#define CLASS_JAVA_FIELDS 6
+
 struct ClassInfo {
 	struct ObjectInfo object;
+	unsigned long javaFields[CLASS_JAVA_FIELDS];
 	HEAPHANDLE loader;
 	int constPoolCount;
 	struct ConstPoolEntry *constPool;
@@ -188,6 +193,13 @@ struct ClassInfo {
 
 	// The class of arrays of this class, once there is one
 	HEAPHANDLE volatile arrayClass;
+
+	// Array classes: ARRAY_TYPE_... and the class of the elements. That is
+	// NULL if not known, or if there are two classes of this name (from
+	// different class loaders, elementsMixed): then any object may be stored
+	unsigned short arrayFlags;
+	unsigned short elementsMixed;
+	HEAPHANDLE volatile elementClass;
 };
 
 // Structure(s) that store information about fields

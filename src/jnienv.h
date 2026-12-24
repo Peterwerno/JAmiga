@@ -108,6 +108,10 @@ struct VMThread {
         // above this, see SetThreadStack()
         char *nativeStackLimit;
 
+        // What this thread writes into the lock word of an object to lock it
+        // (monitor.h); 0: has no number, all its locks are semaphores
+        unsigned long lockWord;
+
         // A check value, if this thread has been interrupted
         int interrupted;
 
@@ -151,12 +155,11 @@ extern volatile int jamigaStopping;	/* 1: every thread but main must end */
 
 // structures required by the JNI Environment
 
+// The fields of an object follow its class: the position of a field (struct
+// FieldInfo, also its jfieldID) is its offset in the object, 4 or more. The
+// lock is in the handle (monitor.h), and so is the size.
 struct ObjectInfo {
 	HEAPHANDLE clazz;	    // the underlying class of this object
-	JAMIGALOCK lock;	    // for object or class locking
-        int isFinalized;            // Remembers, if the finalizer has already been called
-	int instanceVarStart;       // Pointer to the instance variable list
-	int instanceVarCount;       // Size of instance variable array
 };
 
 #define ARRAY_TYPE_REF		0x0001
@@ -172,11 +175,14 @@ struct ObjectInfo {
 
 struct ArrayObjectInfo {
 	struct ObjectInfo object;
-	int flags;
-	HEAPHANDLE elementClass;
 	int arrayLength;
-	int arrayStartOffset;       // always sizeof(struct ArrayObjectInfo), the JIT relies on it
+	// the elements follow here, the JIT relies on it
 };
+
+// What all arrays of a class have in common is in struct ClassInfo:
+// ARRAY_TYPE_..., and the class of the elements (NULL if not known)
+#define ARRAY_FLAGS(arr)	((*(struct ClassInfo **)(arr)->object.clazz)->arrayFlags)
+#define ARRAY_ELEMENTS(arr)	((*(struct ClassInfo **)(arr)->object.clazz)->elementClass)
 
 // Type codes of the newarray byte code
 #define T_BOOLEAN	4
@@ -196,7 +202,7 @@ struct PrimitiveArray {
 };
 extern struct PrimitiveArray primitiveArrays[];
 
-HEAPHANDLE NewArrayObject(JavaVM *vm, HEAPHANDLE clazz, int flags, HEAPHANDLE elementClass, jsize length, int shift, int fast);
+HEAPHANDLE NewArrayObject(JavaVM *vm, HEAPHANDLE clazz, jsize length, int shift, int fast);
 
 // Initialization functions
 void InitializeNativeInterface(JavaVM *vm, struct JNINativeInterface *env);

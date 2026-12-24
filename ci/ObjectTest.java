@@ -30,6 +30,8 @@ import java.util.Iterator;
  *
  *   java ObjectTest time [rounds]   what they cost, with the garbage
  *                                   collection they cause
+ *   java ObjectTest memory [KB]     how many objects fit into the memory that
+ *                                   is free (or leave so many KB of it)
  *   java ObjectTest check           are they right (fields zero, classes,
  *                                   finalizers, errors)
  *   java ObjectTest threads [n]     several threads that make objects
@@ -66,6 +68,10 @@ public class ObjectTest {
         static int finalized;
         int n = 7;
         protected void finalize() { if (n == 7) finalized++; }
+    }
+    static class Copy implements Cloneable {
+        long l; Object o; byte last;
+        public Object clone() throws CloneNotSupportedException { return super.clone(); }
     }
     static class Bad {
         static int zero = 0;
@@ -131,6 +137,40 @@ public class ObjectTest {
         report("String+String", n, concat(n));
         report("substring", n, substrings(n));
         report("Iterator", n, iterators(n));
+    }
+
+    // --- how much memory they take: fills it until the OutOfMemoryError
+    static int fill(int kind) {
+        Object[] all = new Object[4000];
+        int n = 0, k = 0;
+        try {
+            for (; k < all.length; k++) {
+                Object[] some = new Object[100];
+                all[k] = some;
+                for (int i = 0; i < 100; i++, n++) {
+                    switch (kind) {
+                        case 0: some[i] = new Empty(); break;
+                        case 1: some[i] = new Integer(i); break;
+                        case 2: some[i] = new Point(i, i); break;
+                        case 3: some[i] = new String("JAmiga"); break;
+                        case 4: some[i] = new char[10]; break;
+                        case 5: some[i] = new Object[4]; break;
+                    }
+                }
+            }
+        }
+        catch (OutOfMemoryError e) { }
+        return n;
+    }
+    static void memory(int leave) {
+        String[] names = { "Empty", "Integer", "Point", "String", "char[10]", "Object[4]" };
+        ArrayList l = new ArrayList();
+        try { for (;;) l.add(new byte[8000]); } catch (OutOfMemoryError e) { }
+        for (int i = 0; i < leave / 8 && l.size() > 0; i++) l.remove(l.size() - 1);
+        for (int kind = 0; kind < names.length; kind++) {
+            for (int i = 0; i < 3; i++) System.gc();
+            System.out.println("memory " + names[kind] + " " + fill(kind));
+        }
     }
 
     // --- are they right
@@ -200,6 +240,23 @@ public class ObjectTest {
         // every object can be locked and unlocked, also in reused memory
         for (i = 0; i < 2000; i++) { Object o = new Point(i, i); synchronized (o) { synchronized (o) { sum += i; } } }
         check("locks", sum == 1999000);
+        // arrays keep the class of their elements
+        Object[] t2 = strings(3);
+        caught = 0;
+        for (i = 0; i < 20; i++) {
+            try { System.arraycopy(new Object[] { "a", new Empty() }, 0, t2, 0, 2); } catch (ArrayStoreException e) { caught++; }
+            try { System.arraycopy(new int[2], 0, new float[2], 0, 2); } catch (ArrayStoreException e) { caught++; }
+            t2[2] = t2[0];
+        }
+        check("ArrayStoreException", caught == 40 && t2[2] == "a" && t2[1] == null);
+        Object[][] m = new String[2][3];
+        m[1] = strings(1);
+        check("arrays of arrays", m[1].length == 1 && m[0].getClass() == String[].class);
+        Copy c = new Copy();
+        c.l = 1L << 40; c.o = t2; c.last = 9;
+        Copy c2 = (Copy) c.clone();
+        c.last = 8;
+        check("clone", c2 != c && c2.l == 1L << 40 && c2.o == t2 && c2.last == 9 && ((Object[]) t2.clone())[2] == "a");
         // no memory
         caught = 0;
         for (i = 0; i < 5; i++) try { ints(100000000); } catch (OutOfMemoryError e) { caught++; }
@@ -246,6 +303,7 @@ public class ObjectTest {
         int n = args.length > 1 ? Integer.parseInt(args[1]) : 0;
         if (args.length > 0 && args[0].equals("check")) check();
         else if (args.length > 0 && args[0].equals("threads")) threads(n > 0 ? n : 5000);
+        else if (args.length > 0 && args[0].equals("memory")) memory(n > 0 ? n : 1024);
         else time(n > 0 ? n : 2000);
     }
 }

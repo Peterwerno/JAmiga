@@ -40,9 +40,10 @@
 // Most heap handles (one per object, class, string, ...) there can be. They
 // cost 16 bytes each and are allocated in segments of 32 KB as they are
 // needed. Before, the table took 1 MB up front, a third of the memory a
-// HelloWorld needed. Override with -D.
+// HelloWorld needed. An object with two fields takes 40 bytes with its
+// handle, so 65536 handles were used up before 4 MB were. Override with -D.
 #ifndef JAMIGA_HEAP_ENTRIES
-#define JAMIGA_HEAP_ENTRIES             65536
+#define JAMIGA_HEAP_ENTRIES             262144
 #endif
 #define HEAP_SEG_SHIFT                  11
 #define HEAP_SEG_ENTRIES                (1 << HEAP_SEG_SHIFT)
@@ -72,6 +73,8 @@
 
 #define MEM_STATUS_DEAD				2048	// Garbage, freed soon by RequestHeapMem
 
+#define MEM_STATUS_FINALIZED		4096	// finalize() has been called
+
 #define MEM_ALIGNMENT	4		// Make sure, addresses are aligned on 4 bytes
 
 // This structure defines an entry in the heap. This is a chained list of
@@ -80,8 +83,8 @@
 struct JavaHeapEntry {
 	void *address;
 	int status;
-	int size;
-	int lockCount;		// (of a dead object: the next one, see FreeDead)
+	int size;		// (of a dead object: the next one, see FreeDead)
+	unsigned long lockWord;	// of an object or class, see monitor.h
 };
 
 // This structure contains the Main Heap descriptor. It is placed at the

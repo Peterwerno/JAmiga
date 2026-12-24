@@ -38,6 +38,7 @@
 #include "java_lang_VMThread.h"
 #include "natives.h"
 #include "locking.h"
+#include "monitor.h"
 #include "gc.h"
 #include "jnienv.h"
 
@@ -100,6 +101,7 @@ startThread(void) {
     thrd->frameCacheCount = 0;
     thrd->exitJump = NULL;
     InitFrameArea(vm, thrd);
+    AddLockOwner(thrd);
 
     (*env)->reserved1 = (void *)thrd;
     vmThrdCl = (*env)->FindClass(env, "java/lang/VMThread");
@@ -124,6 +126,7 @@ startThread(void) {
 
     // Finally, thread has finished, so remove thread from list
     FreeFrameCache(env);
+    RemoveLockOwner(thrd);
     ReleaseHeapMem(*vm, h);
     ReleaseHeapMem(*vm, (HEAPHANDLE)env);
 
@@ -353,11 +356,11 @@ void JAmiga_java_lang_VMThread_currentThread(JNIEnv *env, struct MethodFrame *fr
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMThread_holdsLock(JNIEnv *env, struct MethodFrame *frame) {
-    struct ObjectInfo *objInfo = (struct ObjectInfo *)GetHeapAddress(*(JavaVM *)(*env)->reserved0, (HEAPHANDLE)frame->locals[0]);
+    HEAPHANDLE obj = (HEAPHANDLE)frame->locals[0];
     unsigned long result = 0;
 
-    if(!objInfo) (*env)->ThrowNew(env, (*env)->FindClass(env, "java/lang/NullPointerException"), NULL);
-    else if(objInfo->lock.semaphore.ss_Owner == FindTask(NULL)) result = 1;
+    if(!obj) (*env)->ThrowNew(env, (*env)->FindClass(env, "java/lang/NullPointerException"), NULL);
+    else if(ObjectOwned(env, obj)) result = 1;
     frame->stack[frame->stackPointer++] = result;
 }
 

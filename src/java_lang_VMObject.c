@@ -34,6 +34,8 @@
 #include "jnienv.h"
 #include "gc.h"
 #include "locking.h"
+#include "monitor.h"
+#include "class.h"
 #include "interpreter.h"
 
 /**
@@ -63,13 +65,13 @@ void JAmiga_java_lang_VMObject_clone(JNIEnv *env, struct MethodFrame *frame) {
 
     if(jhe->status & MEM_STATUS_ARRAY) {
         aoiSrc = LockHeapMem(*vm, (HEAPHANDLE)obj);
-        switch (aoiSrc->flags) {
+        switch (ARRAY_FLAGS(aoiSrc)) {
             case ARRAY_TYPE_BOOLEAN: case ARRAY_TYPE_BYTE: shift = 0; break;
             case ARRAY_TYPE_CHAR: case ARRAY_TYPE_SHORT: shift = 1; break;
             case ARRAY_TYPE_LONG: case ARRAY_TYPE_DOUBLE: shift = 3; break;
             default: shift = 2; break;
         }
-        newObj = (jobject)NewArrayObject(vm, aoiSrc->object.clazz, aoiSrc->flags, aoiSrc->elementClass, aoiSrc->arrayLength, shift, 0);
+        newObj = (jobject)NewArrayObject(vm, aoiSrc->object.clazz, aoiSrc->arrayLength, shift, 0);
         if(newObj) {
             aoiDest = GetHeapAddress(*vm, (HEAPHANDLE)newObj);
             CopySmall((char *)aoiDest + sizeof(struct ArrayObjectInfo), (char *)aoiSrc + sizeof(struct ArrayObjectInfo), aoiSrc->arrayLength << shift);
@@ -84,9 +86,10 @@ void JAmiga_java_lang_VMObject_clone(JNIEnv *env, struct MethodFrame *frame) {
         oiDest= LockHeapMem(*vm, (HEAPHANDLE)newObj);
         // Copy data
         if(oiSrc && oiDest) {
-            ptrSrc  = (unsigned long *)((int)oiSrc + oiSrc->instanceVarStart);
-            ptrDest = (unsigned long *)((int)oiDest+ oiDest->instanceVarStart);
-            for(i=0; i<(oiDest->instanceVarCount/4);i++) {
+            ptrSrc  = (unsigned long *)oiSrc;
+            ptrDest = (unsigned long *)oiDest;
+            // (the first long is the class)
+            for(i=1; i<((struct JavaHeapEntry *)newObj)->size/4; i++) {
                 ptrDest[i] = ptrSrc[i];
             }
         }
@@ -112,17 +115,12 @@ void JAmiga_java_lang_VMObject_clone(JNIEnv *env, struct MethodFrame *frame) {
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMObject_notify(JNIEnv *env, struct MethodFrame *frame) {
-    JavaVM *vm = (JavaVM *)(*env)->reserved0;
     jobject obj = (jobject)frame->locals[0];
-    struct ObjectInfo *objInfo = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
     int result = LOCK_MEMERROR;
     jclass excCl;
     jmethodID methodID;
 
-    if(objInfo) {
-        result=JAmigaNotify(&(objInfo->lock));
-        UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-    }
+    if(obj) result = ObjectNotify(env, (HEAPHANDLE)obj, 0);
 
     if(result != LOCK_OK) {
 JA_DEBUGTRACE("java.lang.VMObject.exception.1\n");
@@ -146,17 +144,12 @@ JA_DEBUGTRACE("java.lang.VMObject.exception.1\n");
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMObject_notifyAll(JNIEnv *env, struct MethodFrame *frame) {
-    JavaVM *vm = (JavaVM *)(*env)->reserved0;
     jobject obj = (jobject)frame->locals[0];
-    struct ObjectInfo *objInfo = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
     int result = LOCK_MEMERROR;
     jclass excCl;
     jmethodID methodID;
 
-    if(objInfo) {
-        result=JAmigaNotifyAll(&(objInfo->lock));
-        UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-    }
+    if(obj) result = ObjectNotify(env, (HEAPHANDLE)obj, 1);
 
     if(result != LOCK_OK) {
 JA_DEBUGTRACE("java.lang.VMObject.exception.2\n");
@@ -180,12 +173,10 @@ JA_DEBUGTRACE("java.lang.VMObject.exception.2\n");
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMObject_wait(JNIEnv *env, struct MethodFrame *frame) {
-    JavaVM *vm = (JavaVM *)(*env)->reserved0;
     struct VMThread *thrd = (struct VMThread *)((*env)->reserved1);
     jobject obj = (jobject)frame->locals[0];
     signed int ms = frame->locals[2];
     signed int ns = frame->locals[3];
-    struct ObjectInfo *objInfo = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
     int result = LOCK_MEMERROR;
     jclass excCl;
     jmethodID methodID;
@@ -193,14 +184,9 @@ void JAmiga_java_lang_VMObject_wait(JNIEnv *env, struct MethodFrame *frame) {
     IdleGC(env);
     thrd->currentLock = obj;
 //    Printf(">>>>>>Now entering WAIT on %lx process: %lx<<<<<\n", (int)obj, (int)FindTask(NULL));
-    if(objInfo) {
-        if((ms <= 0) && (ns <= 0)) {
-            result = JAmigaWait(&(objInfo->lock));
-        }
-        else {
-            result = JAmigaWaitTime(&(objInfo->lock), ms, ns);
-        }
-        UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+    if(obj) {
+        if((ms <= 0) && (ns <= 0)) result = ObjectWait(env, (HEAPHANDLE)obj, -1, 0);
+        else result = ObjectWait(env, (HEAPHANDLE)obj, ms, ns);
     }
     thrd->currentLock = NULL;
 //    Printf(">>>>>Leaving wait on %lx process: %lx<<<<<\n", (int)obj, FindTask(NULL));
@@ -208,7 +194,7 @@ void JAmiga_java_lang_VMObject_wait(JNIEnv *env, struct MethodFrame *frame) {
     if(result == LOCK_INTERRUPTED) {
         if(jamigaStopping) {
             // the others must be able to end, too
-            while(objInfo->lock.semaphore.ss_Owner == FindTask(NULL)) JAmigaUnlock(&(objInfo->lock));
+            while(ObjectOwned(env, (HEAPHANDLE)obj)) ObjectUnlock(env, (HEAPHANDLE)obj);
             JaEndThread(env);
         }
 JA_DEBUGTRACE("java.lang.VMObject.exception.3\n");

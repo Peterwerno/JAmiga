@@ -165,7 +165,7 @@ void JAmiga_java_lang_reflect_Field_get(JNIEnv *env, struct MethodFrame *frame) 
 	else {
 	    // object (non-static) field
 	    objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-	    ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+	    ptr = (unsigned long *)((int)objInf + field->position);
 	    frame->stack[frame->stackPointer++] = *ptr;
 	    UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 	}
@@ -198,7 +198,7 @@ void JAmiga_java_lang_reflect_Field_getBoolean(JNIEnv *env, struct MethodFrame *
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long *)((int)objInf + field->position);
 			frame->stack[frame->stackPointer++] = *ptr;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -231,7 +231,7 @@ void JAmiga_java_lang_reflect_Field_getByte(JNIEnv *env, struct MethodFrame *fra
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long *)((int)objInf + field->position);
 			frame->stack[frame->stackPointer++] = *ptr;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -264,7 +264,7 @@ void JAmiga_java_lang_reflect_Field_getChar(JNIEnv *env, struct MethodFrame *fra
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long *)((int)objInf + field->position);
 			frame->stack[frame->stackPointer++] = *ptr;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -297,7 +297,7 @@ void JAmiga_java_lang_reflect_Field_getShort(JNIEnv *env, struct MethodFrame *fr
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long *)((int)objInf + field->position);
 			frame->stack[frame->stackPointer++] = *ptr;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -330,7 +330,7 @@ void JAmiga_java_lang_reflect_Field_getInt(JNIEnv *env, struct MethodFrame *fram
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long *)((int)objInf + field->position);
 			frame->stack[frame->stackPointer++] = *ptr;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -363,7 +363,7 @@ void JAmiga_java_lang_reflect_Field_getLong(JNIEnv *env, struct MethodFrame *fra
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long long *)((int)objInf + field->position);
 			((unsigned long long *)&frame->stack[frame->stackPointer])[0] = *ptr;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -397,7 +397,7 @@ void JAmiga_java_lang_reflect_Field_getFloat(JNIEnv *env, struct MethodFrame *fr
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long *)((int)objInf + field->position);
 			frame->stack[frame->stackPointer++] = *ptr;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -430,7 +430,7 @@ void JAmiga_java_lang_reflect_Field_getDouble(JNIEnv *env, struct MethodFrame *f
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (double *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (double *)((int)objInf + field->position);
 			((double *)&frame->stack[frame->stackPointer])[0] = *ptr;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -465,7 +465,7 @@ void JAmiga_java_lang_reflect_Field_set(JNIEnv *env, struct MethodFrame *frame) 
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long *)((int)objInf + field->position);
 			*ptr = (unsigned long)value;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -499,7 +499,7 @@ void JAmiga_java_lang_reflect_Field_setBoolean(JNIEnv *env, struct MethodFrame *
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long *)((int)objInf + field->position);
 			*ptr = (signed long)value;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -533,7 +533,7 @@ void JAmiga_java_lang_reflect_Field_setByte(JNIEnv *env, struct MethodFrame *fra
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long *)((int)objInf + field->position);
 			*ptr = (signed long)value;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -567,7 +567,7 @@ void JAmiga_java_lang_reflect_Field_setChar(JNIEnv *env, struct MethodFrame *fra
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long *)((int)objInf + field->position);
 			*ptr = (unsigned long)value;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -601,7 +601,7 @@ void JAmiga_java_lang_reflect_Field_setShort(JNIEnv *env, struct MethodFrame *fr
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long *)((int)objInf + field->position);
 			*ptr = (signed long)value;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -635,7 +635,7 @@ void JAmiga_java_lang_reflect_Field_setInt(JNIEnv *env, struct MethodFrame *fram
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long *)((int)objInf + field->position);
 			*ptr = (unsigned long)value;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -669,7 +669,7 @@ void JAmiga_java_lang_reflect_Field_setLong(JNIEnv *env, struct MethodFrame *fra
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long long *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (unsigned long long *)((int)objInf + field->position);
 			*ptr = value;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -703,7 +703,7 @@ void JAmiga_java_lang_reflect_Field_setFloat(JNIEnv *env, struct MethodFrame *fr
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (float *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (float *)((int)objInf + field->position);
 			*ptr = value;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
@@ -737,7 +737,7 @@ void JAmiga_java_lang_reflect_Field_setDouble(JNIEnv *env, struct MethodFrame *f
 		else {
 			// object (non-static) field
 			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (double *)((int)objInf + objInf->instanceVarStart + field->position);
+			ptr = (double *)((int)objInf + field->position);
 			*ptr = value;
 			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 		}
