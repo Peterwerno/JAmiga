@@ -54,6 +54,7 @@ Sprachtest -cp $P/examples.jar Sprachtest
 Bibliothek -cp $P/examples.jar Bibliothek
 SyncTest -cp $P/examples.jar SyncTest
 ObjectTest -cp $P/examples.jar ObjectTest
+NativeTest -cp $P/examples.jar NativeTest
 JUnitTest -cp $P/examples.jar,$P/junit-3.8.1.jar junit.textui.TestRunner RechnerTest
 BeanShell -cp $P/bsh-1.3.0.jar bsh.Interpreter|$P/hallo.bsh
 Rhino -cp $P/js-1.5R4.1.jar org.mozilla.javascript.tools.shell.Main|$P/hallo.js

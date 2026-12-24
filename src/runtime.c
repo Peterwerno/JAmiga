@@ -42,6 +42,48 @@
 #include "locking.h"
 #include "interpreter.h"
 #include "libs.h"
+#include "jit.h"
+
+#if (JA_PROCESSOR == JA_M68000) || (JA_PROCESSOR == JA_M68020) || (JA_PROCESSOR == JA_M68040) || (JA_PROCESSOR == JA_M68060)
+#define CALL_JNI_FUNCTION
+unsigned long long CallJNIFunction(JNIEnv *env, jclass clazz, unsigned long *args, long size, void *function);
+#endif
+
+/* What the calls of a native method need to know about it, once */
+static void PrepareNativeMethod(struct MethodInfo *method, void *address) {
+	const char *p = method->type;
+
+	method->nativeArgs = 4 * (method->parameterCount + ((method->flags & METHOD_FLAG_STATIC) ? 0 : 1));
+	while(*p && *p != ')') p++;
+	if(*p) p++;
+	switch(*p) {
+		case 'Z': method->nativeResult = NATIVE_RESULT_BOOLEAN; break;
+		case 'B': method->nativeResult = NATIVE_RESULT_BYTE; break;
+		case 'C': method->nativeResult = NATIVE_RESULT_CHAR; break;
+		case 'S': method->nativeResult = NATIVE_RESULT_SHORT; break;
+		default: method->nativeResult = NATIVE_RESULT_PLAIN; break;
+	}
+#ifdef JAMIGA_JIT
+	JitNativeMethod(method, address);
+#endif
+}
+
+/**
+ * Notes how far the C stack of a new thread may fill up before the JIT's
+ * code leaves its calls to the interpreter. thrd->systemTask must be set.
+ */
+void SetThreadStack(struct VMThread *thrd) {
+	thrd->nativeStackLimit = NULL;
+#if (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AROS)
+	{
+		struct Task *task = thrd->systemTask;
+		char here;
+		// (else the stack is not the one of the task)
+		if(task && task->tc_SPLower && (char *)task->tc_SPLower < &here)
+			thrd->nativeStackLimit = (char *)task->tc_SPLower + VMTHREAD_STACK_RESERVE;
+	}
+#endif
+}
 
 /**
  * This method actually runs a method either interpreted or natively and
@@ -86,6 +128,7 @@ void RunMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame
 				// thread takes a non-NULL address as "ready to call"
 				void *address = FindNativeMethod(vm, clInfo->className, method->name, method->type, &nativeFlags);
 				if(nativeFlags) method->flags |= METHOD_FLAG_NATIVEJAMIGA;
+				if(address) PrepareNativeMethod(method, address);
 				method->address = address;
 			}
 
@@ -116,12 +159,28 @@ JA_DEBUGTRACE("runtime.exception.1\n");
 		}
 		else {
 			// Use the mad JNI calling convention
-			if(method->flags & METHOD_FLAG_STATIC) {
-                            CallJNIMethod(env, method->clazz, method->type, frame->locals, &frame->stack[frame->stackPointer], method->address, method->extraArgs, &frame->stackPointer);
+			jclass clazz = (method->flags & METHOD_FLAG_STATIC) ? (jclass)method->clazz : NULL;
+			unsigned long *result = &frame->stack[frame->stackPointer];
+#ifdef CALL_JNI_FUNCTION
+			unsigned long long value = CallJNIFunction(env, clazz, frame->locals, method->nativeArgs, method->address);
+
+			if(method->returnType == 2)
+				*(unsigned long long *)result = value;
+			else if(method->returnType == 1) {
+				// one register: D0
+				unsigned long d0 = (unsigned long)(value >> 32);
+				switch(method->nativeResult) {
+					case NATIVE_RESULT_BOOLEAN: d0 &= 0xFF; break;
+					case NATIVE_RESULT_BYTE: d0 = (long)(signed char)d0; break;
+					case NATIVE_RESULT_CHAR: d0 &= 0xFFFF; break;
+					case NATIVE_RESULT_SHORT: d0 = (long)(short)d0; break;
+				}
+				*result = d0;
 			}
-			else {
-			    CallJNIMethod(env, NULL, method->type, frame->locals, &frame->stack[frame->stackPointer], method->address, method->extraArgs, &frame->stackPointer);
-			}
+			frame->stackPointer += method->returnType;
+#else
+			CallJNIMethod(env, clazz, method->type, frame->locals, result, method->address, method->extraArgs, &frame->stackPointer);
+#endif
 		}
 		if(vmProfNatives) {
 			clInfo = GetHeapAddress(*vm, method->clazz);
@@ -351,184 +410,38 @@ void FreeFrameCache(JNIEnv *env) {
  */
 
 #if (JA_PROCESSOR == JA_M68000) || (JA_PROCESSOR == JA_M68020) || (JA_PROCESSOR == JA_M68040) || (JA_PROCESSOR == JA_M68060)
-/**
- * Call a real JNI Method on Classic Motorola 68K processors
+/* unsigned long long CallJNIFunction(JNIEnv *env, jclass clazz, unsigned long *args, long size, void *function)
  *
- */
-//void CallJNIMethod(JNIEnv *env, jclass clazz, char *sig, unsigned long *args, unsigned long *stack, void *funcPtr, int extraArgs);
-
-/* PARAMTERS:
- * 36(A5) -> stackPointer
- * 32(A5) -> extraArgs (not used)
- * 28(A5) -> funcPtr
- * 24(A5) -> stack
- * 20(A5) -> args
- * 16(A5) -> signature
- * 12(A5) -> clazz
- *  8(A5) -> env
+ * Calls a C function that follows JNI: env, the class (of a static method,
+ * else NULL) and "size" bytes of arguments go onto the stack. The arguments
+ * have the same order and the same size there as in the frame, so nobody
+ * needs to know their types. Returns D0 and D1 as they are.
  */
 asm (
-    "_CallJNIMethod:     ;\n"
-    "   LINK A5, #-32       ;\n"
-    "   MOVE.L D1, -4(A5)   ;\n"
-    "   MOVE.L A1, -8(A5)   ;\n"
-    "   MOVE.L A2, -12(A5)  ;\n"    // save A2 which will later contain function pointer
-    "   MOVE.L D7, -16(A5)  ;\n"
-    "   MOVE.L D6, -20(A5)  ;\n"
-    "   MOVE.L A3, -24(A5)  ;\n"
-
-    // Count number of parameters
-    "   MOVE.L 16(A5), A2   ;\n"
-    "   MOVE.L #0, D1       ;\n"
-    "   ADDA #1, A2         ;\n"    // skip opening brackets
-    "CJNIMnext:         ;\n"
-    "   MOVE.B (A2)+, D0    ;\n"
-    "   CMPI.B #')', D0     ;\n"
-    "   BEQ CJNIMcallmethod ;\n"
-    "   CMPI.B #'D', D0     ;\n"
-    "   BNE CJNIMnotdouble  ;\n"
-    "   ADDI #2, D1         ;\n"
-    "   JMP CJNIMnext       ;\n"
-    "CJNIMnotdouble:    ;\n"
-    "   CMPI.B #'J', D0     ;\n"
-    "   BNE CJNIMnotlong    ;\n"
-    "   ADDI #2, D1         ;\n"
-    "   JMP CJNIMnext       ;\n"
-    "CJNIMnotlong:      ;\n"
-    "   ADDI #1, D1         ;\n"
-    "CJNIMlooparray:    ;\n"
-    "   CMPI.B #'[', D0     ;\n"
-    "   BNE CJNIMloopclass  ;\n"
-    "   MOVE.B (A2)+, D0    ;\n"
-    "   JMP CJNIMlooparray  ;\n"
-    "CJNIMloopclass:    ;\n"
-    "   CMPI.B #'L', D0     ;\n"
-    "   BNE CJNIMnext       ;\n"
-    "CJNIMloopclassend: ;\n"
-    "   MOVE.B (A2)+, D0    ;\n"
-    "   CMPI.B #';', D0     ;\n"
-    "   BNE CJNIMloopclassend   ;\n"
-    "   JMP CJNIMnext       ;\n"
-    // now the parameters are counted, so push them on the stack and call method
-    "CJNIMcallmethod:   ;\n"
-    "   MOVE.L 20(A5), A3   ;\n"
-    "   MOVE.L D1, D0       ;\n"
-    "   MOVE.L A7, A1		    ;\n"
-    "   ROL #2, D0          ;\n"
-    "   MOVE.L 12(A5), D7   ;\n"
-    "   CMPI.L #0, D7       ;\n"
-    "   BEQ CJNIMstaticnoobj;\n"
-    "   ADDI #4, D0			    ;\n"
-    "CJNIMstaticnoobj:      ;\n"
-    "   SUBA D0, A1         ;\n"
-    "   MOVE.L A1, A7       ;\n"
-    "   MOVE.L 16(A5), A2   ;\n"
-    "   MOVE.L #0, D1       ;\n"
-    "   ADDA #1, A2         ;\n"
-    "   CMPI.L #0, D7       ;\n"
-    "   BNE CJNIMstaticnoobj2;\n"
-    "   MOVE.L (A3)+, D6    ;\n"
-    "   MOVE.L D6, (A1)+    ;\n"
-    "CJNIMstaticnoobj2:     ;\n"
-    "   MOVE.L #0, D7       ;\n"
-    "CJNIMnextpush:         ;\n"
-    "   MOVE.B (A2)+, D0    ;\n"
-    "   CMPI.B #')', D0     ;\n"
-    "   BEQ CJNIMcall       ;\n"
-    "   CMPI.B #'D', D0     ;\n"
-    "   BNE CJNIMnotdblpush ;\n"
-    // When it gets here, push a double value (reversed)
-    "CJNIMpush64:           ;\n"
-    "   MOVE.L (A3)+, D6    ;\n"
-    "   MOVE.L D6, (A1)    ;\n"
-    "   MOVE.L (A3)+, D6    ;\n"
-    "   MOVE.L D6, 4(A1)     ;\n"
-    "   ADDA #8, A1         ;\n"
-    "   JMP CJNIMnextpush   ;\n"
-    "CJNIMnotdblpush:       ;\n"
-    "   CMPI.B #'J', D0     ;\n"
-    "   BEQ CJNIMpush64     ;\n"
-    // When it gets here, push a single value
-    "   MOVE.L (A3)+, D6    ;\n"
-    "   MOVE.L D6, (A1)+    ;\n"
-    // Eventually check for arrays and objects
-    "CJNIMlooparrpush:      ;\n"
-    "   CMPI.B #'[', D0     ;\n"
-    "   BNE CJNIMlooparrcls ;\n"
-    "   MOVE.B (A2)+, D0    ;\n"
-    "   JMP CJNIMlooparrpush;\n"
-    "CJNIMlooparrcls:       ;\n"
-    "   CMPI.B #'L', D0     ;\n"
-    "   BNE CJNIMnextpush   ;\n"
-    "CJNIMlooparrclsend:    ;\n"
-    "   MOVE.B (A2)+, D0    ;\n"
-    "   CMPI.B #';', D0     ;\n"
-    "   BNE CJNIMlooparrclsend;\n"
-    "   JMP CJNIMnextpush   ;\n"
-    // Here, the method is called (finally)
-    "CJNIMcall:             ;\n"
-    "   MOVE.L 12(A5), D0   ;\n"
-    "   CMPI.L #0, D0       ;\n"
-    "   BEQ CJNIMcallnostatic;\n"
-    "   MOVE.L D0, -(A7)    ;\n"
-    "CJNIMcallnostatic:     ;\n"
-    "   MOVE.L 8(A5), D0   ;\n"
-    "   MOVE.L D0, -(A7)    ;\n"
-    "   MOVE.L 28(A5), A1   ;\n"
-    "   JSR (A1)            ;\n"
-    // Now make sure that return value is correctly put in stack.
-    // A2 points to the return type character: read a byte. A long read
-    // compared the wrong character, and on a 68000 it is an address error
-    // whenever A2 is odd.
-    "   MOVE.B (A2), D6     ;\n"
-    "   CMPI.B #'V', D6     ;\n"
-    "   BEQ CJNIMreturn     ;\n"
-    "   CMPI.B #'D', D6     ;\n"
-    "   BEQ CJNIMres64      ;\n"
-    "   CMPI.B #'J', D6     ;\n"
-    "   BEQ CJNIMres64      ;\n"
-    // C functions returning jboolean/jbyte/jchar/jshort leave the upper
-    // bits of D0 undefined: extend to the 32 bit Java stack slot
-    "   CMPI.B #'Z', D6     ;\n"
-    "   BEQ CJNIMzero8      ;\n"
-    "   CMPI.B #'B', D6     ;\n"
-    "   BEQ CJNIMsign8      ;\n"
-    "   CMPI.B #'C', D6     ;\n"
-    "   BEQ CJNIMzero16     ;\n"
-    "   CMPI.B #'S', D6     ;\n"
-    "   BNE CJNIMres32      ;\n"
-    "   EXT.L D0            ;\n"
-    "   JMP CJNIMres32      ;\n"
-    "CJNIMsign8:            ;\n"
-    "   EXT.W D0            ;\n"
-    "   EXT.L D0            ;\n"
-    "   JMP CJNIMres32      ;\n"
-    "CJNIMzero8:            ;\n"
-    "   ANDI.L #255, D0     ;\n"
-    "   JMP CJNIMres32      ;\n"
-    "CJNIMzero16:           ;\n"
-    "   ANDI.L #65535, D0   ;\n"
-    "CJNIMres32:            ;\n"
-    "   MOVE.L 24(A5), A1   ;\n"
-    "   MOVE.L D0, (A1)     ;\n"
-    "   MOVE.L 36(A5), A1   ;\n"
-    "   ADDI.L #1, (A1)       ;\n"
-    "   JMP CJNIMreturn     ;\n"
-    "CJNIMres64:            ;\n"
-    "   MOVE.L 24(A5), A1   ;\n"
-    "   MOVE.L D0, (A1)     ;\n"
-    "   MOVE.L D1, 4(A1)    ;\n"
-    "   MOVE.L 36(A5), A1   ;\n"
-    "   ADDI.L #2, (A1)       ;\n"
-    "CJNIMreturn:           ;\n"
-    "   MOVE.L -4(A5), D1   ;\n"
-    "   MOVE.L -8(A5), A1   ;\n"
-    "   MOVE.L -12(A5), A2  ;\n"    // save A2 which will later contain function pointer
-    "   MOVE.L -16(A5), D7  ;\n"
-    "   MOVE.L -20(A5), D6  ;\n"
-    "   MOVE.L -24(A5), A3  ;\n"
-    "   UNLK A5             ;\n"
-    "   RTS                 ;\n"
+    "   .text                   ;\n"
+    "   .even                   ;\n"
+    "_CallJNIFunction:          ;\n"
+    "   move.l a2,-(sp)         ;\n"
+    "   move.l sp,a2            ;\n"
+    "   move.l 16(a2),a0        ;\n"
+    "   move.l 20(a2),d0        ;\n"
+    "   add.l  d0,a0            ;\n"
+    "   lsr.l  #2,d0            ;\n"
+    "   bra    CJNIFnext        ;\n"
+    "CJNIFpush:                 ;\n"
+    "   move.l -(a0),-(sp)      ;\n"
+    "CJNIFnext:                 ;\n"
+    "   dbra   d0,CJNIFpush     ;\n"
+    "   move.l 12(a2),d0        ;\n"
+    "   beq    CJNIFcall        ;\n"
+    "   move.l d0,-(sp)         ;\n"
+    "CJNIFcall:                 ;\n"
+    "   move.l 8(a2),-(sp)      ;\n"
+    "   move.l 24(a2),a0        ;\n"
+    "   jsr    (a0)             ;\n"
+    "   move.l a2,sp            ;\n"
+    "   move.l (sp)+,a2         ;\n"
+    "   rts                     ;\n"
 );
 
 #elif (JA_PROCESSOR == JA_PPC) || (JA_PROCESSOR == JA_PPC_ALTIVEC)

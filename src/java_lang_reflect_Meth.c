@@ -43,39 +43,11 @@
  * @return the method
  */
 struct MethodInfo *FindMethodInfo(JNIEnv *env, jobject methodObj, struct MethodFrame *frame) {
-    jclass ownClass;
-    jfieldID fieldID;
-    jclass repClass;
+    static struct ReflectMember members = { "java/lang/reflect/Method", "declaringClass" };
     int slot;
-    struct ClassInfo *clInfo;
-    
-    ownClass = (*env)->FindClass(env, "java/lang/reflect/Method");
-    if(!ownClass) {
-JA_DEBUGTRACE("java.lang.reflect.Method.exception.1\n");
-	ThrowException(env, frame, "java/lang/ClassNotFoundException", NULL);
-	return NULL;
-    }
-    fieldID = (*env)->GetFieldID(env, ownClass, "declaringClass", "Ljava/lang/Class;");
-    if(!fieldID) {
-JA_DEBUGTRACE("java.lang.reflect.Method.exception.2\n");
-	ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
-	return NULL;
-    }
-    repClass = (jclass)(*env)->GetObjectField(env, methodObj, fieldID);
-    if(!repClass) {
-JA_DEBUGTRACE("java.lang.reflect.Method.exception.3\n");
-	ThrowException(env, frame, "java/lang/NullPointerException", NULL);
-	return NULL;
-    }
-    fieldID = (*env)->GetFieldID(env, ownClass, "slot", "I");
-    if(!fieldID) {
-JA_DEBUGTRACE("java.lang.reflect.Method.exception.4\n");
-	ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
-	return NULL;
-    }
-    slot = (int)(*env)->GetIntField(env, methodObj, fieldID);
-    clInfo = *((struct ClassInfo **)repClass);
+    struct ClassInfo *clInfo = FindReflected(env, methodObj, &members, &slot, frame);
 
+    if(!clInfo) return NULL;
     return &clInfo->methods[slot];
 }
 
@@ -385,7 +357,7 @@ void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFram
     jobject obj = (jobject)frame->locals[1];
     jobjectArray arr = (jobjectArray)frame->locals[2];
     jmethodID methodID;
-    jvalue *params;
+    jvalue few[8], *params;
     int size, paramCount;
     char *type;
     jobject retVal = NULL;
@@ -399,7 +371,7 @@ void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFram
             if(iae) (*env)->ThrowNew(env, iae, "wrong number of arguments");
             return;
         }
-        params = OSAllocMemory(sizeof(jvalue) * (size+1));
+        params = size < 8 ? few : OSAllocMemory(sizeof(jvalue) * (size+1));
         if(params) {
             // Copy parameters over:
             type = method->type;
@@ -419,7 +391,7 @@ void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFram
 		}
 		else {
 		    if(TransferPrimitive(env, paramCount, arr, params, *type) != JNI_OK) {
-                        OSFreeMemory(params);
+                        if(params != few) OSFreeMemory(params);
                         return;
                     }
 		}
@@ -435,7 +407,7 @@ void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFram
 
             // call method
             if(method->flags & METHOD_FLAG_STATIC) {
-                methodID = (*env)->GetStaticMethodID(env, method->clazz, method->name, method->type);
+                methodID = (jmethodID)method;
 
                 switch(*type) {
                     case 'L':
@@ -497,7 +469,7 @@ void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFram
                 }
             }
             else {
-                methodID = (*env)->GetMethodID(env, method->clazz, method->name, method->type);
+                methodID = (jmethodID)method;
 
                 switch(*type) {
                     case 'L':
@@ -559,7 +531,7 @@ void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFram
                 }
             }
 
-            OSFreeMemory(params);
+            if(params != few) OSFreeMemory(params);
         }
 
         frame->stack[frame->stackPointer++] = (unsigned long)retVal;

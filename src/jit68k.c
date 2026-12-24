@@ -86,6 +86,21 @@ JIT_CHECK(Special, offsetof(struct ConstPoolRefContent, specialMethod) == JIT_RE
 JIT_CHECK(CastPass, offsetof(struct ConstPoolClassContent, castPass) == JIT_CLASS_PASS);
 JIT_CHECK(CastFail, offsetof(struct ConstPoolClassContent, castFail) == JIT_CLASS_FAIL);
 JIT_CHECK(Direct, offsetof(struct MethodInfo, jitDirect) == JIT_METHOD_DIRECT);
+/* native methods */
+#define JIT_METHOD_CLASS    12
+#define JIT_METHOD_FLAGS    18
+#define JIT_METHOD_ADDRESS  40
+#define JIT_METHOD_ARGS     58
+#define JIT_METHOD_RESULT   60
+#define JIT_THREAD_EXC      12   /* struct VMThread */
+#define JIT_THREAD_STACK    40
+JIT_CHECK(MethodClass, offsetof(struct MethodInfo, clazz) == JIT_METHOD_CLASS);
+JIT_CHECK(MethodFlags, offsetof(struct MethodInfo, flags) == JIT_METHOD_FLAGS && METHOD_FLAG_STATIC == 8);
+JIT_CHECK(MethodAddress, offsetof(struct MethodInfo, address) == JIT_METHOD_ADDRESS);
+JIT_CHECK(MethodArgs, offsetof(struct MethodInfo, nativeArgs) == JIT_METHOD_ARGS);
+JIT_CHECK(MethodResult, offsetof(struct MethodInfo, nativeResult) == JIT_METHOD_RESULT);
+JIT_CHECK(ThrException, offsetof(struct VMThread, exception) == JIT_THREAD_EXC);
+JIT_CHECK(ThrStack, offsetof(struct VMThread, nativeStackLimit) == JIT_THREAD_STACK);
 /* the lock of an object (struct SignalSemaphore) */
 #define JIT_LOCK_NEST       18
 #define JIT_LOCK_OWNER      44
@@ -131,8 +146,8 @@ void Jop_PutStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
 void Jop_MultiANewArray(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int index, int dimensions);
 
 /* Nested calls from native code use the C stack (JitInvoke, InterpretMethod,
-   jitEnter per level): keep this much free, and nest at most JIT_MAXDEPTH */
-#define JIT_STACK_RESERVE 16384
+   jitEnter per level): VMTHREAD_STACK_RESERVE bytes stay free, and they nest
+   at most JIT_MAXDEPTH deep */
 #define JIT_MAXDEPTH      200
 
 /*
@@ -145,8 +160,9 @@ void Jop_MultiANewArray(JNIEnv *env, struct MethodInfo *method, struct MethodFra
  * method once the VM made the call for the first time (inline cache for
  * virtual calls, then the table jitMethodCache). If the method has native
  * code, the stub calls its direct entry, which creates the frame. All the
- * rest goes through JitInvoke() below: first calls, native methods, methods
- * that are not translated.
+ * rest goes through JitInvoke() below: first calls and methods that are not
+ * translated. The direct entry of a native method is a stub, too: see
+ * JitNativeMethod().
  *
  * Locks. JitSyncStub locks for the direct entry of a synchronized method,
  * JitEnterMonitor and JitExitMonitor are monitorenter and monitorexit. They
@@ -183,6 +199,7 @@ extern char JitExitStub[], JitOpStub[], JitNoRoomStub[], JitCastStub[], JitInsta
 extern char JitCallVirtual[], JitCallSpecial[], JitCallStatic[];
 extern char JitNewStub[], JitNewArrayStub[], JitAnewArrayStub[], JitEmptyStub[];
 extern char JitSyncStub[], JitEnterMonitor[], JitExitMonitor[], JitCopyStub[], JitThreadStub[], JitHashStub[];
+extern char JitNativeStub[], JitJniStub[];
 
 /* The locks of the stubs below when another task has or wants them */
 void JitLockSlow(struct ObjectInfo *obj) {
@@ -205,7 +222,10 @@ long JitArrayCopy(unsigned long *args) {
 	if(!hs || !hd || !(hs->status & MEM_STATUS_ARRAY) || !(hd->status & MEM_STATUS_ARRAY)) return 0;
 	s = (struct ArrayObjectInfo *)hs->address;
 	d = (struct ArrayObjectInfo *)hd->address;
-	if(s->flags != d->flags || s->elementClass != d->elementClass) return 0;
+	if(s->flags != d->flags) return 0;
+	// String[] to String[] or to Object[] (the only class without a superclass)
+	if(s->elementClass != d->elementClass &&
+	   (!s->elementClass || !d->elementClass || (*(struct ClassInfo **)d->elementClass)->superClass)) return 0;
 	if(len < 0 || from < 0 || to < 0 || from > s->arrayLength - len || to > d->arrayLength - len) return 0;
 	switch(s->flags) {
 		case ARRAY_TYPE_BOOLEAN: case ARRAY_TYPE_BYTE: break;
@@ -290,6 +310,7 @@ __asm__(
 	"	.globl	_JitCastStub, _JitInstanceStub\n"
 	"	.globl	_JitNewStub, _JitNewArrayStub, _JitAnewArrayStub, _JitEmptyStub\n"
 	"	.globl	_JitSyncStub, _JitEnterMonitor, _JitExitMonitor, _JitCopyStub, _JitThreadStub, _JitHashStub\n"
+	"	.globl	_JitNativeStub, _JitJniStub\n"
 
 /* C calls native code: 11 registers saved (44 bytes) + return address */
 	"_JitEnterStub:\n"
@@ -515,9 +536,11 @@ __asm__(
 	"	move.l	(a0),d1\n"			/* its class */
 	"	cmp.l	" JSTR(JIT_REF_CACHECLASS) "(a1),d1\n"
 	"	bne	.Ljmiss\n"
-	"	move.l	" JSTR(JIT_REF_CACHEMETHOD) "(a1),a0\n"
+	"	move.l	" JSTR(JIT_REF_CACHEMETHOD) "(a1),a1\n"
+/* A1 = the method. The stubs that are direct entries of native methods need
+   it, generated code does not */
 	".Ljcall:\n"
-	"	move.l	" JSTR(JIT_METHOD_DIRECT) "(a0),d1\n"
+	"	move.l	" JSTR(JIT_METHOD_DIRECT) "(a1),d1\n"
 	"	beq	.Ljslow\n"
 	"	move.l	d1,a0\n"
 	"	jsr	(a0)\n"
@@ -537,14 +560,14 @@ __asm__(
 	"	beq	.Ljslow\n"
 	"	move.l	" JSTR(JIT_REF_SPECIAL) "(a1),d1\n"
 	"	beq	.Ljslow\n"
-	"	move.l	d1,a0\n"
+	"	move.l	d1,a1\n"
 	"	bra	.Ljcall\n"
 
 	"_JitCallStatic:\n"
 	"	ext.l	d0\n"
 	"	move.l	" JSTR(JIT_REF_REFERENCE) "(a1),d1\n"
 	"	beq	.Ljslow\n"
-	"	move.l	d1,a0\n"
+	"	move.l	d1,a1\n"
 	"	bra	.Ljcall\n"
 
 /* Another class than the first one: jitMethodCache, see JitCacheSlot() */
@@ -564,7 +587,7 @@ __asm__(
 	"	bne	.Ljnext\n"
 	"	cmp.l	4(a0),a1\n"
 	"	bne	.Ljnext\n"
-	"	move.l	8(a0),a0\n"
+	"	move.l	8(a0),a1\n"
 	"	bra	.Ljcall\n"
 	".Ljnext:\n"
 	"	move.l	12(a0),d2\n"
@@ -595,6 +618,113 @@ __asm__(
 	"	move.l	-(a3),d1\n"
 	"	addq.l	#4,sp\n"
 	"	rts\n"
+
+/* The direct entries of native methods (A1 = the method): one for JAmiga's
+   own calling convention, function(env, frame), one for JNI. The frame goes
+   behind the arguments like that of a Java method, for stack traces and for
+   Java methods that the C function calls. As RunMethod() does it, it has no
+   prev. A2-A6 do not change: A3 is the new frame, A4 the caller's.
+   Its operand stack has room for the result, 0 if the C function leaves
+   none */
+#define NATIVE_FRAME \
+	"	tst.l	" JSTR(JIT_FRAME_HANDLE) "(a4)\n" \
+	"	bne	_JitNoRoomStub\n" \
+	"	cmpa.l	" JSTR(JIT_THREAD_STACK) "(a6),sp\n" \
+	"	bcs	_JitNoRoomStub\n" \
+	"	lea	64(a3),a0\n" \
+	"	move.l	a0,d3\n" \
+	"	cmpa.l	" JSTR(JIT_THREAD_LIMIT) "(a6),a0\n" \
+	"	bhi	_JitNoRoomStub\n" \
+	"	addq.l	#3,d0\n" \
+	"	move.l	d0," F_PC "\n" \
+	"	moveq	#0,d1\n" \
+	"	moveq	#0,d2\n" \
+	"	move.w	" JSTR(JIT_METHOD_ARGS) "(a1),d2\n" \
+	"	move.l	d1,-(a0)\n"		/* two spare longs, two for the result */ \
+	"	move.l	d1,-(a0)\n" \
+	"	move.l	d1,-(a0)\n" \
+	"	move.l	d1,-(a0)\n" \
+	"	move.l	a0,d4\n" \
+	"	move.l	d3,-(a0)\n"		/* end */ \
+	"	move.l	a4,-(a0)\n"		/* caller */ \
+	"	move.l	d4,-(a0)\n"		/* stack */ \
+	"	move.l	a3,d0\n" \
+	"	sub.l	d2,d0\n" \
+	"	move.l	d0,-(a0)\n"		/* locals */ \
+	"	move.l	d1,-(a0)\n"		/* stackPointer */ \
+	"	moveq	#2,d0\n" \
+	"	move.l	d0,-(a0)\n"		/* stackSize */ \
+	"	lsr.w	#2,d2\n" \
+	"	move.l	d2,-(a0)\n"		/* localSize */ \
+	"	move.l	d1,-(a0)\n"		/* pc */ \
+	"	moveq	#1,d0\n" \
+	"	move.l	d0,-(a0)\n"		/* flags */ \
+	"	move.l	d1,-(a0)\n"		/* ownHandle */ \
+	"	move.l	d1,-(a0)\n"		/* prev */ \
+	"	move.l	a1,-(a0)\n"		/* runningMethod */ \
+	"	move.l	a3," T_FRAME "\n"
+
+	"_JitNativeStub:\n"
+	NATIVE_FRAME
+	"	move.l	a3,-(sp)\n"
+	"	move.l	a5,-(sp)\n"
+	"	move.l	" JSTR(JIT_METHOD_ADDRESS) "(a1),a0\n"
+	"	jsr	(a0)\n"
+	"	addq.l	#8,sp\n"
+	"	move.l	48(a3),d1\n"
+	"	move.l	52(a3),d2\n"
+/* Back to the native code that called the call stub, result in D1, D2 */
+	".Ljnat1:\n"
+	"	move.l	a4," T_FRAME "\n"
+	"	move.l	(a3),a0\n"
+	"	suba.w	" JSTR(JIT_METHOD_ARGS) "(a0),a3\n"
+	"	addq.l	#4,sp\n"
+	"	tst.l	" JSTR(JIT_THREAD_EXC) "(a6)\n"
+	"	bne	.Ljnat2\n"
+	"	rts\n"
+	".Ljnat2:\n"
+	SAVE_SP
+	"	bra	.Ljleave\n"
+
+	"_JitJniStub:\n"
+	NATIVE_FRAME
+	"	move.l	sp,d3\n"
+	"	move.l	a3,a0\n"
+	"	bra	.Ljjni2\n"
+	".Ljjni1:\n"
+	"	move.l	-(a0),-(sp)\n"
+	".Ljjni2:\n"
+	"	dbra	d2,.Ljjni1\n"
+	"	btst	#3," JSTR(JIT_METHOD_FLAGS) "+1(a1)\n"
+	"	beq	.Ljjni3\n"
+	"	move.l	" JSTR(JIT_METHOD_CLASS) "(a1),-(sp)\n"
+	".Ljjni3:\n"
+	"	move.l	a5,-(sp)\n"
+	"	move.l	" JSTR(JIT_METHOD_ADDRESS) "(a1),a0\n"
+	"	jsr	(a0)\n"
+	"	move.l	d3,sp\n"
+	"	move.l	d1,d2\n"
+	"	move.l	d0,d1\n"
+	"	move.l	(a3),a0\n"
+	"	move.w	" JSTR(JIT_METHOD_RESULT) "(a0),d0\n"
+	"	beq	.Ljnat1\n"
+	"	subq.w	#2,d0\n"
+	"	bmi	.Ljjniz\n"
+	"	beq	.Ljjnib\n"
+	"	subq.w	#1,d0\n"
+	"	beq	.Ljjnic\n"
+	"	ext.l	d1\n"
+	"	bra	.Ljnat1\n"
+	".Ljjniz:\n"
+	"	and.l	#255,d1\n"
+	"	bra	.Ljnat1\n"
+	".Ljjnib:\n"
+	"	ext.w	d1\n"
+	"	ext.l	d1\n"
+	"	bra	.Ljnat1\n"
+	".Ljjnic:\n"
+	"	and.l	#65535,d1\n"
+	"	bra	.Ljnat1\n"
 
 /* From the direct entry of a method: no room in the frame area */
 	"_JitNoRoomStub:\n"
@@ -710,6 +840,23 @@ static long JitReturn(JNIEnv *env, struct VMThread *thrd, struct MethodFrame *fr
 }
 
 /*
+ * A native method has got its C function: the calls from native code do
+ * not need RunMethod() from now on, and a few functions not even a frame.
+ * (The profiler counts in RunMethod(), and that also locks.)
+ */
+void JitNativeMethod(struct MethodInfo *method, void *address) {
+	char *stub;
+
+	if(!jitEnabled || vmProfMethods || vmProfNatives || (method->flags & METHOD_FLAG_SYNCHRONIZED)) return;
+	if(address == (void *)JAmiga_java_lang_VMSystem_arraycopy) stub = JitCopyStub;
+	else if(address == (void *)JAmiga_java_lang_VMThread_currentThread) stub = JitThreadStub;
+	else if(address == (void *)JAmiga_java_lang_VMSystem_identityHashCode) stub = JitHashStub;
+	else stub = (method->flags & METHOD_FLAG_NATIVEJAMIGA) ? JitNativeStub : JitJniStub;
+	method->address = address;		// before jitDirect: another thread may call it at once
+	method->jitDirect = stub;
+}
+
+/*
  * The native code of a method called from native code left to the
  * interpreter: runs the rest. The arguments were on the caller's operand
  * stack, where the callee's locals are.
@@ -741,14 +888,11 @@ long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 	struct MethodInfo *method = frame->runningMethod;
 	struct MethodFrame *newFrame;
 	struct MethodInfo *newMethod;
-	struct Task *task = thrd->systemTask;
 	unsigned char *ip = method->code + pc;
 	int index = (ip[1] << 8) | ip[2];
 	char here;
 
-	if(thrd->jitDepth >= JIT_MAXDEPTH ||
-	   (task && task->tc_SPLower && (char *)task->tc_SPLower < &here &&
-	    &here - (char *)task->tc_SPLower < JIT_STACK_RESERVE)) {
+	if(thrd->jitDepth >= JIT_MAXDEPTH || &here < thrd->nativeStackLimit) {
 		frame->pc = pc;			// let the interpreter make the call
 		return -1;
 	}
@@ -791,12 +935,6 @@ long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 	thrd->currentFrame = newFrame;
 	if(newMethod->flags & METHOD_FLAG_NATIVE) {
 		RunMethod(env, newMethod, newFrame);
-		// the next calls do without a frame
-		if(!newMethod->jitDirect && !vmProfMethods && !vmProfNatives) {
-			if(newMethod->address == (void *)JAmiga_java_lang_VMSystem_arraycopy) newMethod->jitDirect = JitCopyStub;
-			else if(newMethod->address == (void *)JAmiga_java_lang_VMThread_currentThread) newMethod->jitDirect = JitThreadStub;
-			else if(newMethod->address == (void *)JAmiga_java_lang_VMSystem_identityHashCode) newMethod->jitDirect = JitHashStub;
-		}
 	}
 	else {
 		newFrame->flags |= METHODFRAME_FLAG_RETURN;

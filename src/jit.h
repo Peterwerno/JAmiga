@@ -71,6 +71,7 @@ extern int jitThreshold;
 
 void JitInit(void);
 void JitCompile(void *env, struct MethodInfo *method);
+void JitNativeMethod(struct MethodInfo *method, void *address);
 void JitRun(void *env, struct MethodInfo *method, struct MethodFrame *frame);
 
 #endif

@@ -41,30 +41,6 @@
 
 #define INTERN_MIN 12
 
-/*
- * Copies a few bytes. memcpy() is a call of CopyMem(), which costs more than
- * the copying of a short method (4 % of the start of a Swing program).
- */
-static __inline__ void CopySmall(void *to, const void *from, int size) {
-    if(size > 200) memcpy(to, from, size);
-    else if(((unsigned long)to | (unsigned long)from) & 1) {
-	char *d = (char *)to;
-	const char *s = (const char *)from;
-	while(size-- > 0) *d++ = *s++;
-    }
-    else {
-	unsigned short *d = (unsigned short *)to;
-	const unsigned short *s = (const unsigned short *)from;
-	for(; size >= 4; size -= 4) {
-	    *(unsigned long *)d = *(const unsigned long *)s;
-	    d += 2;
-	    s += 2;
-	}
-	if(size & 2) *d++ = *s++;
-	if(size & 1) *(char *)d = *(const char *)s;
-    }
-}
-
 /**
  * This method counts the number of static fields in a field array
  *

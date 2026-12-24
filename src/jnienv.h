@@ -69,6 +69,10 @@ struct MethodFrame;
 #define VMTHREAD_FRAME_AREA 16384
 #define VMTHREAD_MAX_FRAMES 4000
 
+// This much of the C stack stays free when Java code calls C or a nested
+// interpreter
+#define VMTHREAD_STACK_RESERVE 16384
+
 struct VMThread {
 	HEAPHANDLE javaThread;	// A pointer to the JAVA Thread
 
@@ -96,6 +100,10 @@ struct VMThread {
 	// Stores the internal stack bottom. A stack error will be raised if it is hit
 	void *internalStackBottom;
 
+        // The JIT's code calls C functions only while the stack pointer is
+        // above this, see SetThreadStack()
+        char *nativeStackLimit;
+
         // A check value, if this thread has been interrupted
         int interrupted;
 
@@ -122,6 +130,7 @@ struct VMThread {
 
 // Allocates the frame area of a new thread (runtime.c)
 void InitFrameArea(JavaVM *vm, struct VMThread *thrd);
+void SetThreadStack(struct VMThread *thrd);
 
 /*
  * System.exit() from another thread than main (e.g. windowClosing in the

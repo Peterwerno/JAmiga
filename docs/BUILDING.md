@@ -187,6 +187,13 @@ of `classes.zip` and `swing.zip`.
   8 KB. When that is not possible (GC due, list empty, another task in the
   heap) `RequestHeapMem` does it as before. `ci/ObjectTest.java` measures
   and tests this.
+- **Native methods:** once a native method has got its C function,
+  translated code calls it through `JitNativeStub` (JAmiga's own
+  convention) or `JitJniStub` (JNI) in `src/jit68k.c`, which build the frame
+  behind the arguments and pass these on as they are. First calls, the
+  interpreter and synchronized native methods go through `RunMethod()`.
+  With `JAMIGAPROF=methods` or `natives` all of them do, as the profiler
+  counts there. `ci/NativeTest.java` measures and tests this.
 - **Events:** the listener of a window reads messages with
   `WindowMessagePort.waitMsg()`, which makes no objects and merges
   movements of the mouse that pile up. Peers learn from `setEventMask()`

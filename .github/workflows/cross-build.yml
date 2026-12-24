@@ -178,6 +178,16 @@ jobs:
           done
           timeout 300 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp jittest/ ObjectTest time 5000 2>&1 | grep '^time'
+      - name: Calls of native methods (ci/NativeTest.java)
+        run: |
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/NativeTest.java
+          for run in "68020 on" "68020 off" "68020 68000" "68000 on" "68020 noinv"; do
+            set -- $run
+            timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ NativeTest check 2>&1 | grep -v mem_alloc > nativetest.txt
+            echo "== $run"; grep -v '^ok' nativetest.txt
+            grep -q '^ALL OK' nativetest.txt
+          done
       - name: Garbage collection when memory runs low (ci/GarbageTest.java)
         run: |
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/GarbageTest.java

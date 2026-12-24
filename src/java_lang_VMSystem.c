@@ -434,17 +434,8 @@ JA_DEBUGTRACE("java.lang.VMSystem.exception.5\n");
 
     DateStamp(&dt);
 
-    // Days -> minutes
-    result = (unsigned long long)dt.ds_Days + 2922L;
-    result *= 1440L;
-    // Add Minutes
-    result += (unsigned long long)dt.ds_Minute;
-    // Minutes -> Ticks
-    result *= 3000L;
-    // Add Ticks
-    result += (unsigned long long)dt.ds_Tick;
-    // Ticks -> Milliseconds
-    result *= 20L;
+    // A Tick is 20 ms. Only the days need 64 bits
+    result = (unsigned long long)(dt.ds_Days + 2922) * 86400000UL + (dt.ds_Minute * 60000UL + dt.ds_Tick * 20UL);
 #endif
 
     ((jlong *)&frame->stack[frame->stackPointer])[0] = result;
