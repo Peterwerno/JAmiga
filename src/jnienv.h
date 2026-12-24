@@ -73,6 +73,10 @@ struct MethodFrame;
 // interpreter
 #define VMTHREAD_STACK_RESERVE 16384
 
+// With less than this left, RunMethod() throws a StackOverflowError. The rest
+// is for making the exception and for C functions that call no Java code.
+#define VMTHREAD_STACK_MINIMUM 10240
+
 struct VMThread {
 	HEAPHANDLE javaThread;	// A pointer to the JAVA Thread
 
@@ -97,7 +101,7 @@ struct VMThread {
 	char *frameArea;
 	HEAPHANDLE frameAreaHandle;
 
-	// Stores the internal stack bottom. A stack error will be raised if it is hit
+	// RunMethod() raises a StackOverflowError below this, see SetThreadStack()
 	void *internalStackBottom;
 
         // The JIT's code calls C functions only while the stack pointer is

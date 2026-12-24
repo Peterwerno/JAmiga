@@ -23,6 +23,7 @@
  */
 
 import java.lang.reflect.Array;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -130,13 +131,41 @@ public class NativeTest {
         int a = 5; long b = -7; Object c = "c";
         Object copy() throws CloneNotSupportedException { return clone(); }
     }
+    static class WithError {
+        String name;
+        WithError() { this(null); }
+        WithError(String n) {
+            if (n == null) throw new IllegalStateException("no name");
+            name = n;
+        }
+    }
     static int invokeError(Method m, int n) throws Exception {
         try { m.invoke(null, new Object[] { new Integer(n) }); return 0; }
         catch (InvocationTargetException e) {
             return ("fail " + n).equals(e.getTargetException().getMessage()) ? 1 : 2;
         }
-        // (JAmiga does not wrap the exception, unlike the JDK)
-        catch (IllegalStateException e) { return ("fail " + n).equals(e.getMessage()) ? 1 : 2; }
+    }
+    /** What a call by reflection throws, "/" for each InvocationTargetException around it. */
+    static String thrown(Method m, Object obj, Object[] args) {
+        try { m.invoke(obj, args); return "nothing"; }
+        catch (Throwable t) { return unwrapped(t); }
+    }
+    static String unwrapped(Throwable t) {
+        String s = "";
+        while (t instanceof InvocationTargetException) {
+            if (t.getCause() != ((InvocationTargetException) t).getTargetException()) return "wrong cause";
+            t = ((InvocationTargetException) t).getTargetException();
+            s = "/";
+        }
+        return s + t.getClass().getName();
+    }
+    static Method nest;
+    static int levels;
+    /** Calls itself by reflection: every level needs more of the C stack. */
+    static Integer nest(Integer n) throws Exception {
+        levels++;
+        if (n.intValue() == 0) return n;
+        return (Integer) nest.invoke(null, new Object[] { new Integer(n.intValue() - 1) });
     }
     static String trace(int n) {
         // the names of the callers, seen from a native method
@@ -257,6 +286,39 @@ public class NativeTest {
         ok = true;
         for (int i = 0; i < 20; i++) ok &= invokeError(m, i) == 1;
         check("invoke: exception in the method", ok);
+        Object[] one = { new Integer(1) };
+        check("invoke: exception wrapped", thrown(m, null, one).equals("/java.lang.IllegalStateException"));
+        check("invoke: wrong arguments", thrown(m, null, null).equals("java.lang.IllegalArgumentException") &&
+              thrown(m, null, new Object[] { "1" }).equals("java.lang.IllegalArgumentException"));
+        m = NativeTest.class.getDeclaredMethod("locked", new Class[] { int.class });
+        check("invoke: wrong object", thrown(m, null, one).equals("java.lang.NullPointerException") &&
+              thrown(m, "text", one).equals("java.lang.IllegalArgumentException") && thrown(m, t, one).equals("nothing"));
+        Constructor c = WithError.class.getDeclaredConstructor(new Class[] { String.class });
+        ok = true;
+        for (int i = 0; i < 20; i++) {
+            try { ok &= ((WithError) c.newInstance(new Object[] { "x" + i })).name.equals("x" + i); }
+            catch (Throwable e) { ok = false; }
+            try { c.newInstance(new Object[] { null }); ok = false; }
+            catch (InvocationTargetException e) { ok &= e.getTargetException().getMessage().equals("no name"); }
+        }
+        check("newInstance: exception wrapped", ok);
+        // Class.newInstance() throws it as it is
+        try { WithError.class.newInstance(); ok = false; }
+        catch (IllegalStateException e) { ok = "no name".equals(e.getMessage()); }
+        check("Class.newInstance: exception not wrapped", ok);
+        nest = NativeTest.class.getDeclaredMethod("nest", new Class[] { Integer.class });
+        ok = true;
+        for (int i = 0; i < 5; i++) {
+            levels = 0;
+            ok &= nest(new Integer(60)).intValue() == 0 && levels == 61;
+            // endless
+            try { nest(new Integer(-1)); ok = false; }
+            catch (Throwable e) {
+                String s = unwrapped(e);
+                if (!s.equals("/java.lang.StackOverflowError")) { ok = false; System.out.println(s); }
+            }
+        }
+        check("invoke: nested, stack overflow", ok);
         m = NativeTest.class.getDeclaredMethod("same", new Class[] { Object.class });
         ok = true;
         for (int i = 0; i < 20; i++) { Object o = things[i % 5]; ok &= m.invoke(null, new Object[] { o }) == o; }

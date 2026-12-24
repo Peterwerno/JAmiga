@@ -31,6 +31,7 @@
 #include "java_lang_reflect_Const.h"
 #include "natives.h"
 #include "class.h"
+#include "interpreter.h"
 
 extern struct ExecBase *SysBase;
 
@@ -122,6 +123,37 @@ void JAmiga_java_lang_reflect_Constructor_getModifiers(JNIEnv *env, struct Metho
 }
 
 /**
+ * Puts the exception of a method called by reflection into an
+ * InvocationTargetException.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *) the frame of the native method
+ * @return if there is an exception (now wrapped)
+ */
+int WrapTargetException(JNIEnv *env, struct MethodFrame *frame) {
+	jthrowable target = (*env)->ExceptionOccurred(env);
+	jclass clazz;
+	jmethodID init;
+	jvalue arg;
+	jobject wrapped = NULL;
+
+	if(!target) return 0;
+	(*env)->ExceptionClear(env);
+
+	// the garbage collector must find it: nothing else refers to it now
+	frame->locals[0] = (unsigned long)target;
+
+	clazz = (*env)->FindClass(env, "java/lang/reflect/InvocationTargetException");
+	init = clazz ? (*env)->GetMethodID(env, clazz, "<init>", "(Ljava/lang/Throwable;)V") : NULL;
+	arg.l = target;
+	if(init) wrapped = (*env)->NewObjectA(env, clazz, init, &arg);
+
+	// (another one now: no memory or no stack for the wrapper)
+	if(!(*env)->ExceptionOccurred(env)) (*env)->Throw(env, wrapped ? wrapped : target);
+	return 1;
+}
+
+/**
  * This method takes a primitive value from an object array
  * and stores it in the destination jvalue array
  *
@@ -194,6 +226,14 @@ int TransferPrimitive(JNIEnv *env, int index, jobjectArray source, jvalue *dest,
 	return JNI_OK;
 }
 
+static void FreeParameters(jvalue *params) {
+#if (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
+	free(params);
+#else
+	FreeVec(params);
+#endif
+}
+
 /**
  * This method creates a new object and calls the selected constructor
  *
@@ -264,7 +304,12 @@ void JAmiga_java_lang_reflect_Constructor_constructNative(JNIEnv *env, struct Me
 			params[paramCount].l = (*env)->GetObjectArrayElement(env, arr, paramCount);
 		}
 		else {
-			if(TransferPrimitive(env, paramCount, arr, params, *methodType) != JNI_OK) return;
+			if(TransferPrimitive(env, paramCount, arr, params, *methodType) != JNI_OK) {
+				FreeParameters(params);
+				if(!(*env)->ExceptionOccurred(env))
+					RaiseException(env, "java/lang/IllegalArgumentException", "argument type mismatch");
+				return;
+			}
 		}
 
 		paramCount++;
@@ -276,14 +321,10 @@ void JAmiga_java_lang_reflect_Constructor_constructNative(JNIEnv *env, struct Me
 
 	(*env)->CallVoidMethodA(env, retVal, constMethodID, params);
 
+	FreeParameters(params);
+	if(WrapTargetException(env, frame)) return;
+
 	// Push constructed object on stack
 	frame->stack[frame->stackPointer++] = (int)retVal;
-
-	// Remove stuff from memory again
-#if (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
-	free(params);
-#else
-	FreeVec(params);
-#endif
 }
 

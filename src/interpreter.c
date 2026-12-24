@@ -1888,12 +1888,6 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 	struct ClassInfo *clInfo;
         struct MethodFrame *nextFrame;
 
-	// Check for stack overflow:
-	if((int)&addr < (int)thrd->internalStackBottom) {
-        JA_DEBUGTRACE("Interpreter.exception.80\n");
-		RaiseException(env, "java/lang/StackOverflowError", NULL);
-	}
-
 	while(1) {
 		// Check for exceptions
 		while(thrd->exception) {

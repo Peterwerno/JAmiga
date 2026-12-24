@@ -70,17 +70,21 @@ static void PrepareNativeMethod(struct MethodInfo *method, void *address) {
 
 /**
  * Notes how far the C stack of a new thread may fill up before the JIT's
- * code leaves its calls to the interpreter. thrd->systemTask must be set.
+ * code leaves its calls to the interpreter, and before RunMethod() throws a
+ * StackOverflowError. thrd->systemTask must be set.
  */
 void SetThreadStack(struct VMThread *thrd) {
 	thrd->nativeStackLimit = NULL;
+	thrd->internalStackBottom = NULL;
 #if (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AROS)
 	{
 		struct Task *task = thrd->systemTask;
 		char here;
 		// (else the stack is not the one of the task)
-		if(task && task->tc_SPLower && (char *)task->tc_SPLower < &here)
+		if(task && task->tc_SPLower && (char *)task->tc_SPLower < &here) {
 			thrd->nativeStackLimit = (char *)task->tc_SPLower + VMTHREAD_STACK_RESERVE;
+			thrd->internalStackBottom = (char *)task->tc_SPLower + VMTHREAD_STACK_MINIMUM;
+		}
 	}
 #endif
 }
@@ -104,6 +108,18 @@ void RunMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame
 	int nativeFlags;
         struct MethodFrame *prev = frame->prev;
 	void (*nativeJAmigaMethod)(JNIEnv *env, struct MethodFrame *frame);
+	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+
+	// C functions and Java methods calling each other fill up the C stack
+	if((char *)&prev < (char *)thrd->internalStackBottom) {
+		void *bottom = thrd->internalStackBottom;
+
+		// making the exception runs its constructor
+		thrd->internalStackBottom = NULL;
+		RaiseException(env, "java/lang/StackOverflowError", NULL);
+		thrd->internalStackBottom = bottom;
+		return;
+	}
 
 	// Check, if we need to synchronize
 	if(method->flags & METHOD_FLAG_SYNCHRONIZED) {

@@ -33,6 +33,7 @@
 #include "gc.h"
 #include "java_lang_reflect_Const.h"
 #include "jnienv.h"
+#include "interpreter.h"
 
 /**
  * Obtains the method object as it is defined in the class rep.
@@ -333,7 +334,7 @@ void JAmiga_java_lang_reflect_Method_getExceptionTypes(JNIEnv *env, struct Metho
  * Method:  invokeNative
  * Type:    (Ljava/lang/Object;[Ljava/lang/Object;Ljava/lang/Class;I)Ljava/lang/Object;
  *
-^ * @param env (JNIEnv *) the environment
+ * @param env (JNIEnv *) the environment
  * @param frame (struct MethodFrame *)
  */
 /* Number of parameters in a method descriptor such as "(I[JLjava/lang/String;)V" */
@@ -352,190 +353,140 @@ static int CountParameters(const char *type) {
     return n;
 }
 
+/* The class that holds a primitive result, and the type of its constructor */
+static jobject BoxResult(JNIEnv *env, char type, jvalue *value) {
+    static const struct { char type; const char *clName, *init; } boxes[] = {
+        { 'I', "java/lang/Integer", "(I)V" },
+        { 'Z', "java/lang/Boolean", "(Z)V" },
+        { 'J', "java/lang/Long", "(J)V" },
+        { 'D', "java/lang/Double", "(D)V" },
+        { 'F', "java/lang/Float", "(F)V" },
+        { 'C', "java/lang/Character", "(C)V" },
+        { 'B', "java/lang/Byte", "(B)V" },
+        { 'S', "java/lang/Short", "(S)V" }
+    };
+    int i;
+
+    for(i = 0; i < sizeof(boxes) / sizeof(boxes[0]); i++) {
+        if(boxes[i].type == type) {
+            jclass clazz = (*env)->FindClass(env, boxes[i].clName);
+            jmethodID init = clazz ? (*env)->GetMethodID(env, clazz, "<init>", boxes[i].init) : NULL;
+
+            return init ? (*env)->NewObjectA(env, clazz, init, value) : NULL;
+        }
+    }
+    return NULL;
+}
+
+/*
+ * As in the JDK, errors of the call itself (receiver, arguments) are thrown
+ * as they are, exceptions of the method in an InvocationTargetException.
+ */
 void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFrame *frame) {
     struct MethodInfo *method = FindMethodInfo(env, (jobject)frame->locals[0], frame);
     jobject obj = (jobject)frame->locals[1];
     jobjectArray arr = (jobjectArray)frame->locals[2];
-    jmethodID methodID;
-    jvalue few[8], *params;
+    jmethodID methodID = (jmethodID)method;
+    jvalue few[8], *params, value;
     int size, paramCount;
     char *type;
     jobject retVal = NULL;
-    jclass retClazz = NULL;
 
-    if(method) {
-        // args may be null for a method without parameters
-        size = arr ? (*env)->GetArrayLength(env, arr) : 0;
-        if(size != CountParameters(method->type)) {
-            jclass iae = (*env)->FindClass(env, "java/lang/IllegalArgumentException");
-            if(iae) (*env)->ThrowNew(env, iae, "wrong number of arguments");
+    if(!method) return;
+
+    if(!(method->flags & METHOD_FLAG_STATIC)) {
+        if(!obj) {
+            RaiseException(env, "java/lang/NullPointerException", NULL);
             return;
         }
-        params = size < 8 ? few : OSAllocMemory(sizeof(jvalue) * (size+1));
-        if(params) {
-            // Copy parameters over:
-            type = method->type;
-            if(*type == '(') type++;
-            paramCount = 0;
-            while(*type && (*type != ')')) {
-		if(*type == 'L') {
-		    while(*type && (*type != ';')) type++;
-		    params[paramCount].l = (*env)->GetObjectArrayElement(env, arr, paramCount);
-		}
-		else if(*type == '[') {
-		    while(*type == '[') type++;
-		    if(*type == 'L') {
-			while(*type && (*type != ';')) type++;
-		    }
-		    params[paramCount].l = (*env)->GetObjectArrayElement(env, arr, paramCount);
-		}
-		else {
-		    if(TransferPrimitive(env, paramCount, arr, params, *type) != JNI_OK) {
-                        if(params != few) OSFreeMemory(params);
-                        return;
-                    }
-		}
+        if(!(*env)->IsInstanceOf(env, obj, method->clazz)) {
+            RaiseException(env, "java/lang/IllegalArgumentException", "object is not an instance of declaring class");
+            return;
+        }
+    }
 
-		paramCount++;
-                type++;
+    // args may be null for a method without parameters
+    size = arr ? (*env)->GetArrayLength(env, arr) : 0;
+    if(size != CountParameters(method->type)) {
+        RaiseException(env, "java/lang/IllegalArgumentException", "wrong number of arguments");
+        return;
+    }
+    params = size < 8 ? few : OSAllocMemory(sizeof(jvalue) * (size+1));
+    if(!params) {
+        RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+        return;
+    }
+
+    // Copy parameters over:
+    type = method->type;
+    if(*type == '(') type++;
+    paramCount = 0;
+    while(*type && (*type != ')')) {
+        if(*type == 'L') {
+            while(*type && (*type != ';')) type++;
+            params[paramCount].l = (*env)->GetObjectArrayElement(env, arr, paramCount);
+        }
+        else if(*type == '[') {
+            while(*type == '[') type++;
+            if(*type == 'L') {
+                while(*type && (*type != ';')) type++;
             }
-
-            // Get return type;
-            type = method->type;
-            while(*type && (*type != ')')) type++;
-            if(*type == ')') type++;
-
-            // call method
-            if(method->flags & METHOD_FLAG_STATIC) {
-                methodID = (jmethodID)method;
-
-                switch(*type) {
-                    case 'L':
-                    case '[':
-                        retVal = (*env)->CallStaticObjectMethodA(env, method->clazz, methodID, params);
-                        break;
-                    case 'V':
-                        (*env)->CallStaticVoidMethodA(env, method->clazz, methodID, params);
-                        retVal = NULL;   /* invoke() gives null for void methods */
-                        break;
-                    case 'Z':
-                        params[0].z = (*env)->CallStaticBooleanMethodA(env, method->clazz, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Boolean");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(Z)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].z);
-                        break;
-                    case 'B':
-                        params[0].b = (*env)->CallStaticByteMethodA(env, method->clazz, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Byte");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(B)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].b);
-                        break;
-                    case 'C':
-                        params[0].c = (*env)->CallStaticCharMethodA(env, method->clazz, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Character");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(C)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].c);
-                        break;
-                    case 'S':
-                        params[0].s = (*env)->CallStaticShortMethodA(env, method->clazz, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Short");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(S)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].s);
-                        break;
-                    case 'I':
-                        params[0].i = (*env)->CallStaticIntMethodA(env, method->clazz, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Integer");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(I)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].i);
-                        break;
-                    case 'J':
-                        params[0].j = (*env)->CallStaticLongMethodA(env, method->clazz, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Long");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(J)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].j);
-                        break;
-                    case 'F':
-                        params[0].f = (*env)->CallStaticFloatMethodA(env, method->clazz, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Float");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(F)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].f);
-                        break;
-                    case 'D':
-                        params[0].d = (*env)->CallStaticDoubleMethodA(env, method->clazz, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Double");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(D)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].d);
-                        break;
-                }
+            params[paramCount].l = (*env)->GetObjectArrayElement(env, arr, paramCount);
+        }
+        else {
+            if(TransferPrimitive(env, paramCount, arr, params, *type) != JNI_OK) {
+                if(params != few) OSFreeMemory(params);
+                if(!(*env)->ExceptionOccurred(env))
+                    RaiseException(env, "java/lang/IllegalArgumentException", "argument type mismatch");
+                return;
             }
-            else {
-                methodID = (jmethodID)method;
-
-                switch(*type) {
-                    case 'L':
-                    case '[':
-                        retVal = (*env)->CallObjectMethodA(env, obj, methodID, params);
-                        break;
-                    case 'V':
-                        (*env)->CallVoidMethodA(env, obj, methodID, params);
-                        retVal = NULL;   /* invoke() gives null for void methods */
-                        break;
-                    case 'Z':
-                        params[0].z = (*env)->CallBooleanMethodA(env, obj, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Boolean");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(Z)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].z);
-                        break;
-                    case 'B':
-                        params[0].b = (*env)->CallByteMethodA(env, obj, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Byte");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(B)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].b);
-                        break;
-                    case 'C':
-                        params[0].c = (*env)->CallCharMethodA(env, obj, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Character");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(C)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].c);
-                        break;
-                    case 'S':
-                        params[0].s = (*env)->CallShortMethodA(env, obj, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Short");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(S)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].s);
-                        break;
-                    case 'I':
-                        params[0].i = (*env)->CallIntMethodA(env, obj, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Integer");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(I)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].i);
-                        break;
-                    case 'J':
-                        params[0].j = (*env)->CallLongMethodA(env, obj, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Long");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(J)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].j);
-                        break;
-                    case 'F':
-                        params[0].f = (*env)->CallFloatMethodA(env, obj, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Float");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(F)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].f);
-                        break;
-                    case 'D':
-                        params[0].d = (*env)->CallDoubleMethodA(env, obj, methodID, params);
-                        retClazz = (*env)->FindClass(env, "java/lang/Double");
-                        methodID = (*env)->GetMethodID(env, retClazz, "<init>", "(D)V");
-                        retVal = (*env)->NewObject(env, retClazz, methodID, params[0].d);
-                        break;
-                }
-            }
-
-            if(params != few) OSFreeMemory(params);
         }
 
-        frame->stack[frame->stackPointer++] = (unsigned long)retVal;
+        paramCount++;
+        type++;
     }
+
+    // Get return type;
+    if(*type == ')') type++;
+
+    // call method
+    if(method->flags & METHOD_FLAG_STATIC) {
+        jclass clazz = method->clazz;
+
+        switch(*type) {
+            case 'L':
+            case '[': retVal = (*env)->CallStaticObjectMethodA(env, clazz, methodID, params); break;
+            case 'V': (*env)->CallStaticVoidMethodA(env, clazz, methodID, params); break;
+            case 'Z': value.z = (*env)->CallStaticBooleanMethodA(env, clazz, methodID, params); break;
+            case 'B': value.b = (*env)->CallStaticByteMethodA(env, clazz, methodID, params); break;
+            case 'C': value.c = (*env)->CallStaticCharMethodA(env, clazz, methodID, params); break;
+            case 'S': value.s = (*env)->CallStaticShortMethodA(env, clazz, methodID, params); break;
+            case 'I': value.i = (*env)->CallStaticIntMethodA(env, clazz, methodID, params); break;
+            case 'J': value.j = (*env)->CallStaticLongMethodA(env, clazz, methodID, params); break;
+            case 'F': value.f = (*env)->CallStaticFloatMethodA(env, clazz, methodID, params); break;
+            case 'D': value.d = (*env)->CallStaticDoubleMethodA(env, clazz, methodID, params); break;
+        }
+    }
+    else {
+        switch(*type) {
+            case 'L':
+            case '[': retVal = (*env)->CallObjectMethodA(env, obj, methodID, params); break;
+            case 'V': (*env)->CallVoidMethodA(env, obj, methodID, params); break;
+            case 'Z': value.z = (*env)->CallBooleanMethodA(env, obj, methodID, params); break;
+            case 'B': value.b = (*env)->CallByteMethodA(env, obj, methodID, params); break;
+            case 'C': value.c = (*env)->CallCharMethodA(env, obj, methodID, params); break;
+            case 'S': value.s = (*env)->CallShortMethodA(env, obj, methodID, params); break;
+            case 'I': value.i = (*env)->CallIntMethodA(env, obj, methodID, params); break;
+            case 'J': value.j = (*env)->CallLongMethodA(env, obj, methodID, params); break;
+            case 'F': value.f = (*env)->CallFloatMethodA(env, obj, methodID, params); break;
+            case 'D': value.d = (*env)->CallDoubleMethodA(env, obj, methodID, params); break;
+        }
+    }
+
+    if(params != few) OSFreeMemory(params);
+    if(WrapTargetException(env, frame)) return;
+
+    // (null for void methods)
+    if(*type != 'L' && *type != '[' && *type != 'V') retVal = BoxResult(env, *type, &value);
+    frame->stack[frame->stackPointer++] = (unsigned long)retVal;
 }
-
-

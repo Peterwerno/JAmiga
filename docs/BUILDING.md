@@ -194,6 +194,10 @@ of `classes.zip` and `swing.zip`.
   interpreter and synchronized native methods go through `RunMethod()`.
   With `JAMIGAPROF=methods` or `natives` all of them do, as the profiler
   counts there. `ci/NativeTest.java` measures and tests this.
+- **C stack:** calls from Java to Java do not use it, C functions that call
+  Java methods (`Method.invoke()`, `<clinit>`) do. `RunMethod()` throws a
+  `StackOverflowError` when less than `VMTHREAD_STACK_MINIMUM` bytes are
+  left; with 64 KB that is after about 100 nested `Method.invoke()`.
 - **Events:** the listener of a window reads messages with
   `WindowMessagePort.waitMsg()`, which makes no objects and merges
   movements of the mouse that pile up. Peers learn from `setEventMask()`
