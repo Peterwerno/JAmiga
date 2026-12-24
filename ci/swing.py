@@ -2561,3 +2561,51 @@ s = s[:a] + """    for (int i = getComponentCount() - 1; i > 0; i--)
     return true;
 """ + s[b:]
 write('javax/swing/JLayeredPane.java', s)
+
+# The first menu opened only after seconds, see de.jamiga.swing.MenuPreparation
+s = read('javax/swing/JMenuBar.java')
+a = s.index('  protected void paintBorder(Graphics g)\n  {\n') + len('  protected void paintBorder(Graphics g)\n  {\n')
+write('javax/swing/JMenuBar.java', s[:a] + '    de.jamiga.swing.MenuPreparation.start(this);\n' + s[a:])
+
+# The names of the usual keys without a search, and only once for each item
+patch('java/awt/event/KeyEvent.java', [
+    ("""  public static String getKeyText(int keyCode)
+  {
+""", """  public static String getKeyText(int keyCode)
+  {
+    if (keyCode >= VK_A && keyCode <= VK_Z || keyCode >= VK_0 && keyCode <= VK_9)
+      return String.valueOf((char) keyCode);
+    return otherKeyText(keyCode);
+  }
+
+  private static String otherKeyText(int keyCode)
+  {
+"""),
+])
+patch('javax/swing/plaf/basic/BasicMenuItemUI.java', [
+    ("""    KeyStroke accel = m.getAccelerator();
+    String accelText = "";
+""", """    KeyStroke accel = m.getAccelerator();
+    if (accel != null && accel == lastAccelerator)
+      return lastAcceleratorText;
+    String accelText = "";
+"""),
+    ("""          accelText += accel.getKeyChar();
+      }
+""", """          accelText += accel.getKeyChar();
+        lastAccelerator = accel;
+        lastAcceleratorText = accelText;
+      }
+"""),
+])
+end_of('javax/swing/plaf/basic/BasicMenuItemUI.java', """
+  /** What getAcceleratorString() returned the last time, and for what */
+  private KeyStroke lastAccelerator;
+  private String lastAcceleratorText;
+""")
+
+# (the popup has the size of the menu already: no need to ask for it again)
+patch('javax/swing/Popup.java', [
+    ("          panel.setLayout(new FlowLayout(0, 0, 0));\n", "          panel.setLayout(new java.awt.BorderLayout());\n"),
+    ("import java.awt.FlowLayout;\n", ""),
+])

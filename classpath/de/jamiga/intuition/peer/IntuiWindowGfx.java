@@ -206,6 +206,14 @@ public class IntuiWindowGfx extends Graphics2D {
         if(r != null) r.end();
     }
 
+    /** Forgets what was collected since beginPaint() returned true */
+    public static void dropPaint(Graphics graphics) {
+        IntuiWindowGfx g = (IntuiWindowGfx)graphics;
+        Recorder r = g.recorder;
+        g.recorder = null;
+        if(r != null) r.drop();
+    }
+
     /** For what must be drawn at once */
     private void flush() {
         if(recorder != null) recorder.flush();
