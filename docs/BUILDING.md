@@ -252,6 +252,9 @@ of `classes.zip` and `swing.zip`.
   too much on a 68020 (key bindings, repaint regions, sizes).
   Needs about 4 MB of fast RAM, better 6. Try it with
   `examples/Adressen.java`.
+  `MenuPreparation` makes, lays out and paints a small hidden menu in short
+  steps after the first window with a menu bar is painted, so that the first
+  real menu does not have to wait for classes, key bindings and the JIT.
 - **Clipboard** (`IntuiClipboard`, `Clip`): text goes to unit 0 of
   clipboard.device as IFF FTXT, everything else stays inside of the
   program. Text fields know right Amiga or Ctrl with X, C, V and A.

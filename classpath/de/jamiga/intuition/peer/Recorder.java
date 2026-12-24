@@ -53,6 +53,11 @@ final class Recorder {
 
     void end() {
         flush();
+        drop();
+    }
+
+    /** The end, without drawing */
+    void drop() {
         IntuiWindowGfx.giveList(list);
         list = null;
     }
