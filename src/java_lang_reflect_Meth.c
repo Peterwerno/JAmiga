@@ -404,6 +404,8 @@ void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFram
             return;
         }
     }
+    else if(!((*(struct ClassInfo **)method->clazz)->status & CLASS_STATUS_INITIALIZED) &&
+            !InitializeClass(env, method->clazz)) return;
 
     // args may be null for a method without parameters
     size = arr ? (*env)->GetArrayLength(env, arr) : 0;

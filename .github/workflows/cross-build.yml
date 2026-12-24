@@ -47,6 +47,7 @@ jobs:
             out/
             src/java
             build/libs/
+            build/BreakRun
       - name: Fail if the build failed
         if: steps.build.outcome == 'failure'
         run: exit 1
@@ -188,6 +189,17 @@ jobs:
             echo "== $run"; grep -v '^ok' nativetest.txt
             grep -q '^ALL OK' nativetest.txt
           done
+      - name: Exceptions in static initializers (ci/InitTest.java)
+        run: |
+          # The same output as with the JDK
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/InitTest.java
+          java -cp jittest InitTest > jdk-init.txt
+          for run in "68020 on" "68020 off" "68000 on" "68020 noinv"; do
+            set -- $run
+            timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ InitTest 2>&1 | grep -v mem_alloc > inittest.txt
+            echo "== $run"; diff jdk-init.txt inittest.txt
+          done
       - name: Garbage collection when memory runs low (ci/GarbageTest.java)
         run: |
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/GarbageTest.java
@@ -235,7 +247,7 @@ jobs:
       - name: Fetch AROS kickstart and disk libraries
         run: ci/fetch-aros-libs.sh /tmp/aros-files
       - name: Boot an emulated A1200 and run the tests
-        run: AROS_FILES=/tmp/aros-files GUI_TIMEOUT=300 ci/gui-test.sh
+        run: AROS_FILES=/tmp/aros-files GUI_TIMEOUT=420 ci/gui-test.sh
       - name: Check results
         run: |
           # The window must have been on screen: read its title from the
@@ -249,6 +261,14 @@ jobs:
           test "$(grep -c '^Sub-Thread' gui-out/threads.txt)" -eq 50
           grep -q '^ALL OK' gui-out/sync.txt
           grep -q '^ALL OK' gui-out/objects.txt
+          grep -q '^first java.lang.ExceptionInInitializerError' gui-out/init.txt
+          grep -q '^second java.lang.NoClassDefFoundError' gui-out/init.txt
+          # Programs that only Ctrl-C ends (5), or System.exit()
+          for r in "loop: rc 5" "calls: rc 5" "fib: rc 5" "catch: rc 5" "sleep: rc 5" "wait: rc 5" "waittime: rc 5" "read: rc 5" "locked: rc 5" "lockedbusy: rc 5" "thread: rc 5" "daemon: rc 0" "exit: rc 3" "hookend: rc 0" "hookwait: rc 5" "hookmain: rc 5" "hookloop: rc 5" "frame: rc 5"; do
+            grep "^$r," gui-out/break.txt || { echo "Ctrl-C test failed: $r"; exit 1; }
+          done
+          if grep '^ERROR: [nh]' gui-out/break-*.txt; then exit 1; fi
+          grep -q '^hook ends' gui-out/break-hookmain.txt
           grep -q '^ALL OK' gui-out/image.txt
           grep -q '^done' gui-out/frame.txt
           grep -Eqi 'AWT World|Please wait' gui-out/ocr.txt

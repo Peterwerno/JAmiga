@@ -12,6 +12,26 @@ java <DH0:in.txt >DH0:out/hello.txt HelloWorld
 java >DH0:out/threads.txt TestThreads
 java >DH0:out/sync.txt -cp DH0:test/ SyncTest threads
 java >DH0:out/objects.txt -cp DH0:test/ ObjectTest threads
+java >DH0:out/init.txt -cp DH0:test/ InitTest threads
+; Ctrl-C, and exit() while other threads are busy (tools/BreakRun.c)
+BreakRun >>DH0:out/break.txt loop DH0:out/ready DH0:out/break-loop.txt 1 java -cp DH0:test/ BreakTest loop DH0:out/ready
+BreakRun >>DH0:out/break.txt calls DH0:out/ready DH0:out/break-calls.txt 1 java -cp DH0:test/ BreakTest calls DH0:out/ready
+BreakRun >>DH0:out/break.txt fib DH0:out/ready DH0:out/break-fib.txt 1 java -cp DH0:test/ BreakTest fib DH0:out/ready
+BreakRun >>DH0:out/break.txt catch DH0:out/ready DH0:out/break-catch.txt 1 java -cp DH0:test/ BreakTest catch DH0:out/ready
+BreakRun >>DH0:out/break.txt sleep DH0:out/ready DH0:out/break-sleep.txt 1 java -cp DH0:test/ BreakTest sleep DH0:out/ready
+BreakRun >>DH0:out/break.txt wait DH0:out/ready DH0:out/break-wait.txt 1 java -cp DH0:test/ BreakTest wait DH0:out/ready
+BreakRun >>DH0:out/break.txt waittime DH0:out/ready DH0:out/break-waittime.txt 1 java -cp DH0:test/ BreakTest waittime DH0:out/ready
+BreakRun >>DH0:out/break.txt read DH0:out/ready DH0:out/break-read.txt 1c java -cp DH0:test/ BreakTest read DH0:out/ready
+BreakRun >>DH0:out/break.txt locked DH0:out/ready DH0:out/break-locked.txt 1 java -cp DH0:test/ BreakTest locked DH0:out/ready
+BreakRun >>DH0:out/break.txt lockedbusy DH0:out/ready DH0:out/break-lockedbusy.txt 1 java -cp DH0:test/ BreakTest lockedbusy DH0:out/ready
+BreakRun >>DH0:out/break.txt thread DH0:out/ready DH0:out/break-thread.txt 1 java -cp DH0:test/ BreakTest thread DH0:out/ready
+BreakRun >>DH0:out/break.txt daemon DH0:out/ready DH0:out/break-daemon.txt 0 java -cp DH0:test/ BreakTest daemon DH0:out/ready
+BreakRun >>DH0:out/break.txt exit DH0:out/ready DH0:out/break-exit.txt 0 java -cp DH0:test/ BreakTest exit DH0:out/ready
+BreakRun >>DH0:out/break.txt hookend DH0:out/ready DH0:out/break-hookend.txt 0 java -cp DH0:test/ BreakTest hookend DH0:out/ready
+BreakRun >>DH0:out/break.txt hookwait DH0:out/ready DH0:out/break-hookwait.txt 1 java -cp DH0:test/ BreakTest hookwait DH0:out/ready
+BreakRun >>DH0:out/break.txt hookmain DH0:out/ready DH0:out/break-hookmain.txt 1 java -cp DH0:test/ BreakTest hookmain DH0:out/ready
+BreakRun >>DH0:out/break.txt hookloop DH0:out/ready DH0:out/break-hookloop.txt 2 java -cp DH0:test/ BreakTest hookloop DH0:out/ready
+BreakRun >>DH0:out/break.txt frame 10 DH0:out/break-frame.txt 1 java TestFrame
 java >DH0:out/image.txt -cp DH0:test/ ImageTest DH0:bilder/
 java >DH0:out/frame.txt TestFrame
 C:Avail >DH0:out/avail.txt

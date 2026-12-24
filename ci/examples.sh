@@ -47,7 +47,7 @@ done
 # The example programs (Java 1.4, against JAmiga's class library)
 TMP=$(mktemp -d)
 # The AWT programs only when classes.zip was built with WITH_AWT=1
-SRC="$ROOT/ci/SyncTest.java $ROOT/ci/ObjectTest.java $ROOT/ci/NativeTest.java"
+SRC="$ROOT/ci/SyncTest.java $ROOT/ci/ObjectTest.java $ROOT/ci/NativeTest.java $ROOT/ci/InitTest.java $ROOT/ci/BreakTest.java"
 HAVE_AWT=$(python3 -c "import sys, zipfile; print(int('java/awt/Frame.class' in zipfile.ZipFile(sys.argv[1]).namelist()))" "$ROOT/classes.zip")
 # Swing has a ZIP of its own
 BOOT=$ROOT/classes.zip

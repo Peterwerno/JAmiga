@@ -140,6 +140,8 @@ struct Fixup {
 	int target;   /* byte code pc of the branch target */
 	int abs;      /* nonzero: store the target's offset in the code block
 	                 (jump table) instead of a displacement */
+	int exit;     /* backwards: position of the exit to the interpreter at
+	                 target, else 0 */
 };
 
 struct Emit {
@@ -891,6 +893,7 @@ static void AddFixup(struct Emit *e, int target, int abs) {
 	e->fix[e->nfix].pos = e->pos;
 	e->fix[e->nfix].target = target;
 	e->fix[e->nfix].abs = abs;
+	e->fix[e->nfix].exit = 0;
 	e->nfix++;
 	w16(e, 0);
 }
@@ -1085,6 +1088,8 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 	if(stats) {
 		stats->nativeOps = stats->exitOps = 0;
 		stats->directEntry = stats->returnPc = -1;
+		stats->loopCount = 0;
+		stats->loops = NULL;
 	}
 	if(codeLength <= 0 || codeLength > 0x7FFF) return -1;
 	if(outMax > JIT_MAXCODE) outMax = JIT_MAXCODE;
@@ -1953,6 +1958,21 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 	}
 	if(!e->err) WriteStubs(e);
 
+	/* Exits for the loops, see struct JitLoop. The operand stack is in
+	   memory at the target of a branch. */
+	for(i = 0; i < e->nfix && !e->err; i++) {
+		unsigned short t = entry[e->fix[i].target];
+		if(t == JIT_NOENTRY || t > e->fix[i].pos) continue;
+		for(n = 0; n < i; n++)
+			if(e->fix[n].exit && e->fix[n].target == e->fix[i].target) break;
+		if(n < i)
+			e->fix[i].exit = e->fix[n].exit;
+		else {
+			e->fix[i].exit = e->pos;
+			EmitExit(e, e->fix[i].target);
+		}
+	}
+
 	if(e->err || e->pos > 0x7FFF) goto done;
 
 	/* resolve branches */
@@ -1964,6 +1984,18 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 		if(d < -32768 || d > 32767) goto done;
 		out[e->fix[i].pos] = (unsigned char)((d >> 8) & 0xFF);
 		out[e->fix[i].pos + 1] = (unsigned char)(d & 0xFF);
+	}
+	if(stats) {
+		/* (shorter than the fixups it is written over) */
+		struct JitLoop *loops = (struct JitLoop *)e->fix;
+		for(i = n = 0; i < e->nfix; i++) {
+			struct Fixup f = e->fix[i];
+			if(!f.exit) continue;
+			loops[n].pos = (unsigned short)f.pos;
+			loops[n++].other = (unsigned short)(f.abs ? f.exit : f.exit - f.pos);
+		}
+		stats->loopCount = n;
+		stats->loops = loops;
 	}
 
 	/* Mark entries where native code would end after less than 3 byte codes:

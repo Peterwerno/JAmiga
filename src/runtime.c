@@ -218,7 +218,6 @@ JA_DEBUGTRACE("runtime.exception.1\n");
  * @param obj (HEAPHANDLE) the object that the method should be found in
  * @return the method to execute (struct MethodInfo *)
  */
-extern int debug;
 struct MethodInfo *FindVirtualMethod(JNIEnv *env, struct MethodInfo *nameAndType, HEAPHANDLE obj) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)GetHeapAddress(*vm, obj);

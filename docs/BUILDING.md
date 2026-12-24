@@ -195,6 +195,20 @@ of `classes.zip` and `swing.zip`.
   `src/jit68k.c` handle the first two cases. `ObjectTest memory` counts the
   objects that fit into the free memory, `SyncTest threads` tests the locks
   (FS-UAE only).
+- **Ctrl-C:** a small process looks five times per second whether the Shell's
+  process got a CTRL-C (`src/ctrlc.c`). Running code never tests for it.
+  Instead, `JaOpenLoops` changes the running code: the interpreter calls
+  `JaPoll` before every byte code, and in all native code the branches
+  backwards are exchanged for exits to the interpreter (`struct JitLoop` in
+  `src/jitemit.h`), so an endless loop costs nothing until it is stopped.
+  The same ends threads that are busy when the VM ends. Shutdown hooks run
+  (a second Ctrl-C does not wait for them); the return code is 5.
+  `ci/BreakTest.java`, started by `tools/BreakRun.c`, tests it in FS-UAE;
+  `ci/jit-test.py` tests the exchanged branches.
+- **Static initializers:** an exception in `static { ... }` gives an
+  `ExceptionInInitializerError`, every later use of the class a
+  `NoClassDefFoundError`. `ci/InitTest.java` must print the same as with
+  the JDK.
 - **Native methods:** once a native method has got its C function,
   translated code calls it through `JitNativeStub` (JAmiga's own
   convention) or `JitJniStub` (JNI) in `src/jit68k.c`, which build the frame

@@ -35,6 +35,8 @@
 #include "gc.h"
 #include "jnienv.h"
 
+static struct ReflectMember fieldMembers = { "java/lang/reflect/Field", "declaringClass" };
+
 /**
  * This method tries to find a field in a class and returns the appropriate
  * FieldInfo structure
@@ -44,13 +46,27 @@
  * @return the field structure (struct FieldInfo *)
  */
 struct FieldInfo *FindFieldInfo(JNIEnv *env, jobject fieldObj, struct MethodFrame *frame) {
-    static struct ReflectMember members = { "java/lang/reflect/Field", "declaringClass" };
     int slot;
-    struct ClassInfo *clInfo = FindReflected(env, fieldObj, &members, &slot, frame);
+    struct ClassInfo *clInfo = FindReflected(env, fieldObj, &fieldMembers, &slot, frame);
 
     if(!clInfo) return NULL;
     // static fields have negative slots
     return slot < 0 ? &clInfo->classVars[-slot-1] : &clInfo->instanceVars[slot];
+}
+
+/**
+ * Like FindFieldInfo, for reading or writing the field: a static one needs its
+ * class to be initialized.
+ */
+static struct FieldInfo *FindUsableField(JNIEnv *env, jobject fieldObj, struct MethodFrame *frame) {
+    struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+
+    if(field && (field->flags & FIELD_FLAG_STATIC)) {
+        jclass clazz = (jclass)(*env)->GetObjectField(env, fieldObj, fieldMembers.classID);
+
+        if(!((*((struct ClassInfo **)clazz))->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return NULL;
+    }
+    return field;
 }
 
 /**
@@ -153,7 +169,7 @@ void JAmiga_java_lang_reflect_Field_get(JNIEnv *env, struct MethodFrame *frame) 
     JavaVM *vm = (*env)->reserved0;
     jobject fieldObj = (jobject)frame->locals[0];
     jobject obj = (jobject)frame->locals[1];
-    struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+    struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
     struct ObjectInfo *objInf;
     unsigned long *ptr;
 
@@ -186,7 +202,7 @@ void JAmiga_java_lang_reflect_Field_getBoolean(JNIEnv *env, struct MethodFrame *
 	JavaVM *vm = (*env)->reserved0;
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long *ptr;
 
@@ -219,7 +235,7 @@ void JAmiga_java_lang_reflect_Field_getByte(JNIEnv *env, struct MethodFrame *fra
 	JavaVM *vm = (*env)->reserved0;
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long *ptr;
 
@@ -252,7 +268,7 @@ void JAmiga_java_lang_reflect_Field_getChar(JNIEnv *env, struct MethodFrame *fra
 	JavaVM *vm = (*env)->reserved0;
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long *ptr;
 
@@ -285,7 +301,7 @@ void JAmiga_java_lang_reflect_Field_getShort(JNIEnv *env, struct MethodFrame *fr
 	JavaVM *vm = (*env)->reserved0;
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long *ptr;
 
@@ -318,7 +334,7 @@ void JAmiga_java_lang_reflect_Field_getInt(JNIEnv *env, struct MethodFrame *fram
 	JavaVM *vm = (*env)->reserved0;
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long *ptr;
 
@@ -351,7 +367,7 @@ void JAmiga_java_lang_reflect_Field_getLong(JNIEnv *env, struct MethodFrame *fra
 	JavaVM *vm = (*env)->reserved0;
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long long *ptr;
 
@@ -385,7 +401,7 @@ void JAmiga_java_lang_reflect_Field_getFloat(JNIEnv *env, struct MethodFrame *fr
 	JavaVM *vm = (*env)->reserved0;
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long *ptr;
 
@@ -418,7 +434,7 @@ void JAmiga_java_lang_reflect_Field_getDouble(JNIEnv *env, struct MethodFrame *f
 	JavaVM *vm = (*env)->reserved0;
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	double *ptr;
 
@@ -453,7 +469,7 @@ void JAmiga_java_lang_reflect_Field_set(JNIEnv *env, struct MethodFrame *frame) 
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
 	jobject value = (jobject)frame->locals[2];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long *ptr;
 
@@ -487,7 +503,7 @@ void JAmiga_java_lang_reflect_Field_setBoolean(JNIEnv *env, struct MethodFrame *
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
 	jboolean value = (jboolean)frame->locals[2];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long *ptr;
 
@@ -521,7 +537,7 @@ void JAmiga_java_lang_reflect_Field_setByte(JNIEnv *env, struct MethodFrame *fra
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
 	jbyte value = (jbyte)frame->locals[2];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long *ptr;
 
@@ -555,7 +571,7 @@ void JAmiga_java_lang_reflect_Field_setChar(JNIEnv *env, struct MethodFrame *fra
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
 	jchar value = (jchar)frame->locals[2];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long *ptr;
 
@@ -589,7 +605,7 @@ void JAmiga_java_lang_reflect_Field_setShort(JNIEnv *env, struct MethodFrame *fr
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
 	jshort value = (jshort)frame->locals[2];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long *ptr;
 
@@ -623,7 +639,7 @@ void JAmiga_java_lang_reflect_Field_setInt(JNIEnv *env, struct MethodFrame *fram
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
 	jint value = (jint)frame->locals[2];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long *ptr;
 
@@ -657,7 +673,7 @@ void JAmiga_java_lang_reflect_Field_setLong(JNIEnv *env, struct MethodFrame *fra
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
 	unsigned long long value = ((unsigned long long *)&frame->locals[2])[0];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	unsigned long long *ptr;
 
@@ -691,7 +707,7 @@ void JAmiga_java_lang_reflect_Field_setFloat(JNIEnv *env, struct MethodFrame *fr
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
 	float value = ((float *)&frame->locals[2])[0];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	float	*ptr;
 
@@ -725,7 +741,7 @@ void JAmiga_java_lang_reflect_Field_setDouble(JNIEnv *env, struct MethodFrame *f
 	jobject fieldObj = (jobject)frame->locals[0];
 	jobject obj = (jobject)frame->locals[1];
 	double value = ((double *)&frame->locals[2])[0];
-	struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
 	struct ObjectInfo *objInf;
 	double *ptr;
 

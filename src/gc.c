@@ -42,6 +42,7 @@
 #include "jnienv.h"
 #include "runtime.h"
 #include "vmprof.h"
+#include "ctrlc.h"
 
 /**
  * This method tries to initialize the Java Heap by requesting a certain
@@ -697,7 +698,6 @@ void *GetHeapAddress(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
  * @param address (HEAPHANDLE) pointer to the heapentry structure
  * @return the actual pointer under which it was locked.
  */
-extern int debug;
 void *LockHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
 	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)vm->reserved0;
 	struct JavaHeapEntry *entry = (struct JavaHeapEntry *)address;
@@ -1269,9 +1269,9 @@ void WaitForAllTasks(struct JNIInvokeInterface *vm) {
     struct JavaHeapDescriptor *heap = vm->reserved0;
     struct Task *current = FindTask(NULL);
     struct VMThread *thrd;
-    int i, ticks = 0;
+    int i, count, last = 0, ticks = 0, busy = 0;
 
-    while(CountAllTasks(vm) > 1) {
+    while((count = CountAllTasks(vm)) > 1) {
         Delay(5);
         // A thread that was busy when StopAllTasks() signalled it clears
         // CTRL-E before its next wait, so repeat the signal every second
@@ -1279,6 +1279,13 @@ void WaitForAllTasks(struct JNIInvokeInterface *vm) {
         // do not end by themselves: their next wait does it, see JaEndThread()
         ticks++;
         if(ticks == 3) jamigaStopping = 1;
+        // Those that never wait are ended in their loop, if nothing has
+        // happened for a second. What an ended thread or main has locked
+        // is free for the others
+        busy = (count == last) ? busy + 1 : 0;
+        last = count;
+        if(busy >= 10 && busy % 5 == 0) JaEndBusyThreads((JavaVM *)&vm->reserved1);
+        if(ticks > 3 && ticks % 5 == 0) JaFreeLocks((JavaVM *)&vm->reserved1, 1);
         if(ticks % 10 == 0 || ticks == 3) {
             JAmigaLock(&(heap->lock));
             for(i=0; i<heap->entryCount; i++) {
@@ -1335,8 +1342,9 @@ void WaitForUserThreads(JNIEnv *env) {
         for(i=0; i<n && !busy; i++)
             if(!(*env)->GetBooleanField(env, threads[i], daemonField)) busy = 1;
         (*env)->ExceptionClear(env);
+        // System.exit() in another thread (which may have been the last one)
+        JaCheckExitRequest();
         if(!busy) return;
-        JaCheckExitRequest();   // System.exit() in another thread
         Delay(10);
     }
 }
@@ -1397,7 +1405,6 @@ void DeallocateEnvironment(JNIEnv *env) {
     ReleaseHeapMem(*vm, (HEAPHANDLE)env);
 }
 
-extern int debug;
 static int HasFinalizer(JNIEnv *env, jclass clazz);
 
 /**

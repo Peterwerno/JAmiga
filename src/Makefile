@@ -34,7 +34,7 @@ LFLAGS = -noixemul -s
 # libauto opens libraries automatically on OS4; on 68k libnix does that
 LIBS = -lauto -lm
 
-java: main.o jni.o gc.o locking.o monitor.o jnienv.o bufread.o class.o fileio.o zipfile.o jconv.o runtime.o interpreter.o jitemit.o jit68k.o vmprof.o mnemonics.o libs.o reflectlib
+java: main.o jni.o gc.o locking.o monitor.o ctrlc.o jnienv.o bufread.o class.o fileio.o zipfile.o jconv.o runtime.o interpreter.o jitemit.o jit68k.o vmprof.o mnemonics.o libs.o reflectlib
 	gcc -g -o $@ $(LFLAGS) *.o $(LIBS)
 
 main.o: main.c
@@ -51,6 +51,9 @@ locking.o: locking.c locking.h
 
 monitor.o: monitor.c monitor.h locking.h fastsem.h
 	gcc $(CFLAGS) -o $@ monitor.c
+
+ctrlc.o: ctrlc.c ctrlc.h jit.h monitor.h
+	gcc $(CFLAGS) -o $@ ctrlc.c
 
 jnienv.o: jnienv.c jnienv.h
 	gcc $(CFLAGS) -o $@ jnienv.c

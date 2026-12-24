@@ -258,6 +258,11 @@ void JAmiga_java_lang_reflect_Constructor_constructNative(JNIEnv *env, struct Me
 
 	// Create a new object
 	retVal = (*env)->AllocObject(env, clazz);
+	if(!retVal) {
+		// (a pending exception: from the initializer of the class)
+		if(!(*env)->ExceptionOccurred(env)) RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return;
+	}
 
 	// Obtain method typedef:
 	clInfo = FindReflected(env, ownObj, &constructors, &slot, frame);

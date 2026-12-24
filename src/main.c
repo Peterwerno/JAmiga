@@ -12,6 +12,8 @@
 #include "class.h"
 #include "gc.h"
 #include "zipfile.h"
+#include "ctrlc.h"
+#include "monitor.h"
 
 char *version = "JAMIGA V" JAMIGA_VERSION_NUMBER " (C) 2003-2026 P.Werno";
 
@@ -63,7 +65,6 @@ static int JarMainClass(const char *jarName, char *mainClass, int size) {
     return found;
 }
 
-extern int debug;
 extern struct Task *jamigaMainTask;   /* java_lang_VMRuntime.c */
 extern JNIEnv *jamigaMainEnv;
 
@@ -105,6 +106,22 @@ static int CheckSystem(void) {
     }
 #endif
     return 1;
+}
+
+/*
+ * main() has returned: Thread.join() and isAlive() of the main thread must
+ * know it. (The process stays, it ends the VM.)
+ */
+static void EndMainThread(JNIEnv *env) {
+    jobject thread = (jobject)((struct VMThread *)(*env)->reserved1)->javaThread;
+    jfieldID field = (*env)->GetFieldID(env, (*env)->GetObjectClass(env, thread), "vmThread", "Ljava/lang/VMThread;");
+    jobject vmThread = field ? (*env)->GetObjectField(env, thread, field) : NULL;
+
+    if(!vmThread) return;
+    (*env)->MonitorEnter(env, vmThread);
+    (*env)->SetObjectField(env, thread, field, NULL);
+    ObjectNotify(env, (HEAPHANDLE)vmThread, 1);
+    (*env)->MonitorExit(env, vmThread);
 }
 
 int main(int argc, char *argv[]) {
@@ -213,6 +230,7 @@ runClass:
             }
             jamigaMainTask = FindTask(NULL);
             jamigaMainEnv = env;
+            JaStartWatcher(env);
 
             clazz = (*env)->FindClass(env, "java/lang/String");
             if(!clazz) {
@@ -257,7 +275,7 @@ runClass:
             }
 
             // Run method
-            if(showDebug) debug = 1;
+            if(showDebug) debug |= DEBUG_TRACE;
             (*env)->CallStaticVoidMethod(env, clazz, method, args);
 
             // Check for Exception
@@ -288,8 +306,15 @@ runClass:
             }
 
             // When finished, wait for all non-daemon threads to finish
+            EndMainThread(env);
             WaitForUserThreads(env);
-            debug = 0;
+            // Shutdown hooks (System.exit() runs them itself)
+            if(JaHasShutdownHooks(env)) {
+                clazz = (*env)->FindClass(env, "java/lang/System");
+                method = clazz ? (*env)->GetStaticMethodID(env, clazz, "exit", "(I)V") : 0;
+                if(method) (*env)->CallStaticVoidMethod(env, clazz, method, 0);
+            }
+            debug &= ~DEBUG_TRACE;
 
             (*vm)->DestroyJavaVM(vm);
             break;

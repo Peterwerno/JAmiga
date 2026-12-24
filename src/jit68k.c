@@ -49,6 +49,7 @@
 #include "vmprof.h"
 #include "java_lang_VMSystem.h"
 #include "java_lang_VMThread.h"
+#include "ctrlc.h"
 
 /* Offsets in the generated code and the stubs below (JIT_... in jitemit.h).
    A wrong one stops the compiler here. */
@@ -113,7 +114,6 @@ JIT_CHECK(ExecForbid, offsetof(struct ExecBase, TDNestCnt) == JIT_EXEC_FORBID);
 JIT_CHECK(ExecResched, offsetof(struct ExecBase, AttnResched) == JIT_EXEC_RESCHED);
 
 extern struct ExecBase *SysBase;
-extern int debug;
 
 int jitEnabled = 0;
 int jitThreshold = JIT_THRESHOLD;
@@ -121,6 +121,15 @@ static int jitVerbose = 0;
 
 static struct JitTarget jitTarget;
 static struct SignalSemaphore jitSem;
+/* The branches backwards of a translated method, for JitOpenLoops() */
+struct JitLoops {
+	struct JitLoops *next;
+	unsigned char *code;
+	long count;
+	struct JitLoop loops[1];
+};
+static struct JitLoops *jitLoops = NULL;
+static int jitLoopsOpen = 0;
 static JNIEnv *jitEnv;			// of the thread that translates a method
 long jitCacheUsed = 0;
 static long jitCacheMax = 0;		// 0: depends on the free memory, see JitInit()
@@ -901,6 +910,10 @@ long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 	int index = (ip[1] << 8) | ip[2];
 	char here;
 
+	if(debug & DEBUG_POLL) {	// recursion without a loop, see ctrlc.h
+		frame->pc = pc;
+		JaPoll(env);
+	}
 	if(thrd->jitDepth >= JIT_MAXDEPTH || &here < thrd->nativeStackLimit) {
 		frame->pc = pc;			// let the interpreter make the call
 		return -1;
@@ -1367,10 +1380,11 @@ void JitCompile(void *env, struct MethodInfo *method) {
 	unsigned char *buf, *code;
 	unsigned short *entry;
 	struct JitStats stats;
+	struct JitLoops *loops;
 	int est, scr, size, i, enter, isStatic = method->flags & METHOD_FLAG_STATIC;
 
 	ObtainSemaphore(&jitSem);
-	if(method->jitState != 0) {
+	if(method->jitState != 0 || jitLoopsOpen) {
 		ReleaseSemaphore(&jitSem);
 		return;
 	}
@@ -1414,6 +1428,20 @@ void JitCompile(void *env, struct MethodInfo *method) {
 	code = NULL;
 	if(size > 0 && enter > 0 && jitCacheUsed + size + method->codeLength * 2 <= jitCacheMax)
 		code = OSAllocMemory(size);
+	if(code && stats.loopCount > 0) {
+		loops = OSAllocMemory(sizeof(struct JitLoops) + (stats.loopCount - 1) * sizeof(struct JitLoop));
+		if(loops) {
+			loops->code = code;
+			loops->count = stats.loopCount;
+			for(i = 0; i < stats.loopCount; i++) loops->loops[i] = stats.loops[i];
+			loops->next = jitLoops;
+			jitLoops = loops;
+		}
+		else {
+			OSFreeMemory(code);
+			code = NULL;
+		}
+	}
 
 	if(code) {
 		CopyMem(buf, code, size);
@@ -1429,7 +1457,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 			if(method->code[0] == 0xB1 && jitTarget.argSlots == 1 && !jitTarget.syncStub)
 				method->jitDirect = JitEmptyStub;
 		}
-		if(debug || jitVerbose) {
+		if((debug & DEBUG_TRACE) || jitVerbose) {
 			Printf("JIT: %s%s: %ld bytes byte code -> %ld bytes, %ld native, %ld exits, cache %ld\n",
 			       method->name, method->type, (long)method->codeLength, (long)size,
 			       (long)stats.nativeOps, (long)stats.exitOps, (long)jitCacheUsed);
@@ -1439,6 +1467,30 @@ void JitCompile(void *env, struct MethodInfo *method) {
 		OSFreeMemory(entry);
 
 	FreeVec(buf);
+	ReleaseSemaphore(&jitSem);
+}
+
+/*
+ * Exchanges the branches backwards of all native code, see struct JitLoop
+ */
+void JitOpenLoops(int open) {
+	struct JitLoops *l;
+	unsigned short *p, word;
+	long i;
+
+	if(!jitEnabled) return;
+	ObtainSemaphore(&jitSem);
+	if(open != jitLoopsOpen) {
+		jitLoopsOpen = open;
+		for(l = jitLoops; l; l = l->next)
+			for(i = 0; i < l->count; i++) {
+				p = (unsigned short *)(l->code + l->loops[i].pos);
+				word = *p;
+				*p = l->loops[i].other;
+				l->loops[i].other = word;
+			}
+		if(SysBase->LibNode.lib_Version >= 37) CacheClearU();
+	}
 	ReleaseSemaphore(&jitSem);
 }
 

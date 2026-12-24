@@ -41,6 +41,7 @@
 #include "monitor.h"
 #include "gc.h"
 #include "jnienv.h"
+#include "ctrlc.h"
 
 jobject nextThread = NULL;
 JavaVM *nextThreadVM = NULL;
@@ -183,10 +184,11 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
     nextThreadVM = vm;
 #if JA_TARGETOS == JA_MORPHOS
     proc = CreateNewProcTags(NP_Entry, startThread, NP_CodeType, CODETYPE_PPC, NP_StackSize, NATIVESTACKSIZE, TAG_END);
-    JAmigaWait(&(jhd->lock));
+    if(proc) JAmigaWaitNotify(&(jhd->lock));
 #elif (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
     proc = CreateNewProcTags(NP_Entry, startThread, NP_StackSize, NATIVESTACKSIZE, NP_Name, procName, TAG_END);
-    JAmigaWait(&(jhd->lock));
+    // (not interruptible: the new process still needs nextThread)
+    if(proc) JAmigaWaitNotify(&(jhd->lock));
 #else
     clazz = (*env)->FindClass(env, "java/lang/VMThread");
     methodID = (*env)->GetMethodID(env, clazz, "run", "()V");
@@ -197,6 +199,10 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
     nextThreadVM = NULL;
 
     JAmigaUnlock(&(jhd->lock));
+
+#if (JA_TARGETOS == JA_MORPHOS) || (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
+    if(!proc) (*env)->ThrowNew(env, (*env)->FindClass(env, "java/lang/OutOfMemoryError"), "unable to create a process");
+#endif
 }
 
 /**
@@ -415,7 +421,13 @@ void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
             req->tr_time.tv_micro = (ULONG)(ms % 1000L) * 1000 + ns / 1000;
             if(!req->tr_time.tv_secs && !req->tr_time.tv_micro) req->tr_time.tv_micro = 1;
             SendIO((struct IORequest *)req);
-            sig = Wait((1L << port->mp_SigBit) | SIGBREAKF_CTRL_E) & SIGBREAKF_CTRL_E;
+            for(;;) {
+                sig = Wait((1L << port->mp_SigBit) | SIGBREAKF_CTRL_E);
+                // Main is also woken by a CTRL-C and by System.exit() in
+                // another thread; with shutdown hooks it goes on sleeping
+                if(sig != SIGBREAKF_CTRL_E || JaMainInterrupted() || JaExitDue()) break;
+            }
+            sig &= SIGBREAKF_CTRL_E;
             if(!CheckIO((struct IORequest *)req)) AbortIO((struct IORequest *)req);
             WaitIO((struct IORequest *)req);
             CloseDevice((struct IORequest *)req);
@@ -426,8 +438,8 @@ void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
     }
     if(sig) {
         SetSignal(0L, SIGBREAKF_CTRL_E);
+        JaCheckExitRequest();   // main: CTRL-C, System.exit() in another thread
         if(thrd) thrd->interrupted = JNI_FALSE;
-        JaCheckExitRequest();   // main: System.exit() in another thread
         JaEndThread(env);
         excCl = (*env)->FindClass(env, "java/lang/InterruptedException");
         if(excCl) (*env)->ThrowNew(env, excCl, "sleep interrupted");

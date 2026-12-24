@@ -34,6 +34,7 @@
 #include "jni.h"
 #include "class.h"
 #include "java_lang_VMSystem.h"
+#include "interpreter.h"
 #include "vmprof.h"
 #include "bufread.h"
 #include "gc.h"
@@ -713,13 +714,55 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
     return (jclass)h;
 }
 
+/*
+ * Replaces the pending exception of a static initializer by an
+ * ExceptionInInitializerError with that exception as its cause. Errors stay
+ * what they are.
+ */
+static void WrapInitializerException(JNIEnv *env) {
+	jthrowable cause = (*env)->ExceptionOccurred(env);
+	jclass clazz;
+	jmethodID init;
+	jvalue arg;
+	jobject wrapped = NULL;
+
+	(*env)->ExceptionClear(env);
+	clazz = (*env)->FindClass(env, "java/lang/Error");
+	if(!clazz || !(*env)->IsInstanceOf(env, cause, clazz)) {
+		clazz = (*env)->FindClass(env, "java/lang/ExceptionInInitializerError");
+		init = clazz ? (*env)->GetMethodID(env, clazz, "<init>", "(Ljava/lang/Throwable;)V") : NULL;
+		arg.l = cause;
+		if(init) wrapped = (*env)->NewObjectA(env, clazz, init, &arg);
+	}
+	// (another one now: no memory or no stack for the wrapper)
+	if(!(*env)->ExceptionOccurred(env)) (*env)->Throw(env, wrapped ? wrapped : cause);
+}
+
+/* The end of an initialization: wakes the threads that wait for it */
+static void InitializerDone(JNIEnv *env, HEAPHANDLE clHdl, int status) {
+	struct ClassInfo *clazz = *(struct ClassInfo **)clHdl;
+
+	ObjectLock(env, clHdl);
+	Forbid();
+	clazz->status = (clazz->status & ~CLASS_STATUS_ININITIALIZER) | status;
+	Permit();
+	clazz->initializerTask = NULL;
+	ObjectNotify(env, clHdl, 1);
+	ObjectUnlock(env, clHdl);
+}
+
 /**
  * This method initializes a class (i.e. a class object for a class)
  *
+ * If the static initializer ends with an exception, the class cannot be
+ * used: this call throws an ExceptionInInitializerError (or the Error itself),
+ * every later one a NoClassDefFoundError.
+ *
  * @param env (JNIEnv *) the environment
  * @param clazz (struct ClassInfo *) the class that should be initialized
+ * @return 1, or 0 with an exception
  */
-void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
+int InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
 	struct ClassInfo *clazz = (struct ClassInfo *)GetHeapAddress(*vm, clHdl);
@@ -729,7 +772,7 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 	struct MethodFrame *oldFrame;
 	char *oldFloor;
         struct Task *myTask = FindTask(NULL);
-	int i;
+	int i, ok = 1;
 
         // Obtain lock on the class object
         ObjectLock(env, clHdl);
@@ -737,7 +780,7 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
         // If class is already in the initializatio by THIS thread, exit!
         if((clazz->status & CLASS_STATUS_ININITIALIZER) && (clazz->initializerTask == myTask)) {
             ObjectUnlock(env, clHdl);
-            return;
+            return 1;
         }
 
         // Otherwise, wait for other task to finish!
@@ -749,8 +792,21 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 	// First check, if class is already initialized
 	if(clazz->status & CLASS_STATUS_INITIALIZED) {
             ObjectUnlock(env, clHdl);
-            return;
+            return 1;
         }
+	if(clazz->status & CLASS_STATUS_FAILED) {
+		char msg[200];
+		int len;
+
+		ObjectUnlock(env, clHdl);
+		strcpy(msg, "Could not initialize class ");
+		len = strlen(msg);
+		for(i = 0; clazz->className[i] && len < (int)sizeof(msg) - 1; i++)
+			msg[len++] = (clazz->className[i] == '/') ? '.' : clazz->className[i];
+		msg[len] = 0;
+		RaiseException(env, "java/lang/NoClassDefFoundError", msg);
+		return 0;
+	}
         Forbid();
 	clazz->status |= CLASS_STATUS_ININITIALIZER;
         Permit();
@@ -763,7 +819,10 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 	// Now check, if superclasses need to be initialized:
 	if(clazz->superClass) {
 		superClass = (struct ClassInfo *)GetHeapAddress(*vm, clazz->superClass);
-		if(!(superClass->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clazz->superClass);
+		if(!(superClass->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, clazz->superClass)) {
+			InitializerDone(env, clHdl, CLASS_STATUS_FAILED);
+			return 0;
+		}
 	}
 
 	// Initialize class variables
@@ -799,7 +858,10 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 	for(i=0; i<clazz->methodCount; i++) {
 		if((clazz->methods[i].flags & METHOD_FLAG_STATIC) && !strcmp(clazz->methods[i].name, "<clinit>") && !strcmp(clazz->methods[i].type, "()V")) {
 			clInitMethod = (jmethodID)&clazz->methods[i];
+			// (an exception that is already pending would keep the
+			// initializer from running)
 			safeExc = (*env)->ExceptionOccurred(env);
+			if(safeExc) (*env)->ExceptionClear(env);
 			oldFrame = thrd->currentFrame;
 			oldFloor = thrd->frameFloor;
 			if(oldFrame) thrd->frameFloor = oldFrame->end;
@@ -809,28 +871,19 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 		            (*env)->CallStaticVoidMethodA(env, (jclass)clHdl, clInitMethod, NULL);
 		            if(vmProfNatives) VmProfNativeDone((struct MethodInfo *)clInitMethod, (char *)clazz->className, profStart);
 		        }
-			if(!safeExc && (*env)->ExceptionOccurred(env)) {
-				struct ClassInfo *excCls = GetHeapAddress(*vm, (*env)->GetObjectClass(env, (*env)->ExceptionOccurred(env)));
-				Printf("JAmiga: %s in static initializer of %s\n", excCls ? (char *)excCls->className : "exception", clazz->className);
-			}
-			if(!safeExc)
-				(*env)->ExceptionClear(env);
-			else
-				(*env)->Throw(env, safeExc);
-
 			thrd->currentFrame = oldFrame;
 			thrd->frameFloor = oldFloor;
+			if((*env)->ExceptionOccurred(env)) {
+				ok = 0;
+				WrapInitializerException(env);
+			}
+			if(safeExc) (*env)->Throw(env, safeExc);
 			break;
 		}
 	}
 
-        ObjectLock(env, clHdl);
-        Forbid();
-        clazz->status = (clazz->status & ~CLASS_STATUS_ININITIALIZER) | CLASS_STATUS_INITIALIZED;
-        Permit();
-        clazz->initializerTask = NULL;
-        ObjectNotify(env, clHdl, 1);
-        ObjectUnlock(env, clHdl);
+	InitializerDone(env, clHdl, ok ? CLASS_STATUS_INITIALIZED : CLASS_STATUS_FAILED);
+	return ok;
 }
 
 /**

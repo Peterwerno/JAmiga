@@ -153,6 +153,8 @@ Hallo.class auf den Amiga kopieren und dort in der Shell starten:
 
   Work:JAmiga/java Hallo
 
+Ctrl-C in der Shell bricht ein laufendes Programm ab.
+
 JAR-Dateien müssen ohne Kompression gepackt sein (jar cf0M oder zip -0).
 Mehrere Einträge im Klassenpfad trennt ein Komma:
 
@@ -180,7 +182,6 @@ Bekannte Grenzen
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert
   - Swing: JEditorPane zeigt kein HTML
   - Graphics2D: keine geglätteten Kanten, keine halbe Transparenz
-  - Ctrl-C beendet kein laufendes Programm
 
 
 Quelltext und Lizenz
