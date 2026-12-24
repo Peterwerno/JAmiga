@@ -2,10 +2,32 @@ JAmiga @VERSION@ - Java für den Amiga
 ==============================
 
 JAmiga führt Java-Programme (Java 1.4) auf klassischen Amigas aus, auch
-mit eigenen Fenstern (AWT und Swing). Das hier ist eine Testversion: Sie lief
-bisher nur in Emulatoren mit dem freien AROS-Kickstart. Auf echten Amigas
-mit AmigaOS ist sie noch NICHT erprobt. Genau dafür ist dieses Paket da.
+mit eigenen Fenstern (AWT und Swing). Das hier ist eine Testversion: Sie
+lief bisher nur in Emulatoren mit dem freien AROS-Kickstart. Auf echten
+Amigas mit AmigaOS ist sie noch NICHT erprobt. Genau dafür ist dieses
+Paket da.
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
+
+
+Neu seit 0.0.8
+--------------
+  - Swing: Tabellen, Menüs, Dialoge und die übrigen Bedienelemente im
+    Aussehen der Workbench, dazu das Beispielprogramm Adressen
+  - Graphics2D (gedrehte und skalierte Formen, dicke Linien, Verläufe),
+    Schriften in mehreren Größen, fett und kursiv, dazu das
+    Beispielprogramm Uhr
+  - Mehr Farben: Der Befehl Farben startet ein Programm auf einem eigenen
+    Bildschirm mit 256 Farben (AGA), sonst mit bis zu 16.
+  - Weniger Speicher: Jedes Objekt braucht 70 Bytes weniger Verwaltung.
+    Die Beispiele Bedienelemente, Zeichenbrett und Bilder laufen jetzt mit
+    4 MB statt 6 MB.
+  - Neue Objekte und Aufrufe von C-Funktionen sind zwei- bis viermal so
+    schnell. Ganze Programme gewinnen weniger.
+  - Behobene Fehler: Class.forName und Method.invoke werfen die richtigen
+    Ausnahmen, und ohne classes.zip kommt eine Meldung statt eines Absturzes.
+  - Achtung: Die eigenen Klassen von JAmiga heißen jetzt de.jamiga.* statt
+    org.jamiga.*. Programme, die sie direkt benutzen, musst du anpassen
+    und neu übersetzen. Alle anderen Programme laufen unverändert.
 
 
 Neu seit 0.0.7
@@ -35,10 +57,9 @@ Was du brauchst
   - Prozessor 68000 oder besser. Eine FPU wird nicht benutzt.
   - AmigaOS 3.0 oder neuer (Kickstart 39 oder höher)
   - 3 MB freier Speicher für Programme in der Shell, 4 MB für Programme
-    mit Fenster, 6 MB für Swing, mehr ist besser. Die Beispiele Bedienelemente,
-    Zeichenbrett und Bilder brauchen 6 MB, mit weniger bleibt ihr
-    Fenster leer oder öffnet sich nicht. Ein A1200 ohne
-    Speichererweiterung reicht nicht.
+    mit Fenster, 6 MB für Swing (Beispiel Adressen), mehr ist besser. Mit
+    zu wenig Speicher öffnet sich das Fenster nicht oder bleibt leer. Ein
+    A1200 ohne Speichererweiterung reicht nicht.
   - etwa 7 MB Platz auf der Festplatte
 
 Ein A1200 mit 14 MHz braucht für HelloWorld etwa 6 Sekunden, für ein
@@ -57,8 +78,8 @@ JAmiga ändert nichts am System. Zum Entfernen einfach die Schublade
 löschen. (Die Schublade hat kein Icon. Auf der Workbench siehst du sie,
 wenn du dir im Menü "Fenster" alle Dateien anzeigen lässt.)
 
-"java", "classes.zip", "swing.zip" und "Libs" müssen zusammen in einer Schublade
-bleiben.
+"java", "classes.zip", "swing.zip" und "Libs" müssen zusammen in einer
+Schublade bleiben.
 
 
 Erster Start
@@ -77,9 +98,9 @@ Testlauf
   Execute Testlauf
 
 Der Testlauf dauert auf einem A1200 etwa 2 Minuten, auf einem 68000 mit
-7 MHz etwa 6 Minuten. Er öffnet zum Schluss kurz ein Fenster und schreibt
-alles in die Datei Testbericht.txt. Bitte schicke diese Datei zurück und schreibe
-dazu:
+7 MHz etwa 5 Minuten. Er öffnet zum Schluss kurz ein Fenster und schreibt
+alles in die Datei Testbericht.txt. Bitte schicke diese Datei zurück und
+schreibe dazu:
 
   - welcher Amiga, welche Turbokarte, wie viel Speicher
   - AmigaOS-Version und ob Zusätze laufen (MUI, Picasso96, ...)
@@ -110,6 +131,13 @@ Beispielprogramme
   Rechner       Taschenrechner in der Shell, leere Zeile beendet
 
 Programme mit Fenster beendest du über das Schließsymbol.
+
+Mit mehr Farben startest du ein Programm so:
+
+  Farben 256 Execute Bilder
+
+Dafür braucht der Amiga die AGA-Chips (A1200, A4000) und am besten 2 MB
+Chip-RAM. Andere Amigas zeigen höchstens 16 Farben.
 
 
 Eigene Programme
@@ -150,6 +178,9 @@ Bekannte Grenzen
   - Fließkomma-Rechnung ist langsam
   - AWT: animierte GIFs zeigen nur das erste Bild
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert
+  - Swing: JEditorPane zeigt kein HTML
+  - Graphics2D: keine geglätteten Kanten, keine halbe Transparenz
+  - Ctrl-C beendet kein laufendes Programm
 
 
 Quelltext und Lizenz
@@ -159,4 +190,5 @@ JAmiga: Peter Werno <pwerno@gmx.de>, GNU LGPL 2.1 oder neuer
 classes.zip enthält Teile von GNU Classpath 0.12, swing.zip Teile von GNU
 Classpath 0.92 (GNU GPL mit Ausnahme für das Linken), angepasst für JAmiga
 durch ci/classpath.sh und ci/swing.py im Quelltext. Die Lizenztexte liegen
-in der Schublade Licenses, die Quellen aller Teile sind bei der Release auf GitHub zu finden.
+in der Schublade Licenses, die Quellen aller Teile findest du beim Release
+auf GitHub.

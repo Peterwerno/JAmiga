@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the release archive for real Amigas: JAmiga-<version>-68k.lha with
 # one drawer (VM, libraries, classes.zip, swing.zip, examples, guide, test run).
-# Expects src/java, build/libs (ci/build.sh), classes.zip (ci/classpath.sh
+# Expects src/java, build/libs, build/Farben (ci/build.sh), classes.zip (ci/classpath.sh
 # with WITH_AWT=1) and examples/jars/examples.jar (ci/examples.sh).
 # Usage: ci/make-release.sh <out-dir> <classpath-0.12.tar.gz>
 # Needs jlha (Debian/Ubuntu: jlha-utils) and python3.
@@ -24,6 +24,8 @@ PY
 cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/swing.zip" "$D/"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
 cp "$ROOT/examples/jars/examples.jar" "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$D/Programs/"
+# Runs a program on a screen with more colours (tools/Farben.c)
+cp "$ROOT/build/Farben" "$D/Programs/"
 mkdir "$D/Programs/Galerie"
 cp "$ROOT"/examples/bilder/* "$D/Programs/Galerie/"
 # Start scripts, to be run in the drawer Programs ("/" is the parent drawer).

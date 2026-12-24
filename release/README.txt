@@ -2,10 +2,30 @@ JAmiga @VERSION@ - Java for the Amiga
 ==============================
 
 JAmiga runs Java programs (Java 1.4) on classic Amigas, including programs
-with windows (AWT and Swing). This is a test version: so far it has only run in
-emulators with the free AROS Kickstart. It has NOT been tried on real
-Amigas with AmigaOS yet, which is what this package is for. Please save
-your work first, a crash is possible.
+with windows (AWT and Swing). This is a test version: so far it has only
+run in emulators with the free AROS Kickstart. It has NOT been tried on
+real Amigas with AmigaOS yet, which is what this package is for. Please
+save your work first, a crash is possible.
+
+
+New since 0.0.8
+---------------
+  - Swing: tables, menus, dialogs and the other controls in the look of
+    the Workbench, with the example program Adressen
+  - Graphics2D (turned and scaled shapes, thick lines, gradients), fonts
+    in several sizes, bold and italic, with the example program Uhr
+  - More colours: the command Farben starts a program on a screen of its
+    own with 256 colours (AGA), otherwise with up to 16.
+  - Less memory: each object needs 70 bytes less for its management. The
+    examples Bedienelemente, Zeichenbrett and Bilder now run with 4 MB
+    instead of 6 MB.
+  - New objects and calls of C functions are two to four times as fast.
+    Whole programs gain less.
+  - Fixed: Class.forName and Method.invoke throw the right exceptions, and
+    a missing classes.zip gives a message instead of a crash.
+  - Please note: JAmiga's own classes are now called de.jamiga.* instead of
+    org.jamiga.*. Programs that use them directly must be changed and
+    compiled again. All other programs run as before.
 
 
 New since 0.0.7
@@ -36,9 +56,9 @@ Requirements
   - 68000 or better. An FPU is not used.
   - AmigaOS 3.0 or newer (Kickstart 39 or higher)
   - 3 MB of free memory for programs in the Shell, 4 MB for programs with
-    a window, 6 MB for Swing, more is better. The examples Bedienelemente, Zeichenbrett
-    and Bilder need 6 MB, with less their window stays empty or does not
-    open. An A1200 without a memory expansion is not enough.
+    a window, 6 MB for Swing (example Adressen), more is better. With too
+    little memory the window does not open or stays empty. An A1200 without
+    a memory expansion is not enough.
   - about 7 MB of hard disk space
 
 An A1200 at 14 MHz takes about 6 seconds for HelloWorld and about 15
@@ -76,7 +96,7 @@ Test run
   CD Work:JAmiga
   Execute Testlauf
 
-The test run takes about 2 minutes on an A1200 and about 6 minutes on a
+The test run takes about 2 minutes on an A1200 and about 5 minutes on a
 68000 at 7 MHz. At the end it opens a window for a short time. Everything
 goes to the file Testbericht.txt. Please send that file back and add:
 
@@ -107,6 +127,13 @@ Example programs (in German)
   Rechner       calculator in the Shell, an empty line ends it
 
 Close the window to end a program with a window.
+
+To start a program with more colours:
+
+  Farben 256 Execute Bilder
+
+For this the Amiga needs the AGA chips (A1200, A4000) and preferably 2 MB
+of chip RAM. Other Amigas show 16 colours at most.
 
 
 Your own programs
@@ -147,6 +174,9 @@ Known limits
   - floating point is slow
   - AWT: animated GIFs show only their first picture
   - AWT uses the colours of the Workbench screen; pictures are dithered
+  - Swing: JEditorPane does not show HTML
+  - Graphics2D: no smooth edges, no partial transparency
+  - Ctrl-C does not stop a running program
 
 
 Source code and license
