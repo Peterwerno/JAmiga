@@ -44,48 +44,13 @@
  * @return the field structure (struct FieldInfo *)
  */
 struct FieldInfo *FindFieldInfo(JNIEnv *env, jobject fieldObj, struct MethodFrame *frame) {
-    jclass ownClass;
-    jfieldID fieldID;
-    jclass repClass;
+    static struct ReflectMember members = { "java/lang/reflect/Field", "declaringClass" };
     int slot;
-    struct ClassInfo *clInfo;
+    struct ClassInfo *clInfo = FindReflected(env, fieldObj, &members, &slot, frame);
 
-    ownClass = (*env)->FindClass(env, "java/lang/reflect/Field");
-    if(!ownClass) {
-JA_DEBUGTRACE("java.lang.reflect.Field.exception.1\n");
-	ThrowException(env, frame, "java/lang/ClassNotFoundException", NULL);
-	return NULL;
-    }
-    fieldID = (*env)->GetFieldID(env, ownClass, "declaringClass", "Ljava/lang/Class;");
-    if(!fieldID) {
-JA_DEBUGTRACE("java.lang.reflect.Field.exception.2\n");
-	ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
-	return NULL;
-    }
-    repClass = (jclass)(*env)->GetObjectField(env, fieldObj, fieldID);
-    if(!repClass) {
-JA_DEBUGTRACE("java.lang.reflect.Field.exception.3\n");
-	ThrowException(env, frame, "java/lang/NullPointerException", NULL);
-	return NULL;
-    }
-    fieldID = (*env)->GetFieldID(env, ownClass, "slot", "I");
-    if(!fieldID) {
-JA_DEBUGTRACE("java.lang.reflect.Field.exception.4\n");
-	ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
-	return NULL;
-    }
-    slot = (int)(*env)->GetIntField(env, fieldObj, fieldID);
-    clInfo = *((struct ClassInfo **)repClass);
-
-    if(slot < 0) {
-	// static fields
-	return &clInfo->classVars[-slot-1];
-    }
-    else {
-	// Non-static fields
-	return &clInfo->instanceVars[slot];
-    }
-    return NULL;
+    if(!clInfo) return NULL;
+    // static fields have negative slots
+    return slot < 0 ? &clInfo->classVars[-slot-1] : &clInfo->instanceVars[slot];
 }
 
 /**

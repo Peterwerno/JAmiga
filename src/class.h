@@ -30,6 +30,7 @@
 #ifndef JAMIGA_CLASS_H
 #define JAMIGA_CLASS_H
 
+#include <string.h>
 #include "config.h"
 #include "jnienv.h"
 #include "gc.h"
@@ -76,6 +77,14 @@
 #define METHOD_FLAG_ABSTRACT		0x0400
 #define METHOD_FLAG_STRICT			0x0800
 #define METHOD_FLAG_NATIVEJAMIGA	0x4000
+
+// What a C function that follows JNI leaves in D0. The smaller types leave
+// the upper bits undefined, a slot of the Java stack has 32
+#define NATIVE_RESULT_PLAIN		0	/* nothing, 32 or 64 bits */
+#define NATIVE_RESULT_BOOLEAN		1
+#define NATIVE_RESULT_BYTE		2
+#define NATIVE_RESULT_CHAR		3
+#define NATIVE_RESULT_SHORT		4
 
 #define CLASS_STATUS_NUMBERED			0x0001
 #define CLASS_STATUS_INITIALIZED 	0x0002
@@ -232,8 +241,14 @@ struct MethodInfo {
 	void *jitCode;					// native code block
 	unsigned short *jitEntry;		// native code offset per byte code pc
 	short jitState;					// 0 not tried, 1 translated, -1 not translatable
-	unsigned short jitCount;		// calls + backward branches
-	unsigned short jitReturnPc;		// pc of a return byte code
+	union {
+		unsigned short jitCount;	// calls + backward branches
+		unsigned short nativeArgs;	// native method: bytes of the arguments with "this"
+	};
+	union {
+		unsigned short jitReturnPc;	// pc of a return byte code
+		unsigned short nativeResult;	// native method: NATIVE_RESULT_...
+	};
 };
 
 // Counted with JAMIGAPROF only, see MethodProfile()
@@ -249,6 +264,30 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 void NumberClass(JNIEnv *env, struct ClassInfo *clazz);
 void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl);
 void CalcExtraArgs(struct MethodInfo *method);
+
+/*
+ * Copies a few bytes. memcpy() is a call of CopyMem(), which costs more than
+ * the copying of a short method (4 % of the start of a Swing program).
+ */
+static __inline__ void CopySmall(void *to, const void *from, int size) {
+    if(size > 200) memcpy(to, from, size);
+    else if(((unsigned long)to | (unsigned long)from) & 1) {
+	char *d = (char *)to;
+	const char *s = (const char *)from;
+	while(size-- > 0) *d++ = *s++;
+    }
+    else {
+	unsigned short *d = (unsigned short *)to;
+	const unsigned short *s = (const unsigned short *)from;
+	for(; size >= 4; size -= 4) {
+	    *(unsigned long *)d = *(const unsigned long *)s;
+	    d += 2;
+	    s += 2;
+	}
+	if(size & 2) *d++ = *s++;
+	if(size & 1) *(char *)d = *(const char *)s;
+    }
+}
 
 #endif
 

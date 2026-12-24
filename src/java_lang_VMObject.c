@@ -72,7 +72,7 @@ void JAmiga_java_lang_VMObject_clone(JNIEnv *env, struct MethodFrame *frame) {
         newObj = (jobject)NewArrayObject(vm, aoiSrc->object.clazz, aoiSrc->flags, aoiSrc->elementClass, aoiSrc->arrayLength, shift, 0);
         if(newObj) {
             aoiDest = GetHeapAddress(*vm, (HEAPHANDLE)newObj);
-            memcpy((char *)aoiDest + sizeof(struct ArrayObjectInfo), (char *)aoiSrc + sizeof(struct ArrayObjectInfo), aoiSrc->arrayLength << shift);
+            CopySmall((char *)aoiDest + sizeof(struct ArrayObjectInfo), (char *)aoiSrc + sizeof(struct ArrayObjectInfo), aoiSrc->arrayLength << shift);
         }
         else RaiseException(env, "java/lang/OutOfMemoryError", NULL);
     }

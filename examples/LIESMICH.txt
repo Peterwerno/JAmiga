@@ -65,6 +65,9 @@ Programme in der Shell:
   ObjectTest    misst, wie lange neue Objekte und Arrays dauern (2000 je
                 Zeile); ObjectTest check prüft sie, ObjectTest threads
                 legt sie in mehreren Threads an
+  NativeTest    misst, was der Aufruf einer C-Funktion aus Java kostet
+                (letzte Zahl vor der 0: Mikrosekunden je Aufruf);
+                NativeTest check prüft Argumente, Ergebnisse und Fehler
   JUnitTest     JUnit 3.8.1 testet den Rechner
   BeanShell     startet das BeanShell-Skript hallo.bsh
   Rhino         startet das JavaScript hallo.js

@@ -31,6 +31,7 @@
 #include "java_lang_reflect_Const.h"
 #include "natives.h"
 #include "class.h"
+#include "interpreter.h"
 
 extern struct ExecBase *SysBase;
 
@@ -60,6 +61,47 @@ void ThrowException(JNIEnv *env, struct MethodFrame *frame, char *exceptionClass
 }
 
 /**
+ * Finds the class and the slot that a Constructor, Method or Field object
+ * stands for. Its own class is looked up only the first time.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the Constructor, Method or Field
+ * @param member (struct ReflectMember *) what its class looks like
+ * @param slot (int *) for the slot
+ * @param frame (struct MethodFrame *)
+ * @return the class, or NULL with an exception
+ */
+struct ClassInfo *FindReflected(JNIEnv *env, jobject obj, struct ReflectMember *member, int *slot, struct MethodFrame *frame) {
+	jclass ownClass, repClass;
+
+	if(!member->classID || !member->slotID) {
+		ownClass = (*env)->FindClass(env, member->className);
+		if(!ownClass) {
+JA_DEBUGTRACE("java.lang.reflect.exception.1\n");
+			ThrowException(env, frame, "java/lang/ClassNotFoundException", NULL);
+			return NULL;
+		}
+		member->classID = (*env)->GetFieldID(env, ownClass, member->classField, "Ljava/lang/Class;");
+		member->slotID = (*env)->GetFieldID(env, ownClass, "slot", "I");
+		if(!member->classID || !member->slotID) {
+JA_DEBUGTRACE("java.lang.reflect.exception.2\n");
+			ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
+			return NULL;
+		}
+	}
+	repClass = (jclass)(*env)->GetObjectField(env, obj, member->classID);
+	if(!repClass) {
+JA_DEBUGTRACE("java.lang.reflect.exception.3\n");
+		ThrowException(env, frame, "java/lang/NullPointerException", NULL);
+		return NULL;
+	}
+	*slot = (int)(*env)->GetIntField(env, obj, member->slotID);
+	return *((struct ClassInfo **)repClass);
+}
+
+static struct ReflectMember constructors = { "java/lang/reflect/Constructor", "clazz" };
+
+/**
  * This method returns the modifiers value for the given constructor
  *
  * Class:  java.lang.reflect.Constructor
@@ -71,42 +113,44 @@ void ThrowException(JNIEnv *env, struct MethodFrame *frame, char *exceptionClass
  */
 void JAmiga_java_lang_reflect_Constructor_getModifiers(JNIEnv *env, struct MethodFrame *frame) {
 	jobject constObj = (jobject)frame->locals[0];
-	jclass ownClass;
-	jfieldID fieldID;
-	jclass repClass;
 	int slot;
-	struct ClassInfo *clInfo;
+	struct ClassInfo *clInfo = FindReflected(env, constObj, &constructors, &slot, frame);
 
-	ownClass = (*env)->FindClass(env, "java/lang/reflect/Constructor");
-	if(!ownClass) {
-JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.1\n");
-		ThrowException(env, frame, "java/lang/ClassNotFoundException", NULL);
-		return;
-	}
-	fieldID = (*env)->GetFieldID(env, ownClass, "clazz", "Ljava/lang/Class;");
-	if(!fieldID) {
-JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.2\n");
-		ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
-		return;
-	}
-	repClass = (jclass)(*env)->GetObjectField(env, constObj, fieldID);
-	if(!repClass) {
-JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.3\n");
-		ThrowException(env, frame, "java/lang/NullPointerException", NULL);
-		return;
-	}
-	fieldID = (*env)->GetFieldID(env, ownClass, "slot", "I");
-	if(!fieldID) {
-JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.4\n");
-		ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
-		return;
-	}
-	slot = (int)(*env)->GetIntField(env, constObj, fieldID);
-
-	clInfo = *((struct ClassInfo **)repClass);
+	if(!clInfo) return;
 
 	// return flags
 	frame->stack[frame->stackPointer++] = (int)clInfo->methods[slot].flags;
+}
+
+/**
+ * Puts the exception of a method called by reflection into an
+ * InvocationTargetException.
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *) the frame of the native method
+ * @return if there is an exception (now wrapped)
+ */
+int WrapTargetException(JNIEnv *env, struct MethodFrame *frame) {
+	jthrowable target = (*env)->ExceptionOccurred(env);
+	jclass clazz;
+	jmethodID init;
+	jvalue arg;
+	jobject wrapped = NULL;
+
+	if(!target) return 0;
+	(*env)->ExceptionClear(env);
+
+	// the garbage collector must find it: nothing else refers to it now
+	frame->locals[0] = (unsigned long)target;
+
+	clazz = (*env)->FindClass(env, "java/lang/reflect/InvocationTargetException");
+	init = clazz ? (*env)->GetMethodID(env, clazz, "<init>", "(Ljava/lang/Throwable;)V") : NULL;
+	arg.l = target;
+	if(init) wrapped = (*env)->NewObjectA(env, clazz, init, &arg);
+
+	// (another one now: no memory or no stack for the wrapper)
+	if(!(*env)->ExceptionOccurred(env)) (*env)->Throw(env, wrapped ? wrapped : target);
+	return 1;
 }
 
 /**
@@ -182,6 +226,14 @@ int TransferPrimitive(JNIEnv *env, int index, jobjectArray source, jvalue *dest,
 	return JNI_OK;
 }
 
+static void FreeParameters(jvalue *params) {
+#if (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
+	free(params);
+#else
+	FreeVec(params);
+#endif
+}
+
 /**
  * This method creates a new object and calls the selected constructor
  *
@@ -196,10 +248,7 @@ void JAmiga_java_lang_reflect_Constructor_constructNative(JNIEnv *env, struct Me
 	jobject ownObj = (jobject)frame->locals[0];
 	jobjectArray arr = (jobjectArray) frame->locals[1];
 	jclass clazz = (jclass)frame->locals[2];
-	jclass ownClass;
-	jint slot = (jint)frame->locals[3];
-	jfieldID fieldID;
-	jclass repClass;
+	int slot;
 	jobject retVal;
 	struct ClassInfo *clInfo;
 	char *methodType;
@@ -211,26 +260,8 @@ void JAmiga_java_lang_reflect_Constructor_constructNative(JNIEnv *env, struct Me
 	retVal = (*env)->AllocObject(env, clazz);
 
 	// Obtain method typedef:
-	ownClass = (*env)->FindClass(env, "java/lang/reflect/Constructor");
-	if(!ownClass) {
-JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.5\n");
-		ThrowException(env, frame, "java/lang/ClassNotFoundException", NULL);
-		return;
-	}
-	fieldID = (*env)->GetFieldID(env, ownClass, "clazz", "Ljava/lang/Class;");
-	if(!fieldID) {
-JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.6\n");
-		ThrowException(env, frame, "java/lang/NoSuchFieldError", NULL);
-		return;
-	}
-	repClass = (jclass)(*env)->GetObjectField(env, ownObj, fieldID);
-	if(!repClass) {
-JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.7\n");
-		ThrowException(env, frame, "java/lang/NullPointerException", NULL);
-		return;
-	}
-
-	clInfo = *((struct ClassInfo **)repClass);
+	clInfo = FindReflected(env, ownObj, &constructors, &slot, frame);
+	if(!clInfo) return;
 	methodType = clInfo->methods[slot].type;
 
 	// Now count the parameters and create an appropriately sized array
@@ -273,26 +304,27 @@ JA_DEBUGTRACE("java.lang.reflect.Constructor.exception.7\n");
 			params[paramCount].l = (*env)->GetObjectArrayElement(env, arr, paramCount);
 		}
 		else {
-			if(TransferPrimitive(env, paramCount, arr, params, *methodType) != JNI_OK) return;
+			if(TransferPrimitive(env, paramCount, arr, params, *methodType) != JNI_OK) {
+				FreeParameters(params);
+				if(!(*env)->ExceptionOccurred(env))
+					RaiseException(env, "java/lang/IllegalArgumentException", "argument type mismatch");
+				return;
+			}
 		}
 
 		paramCount++;
 		methodType++;
 	}
 
-	// Finally, get Constructor details and call it!
-	constMethodID = (*env)->GetMethodID(env, repClass, "<init>", clInfo->methods[slot].type);
+	// Finally, call it!
+	constMethodID = (jmethodID)&clInfo->methods[slot];
 
 	(*env)->CallVoidMethodA(env, retVal, constMethodID, params);
 
+	FreeParameters(params);
+	if(WrapTargetException(env, frame)) return;
+
 	// Push constructed object on stack
 	frame->stack[frame->stackPointer++] = (int)retVal;
-
-	// Remove stuff from memory again
-#if (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
-	free(params);
-#else
-	FreeVec(params);
-#endif
 }
 

@@ -1040,7 +1040,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
         thrd->systemTask = FindTask(NULL);
 	thrd->exception = NULL;
 	thrd->currentFrame = NULL;
-	thrd->internalStackBottom = NULL;
+	SetThreadStack(thrd);
 	thrd->jitDepth = 0;
         thrd->interrupted = JNI_FALSE;
         thrd->next = NULL;
