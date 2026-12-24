@@ -32,6 +32,7 @@
 #include "interpreter.h"
 #include "class.h"
 #include "jnienv.h"
+#include "monitor.h"
 #include "jni.h"
 #include "runtime.h"
 #include "mnemonics.h"
@@ -171,7 +172,7 @@ void Jop_GetField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
         RaiseException(env, "java/lang/NullPointerException", NULL);
         return;
     }
-    addr = ((unsigned long *)((int)objInf + objInf->instanceVarStart + fieldRef->position));
+    addr = ((unsigned long *)((int)objInf + fieldRef->position));
     switch(fieldRef->type[0]) {
         case 'Z':
             frame->stack[frame->stackPointer++] = *addr==JNI_TRUE?JNI_TRUE:JNI_FALSE;
@@ -282,7 +283,7 @@ void Jop_PutField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
         RaiseException(env, "java/lang/NullPointerException", NULL);
         return;
     }
-    addr = ((unsigned long *)((int)objInf + objInf->instanceVarStart + fieldRef->position));
+    addr = ((unsigned long *)((int)objInf + fieldRef->position));
     switch(fieldRef->type[0]) {
         case 'Z':
         case 'B':
@@ -628,24 +629,24 @@ unsigned long Jop_ArrayLoad(JNIEnv *env, jarray array, int index) {
 		return retVal;
 	}
 
-	switch(arrInf->flags) {
+	switch(ARRAY_FLAGS(arrInf)) {
 		case ARRAY_TYPE_REF:
 		case ARRAY_TYPE_FLOAT:
 		case ARRAY_TYPE_INT:
-			retVal = ((signed long *)((int)arrInf + arrInf->arrayStartOffset))[index];
+			retVal = ((signed long *)((int)arrInf + sizeof(struct ArrayObjectInfo)))[index];
 			break;
 
 		case ARRAY_TYPE_BOOLEAN:
 		case ARRAY_TYPE_BYTE:
-			retVal = (signed long)(((signed char *)((int)arrInf + arrInf->arrayStartOffset))[index]);
+			retVal = (signed long)(((signed char *)((int)arrInf + sizeof(struct ArrayObjectInfo)))[index]);
 			break;
 
 		case ARRAY_TYPE_CHAR:
-			retVal = ((unsigned short *)((int)arrInf + arrInf->arrayStartOffset))[index];
+			retVal = ((unsigned short *)((int)arrInf + sizeof(struct ArrayObjectInfo)))[index];
 			break;
 
 		case ARRAY_TYPE_SHORT:
-			retVal = (signed long)(((signed short *)((int)arrInf + arrInf->arrayStartOffset))[index]);
+			retVal = (signed long)(((signed short *)((int)arrInf + sizeof(struct ArrayObjectInfo)))[index]);
 			break;
 
 		default:
@@ -681,10 +682,10 @@ unsigned long long Jop_ArrayLoad64(JNIEnv *env, jarray array, int index) {
 		return retVal;
 	}
 
-	switch(arrInf->flags) {
+	switch(ARRAY_FLAGS(arrInf)) {
 		case ARRAY_TYPE_LONG:
 		case ARRAY_TYPE_DOUBLE:
-			retVal = ((unsigned long long *)((int)arrInf + arrInf->arrayStartOffset))[index];
+			retVal = ((unsigned long long *)((int)arrInf + sizeof(struct ArrayObjectInfo)))[index];
 			break;
 
 		default:
@@ -718,24 +719,24 @@ void Jop_ArrayStore(JNIEnv *env, jarray array, int index, unsigned long value) {
 		return;
 	}
 
-	switch(arrInf->flags) {
+	switch(ARRAY_FLAGS(arrInf)) {
 		case ARRAY_TYPE_REF:
 		case ARRAY_TYPE_FLOAT:
 		case ARRAY_TYPE_INT:
-			((signed long *)((int)arrInf + arrInf->arrayStartOffset))[index] = (signed long)value;
+			((signed long *)((int)arrInf + sizeof(struct ArrayObjectInfo)))[index] = (signed long)value;
 			break;
 
 		case ARRAY_TYPE_BOOLEAN:
 		case ARRAY_TYPE_BYTE:
-			((signed char *)((int)arrInf + arrInf->arrayStartOffset))[index] = (signed char)value;
+			((signed char *)((int)arrInf + sizeof(struct ArrayObjectInfo)))[index] = (signed char)value;
 			break;
 
 		case ARRAY_TYPE_CHAR:
-			((unsigned short *)((int)arrInf + arrInf->arrayStartOffset))[index] = (unsigned short)value;
+			((unsigned short *)((int)arrInf + sizeof(struct ArrayObjectInfo)))[index] = (unsigned short)value;
 			break;
 
 		case ARRAY_TYPE_SHORT:
-			((signed short *)((int)arrInf + arrInf->arrayStartOffset))[index] = (signed short)value;
+			((signed short *)((int)arrInf + sizeof(struct ArrayObjectInfo)))[index] = (signed short)value;
 			break;
 
 		default:
@@ -769,10 +770,10 @@ void Jop_ArrayStore64(JNIEnv *env, jarray array, int index, unsigned long long v
 		return;
 	}
 
-	switch(arrInf->flags) {
+	switch(ARRAY_FLAGS(arrInf)) {
 		case ARRAY_TYPE_LONG:
 		case ARRAY_TYPE_DOUBLE:
-			((unsigned long long *)((int)arrInf + arrInf->arrayStartOffset))[index] = value;
+			((unsigned long long *)((int)arrInf + sizeof(struct ArrayObjectInfo)))[index] = value;
 			break;
 
 		default:
@@ -1037,9 +1038,7 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
     }
     frame->stackPointer -= newMethod->parameterCount+1;
     if(newMethod->flags & METHOD_FLAG_SYNCHRONIZED) {
-        // objects do not move: no LockHeapMem() (two heap semaphore pairs)
-        objInf = GetHeapAddress(*vm, (HEAPHANDLE)newFrame->locals[0]);
-        if(objInf) JAmigaLock(&(objInf->lock));
+        if(newFrame->locals[0]) ObjectLock(env, (HEAPHANDLE)newFrame->locals[0]);
     }
 
     // That's it
@@ -1086,7 +1085,6 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
     struct MethodInfo *searchMethod;
     struct MethodFrame *newFrame;
     int min, pos, max;
-    struct ObjectInfo *objInf;
     jobject obj;
     struct ClassInfo *objClInfo;
 
@@ -1144,7 +1142,6 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
         RaiseException(env, "java/lang/NullPointerException", NULL);
         return NULL;
     }
-    objInf = GetHeapAddress(*vm, obj);
     objClInfo = GetHeapAddress(*vm, method->clazz);
     objClInfo = GetHeapAddress(*vm, objClInfo->superClass);
 
@@ -1212,9 +1209,7 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
     frame->stackPointer -= newMethod->parameterCount+1;
 
     if(newMethod->flags & METHOD_FLAG_SYNCHRONIZED) {
-        // objects do not move: no LockHeapMem() (two heap semaphore pairs)
-        objInf = GetHeapAddress(*vm, (HEAPHANDLE)newFrame->locals[0]);
-        if(objInf) JAmigaLock(&(objInf->lock));
+        if(newFrame->locals[0]) ObjectLock(env, (HEAPHANDLE)newFrame->locals[0]);
     }
 
     // That's it
@@ -1332,8 +1327,7 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
 
     // if synchronized, lock
     if(newMethod->flags & METHOD_FLAG_SYNCHRONIZED) {
-        clInfo = GetHeapAddress(*vm, newMethod->clazz);
-        if(clInfo) JAmigaLock(&(clInfo->object.lock));
+        ObjectLock(env, newMethod->clazz);
     }
 
     // That's it
@@ -1501,9 +1495,7 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
     }
     frame->stackPointer -= searchMethod->parameterCount+1;
     if(newMethod->flags & METHOD_FLAG_SYNCHRONIZED) {
-        // objects do not move: no LockHeapMem() (two heap semaphore pairs)
-        objInf = GetHeapAddress(*vm, (HEAPHANDLE)newFrame->locals[0]);
-        if(objInf) JAmigaLock(&(objInf->lock));
+        if(newFrame->locals[0]) ObjectLock(env, (HEAPHANDLE)newFrame->locals[0]);
     }
 
     // That's it
@@ -1516,10 +1508,8 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
  *
  */
 struct MethodFrame *RemoveAndPrev(JNIEnv *env, struct MethodFrame *frame) {
-    JavaVM *vm = (JavaVM *)((*env)->reserved0);
     struct MethodFrame *retVal = frame->prev;
     jobject lockObj;
-    struct ObjectInfo *objInf;
 
     // If synchronized, release lock
     if(frame->runningMethod->flags & METHOD_FLAG_SYNCHRONIZED) {
@@ -1531,9 +1521,7 @@ struct MethodFrame *RemoveAndPrev(JNIEnv *env, struct MethodFrame *frame) {
             // lock was on "this"
             lockObj = (jobject)frame->locals[0];
         }
-        // objects do not move: no LockHeapMem() (two heap semaphore pairs)
-        objInf = GetHeapAddress(*vm, (HEAPHANDLE)lockObj);
-        if(objInf) JAmigaUnlock(&(objInf->lock));
+        if(lockObj) ObjectUnlock(env, (HEAPHANDLE)lockObj);
     }
 
 
@@ -1754,7 +1742,7 @@ static int FillMultiArray(JNIEnv *env, jarray arr, const char *typeName, const l
         sub = NewArrayOfType(env, typeName + 1, counts[1]);
         if(!sub) return 0;
         aoi = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)arr);
-        ((jobject *)((int)aoi + aoi->arrayStartOffset))[i] = sub;
+        ((jobject *)((int)aoi + sizeof(struct ArrayObjectInfo)))[i] = sub;
         if(dimensions > 2 && !FillMultiArray(env, sub, typeName + 1, counts + 1, dimensions - 1)) return 0;
     }
     return 1;

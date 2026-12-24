@@ -43,6 +43,7 @@
 #include "runtime.h"
 #include "jconv.h"
 #include "gc.h"
+#include "monitor.h"
 #include "jnienv.h"
 #include "interpreter.h"
 #include "vmprof.h"
@@ -101,17 +102,13 @@ JIT_CHECK(MethodArgs, offsetof(struct MethodInfo, nativeArgs) == JIT_METHOD_ARGS
 JIT_CHECK(MethodResult, offsetof(struct MethodInfo, nativeResult) == JIT_METHOD_RESULT);
 JIT_CHECK(ThrException, offsetof(struct VMThread, exception) == JIT_THREAD_EXC);
 JIT_CHECK(ThrStack, offsetof(struct VMThread, nativeStackLimit) == JIT_THREAD_STACK);
-/* the lock of an object (struct SignalSemaphore) */
-#define JIT_LOCK_NEST       18
-#define JIT_LOCK_OWNER      44
-#define JIT_LOCK_QUEUE      48
-JIT_CHECK(LockNest, offsetof(struct ObjectInfo, lock.semaphore.ss_NestCount) == JIT_LOCK_NEST);
-JIT_CHECK(LockOwner, offsetof(struct ObjectInfo, lock.semaphore.ss_Owner) == JIT_LOCK_OWNER);
-JIT_CHECK(LockQueue, offsetof(struct ObjectInfo, lock.semaphore.ss_QueueCount) == JIT_LOCK_QUEUE);
-#define JIT_EXEC_TASK      276   /* struct ExecBase */
-#define JIT_EXEC_FORBID    295
+/* the lock of an object, see monitor.h */
+#define JIT_HANDLE_LOCK     12   /* struct JavaHeapEntry */
+#define JIT_THREAD_LOCK     44   /* struct VMThread */
+JIT_CHECK(HandleLock, offsetof(struct JavaHeapEntry, lockWord) == JIT_HANDLE_LOCK);
+JIT_CHECK(ThrLock, offsetof(struct VMThread, lockWord) == JIT_THREAD_LOCK && LOCK_ONCE == 2);
+#define JIT_EXEC_FORBID    295   /* struct ExecBase */
 #define JIT_EXEC_RESCHED   298
-JIT_CHECK(ExecTask, offsetof(struct ExecBase, ThisTask) == JIT_EXEC_TASK);
 JIT_CHECK(ExecForbid, offsetof(struct ExecBase, TDNestCnt) == JIT_EXEC_FORBID);
 JIT_CHECK(ExecResched, offsetof(struct ExecBase, AttnResched) == JIT_EXEC_RESCHED);
 
@@ -166,11 +163,8 @@ void Jop_MultiANewArray(JNIEnv *env, struct MethodInfo *method, struct MethodFra
  *
  * Locks. JitSyncStub locks for the direct entry of a synchronized method,
  * JitEnterMonitor and JitExitMonitor are monitorenter and monitorexit. They
- * do what ObtainSemaphore() and ReleaseSemaphore() do while no other task
- * wants the lock, on the public fields of the semaphore, and leave the rest
- * to exec (see also fastsem.h). ss_NestCount belongs to the owner, and one
- * instruction on ss_QueueCount cannot be interrupted, so only taking a free
- * lock needs a Forbid().
+ * do what ObjectLock() and ObjectUnlock() do (monitor.c) while no other
+ * task wants the lock, and call them for the rest.
  */
 struct JitCacheEntry {
 	void *clazz;
@@ -201,33 +195,29 @@ extern char JitNewStub[], JitNewArrayStub[], JitAnewArrayStub[], JitEmptyStub[];
 extern char JitSyncStub[], JitEnterMonitor[], JitExitMonitor[], JitCopyStub[], JitThreadStub[], JitHashStub[];
 extern char JitNativeStub[], JitJniStub[];
 
-/* The locks of the stubs below when another task has or wants them */
-void JitLockSlow(struct ObjectInfo *obj) {
-	ObtainSemaphore(&obj->lock.semaphore);
-}
-
-void JitUnlockSlow(struct ObjectInfo *obj) {
-	ReleaseSemaphore(&obj->lock.semaphore);
-}
-
 /* System.arraycopy() for native code, which has the five arguments on the
    operand stack. Only the plain cases (no exception, no check of every
    element); returns 0 when the VM has to do it. */
 long JitArrayCopy(unsigned long *args) {
 	struct JavaHeapEntry *hs = (struct JavaHeapEntry *)args[0], *hd = (struct JavaHeapEntry *)args[2];
 	struct ArrayObjectInfo *s, *d;
+	struct ClassInfo *sc, *dc;
 	long from = args[1], to = args[3], len = args[4];
 	char *f, *t;
 
 	if(!hs || !hd || !(hs->status & MEM_STATUS_ARRAY) || !(hd->status & MEM_STATUS_ARRAY)) return 0;
 	s = (struct ArrayObjectInfo *)hs->address;
 	d = (struct ArrayObjectInfo *)hd->address;
-	if(s->flags != d->flags) return 0;
-	// String[] to String[] or to Object[] (the only class without a superclass)
-	if(s->elementClass != d->elementClass &&
-	   (!s->elementClass || !d->elementClass || (*(struct ClassInfo **)d->elementClass)->superClass)) return 0;
+	sc = *(struct ClassInfo **)s->object.clazz;
+	dc = *(struct ClassInfo **)d->object.clazz;
+	if(sc != dc) {
+		if(sc->arrayFlags != dc->arrayFlags) return 0;
+		// String[] to String[] or to Object[] (the only class without a superclass)
+		if(sc->elementClass != dc->elementClass &&
+		   (!sc->elementClass || !dc->elementClass || (*(struct ClassInfo **)dc->elementClass)->superClass)) return 0;
+	}
 	if(len < 0 || from < 0 || to < 0 || from > s->arrayLength - len || to > d->arrayLength - len) return 0;
-	switch(s->flags) {
+	switch(sc->arrayFlags) {
 		case ARRAY_TYPE_BOOLEAN: case ARRAY_TYPE_BYTE: break;
 		case ARRAY_TYPE_CHAR: case ARRAY_TYPE_SHORT: from <<= 1; to <<= 1; len <<= 1; break;
 		case ARRAY_TYPE_LONG: case ARRAY_TYPE_DOUBLE: from <<= 3; to <<= 3; len <<= 3; break;
@@ -254,14 +244,14 @@ HEAPHANDLE JitNew(JNIEnv *env, struct ConstPoolClassContent *what) {
 	if(!clazz) return NULL;
 	clInfo = *(struct ClassInfo **)clazz;
 	if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) return NULL;
-	return FastHeapObject(*(JavaVM *)(*env)->reserved0, clazz, sizeof(struct ObjectInfo) + clInfo->instanceVarEnd, MEM_STATUS_OBJECT);
+	return FastHeapObject(*(JavaVM *)(*env)->reserved0, clazz, clInfo->instanceVarEnd, MEM_STATUS_OBJECT);
 }
 
 HEAPHANDLE JitNewArray(JNIEnv *env, long what, long length) {
 	struct PrimitiveArray *a = &primitiveArrays[what];
 
 	if(!a->clazz) return NULL;
-	return NewArrayObject((JavaVM *)(*env)->reserved0, a->clazz, a->flags, NULL, length, a->shift, 1);
+	return NewArrayObject((JavaVM *)(*env)->reserved0, a->clazz, length, a->shift, 1);
 }
 
 HEAPHANDLE JitAnewArray(JNIEnv *env, struct ConstPoolClassContent *what, long length) {
@@ -271,7 +261,7 @@ HEAPHANDLE JitAnewArray(JNIEnv *env, struct ConstPoolClassContent *what, long le
 	if(!clazz) return NULL;
 	clInfo = *(struct ClassInfo **)clazz;
 	if(!clInfo->arrayClass) return NULL;
-	return NewArrayObject((JavaVM *)(*env)->reserved0, clInfo->arrayClass, ARRAY_TYPE_REF, clazz, length, 2, 1);
+	return NewArrayObject((JavaVM *)(*env)->reserved0, clInfo->arrayClass, length, 2, 1);
 }
 
 /* A task switch became due while it was forbidden: exec does it */
@@ -288,10 +278,8 @@ void JitReschedule(void) {
 #define F_LOCALS  JSTR(JIT_FRAME_LOCALS) "(a4)"
 #define F_STACK   JSTR(JIT_FRAME_STACK) "(a4)"
 #define T_FRAME   JSTR(JIT_THREAD_FRAME) "(a6)"
-#define L_NEST    JSTR(JIT_LOCK_NEST) "(a0)"
-#define L_OWNER   JSTR(JIT_LOCK_OWNER) "(a0)"
-#define L_QUEUE   JSTR(JIT_LOCK_QUEUE) "(a0)"
-#define X_TASK    JSTR(JIT_EXEC_TASK) "(a1)"
+#define H_LOCK    JSTR(JIT_HANDLE_LOCK) "(a0)"
+#define T_LOCK    JSTR(JIT_THREAD_LOCK) "(a6)"
 #define X_FORBID  JSTR(JIT_EXEC_FORBID) "(a1)"
 #define X_RESCHED JSTR(JIT_EXEC_RESCHED) "(a1)"
 
@@ -435,66 +423,90 @@ __asm__(
 	"	moveq	#-1,d0\n"
 	"	rts\n"
 
-/* Locks A0 = the object. Changes D0, D1, A1 */
+/* Locks A0 = the handle of the object. Changes D0, D1, A1 */
 	".Ljlock:\n"
 	"	move.l	_SysBase,a1\n"
-	"	move.l	" X_TASK ",d0\n"
-	"	cmp.l	" L_OWNER ",d0\n"
-	"	bne	.Ljlock1\n"
-	"	addq.w	#1," L_NEST "\n"		/* once more */
-	"	addq.w	#1," L_QUEUE "\n"
-	"	rts\n"
-	".Ljlock1:\n"
 	"	addq.b	#1," X_FORBID "\n"
-	"	tst.w	" L_QUEUE "\n"
-	"	bpl	.Ljlock2\n"
-	"	clr.w	" L_QUEUE "\n"
-	"	move.w	#1," L_NEST "\n"
-	"	move.l	d0," L_OWNER "\n"
+	"	move.l	" H_LOCK ",d0\n"
+	"	bne	.Ljlock1\n"
+	"	move.l	" T_LOCK "," H_LOCK "\n"	/* the usual case: it was free */
+	"	beq	.Ljlock2\n"			/* a thread without a number */
+	".Ljlock0:\n"
 	"	subq.b	#1," X_FORBID "\n"
 	"	tst.w	" X_RESCHED "\n"
 	"	bne	.Ljresched\n"
 	"	rts\n"
+	".Ljlock1:\n"
+	"	btst	#0,d0\n"
+	"	beq	.Ljlock2\n"			/* a semaphore */
+	"	move.l	d0,d1\n"
+	"	swap	d1\n"
+	"	cmp.w	" T_LOCK ",d1\n"
+	"	bne	.Ljlock2\n"
+	"	addq.w	#2,d0\n"			/* once more */
+	"	bcs	.Ljlock2\n"
+	"	move.l	d0," H_LOCK "\n"
+	"	bra	.Ljlock0\n"
 	".Ljlock2:\n"
-	"	subq.b	#1," X_FORBID "\n"		/* exec looks for a due task switch */
+	"	subq.b	#1," X_FORBID "\n"		/* ObjectLock() looks for a due task switch */
 	"	move.l	a0,-(sp)\n"
-	"	jsr	_JitLockSlow\n"
-	"	addq.l	#4,sp\n"
+	"	move.l	a5,-(sp)\n"
+	"	jsr	_ObjectLock\n"
+	"	addq.l	#8,sp\n"
 	"	rts\n"
 	".Ljresched:\n"
 	"	jmp	_JitReschedule\n"
 
-/* Unlocks A0 = the object, which this task has locked. Changes A0 and A1,
-   keeps D0-D2 (results) */
+/* Unlocks A0 = the handle of the object. Changes D3, D4, A0 and A1, keeps
+   D0-D2 (results). D3 = 0 if this task has not locked it */
 	".Ljunlock:\n"
-	"	subq.w	#1," L_NEST "\n"
-	"	beq	.Ljunl1\n"
-	"	subq.w	#1," L_QUEUE "\n"
+	"	move.l	_SysBase,a1\n"
+	"	move.l	" T_LOCK ",d3\n"
+	"	addq.b	#1," X_FORBID "\n"
+	"	cmp.l	" H_LOCK ",d3\n"
+	"	bne	.Ljunl1\n"
+	"	clr.l	" H_LOCK "\n"
+	".Ljunl0:\n"
+	"	subq.b	#1," X_FORBID "\n"
+	"	tst.w	" X_RESCHED "\n"
+	"	bne	.Ljunl3\n"
+	"	moveq	#1,d3\n"
 	"	rts\n"
 	".Ljunl1:\n"
-	"	move.l	" L_OWNER ",a1\n"
-	"	clr.l	" L_OWNER "\n"
-	"	subq.w	#1," L_QUEUE "\n"
-	"	bpl	.Ljunl2\n"
-	"	rts\n"
-/* Somebody waits (and cannot have got the lock: ss_QueueCount never was
-   -1): as before, and exec hands it over */
+	"	move.l	" H_LOCK ",d4\n"
+	"	btst	#0,d4\n"
+	"	beq	.Ljunl2\n"
+	"	eor.l	d4,d3\n"
+	"	swap	d3\n"
+	"	tst.w	d3\n"
+	"	bne	.Ljunl2\n"
+	"	subq.l	#2," H_LOCK "\n"
+	"	bra	.Ljunl0\n"
 	".Ljunl2:\n"
-	"	addq.w	#1," L_QUEUE "\n"
-	"	move.w	#1," L_NEST "\n"
-	"	move.l	a1," L_OWNER "\n"
+	"	subq.b	#1," X_FORBID "\n"
 	"	movem.l	d0-d2,-(sp)\n"
 	"	move.l	a0,-(sp)\n"
-	"	jsr	_JitUnlockSlow\n"
-	"	addq.l	#4,sp\n"
+	"	move.l	a5,-(sp)\n"
+	"	jsr	_ObjectUnlock\n"
+	"	addq.l	#8,sp\n"
+	"	moveq	#0,d3\n"
+	"	tst.l	d0\n"
+	"	bne	.Ljunl4\n"
+	"	moveq	#1,d3\n"
+	".Ljunl4:\n"
 	"	movem.l	(sp)+,d0-d2\n"
+	"	rts\n"
+	".Ljunl3:\n"
+	"	movem.l	d0-d2,-(sp)\n"
+	"	jsr	_JitReschedule\n"
+	"	movem.l	(sp)+,d0-d2\n"
+	"	moveq	#1,d3\n"
 	"	rts\n"
 
 /* Runs a synchronized method, which starts at the return address. A0 = the
    handle to lock. If the native code stops in the middle, the lock stays:
    JitFinish() releases it with the frame */
 	"_JitSyncStub:\n"
-	"	move.l	(a0),a0\n"
 	"	move.l	(sp),a1\n"
 	"	move.l	a0,(sp)\n"
 	"	move.l	a1,-(sp)\n"
@@ -511,7 +523,6 @@ __asm__(
 	"	move.l	-4(a3),d1\n"
 	"	beq	_JitOpStub\n"
 	"	move.l	d1,a0\n"
-	"	move.l	(a0),a0\n"
 	"	bsr	.Ljlock\n"
 	"	subq.l	#4,a3\n"
 	"	rts\n"
@@ -519,13 +530,11 @@ __asm__(
 	"	move.l	-4(a3),d1\n"
 	"	beq	_JitOpStub\n"
 	"	move.l	d1,a0\n"
-	"	move.l	(a0),a0\n"
-	"	move.l	_SysBase,a1\n"
-	"	move.l	" X_TASK ",d1\n"
-	"	cmp.l	" L_OWNER ",d1\n"
-	"	bne	_JitOpStub\n"
+	"	bsr	.Ljunlock\n"
+	"	tst.l	d3\n"
+	"	beq	_JitOpStub\n"		/* not locked: an exception */
 	"	subq.l	#4,a3\n"
-	"	bra	.Ljunlock\n"
+	"	rts\n"
 
 	"_JitCallVirtual:\n"
 	"	tst.l	d1\n"
@@ -1232,14 +1241,8 @@ static int JitResolveField(void *ctx, int cpIndex, int isStatic, struct JitField
 	field->type = fi->type[0];
 	if(isStatic)
 		field->addr = (unsigned long)&fi->value;
-	else {
-		// The fields of all objects start at the same offset, except in
-		// Class objects (struct ClassInfo)
-		struct ConstPoolClassContent *classCP = JitConstPool(ctx, ref->classIndex, CONSTPOOL_TYPE_CLASS);
-		char *className = classCP ? JitConstPool(ctx, classCP->nameIndex, CONSTPOOL_TYPE_UTF8) : NULL;
-		if(!className || !strcmp(className, "java/lang/Class")) return 0;
-		field->addr = sizeof(struct ObjectInfo) + fi->position;
-	}
+	else
+		field->addr = fi->position;
 	return 1;
 }
 

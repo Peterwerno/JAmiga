@@ -94,6 +94,21 @@ int ReleaseLock(JavaVM *vm, JAMIGALOCK *lock) {
 	return LOCK_OK;
 }
 
+#ifndef LOCK_PTHREAD
+/*
+ * vamos, which runs the tests on Linux, ignores ObtainSemaphore() if another
+ * task has the semaphore: then try again until it is free. (With a real exec
+ * the task is always the owner afterwards.)
+ */
+static void ObtainLock(struct SignalSemaphore *s) {
+	SemObtain(s);
+	while(s->ss_Owner != FindTask(NULL)) {
+		Delay(1);
+		SemObtain(s);
+	}
+}
+#endif
+
 /**
  * This method locks on a semaphore/mutex
  *
@@ -108,7 +123,7 @@ int JAmigaLock(JAMIGALOCK *lock) {
             Printf("Trying to obtain Semaphore that is held by different Process\n");
         }
 */
-	SemObtain(&(lock->semaphore));
+	ObtainLock(&(lock->semaphore));
 #endif
 	return LOCK_OK;
 }
@@ -198,7 +213,7 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 	}
 	else sig = Wait(waitMask);
 
-	for(i=0; i<nest; i++) SemObtain(&(lock->semaphore));
+	for(i=0; i<nest; i++) ObtainLock(&(lock->semaphore));
 
 	// Remove this task from the list again (if nobody else did)
 	for(i=0; i<lock->waitCount; i++) {

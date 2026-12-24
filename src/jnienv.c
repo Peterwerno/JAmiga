@@ -38,6 +38,7 @@
 #include "fileio.h"
 #include "zipfile.h"
 #include "locking.h"
+#include "monitor.h"
 #include "runtime.h"
 #include "interpreter.h"
 
@@ -426,17 +427,15 @@ void CloseClassPathZips(JavaVM *vm) {
  */
 jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass superClass) {
     JavaVM *vm = (JavaVM *)((*env)->reserved0);
-    HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ClassInfo) + 100, MEM_STATUS_CLASS | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+    HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ClassInfo) + 2 * sizeof(HEAPHANDLE), MEM_STATUS_CLASS | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
     struct ClassInfo *retVal;
+    int i;
 
     if(!h) return NULL;
     retVal = GetHeapAddress(*vm, h);
     if(!retVal) return NULL;
 
     retVal->object.clazz = clazz;
-    InitializeLock(vm, &(retVal->object.lock));
-    retVal->object.instanceVarStart = sizeof(struct ClassInfo) + 10;
-    retVal->object.instanceVarCount = 0;
     retVal->loader = NULL;
     retVal->constPoolCount = 0;
     retVal->constPool = NULL;
@@ -444,12 +443,16 @@ jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass supe
     retVal->status = 3;
     retVal->className = name;
     retVal->superClass = superClass;
+    if(name[0] == '[') {
+        for(i=T_BOOLEAN; i<=T_LONG && primitiveArrays[i].name[1] != name[1]; i++);
+        retVal->arrayFlags = i <= T_LONG ? primitiveArrays[i].flags : ARRAY_TYPE_REF;
+    }
     RegisterHeapClass(*vm, h);
     retVal->interfaceCount = 0;
     retVal->interfaces = NULL;
     retVal->instanceVarCount = 0;
     retVal->instanceVars = NULL;
-    retVal->instanceVarEnd = 0;
+    retVal->instanceVarEnd = sizeof(struct ObjectInfo);
     retVal->classVarCount = 0;
     retVal->classVars = NULL;
     retVal->methodCount = 0;
@@ -460,7 +463,7 @@ jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass supe
         // public final abstract, Cloneable and Serializable
         retVal->accessFlags = CLASS_FLAG_ARRAY | 0x0001 | 0x0010 | 0x0400;
         retVal->interfaceCount = 2;
-        retVal->interfaces = (HEAPHANDLE *)((int)retVal + sizeof(struct ClassInfo) + 88);
+        retVal->interfaces = (HEAPHANDLE *)((int)retVal + sizeof(struct ClassInfo));
         retVal->interfaces[0] = (*env)->FindClass(env, "java/lang/Cloneable");
         retVal->interfaces[1] = (*env)->FindClass(env, "java/io/Serializable");
     }
@@ -1069,7 +1072,7 @@ jobject J_AllocObject(JNIEnv *env, jclass clazz) {
 	// before the memory is requested: this may run Java code (and the GC)
         if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
 
-	return NewHeapObject(*vm, (HEAPHANDLE)clazz, sizeof(struct ObjectInfo) + clInfo->instanceVarEnd, MEM_STATUS_OBJECT);
+	return NewHeapObject(*vm, (HEAPHANDLE)clazz, clInfo->instanceVarEnd, MEM_STATUS_OBJECT);
 }
 
 /**
@@ -1235,7 +1238,7 @@ jfieldID J_GetFieldID(JNIEnv *env, jclass clazz, const char *name, const char *s
 jobject J_GetObjectField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	void **objPtr = (void **)((int)objInf + objInf->instanceVarStart + fieldID);
+	void **objPtr = (void **)((int)objInf + fieldID);
 	jobject retVal = (jobject)(*objPtr);
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 
@@ -1253,7 +1256,7 @@ jobject J_GetObjectField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 jboolean J_GetBooleanField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	unsigned long *objPtr = (unsigned long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	unsigned long *objPtr = (unsigned long *)((int)objInf + fieldID);
 	jboolean retVal = JNI_FALSE;
 	if(*objPtr) retVal = JNI_TRUE;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
@@ -1272,7 +1275,7 @@ jboolean J_GetBooleanField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 jbyte J_GetByteField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	signed long *ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	signed long *ptr = (unsigned long *)((int)objInf + fieldID);
 	jbyte retVal = (signed char)(*ptr);
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 
@@ -1290,7 +1293,7 @@ jbyte J_GetByteField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 jchar J_GetCharField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	signed long *ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	signed long *ptr = (unsigned long *)((int)objInf + fieldID);
 	jchar retVal = (unsigned short)(*ptr);
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 
@@ -1308,7 +1311,7 @@ jchar J_GetCharField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 jshort J_GetShortField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	signed long *ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	signed long *ptr = (unsigned long *)((int)objInf + fieldID);
 	jshort retVal = (signed short)(*ptr);
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 
@@ -1326,7 +1329,7 @@ jshort J_GetShortField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 jint J_GetIntField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	signed long *ptr = (unsigned long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	signed long *ptr = (unsigned long *)((int)objInf + fieldID);
 	jint retVal = (signed long)(*ptr);
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 
@@ -1344,7 +1347,7 @@ jint J_GetIntField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 jlong J_GetLongField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	signed long long *ptr = (signed long long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	signed long long *ptr = (signed long long *)((int)objInf + fieldID);
 	jlong retVal = *ptr;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 
@@ -1362,7 +1365,7 @@ jlong J_GetLongField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 jfloat J_GetFloatField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	float	*ptr = (float *)((int)objInf + objInf->instanceVarStart + fieldID);
+	float	*ptr = (float *)((int)objInf + fieldID);
 	jfloat retVal = *ptr;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 
@@ -1380,7 +1383,7 @@ jfloat J_GetFloatField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 jdouble J_GetDoubleField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	double *ptr = (double *)((int)objInf + objInf->instanceVarStart + fieldID);
+	double *ptr = (double *)((int)objInf + fieldID);
 	jdouble retVal = *ptr;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 
@@ -1398,7 +1401,7 @@ jdouble J_GetDoubleField(JNIEnv *env, jobject obj, jfieldID fieldID) {
 void J_SetObjectField(JNIEnv *env, jobject obj, jfieldID fieldID, jobject value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	void **objPtr = (void **)((int)objInf + objInf->instanceVarStart + fieldID);
+	void **objPtr = (void **)((int)objInf + fieldID);
 	*objPtr = value;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 }
@@ -1414,7 +1417,7 @@ void J_SetObjectField(JNIEnv *env, jobject obj, jfieldID fieldID, jobject value)
 void J_SetBooleanField(JNIEnv *env, jobject obj, jfieldID fieldID, jboolean value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	signed long *ptr = (signed long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	signed long *ptr = (signed long *)((int)objInf + fieldID);
 	*ptr = value;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 }
@@ -1430,7 +1433,7 @@ void J_SetBooleanField(JNIEnv *env, jobject obj, jfieldID fieldID, jboolean valu
 void J_SetByteField(JNIEnv *env, jobject obj, jfieldID fieldID, jbyte value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	signed long *ptr = (signed long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	signed long *ptr = (signed long *)((int)objInf + fieldID);
 	*ptr = value;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 }
@@ -1446,7 +1449,7 @@ void J_SetByteField(JNIEnv *env, jobject obj, jfieldID fieldID, jbyte value) {
 void J_SetCharField(JNIEnv *env, jobject obj, jfieldID fieldID, jchar value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	signed long *ptr = (signed long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	signed long *ptr = (signed long *)((int)objInf + fieldID);
 	*ptr = (unsigned long)value;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 }
@@ -1462,7 +1465,7 @@ void J_SetCharField(JNIEnv *env, jobject obj, jfieldID fieldID, jchar value) {
 void J_SetShortField(JNIEnv *env, jobject obj, jfieldID fieldID, jshort value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	signed long *ptr = (signed long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	signed long *ptr = (signed long *)((int)objInf + fieldID);
 	*ptr = value;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 }
@@ -1478,7 +1481,7 @@ void J_SetShortField(JNIEnv *env, jobject obj, jfieldID fieldID, jshort value) {
 void J_SetIntField(JNIEnv *env, jobject obj, jfieldID fieldID, jint value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	signed long *ptr = (signed long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	signed long *ptr = (signed long *)((int)objInf + fieldID);
 	*ptr = value;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 }
@@ -1494,7 +1497,7 @@ void J_SetIntField(JNIEnv *env, jobject obj, jfieldID fieldID, jint value) {
 void J_SetLongField(JNIEnv *env, jobject obj, jfieldID fieldID, jlong value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	signed long long *ptr = (signed long long *)((int)objInf + objInf->instanceVarStart + fieldID);
+	signed long long *ptr = (signed long long *)((int)objInf + fieldID);
 	*ptr = value;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 }
@@ -1510,7 +1513,7 @@ void J_SetLongField(JNIEnv *env, jobject obj, jfieldID fieldID, jlong value) {
 void J_SetFloatField(JNIEnv *env, jobject obj, jfieldID fieldID, jfloat value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	float	*ptr = (float *)((int)objInf + objInf->instanceVarStart + fieldID);
+	float	*ptr = (float *)((int)objInf + fieldID);
 	*ptr = value;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 }
@@ -1526,7 +1529,7 @@ void J_SetFloatField(JNIEnv *env, jobject obj, jfieldID fieldID, jfloat value) {
 void J_SetDoubleField(JNIEnv *env, jobject obj, jfieldID fieldID, jdouble value) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)obj);
-	double *ptr = (double *)((int)objInf + objInf->instanceVarStart + fieldID);
+	double *ptr = (double *)((int)objInf + fieldID);
 	*ptr = value;
 	UnlockHeapMem(*vm, (HEAPHANDLE)obj);
 }
@@ -5380,7 +5383,7 @@ JA_DEBUGTRACE("jnienv.exception.143\n");
 		return NULL;
 	}
 
-	return ((jchar *)((int)arrObjInf + arrObjInf->arrayStartOffset)) + (*env)->GetIntField(env, string, strOffsetID);
+	return ((jchar *)((int)arrObjInf + sizeof(struct ArrayObjectInfo))) + (*env)->GetIntField(env, string, strOffsetID);
 }
 
 /**
@@ -5430,7 +5433,7 @@ jstring J_NewStringUTF(JNIEnv *env, const char *bytes) {
 	// call per character and a Java constructor that copied it again)
 	arrInf = (struct ArrayObjectInfo *)LockHeapMem(*vm, (HEAPHANDLE)arr);
 	if(!arrInf) return NULL;
-	dst = (jchar *)((int)arrInf + arrInf->arrayStartOffset);
+	dst = (jchar *)((int)arrInf + sizeof(struct ArrayObjectInfo));
 	buf = (const unsigned char *)bytes;
 	while(*buf) {
 		if((*buf & 0xF0) == 0xE0) {
@@ -5584,6 +5587,7 @@ jobjectArray J_NewObjectArray(JNIEnv *env, jsize length, jclass elementClass, jo
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	jclass clazz;
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)elementClass);
+	struct ClassInfo *arrInfo;
 	HEAPHANDLE h;
 	int i, n;
 	jobject *buf2;
@@ -5610,10 +5614,16 @@ jobjectArray J_NewObjectArray(JNIEnv *env, jsize length, jclass elementClass, jo
 			nameBuf[n + 2] = ';'; nameBuf[n + 3] = 0;
 		}
 		clazz = (*env)->FindClass(env, nameBuf);
+		if(!clazz) return NULL;
+		arrInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+		Forbid();
+		if(arrInfo->elementClass && arrInfo->elementClass != (HEAPHANDLE)elementClass) arrInfo->elementsMixed = 1;
+		arrInfo->elementClass = arrInfo->elementsMixed ? NULL : (HEAPHANDLE)elementClass;
+		Permit();
 		clInfo->arrayClass = (HEAPHANDLE)clazz;
 	}
 
-	h = NewArrayObject(vm, (HEAPHANDLE)clazz, ARRAY_TYPE_REF, (HEAPHANDLE)elementClass, length, 2, 0);
+	h = NewArrayObject(vm, (HEAPHANDLE)clazz, length, 2, 0);
 	if(!h) return NULL;
 
 	// Initialize array elements (null: OSAllocMemory() clears the memory)
@@ -5651,7 +5661,7 @@ JA_DEBUGTRACE("jnienv.exception.151\n");
 	}
 
 	// Return array element
-	retVal = ((jobject *)((int)objInf + objInf->arrayStartOffset))[index];
+	retVal = ((jobject *)((int)objInf + sizeof(struct ArrayObjectInfo)))[index];
 	UnlockHeapMem(*vm, array);
 
 	return retVal;
@@ -5680,14 +5690,14 @@ void J_SetObjectArrayElement(JNIEnv *env, jobjectArray array, jsize index, jobje
 		return;
 	}
 	// Check if class is assignable (null always is)
-	if(value && objInf->elementClass &&
-	   (*env)->IsAssignableFrom(env, (*env)->GetObjectClass(env, value), objInf->elementClass) != JNI_TRUE) {
+	if(value && ARRAY_ELEMENTS(objInf) &&
+	   (*env)->IsAssignableFrom(env, (*env)->GetObjectClass(env, value), ARRAY_ELEMENTS(objInf)) != JNI_TRUE) {
 		RaiseException(env, "java/lang/ArrayStoreException", NULL);
 		UnlockHeapMem(*vm, array);
 		return;
 	}
 	// Set array element
-	((jobject *)((int)objInf + objInf->arrayStartOffset))[index] = value;
+	((jobject *)((int)objInf + sizeof(struct ArrayObjectInfo)))[index] = value;
 	UnlockHeapMem(*vm, array);
 }
 
@@ -5712,14 +5722,12 @@ struct PrimitiveArray primitiveArrays[T_LONG + 1] = {
  *
  * @param vm (JavaVM *) the virtual machine
  * @param clazz (HEAPHANDLE) the class of the array
- * @param flags (int) ARRAY_TYPE_...
- * @param elementClass (HEAPHANDLE) the class of the elements (ARRAY_TYPE_REF), or NULL
  * @param length (jsize) the number of elements
  * @param shift (int) log2 of the size of an element
  * @param fast (int) nonzero: only if that needs neither the GC nor waiting
  * @return the array, or NULL
  */
-HEAPHANDLE NewArrayObject(JavaVM *vm, HEAPHANDLE clazz, int flags, HEAPHANDLE elementClass, jsize length, int shift, int fast) {
+HEAPHANDLE NewArrayObject(JavaVM *vm, HEAPHANDLE clazz, jsize length, int shift, int fast) {
 	struct ArrayObjectInfo *objInf;
 	HEAPHANDLE h;
 	int size;
@@ -5731,10 +5739,7 @@ HEAPHANDLE NewArrayObject(JavaVM *vm, HEAPHANDLE clazz, int flags, HEAPHANDLE el
 	           NewHeapObject(*vm, clazz, size, MEM_STATUS_OBJECT | MEM_STATUS_ARRAY);
 	if(!h) return NULL;
 	objInf = (struct ArrayObjectInfo *)GetHeapAddress(*vm, h);
-	objInf->elementClass = elementClass;
 	objInf->arrayLength = length;
-	objInf->arrayStartOffset = sizeof(struct ArrayObjectInfo);
-	objInf->flags = flags;
 	return h;
 }
 
@@ -5742,7 +5747,7 @@ static jarray NewPrimitiveArray(JNIEnv *env, int type, jsize length) {
 	struct PrimitiveArray *a = &primitiveArrays[type];
 
 	if(!a->clazz) a->clazz = (HEAPHANDLE)(*env)->FindClass(env, a->name);
-	return (jarray)NewArrayObject((JavaVM *)(*env)->reserved0, a->clazz, a->flags, NULL, length, a->shift, 0);
+	return (jarray)NewArrayObject((JavaVM *)(*env)->reserved0, a->clazz, length, a->shift, 0);
 }
 
 /**
@@ -5853,7 +5858,7 @@ JA_DEBUGTRACE("jnienv.exception.155\n");
 
 	if(isCopy) *isCopy = JNI_FALSE;
 
-	return (void *)((int)arr + arr->arrayStartOffset);
+	return (void *)((int)arr + sizeof(struct ArrayObjectInfo));
 }
 
 /**
@@ -5900,7 +5905,7 @@ JA_DEBUGTRACE("jnienv.exception.157\n");
 	}
 
 	// Copy elements
-	src = (jboolean *)((int)arr + arr->arrayStartOffset);
+	src = (jboolean *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) buf[i] = src[i+start];
 	
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -5935,7 +5940,7 @@ JA_DEBUGTRACE("jnienv.exception.159\n");
 	}
 
 	// Copy elements
-	src = (jbyte *)((int)arr + arr->arrayStartOffset);
+	src = (jbyte *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) buf[i] = src[i+start];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -5970,7 +5975,7 @@ JA_DEBUGTRACE("jnienv.exception.161\n");
 	}
 
 	// Copy elements
-	src = (jchar *)((int)arr + arr->arrayStartOffset);
+	src = (jchar *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) buf[i] = src[i+start];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6005,7 +6010,7 @@ JA_DEBUGTRACE("jnienv.exception.163\n");
 	}
 
 	// Copy elements
-	src = (jshort *)((int)arr + arr->arrayStartOffset);
+	src = (jshort *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) buf[i] = src[i+start];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6040,7 +6045,7 @@ JA_DEBUGTRACE("jnienv.exception.165\n");
 	}
 
 	// Copy elements
-	src = (jint *)((int)arr + arr->arrayStartOffset);
+	src = (jint *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) buf[i] = src[i+start];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6075,7 +6080,7 @@ JA_DEBUGTRACE("jnienv.exception.167\n");
 	}
 
 	// Copy elements
-	src = (jlong *)((int)arr + arr->arrayStartOffset);
+	src = (jlong *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) buf[i] = src[i+start];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6110,7 +6115,7 @@ JA_DEBUGTRACE("jnienv.exception.169\n");
 	}
 
 	// Copy elements
-	src = (jfloat *)((int)arr + arr->arrayStartOffset);
+	src = (jfloat *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) buf[i] = src[i+start];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6145,7 +6150,7 @@ JA_DEBUGTRACE("jnienv.exception.171\n");
 	}
 
 	// Copy elements
-	src = (jdouble *)((int)arr + arr->arrayStartOffset);
+	src = (jdouble *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) buf[i] = src[i+start];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6180,7 +6185,7 @@ JA_DEBUGTRACE("jnienv.exception.173\n");
 	}
 
 	// Copy elements
-	src = (jboolean *)((int)arr + arr->arrayStartOffset);
+	src = (jboolean *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) src[i+start] = buf[i];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6215,7 +6220,7 @@ JA_DEBUGTRACE("jnienv.exception.175\n");
 	}
 
 	// Copy elements
-	src = (jbyte *)((int)arr + arr->arrayStartOffset);
+	src = (jbyte *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) src[i+start] = buf[i];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6250,7 +6255,7 @@ JA_DEBUGTRACE("jnienv.exception.177\n");
 	}
 
 	// Copy elements
-	src = (jchar *)((int)arr + arr->arrayStartOffset);
+	src = (jchar *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) src[i+start] = buf[i];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6285,7 +6290,7 @@ JA_DEBUGTRACE("jnienv.exception.179\n");
 	}
 
 	// Copy elements
-	src = (jshort *)((int)arr + arr->arrayStartOffset);
+	src = (jshort *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) src[i+start] = buf[i];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6320,7 +6325,7 @@ JA_DEBUGTRACE("jnienv.exception.181\n");
 	}
 
 	// Copy elements
-	src = (jint *)((int)arr + arr->arrayStartOffset);
+	src = (jint *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) src[i+start] = buf[i];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6355,7 +6360,7 @@ JA_DEBUGTRACE("jnienv.exception.183\n");
 	}
 
 	// Copy elements
-	src = (jlong *)((int)arr + arr->arrayStartOffset);
+	src = (jlong *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) src[i+start] = buf[i];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6390,7 +6395,7 @@ JA_DEBUGTRACE("jnienv.exception.185\n");
 	}
 
 	// Copy elements
-	src = (jfloat *)((int)arr + arr->arrayStartOffset);
+	src = (jfloat *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) src[i+start] = buf[i];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6425,7 +6430,7 @@ JA_DEBUGTRACE("jnienv.exception.187\n");
 	}
 
 	// Copy elements
-	src = (jdouble *)((int)arr + arr->arrayStartOffset);
+	src = (jdouble *)((int)arr + sizeof(struct ArrayObjectInfo));
 	for(i=0; i<len; i++) src[i+start] = buf[i];
 
 	UnlockHeapMem(*vm, (HEAPHANDLE)array);
@@ -6487,15 +6492,11 @@ jint J_UnregisterNatives(JNIEnv *env, jclass clazz) {
  */
 jint J_MonitorEnter(JNIEnv *env, jobject obj) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	// Objects do not move and the caller holds a reference: no
-	// LockHeapMem()/UnlockHeapMem() (two heap semaphore pairs, which made
-	// a synchronized block cost ~0.8 ms on an A1200)
-	struct ObjectInfo *objInf = (struct ObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)obj);
 	jint retVal = JNI_ERR;
 
-	if(!objInf) return retVal;
+	if(!GetHeapAddress(*vm, (HEAPHANDLE)obj)) return retVal;
 
-	retVal = JAmigaLock(&(objInf->lock));
+	retVal = ObjectLock(env, (HEAPHANDLE)obj);
 	if(retVal == LOCK_OK) retVal = JNI_OK;
 
 	return retVal;
@@ -6510,15 +6511,11 @@ jint J_MonitorEnter(JNIEnv *env, jobject obj) {
  */
 jint J_MonitorExit(JNIEnv *env, jobject obj) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	// Objects do not move and the caller holds a reference: no
-	// LockHeapMem()/UnlockHeapMem() (two heap semaphore pairs, which made
-	// a synchronized block cost ~0.8 ms on an A1200)
-	struct ObjectInfo *objInf = (struct ObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)obj);
 	jint retVal = JNI_ERR;
 
-	if(!objInf) return retVal;
+	if(!GetHeapAddress(*vm, (HEAPHANDLE)obj)) return retVal;
 
-	retVal = JAmigaUnlock(&(objInf->lock));
+	retVal = ObjectUnlock(env, (HEAPHANDLE)obj);
 	if(retVal == LOCK_OK) retVal = JNI_OK;
 
 	return retVal;

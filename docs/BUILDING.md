@@ -187,6 +187,14 @@ of `classes.zip` and `swing.zip`.
   8 KB. When that is not possible (GC due, list empty, another task in the
   heap) `RequestHeapMem` does it as before. `ci/ObjectTest.java` measures
   and tests this.
+- **Layout and locks of objects:** an object is a handle (16 bytes, `struct
+  JavaHeapEntry`) and a block with 12 bytes in front of the fields (16 for
+  arrays: length). The handle's lock word is 0, or the number of the owner
+  and a count, or, once a thread had to wait for the object or called
+  `wait()`, the address of a semaphore (`src/monitor.c`). The stubs in
+  `src/jit68k.c` handle the first two cases. `ObjectTest memory` counts the
+  objects that fit into the free memory, `SyncTest threads` tests the locks
+  (FS-UAE only).
 - **Native methods:** once a native method has got its C function,
   translated code calls it through `JitNativeStub` (JAmiga's own
   convention) or `JitJniStub` (JNI) in `src/jit68k.c`, which build the frame

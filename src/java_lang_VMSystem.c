@@ -79,7 +79,7 @@ void JAmiga_java_lang_VMSystem_arraycopy(JNIEnv *env, struct MethodFrame *frame)
     }
 
     // Both must be arrays of the same kind
-    if(!(cliSrc->accessFlags & CLASS_FLAG_ARRAY) || !(cliDest->accessFlags & CLASS_FLAG_ARRAY) || (aoiSrc->flags != aoiDest->flags)) {
+    if(!(cliSrc->accessFlags & CLASS_FLAG_ARRAY) || !(cliDest->accessFlags & CLASS_FLAG_ARRAY) || (cliSrc->arrayFlags != cliDest->arrayFlags)) {
         UnlockHeapMem(*vm, (HEAPHANDLE)src);
         UnlockHeapMem(*vm, (HEAPHANDLE)dest);
         RaiseException(env, "java/lang/ArrayStoreException", NULL);
@@ -94,21 +94,21 @@ void JAmiga_java_lang_VMSystem_arraycopy(JNIEnv *env, struct MethodFrame *frame)
         return;
     }
 
-    switch (aoiSrc->flags) {
+    switch (cliSrc->arrayFlags) {
         case ARRAY_TYPE_BOOLEAN: case ARRAY_TYPE_BYTE: size = 1; break;
         case ARRAY_TYPE_CHAR: case ARRAY_TYPE_SHORT: size = 2; break;
         case ARRAY_TYPE_LONG: case ARRAY_TYPE_DOUBLE: size = 8; break;
         default: size = 4; break;
     }
-    from = (unsigned char *)((int)aoiSrc + aoiSrc->arrayStartOffset) + srcStart * size;
-    to = (unsigned char *)((int)aoiDest + aoiDest->arrayStartOffset) + destStart * size;
+    from = (unsigned char *)((int)aoiSrc + sizeof(struct ArrayObjectInfo)) + srcStart * size;
+    to = (unsigned char *)((int)aoiDest + sizeof(struct ArrayObjectInfo)) + destStart * size;
 
-    if(aoiSrc->flags == ARRAY_TYPE_REF && aoiDest->elementClass && aoiSrc->elementClass != aoiDest->elementClass &&
-       (!aoiSrc->elementClass || (*env)->IsAssignableFrom(env, aoiSrc->elementClass, aoiDest->elementClass) != JNI_TRUE)) {
+    if(cliSrc->arrayFlags == ARRAY_TYPE_REF && cliDest->elementClass && cliSrc->elementClass != cliDest->elementClass &&
+       (!cliSrc->elementClass || (*env)->IsAssignableFrom(env, cliSrc->elementClass, cliDest->elementClass) != JNI_TRUE)) {
         // e.g. Object[] -> String[]: check each element, copy up to the first bad one
         jobject *f = (jobject *)from, *t = (jobject *)to;
         for(i = 0; i < len; i++) {
-            if(f[i] && (*env)->IsAssignableFrom(env, (*env)->GetObjectClass(env, f[i]), aoiDest->elementClass) != JNI_TRUE) {
+            if(f[i] && (*env)->IsAssignableFrom(env, (*env)->GetObjectClass(env, f[i]), cliDest->elementClass) != JNI_TRUE) {
                 UnlockHeapMem(*vm, (HEAPHANDLE)src);
                 UnlockHeapMem(*vm, (HEAPHANDLE)dest);
                 RaiseException(env, "java/lang/ArrayStoreException", NULL);

@@ -38,6 +38,7 @@
 #include "bufread.h"
 #include "gc.h"
 #include "locking.h"
+#include "monitor.h"
 
 #define INTERN_MIN 12
 
@@ -133,7 +134,7 @@ static void SortByEntityID(void *base, int count, int size, int idOffset) {
  */
 static void NumberClassInner(JNIEnv *env, struct ClassInfo *clazz) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	int i,j, pos=4;	  // Making sure that 0 is reserved for "error"
+	int i,j, pos=sizeof(struct ObjectInfo);	  // never 0: that is "error" for a jfieldID
 	struct ClassInfo *superClass;
 	// Do we still need to number this class?
 	if(clazz->status & CLASS_STATUS_NUMBERED) return;
@@ -167,6 +168,8 @@ static void NumberClassInner(JNIEnv *env, struct ClassInfo *clazz) {
 		}
 	}
 	clazz->instanceVarEnd = pos;
+	if(pos > (int)offsetof(struct ClassInfo, loader) && !strcmp((char *)clazz->className, "java/lang/Class"))
+		Printf("JAmiga: CLASS_JAVA_FIELDS is too small for java.lang.Class\n");
 
         // Now number the methods on a global list
         for(i=0; i<clazz->methodCount; i++) {
@@ -321,7 +324,7 @@ static void ScanMethodDescriptor(struct MethodInfo *method) {
  */
 struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const jbyte *buf, jsize bufLen) {
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
-    HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ClassInfo) + 100, MEM_STATUS_CLASS | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+    HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ClassInfo), MEM_STATUS_CLASS | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
     struct ClassInfo *retVal;
     unsigned char *bufReader = (unsigned char *)buf;
     int finished = 0;
@@ -347,9 +350,6 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	else
 	    retVal->object.clazz = (HEAPHANDLE)(*env)->FindClass(env, "java/lang/Class");
 
-	InitializeLock(vm, &(retVal->object.lock));
-	retVal->object.instanceVarStart = sizeof(struct ClassInfo);
-	retVal->object.instanceVarCount = 100;
 	retVal->status = 0;
 	retVal->instanceVarEnd = 0;
 
@@ -732,30 +732,30 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 	int i;
 
         // Obtain lock on the class object
-        JAmigaLock(&(clazz->object.lock));
+        ObjectLock(env, clHdl);
 
         // If class is already in the initializatio by THIS thread, exit!
         if((clazz->status & CLASS_STATUS_ININITIALIZER) && (clazz->initializerTask == myTask)) {
-            JAmigaUnlock(&(clazz->object.lock));
+            ObjectUnlock(env, clHdl);
             return;
         }
 
         // Otherwise, wait for other task to finish!
         // (timed, so a missed notification cannot block forever)
         while(clazz->status & CLASS_STATUS_ININITIALIZER) {
-            JAmigaWaitTime(&(clazz->object.lock), 1000, 0);
+            ObjectWait(env, clHdl, 1000, 0);
         }
 
 	// First check, if class is already initialized
 	if(clazz->status & CLASS_STATUS_INITIALIZED) {
-            JAmigaUnlock(&(clazz->object.lock));
+            ObjectUnlock(env, clHdl);
             return;
         }
         Forbid();
 	clazz->status |= CLASS_STATUS_ININITIALIZER;
         Permit();
         clazz->initializerTask = myTask;
-        JAmigaUnlock(&(clazz->object.lock));
+        ObjectUnlock(env, clHdl);
 
 	// Check, if class has already been numbered
 	if(!(clazz->status & CLASS_STATUS_NUMBERED)) NumberClass(env, clazz);
@@ -824,13 +824,13 @@ void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 		}
 	}
 
-        JAmigaLock(&(clazz->object.lock));
+        ObjectLock(env, clHdl);
         Forbid();
         clazz->status = (clazz->status & ~CLASS_STATUS_ININITIALIZER) | CLASS_STATUS_INITIALIZED;
         Permit();
         clazz->initializerTask = NULL;
-        JAmigaNotifyAll(&(clazz->object.lock));
-        JAmigaUnlock(&(clazz->object.lock));
+        ObjectNotify(env, clHdl, 1);
+        ObjectUnlock(env, clHdl);
 }
 
 /**

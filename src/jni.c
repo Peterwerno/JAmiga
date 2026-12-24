@@ -35,6 +35,7 @@
 #include "jnienv.h"
 #include "vmprof.h"
 #include "gc.h"
+#include "monitor.h"
 #include "libs.h"
 
 #include "natives.h"
@@ -1048,6 +1049,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
         thrd->frameCacheCount = 0;
     thrd->exitJump = NULL;
 	InitFrameArea((JavaVM *)&vm->reserved1, thrd);
+	AddLockOwner(thrd);
 
 	(*env)->reserved1 = (void *)thrd;
 
