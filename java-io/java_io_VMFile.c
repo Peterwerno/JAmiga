@@ -34,6 +34,7 @@
 
 #include "config.h"
 #include "java_io_VMFile.h"
+#include "amigapath.h"
 #include "jni.h"
 
 #include <exec/types.h>
@@ -93,6 +94,14 @@ static unsigned long DivMod(U64 n, unsigned long d, U64 *q) {
     return rem;
 }
 
+/* The path of a File object for AmigaDOS, for ReleaseStringUTFChars() */
+static const char *GetPath(JNIEnv *env, jstring path) {
+    // (always a copy)
+    char *name = (char *)(*env)->GetStringUTFChars(env, path, NULL);
+
+    return name ? AmigaPath(name) : NULL;
+}
+
 /* Examines a file. Returns 0 if it does not exist. */
 static int ExamineName(JNIEnv *env, jstring path, struct FileInfoBlock *fib) {
     const char *filename;
@@ -100,7 +109,7 @@ static int ExamineName(JNIEnv *env, jstring path, struct FileInfoBlock *fib) {
     int ok = 0;
 
     if(!path) return 0;
-    filename = (*env)->GetStringUTFChars(env, path, NULL);
+    filename = GetPath(env, path);
     if(!filename) return 0;
     lock = Lock((STRPTR)filename, SHARED_LOCK);
     (*env)->ReleaseStringUTFChars(env, path, filename);
@@ -127,7 +136,7 @@ JNIEXPORT jboolean JNICALL Java_java_io_VMFile_create(JNIEnv *env, jclass clazz,
     BPTR lock, file;
 
     if(!name) return JNI_FALSE;
-    filename = (*env)->GetStringUTFChars(env, name, NULL);
+    filename = GetPath(env, name);
     if(!filename) return JNI_FALSE;
     lock = Lock((STRPTR)filename, SHARED_LOCK);
     if(lock) {
@@ -181,7 +190,7 @@ JNIEXPORT jboolean JNICALL Java_java_io_VMFile_setReadOnly(JNIEnv *env, jclass c
     jboolean retVal;
 
     if(!ExamineName(env, path, fib)) return JNI_FALSE;
-    filename = (*env)->GetStringUTFChars(env, path, NULL);
+    filename = GetPath(env, path);
     if(!filename) return JNI_FALSE;
     retVal = SetProtection((STRPTR)filename, fib->fib_Protection | FIBF_WRITE | FIBF_DELETE) ? JNI_TRUE : JNI_FALSE;
     (*env)->ReleaseStringUTFChars(env, path, filename);
@@ -198,7 +207,7 @@ JNIEXPORT jboolean JNICALL Java_java_io_VMFile_exists(JNIEnv *env, jclass clazz,
     BPTR lock;
 
     if(!path) return JNI_FALSE;
-    filename = (*env)->GetStringUTFChars(env, path, NULL);
+    filename = GetPath(env, path);
     if(!filename) return JNI_FALSE;
     lock = Lock((STRPTR)filename, SHARED_LOCK);
     (*env)->ReleaseStringUTFChars(env, path, filename);
@@ -287,7 +296,7 @@ JNIEXPORT jboolean JNICALL Java_java_io_VMFile_setLastModified(JNIEnv *env, jcla
     DivMod(n, 20, &minutes);    /* 50 ticks per second */
     ds.ds_Tick = minutes.lo;
 
-    filename = (*env)->GetStringUTFChars(env, path, NULL);
+    filename = GetPath(env, path);
     if(!filename) return JNI_FALSE;
     retVal = SetFileDate((STRPTR)filename, &ds) ? JNI_TRUE : JNI_FALSE;
     (*env)->ReleaseStringUTFChars(env, path, filename);
@@ -304,7 +313,7 @@ JNIEXPORT jboolean JNICALL Java_java_io_VMFile_delete(JNIEnv *env, jclass clazz,
     jboolean retVal;
 
     if(!path) return JNI_FALSE;
-    filename = (*env)->GetStringUTFChars(env, path, NULL);
+    filename = GetPath(env, path);
     if(!filename) return JNI_FALSE;
     retVal = DeleteFile((STRPTR)filename) ? JNI_TRUE : JNI_FALSE;
     (*env)->ReleaseStringUTFChars(env, path, filename);
@@ -321,7 +330,7 @@ JNIEXPORT jboolean JNICALL Java_java_io_VMFile_mkdir(JNIEnv *env, jclass clazz, 
     BPTR lock;
 
     if(!path) return JNI_FALSE;
-    filename = (*env)->GetStringUTFChars(env, path, NULL);
+    filename = GetPath(env, path);
     if(!filename) return JNI_FALSE;
     lock = CreateDir((STRPTR)filename);
     (*env)->ReleaseStringUTFChars(env, path, filename);
@@ -340,8 +349,8 @@ JNIEXPORT jboolean JNICALL Java_java_io_VMFile_renameTo(JNIEnv *env, jclass claz
     jboolean retVal = JNI_FALSE;
 
     if(!target || !dest) return JNI_FALSE;
-    fromStr = (*env)->GetStringUTFChars(env, target, NULL);
-    toStr = (*env)->GetStringUTFChars(env, dest, NULL);
+    fromStr = GetPath(env, target);
+    toStr = GetPath(env, dest);
     if(fromStr && toStr)
         retVal = Rename((STRPTR)fromStr, (STRPTR)toStr) ? JNI_TRUE : JNI_FALSE;
     if(fromStr) (*env)->ReleaseStringUTFChars(env, target, fromStr);
@@ -365,7 +374,7 @@ JNIEXPORT jobjectArray JNICALL Java_java_io_VMFile_list(JNIEnv *env, jclass claz
     jclass strCl;
 
     if(!path) return NULL;
-    dirPath = (*env)->GetStringUTFChars(env, path, NULL);
+    dirPath = GetPath(env, path);
     if(!dirPath) return NULL;
     dirLock = Lock((STRPTR)(*dirPath ? dirPath : ""), SHARED_LOCK);
     (*env)->ReleaseStringUTFChars(env, path, dirPath);

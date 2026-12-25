@@ -218,6 +218,19 @@ jobs:
               --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ InitTest 2>&1 | grep -v 'mem_alloc\|WARNING' > inittest.txt
             echo "== $run"; diff jdk-init.txt inittest.txt
           done
+      - name: Reflection and paths (ci/FieldTest.java, ci/PathTest.java)
+        run: |
+          # The same output as with the JDK
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/FieldTest.java ci/PathTest.java
+          for t in FieldTest PathTest; do
+            java -cp jittest $t > jdk-$t.txt
+            for run in "68020 on" "68020 off" "68000 on"; do
+              set -- $run
+              timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+                --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ $t 2>&1 | grep -v 'mem_alloc\|WARNING' > $t.txt
+              echo "== $t $run"; diff jdk-$t.txt $t.txt
+            done
+          done
       - name: java.math.BigDecimal (ci/BigDecimalTest.java)
         run: |
           # The same output as with the JDK

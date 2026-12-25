@@ -211,6 +211,11 @@ of `classes.zip` and `swing.zip`.
   `ExceptionInInitializerError`, every later use of the class a
   `NoClassDefFoundError`. `ci/InitTest.java` must print the same as with
   the JDK.
+- **Reflection:** `Field.get()`/`set()` box and unbox primitive values, the
+  other `getXxx()`/`setXxx()` and the arguments of `Method.invoke()` widen
+  them. `ci/FieldTest.java` must print the same as with the JDK.
+- **Paths:** AmigaDOS knows no `.` and `..`; `src/amigapath.h` converts them
+  for all file methods (`ci/PathTest.java`).
 - **Native methods:** once a native method has got its C function,
   translated code calls it through `JitNativeStub` (JAmiga's own
   convention) or `JitJniStub` (JNI) in `src/jit68k.c`, which build the frame

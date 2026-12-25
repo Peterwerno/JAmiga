@@ -353,31 +353,6 @@ static int CountParameters(const char *type) {
     return n;
 }
 
-/* The class that holds a primitive result, and the type of its constructor */
-static jobject BoxResult(JNIEnv *env, char type, jvalue *value) {
-    static const struct { char type; const char *clName, *init; } boxes[] = {
-        { 'I', "java/lang/Integer", "(I)V" },
-        { 'Z', "java/lang/Boolean", "(Z)V" },
-        { 'J', "java/lang/Long", "(J)V" },
-        { 'D', "java/lang/Double", "(D)V" },
-        { 'F', "java/lang/Float", "(F)V" },
-        { 'C', "java/lang/Character", "(C)V" },
-        { 'B', "java/lang/Byte", "(B)V" },
-        { 'S', "java/lang/Short", "(S)V" }
-    };
-    int i;
-
-    for(i = 0; i < sizeof(boxes) / sizeof(boxes[0]); i++) {
-        if(boxes[i].type == type) {
-            jclass clazz = (*env)->FindClass(env, boxes[i].clName);
-            jmethodID init = clazz ? (*env)->GetMethodID(env, clazz, "<init>", boxes[i].init) : NULL;
-
-            return init ? (*env)->NewObjectA(env, clazz, init, value) : NULL;
-        }
-    }
-    return NULL;
-}
-
 /*
  * As in the JDK, errors of the call itself (receiver, arguments) are thrown
  * as they are, exceptions of the method in an InvocationTargetException.
@@ -489,6 +464,6 @@ void JAmiga_java_lang_reflect_Method_invokeNative(JNIEnv *env, struct MethodFram
     if(WrapTargetException(env, frame)) return;
 
     // (null for void methods)
-    if(*type != 'L' && *type != '[' && *type != 'V') retVal = BoxResult(env, *type, &value);
+    if(*type != 'L' && *type != '[' && *type != 'V') retVal = BoxPrimitive(env, *type, &value);
     frame->stack[frame->stackPointer++] = (unsigned long)retVal;
 }

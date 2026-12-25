@@ -31,6 +31,7 @@
 #include <proto/dos.h>
 
 #include "gnu_java_nio_channels_FCI.h"
+#include "amigapath.h"
 #include "natives.h"
 #include "jni.h"
 
@@ -72,6 +73,14 @@ static jint get_native_fd(JNIEnv *env, jobject obj) {
  */
 static void FlushWritten(JNIEnv *env, jobject obj, BPTR file) {
     if((*env)->GetIntField(env, obj, mode_fieldID) & (FILECHANNELIMPL_WRITE | FILECHANNELIMPL_APPEND)) Flush(file);
+}
+
+/**
+ * Text for the console must appear at once, not only with the next line
+ * end: a prompt ("> ") before the program reads the answer
+ */
+static void ShowWritten(BPTR file) {
+    if(IsInteractive(file)) Flush(file);
 }
 
 /**
@@ -204,6 +213,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.3\n");
 
     // (this was FPrintf(), which lost every 0 and '%')
     FPutC(myStream, value & 0xFF);
+    ShowWritten(myStream);
 }
 
 /**
@@ -248,6 +258,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.5\n");
     content = (*env)->GetByteArrayElements(env, buffer, NULL);
 
     FWrite(myStream, &content[offset], length, 1);
+    ShowWritten(myStream);
 
     (*env)->ReleaseByteArrayElements(env, buffer, content, 0);
 }
@@ -269,6 +280,9 @@ JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_open(JNIEnv *e
     char *fileName = (char *)((*env)->GetStringUTFChars(env, name, NULL));
 
     BPTR file = 0;
+
+    if(!fileName) return 0;
+    AmigaPath(fileName);
 
     // mode is a set of flags: FileOutputStream(name, true) gives
     // WRITE|APPEND, RandomAccessFile "rw" READ|WRITE

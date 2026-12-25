@@ -2248,8 +2248,30 @@ open(p, 'w', encoding='latin-1').write(s)
 p = sys.argv[2]
 s = open(p, encoding='latin-1').read()
 rep("""	// FIXME: this only works on UNIX
-	return PlatformHelper.toCanonicalForm(path);""", """	// AmigaOS paths have no "." and ".." to resolve
-	return path;""")
+	return PlatformHelper.toCanonicalForm(path);""", """	// Without "." and "..", as src/amigapath.h does it for AmigaDOS
+	if (path.indexOf ('.') < 0)
+	  return path;
+	int start = path.lastIndexOf (':') + 1;
+	StringBuffer buf = new StringBuffer (path.substring (0, start));
+	java.util.StringTokenizer st = new java.util.StringTokenizer (path.substring (start), "/");
+	while (st.hasMoreTokens ())
+	  {
+	    String name = st.nextToken ();
+	    if (name.equals ("."))
+	      continue;
+	    if (name.equals (".."))
+	      {
+	        int pos = buf.length ();
+	        while (pos > start && buf.charAt (--pos) != '/')
+	          ;
+	        buf.setLength (pos);
+	        continue;
+	      }
+	    if (buf.length () > start)
+	      buf.append ('/');
+	    buf.append (name);
+	  }
+	return buf.toString ();""")
 rep("""	int pos = PlatformHelper.lastIndexOfSeparator(path);
 	if (pos == -1)
 	  return path;

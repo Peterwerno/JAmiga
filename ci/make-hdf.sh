@@ -6,7 +6,7 @@
 # Expects src/java, build/libs and classes.zip, swing.zip (ci/classpath.sh).
 # Usage: [APPS=<dir>] ci/make-hdf.sh <out.hdf> [<aros-files dir with C, Libs, Fonts>]
 # APPS: folder with the JARs of programs from the net (jiu, luaj, jscheme,
-# hecl, jtidy, hsol, jeppers; see examples/apps/LIESMICH.txt for where they
+# hecl, jtidy, hsol, jeppers, ecj21; see examples/apps/LIESMICH.txt for where they
 # come from). They go to SYS:Apps with a start script each.
 # Needs xdftool (pip3 install amitools).
 set -eu
@@ -63,6 +63,8 @@ SyncTest -cp $P/examples.jar SyncTest
 ObjectTest -cp $P/examples.jar ObjectTest
 NativeTest -cp $P/examples.jar NativeTest
 InitTest -cp $P/examples.jar InitTest
+FieldTest -cp $P/examples.jar FieldTest
+PathTest -cp $P/examples.jar PathTest
 BreakTest -cp $P/examples.jar BreakTest|loop
 JUnitTest -cp $P/examples.jar,$P/junit-3.8.1.jar junit.textui.TestRunner RechnerTest
 BeanShell -cp $P/bsh-1.3.0.jar bsh.Interpreter|$P/hallo.bsh
@@ -72,8 +74,8 @@ LIST
 fi
 if [ -n "${APPS:-}" ]; then
   mkdir -p "$D/Apps"
-  for j in jiu luaj jscheme hecl jtidy hsol jeppers; do cp "$APPS/$j.jar" "$D/Apps/"; done
-  cp "$ROOT"/examples/apps/hallo.* "$D/Apps/"
+  for j in jiu luaj jscheme hecl jtidy hsol jeppers ecj21; do cp "$APPS/$j.jar" "$D/Apps/"; done
+  cp "$ROOT"/examples/apps/hallo.* "$ROOT/examples/apps/Hallo.java" "$D/Apps/"
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/apps/LIESMICH.txt" > "$D/Apps/LIESMICH"
   A=SYS:Apps
   start_scripts Apps <<LIST
@@ -83,6 +85,8 @@ Jeppers -cp $A/jeppers.jar grid.designer.SpreadsheetDesigner
 LuaJ -cp $A/luaj.jar lua|$A/hallo.lua
 JScheme -cp $A/jscheme.jar jscheme.REPL|$A/hallo.scm
 Hecl -cp $A/hecl.jar Hecl|$A/hallo.hcl
+ECJ -cp $A/ecj21.jar org.eclipse.jdt.internal.compiler.batch.Main -bootclasspath SYS:classes.zip -classpath .|$A/Hallo.java
+ECJSwing -cp $A/ecj21.jar org.eclipse.jdt.internal.compiler.batch.Main -bootclasspath SYS:classes.zip,SYS:swing.zip -classpath .
 JTidy -cp $A/jtidy.jar org.w3c.tidy.Tidy|$A/hallo.html
 LIST
 fi

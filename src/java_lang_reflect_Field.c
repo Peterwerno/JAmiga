@@ -27,6 +27,7 @@
  * class java.lang.reflect.Field
  */
 
+#include <string.h>
 #include "config.h"
 #include "java_lang_reflect_Field.h"
 #include "java_lang_reflect_Const.h"
@@ -34,6 +35,7 @@
 #include "class.h"
 #include "gc.h"
 #include "jnienv.h"
+#include "interpreter.h"
 
 static struct ReflectMember fieldMembers = { "java/lang/reflect/Field", "declaringClass" };
 
@@ -86,6 +88,36 @@ void JAmiga_java_lang_reflect_Field_getModifiers(JNIEnv *env, struct MethodFrame
     if(field) frame->stack[frame->stackPointer++] = (int)field->flags;
 }
 
+/* The class of the values of a field, NULL = exception */
+static jclass FieldClass(JNIEnv *env, struct FieldInfo *field) {
+	char *type = field->type;
+	char *copy;
+	jclass retVal = NULL;
+	int len;
+
+	switch(type[0]) {
+		case 'Z': return primitiveBoolean;
+		case 'B': return primitiveByte;
+		case 'C': return primitiveChar;
+		case 'S': return primitiveShort;
+		case 'I': return primitiveInt;
+		case 'J': return primitiveLong;
+		case 'F': return primitiveFloat;
+		case 'D': return primitiveDouble;
+		case '[': return (*env)->FindClass(env, type);
+	}
+	// "Ljava/lang/String;" -> "java/lang/String"
+	len = strlen(type) - 2;
+	copy = OSAllocMemory(len + 1);
+	if(copy) {
+		memcpy(copy, type + 1, len);
+		copy[len] = 0;
+		retVal = (*env)->FindClass(env, copy);
+		OSFreeMemory(copy);
+	}
+	return retVal;
+}
+
 /**
  * This method returns the type of a Field
  *
@@ -97,678 +129,244 @@ void JAmiga_java_lang_reflect_Field_getModifiers(JNIEnv *env, struct MethodFrame
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_reflect_Field_getType(JNIEnv *env, struct MethodFrame *frame) {
-    jobject fieldObj = (jobject)frame->locals[0];
-    struct FieldInfo *field = FindFieldInfo(env, fieldObj, frame);
-    char *type = NULL;
-    jclass retVal = NULL;
-    char *copy = NULL;
-    int i, len;
+	struct FieldInfo *field = FindFieldInfo(env, (jobject)frame->locals[0], frame);
 
-    if(field) {
-	type = field->type;
-	switch(type[0]) {
-	    case 'Z':
-                retVal = primitiveBoolean;
-		break;
-	    case 'B':
-                retVal = primitiveByte;
-		break;
-	    case 'C':
-                retVal = primitiveChar;
-		break;
-	    case 'S':
-                retVal = primitiveShort;
-		break;
-	    case 'I':
-                retVal = primitiveInt;
-		break;
-    	    case 'J':
-                retVal = primitiveLong;
-		break;
-	    case 'F':
-                retVal = primitiveFloat;
-		break;
-	    case 'D':
-                retVal = primitiveDouble;
-		break;
-	    case '[':
-                retVal = (*env)->FindClass(env, type);
-		break;
-	    case 'L':
-                len = 0;
-                copy = type;
-                copy++;
-                while(*copy && (*copy != ';')) {
-                    len++;
-                    copy++;
-                }
-                copy = OSAllocMemory(len+2);
-                if(copy) {
-                    for(i=0; i<len; i++) copy[i] = type[i+1];
-                    copy[len] = 0;
-                    retVal = (*env)->FindClass(env, copy);
-                    OSFreeMemory(copy);
-                }
-		break;
-	}
-	frame->stack[frame->stackPointer++] = (int)retVal;
-    }
+	if(field) frame->stack[frame->stackPointer++] = (unsigned long)FieldClass(env, field);
+}
+
+/* No access for a wrong object or a wrong type: always the same exception */
+static int BadArgument(JNIEnv *env) {
+	if(!(*env)->ExceptionOccurred(env))
+		RaiseException(env, "java/lang/IllegalArgumentException", "argument type mismatch");
+	return 0;
 }
 
 /**
- * This method returns the content of an object field
+ * This method checks the object a field is read from or written to
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *) locals: the Field, the object
+ * @param field (struct FieldInfo *) the field
+ * @return 1 if the object has this field (static fields need no object)
+ */
+static int CheckObject(JNIEnv *env, struct MethodFrame *frame, struct FieldInfo *field) {
+	JavaVM *vm = (*env)->reserved0;
+	jobject obj = (jobject)frame->locals[1];
+	struct ClassInfo *clInfo;
+
+	if(field->flags & FIELD_FLAG_STATIC) return 1;
+	if(!obj) {
+		RaiseException(env, "java/lang/NullPointerException", NULL);
+		return 0;
+	}
+	// most objects are of the class that has the field, not of a subclass
+	clInfo = GetHeapAddress(*vm, (HEAPHANDLE)((struct ObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)obj))->clazz);
+	if(field >= clInfo->instanceVars && field < clInfo->instanceVars + clInfo->instanceVarCount) return 1;
+	if(!(*env)->IsInstanceOf(env, obj, (jclass)(*env)->GetObjectField(env, (jobject)frame->locals[0], fieldMembers.classID)))
+		return BadArgument(env);
+	return 1;
+}
+
+/**
+ * This method reads the field of a Field object
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *) locals: the Field, the object
+ * @param value (jvalue *) receives the content
+ * @return the type of the field ('L' for arrays, too), 0 = exception
+ */
+static char ReadField(JNIEnv *env, struct MethodFrame *frame, jvalue *value) {
+	JavaVM *vm = (*env)->reserved0;
+	struct FieldInfo *field = FindUsableField(env, (jobject)frame->locals[0], frame);
+	jobject obj = (jobject)frame->locals[1];
+	unsigned long *ptr;
+
+	if(!field || !CheckObject(env, frame, field)) return 0;
+
+	if(field->flags & FIELD_FLAG_STATIC) *value = field->value;
+	else {
+		// small types fill a slot of 32 bits
+		ptr = (unsigned long *)((int)LockHeapMem(*vm, (HEAPHANDLE)obj) + field->position);
+		switch(field->type[0]) {
+			case 'Z': value->z = *ptr; break;
+			case 'B': value->b = *ptr; break;
+			case 'C': value->c = *ptr; break;
+			case 'S': value->s = *ptr; break;
+			case 'J':
+			case 'D': value->j = *(jlong *)ptr; break;
+			default:  value->i = *ptr;
+		}
+		UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+	}
+	return field->type[0] == '[' ? 'L' : field->type[0];
+}
+
+/**
+ * This method finds the field of a Field object for a change
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *) locals: the Field, the object
+ * @return the field, NULL = exception
+ */
+static struct FieldInfo *FindWritableField(JNIEnv *env, struct MethodFrame *frame) {
+	static jfieldID accessible = 0;
+	jobject fieldObj = (jobject)frame->locals[0];
+	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
+
+	if(!field || !CheckObject(env, frame, field)) return NULL;
+
+	if(field->flags & FIELD_FLAG_FINAL) {
+		// only allowed after setAccessible(true), and never for static fields
+		if(!accessible)
+			accessible = (*env)->GetFieldID(env, (*env)->GetObjectClass(env, fieldObj), "flag", "Z");
+		if((field->flags & FIELD_FLAG_STATIC) || !accessible || !(*env)->GetBooleanField(env, fieldObj, accessible)) {
+			if(!(*env)->ExceptionOccurred(env))
+				RaiseException(env, "java/lang/IllegalAccessException", "Field is final");
+			return NULL;
+		}
+	}
+	return field;
+}
+
+/* Stores a value that has the type of the field already */
+static void StoreValue(JNIEnv *env, struct MethodFrame *frame, struct FieldInfo *field, jvalue *value) {
+	JavaVM *vm = (*env)->reserved0;
+	jobject obj = (jobject)frame->locals[1];
+	unsigned long *ptr;
+
+	if(field->flags & FIELD_FLAG_STATIC) field->value = *value;
+	else {
+		ptr = (unsigned long *)((int)LockHeapMem(*vm, (HEAPHANDLE)obj) + field->position);
+		switch(field->type[0]) {
+			case 'Z': *ptr = value->z; break;
+			case 'B': *ptr = (signed long)value->b; break;
+			case 'C': *ptr = value->c; break;
+			case 'S': *ptr = (signed long)value->s; break;
+			case 'J':
+			case 'D': *(jlong *)ptr = value->j; break;
+			default:  *ptr = value->i;
+		}
+		UnlockHeapMem(*vm, (HEAPHANDLE)obj);
+	}
+}
+
+/* The getXxx methods: read the field as a value of this type */
+static void GetAs(JNIEnv *env, struct MethodFrame *frame, char type) {
+	jvalue value;
+	char fieldType = ReadField(env, frame, &value);
+
+	if(!fieldType) return;
+	if(!WidenPrimitive(&value, fieldType, type)) {
+		BadArgument(env);
+		return;
+	}
+	switch(type) {
+		case 'Z': frame->stack[frame->stackPointer++] = value.z; break;
+		case 'B': frame->stack[frame->stackPointer++] = (signed long)value.b; break;
+		case 'C': frame->stack[frame->stackPointer++] = value.c; break;
+		case 'S': frame->stack[frame->stackPointer++] = (signed long)value.s; break;
+		case 'J':
+		case 'D':
+			((jlong *)&frame->stack[frame->stackPointer])[0] = value.j;
+			frame->stackPointer += 2;
+			break;
+		default:  frame->stack[frame->stackPointer++] = value.i;
+	}
+}
+
+/* The setXxx methods: the argument of this type is in locals[2] */
+static void SetFrom(JNIEnv *env, struct MethodFrame *frame, char type) {
+	jvalue value;
+	struct FieldInfo *field = FindWritableField(env, frame);
+
+	if(!field) return;
+	switch(type) {
+		case 'Z': value.z = frame->locals[2] ? JNI_TRUE : JNI_FALSE; break;
+		case 'B': value.b = frame->locals[2]; break;
+		case 'C': value.c = frame->locals[2]; break;
+		case 'S': value.s = frame->locals[2]; break;
+		case 'J':
+		case 'D': value.j = ((jlong *)&frame->locals[2])[0]; break;
+		default:  value.i = frame->locals[2];
+	}
+	if(WidenPrimitive(&value, type, field->type[0])) StoreValue(env, frame, field, &value);
+	else BadArgument(env);
+}
+
+/**
+ * This method returns the content of a field, primitive values as an
+ * object (Integer, Boolean, ...)
  *
  * Class:	java.lang.reflect.Field
  * Method:	get
- * Type:		(Ljava/lang/Object;)Ljava/lang/Object;
+ * Type:	(Ljava/lang/Object;)Ljava/lang/Object;
  *
  * @param env (JNIEnv *) the environment
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_reflect_Field_get(JNIEnv *env, struct MethodFrame *frame) {
-    JavaVM *vm = (*env)->reserved0;
-    jobject fieldObj = (jobject)frame->locals[0];
-    jobject obj = (jobject)frame->locals[1];
-    struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-    struct ObjectInfo *objInf;
-    unsigned long *ptr;
+	jvalue value;
+	char type = ReadField(env, frame, &value);
+	jobject retVal;
 
-    if(field) {
-	if(field->flags & FIELD_FLAG_STATIC) {
-	    // static field, ignore obj
-	    frame->stack[frame->stackPointer++] = (int)field->value.l;
-	}
-	else {
-	    // object (non-static) field
-	    objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-	    ptr = (unsigned long *)((int)objInf + field->position);
-	    frame->stack[frame->stackPointer++] = *ptr;
-	    UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-	}
-    }
+	if(!type) return;
+	retVal = type == 'L' ? value.l : BoxPrimitive(env, type, &value);
+	if(type != 'L' && !retVal) return;	// (no memory)
+	frame->stack[frame->stackPointer++] = (unsigned long)retVal;
 }
 
 /**
- * This method returns the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	getBoolean
- * Type:		(Ljava/lang/Object;)Z
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_getBoolean(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			frame->stack[frame->stackPointer++] = (int)field->value.z;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + field->position);
-			frame->stack[frame->stackPointer++] = *ptr;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method returns the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	getByte
- * Type:		(Ljava/lang/Object;)B
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_getByte(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			frame->stack[frame->stackPointer++] = (int)field->value.b;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + field->position);
-			frame->stack[frame->stackPointer++] = *ptr;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method returns the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	getChar
- * Type:		(Ljava/lang/Object;)C
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_getChar(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			frame->stack[frame->stackPointer++] = (int)field->value.c;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + field->position);
-			frame->stack[frame->stackPointer++] = *ptr;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method returns the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	getShort
- * Type:		(Ljava/lang/Object;)Ljava/lang/Object;
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_getShort(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			frame->stack[frame->stackPointer++] = (int)field->value.s;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + field->position);
-			frame->stack[frame->stackPointer++] = *ptr;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method returns the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	getInt
- * Type:		(Ljava/lang/Object;)I
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_getInt(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			frame->stack[frame->stackPointer++] = (int)field->value.i;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + field->position);
-			frame->stack[frame->stackPointer++] = *ptr;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method returns the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	getLong
- * Type:		(Ljava/lang/Object;)J
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_getLong(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long long *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			((unsigned long long *)&frame->stack[frame->stackPointer])[0] = field->value.j;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long long *)((int)objInf + field->position);
-			((unsigned long long *)&frame->stack[frame->stackPointer])[0] = *ptr;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-		frame->stackPointer += 2;
-	}
-}
-
-/**
- * This method returns the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	getFloat
- * Type:		(Ljava/lang/Object;)F
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_getFloat(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			((float *)&frame->stack[frame->stackPointer++])[0] = field->value.f;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + field->position);
-			frame->stack[frame->stackPointer++] = *ptr;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method returns the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	getDouble
- * Type:		(Ljava/lang/Object;)D
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_getDouble(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	double *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			((double *)&frame->stack[frame->stackPointer])[0] = field->value.d;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (double *)((int)objInf + field->position);
-			((double *)&frame->stack[frame->stackPointer])[0] = *ptr;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-		frame->stackPointer += 2;
-	}
-}
-
-/**
- * This method sets the content of an object field
+ * This method sets the content of a field, primitive values are taken out
+ * of their object
  *
  * Class:	java.lang.reflect.Field
  * Method:	set
- * Type:		(Ljava/lang/Object;Ljava/lang/Object;)V
+ * Type:	(Ljava/lang/Object;Ljava/lang/Object;)V
  *
  * @param env (JNIEnv *) the environment
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_reflect_Field_set(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	jobject value = (jobject)frame->locals[2];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long *ptr;
+	jobject obj = (jobject)frame->locals[2];
+	struct FieldInfo *field = FindWritableField(env, frame);
+	jclass clazz;
+	jvalue value;
 
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			field->value.l = value;
+	if(!field) return;
+	if(field->type[0] == 'L' || field->type[0] == '[') {
+		if(obj) {
+			clazz = FieldClass(env, field);
+			if(!clazz) return;
+			if(!(*env)->IsInstanceOf(env, obj, clazz)) {
+				BadArgument(env);
+				return;
+			}
 		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + field->position);
-			*ptr = (unsigned long)value;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
+		value.l = obj;
 	}
+	else if(UnboxPrimitive(env, obj, &value, field->type[0]) != JNI_OK) {
+		BadArgument(env);
+		return;
+	}
+	StoreValue(env, frame, field, &value);
 }
 
-/**
- * This method sets the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	setBoolean
- * Type:		(Ljava/lang/Object;Z)V
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_setBoolean(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	jboolean value = (jboolean)frame->locals[2];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long *ptr;
+/* getBoolean(Object) ... getDouble(Object) and
+   setBoolean(Object, boolean) ... setDouble(Object, double) */
+void JAmiga_java_lang_reflect_Field_getBoolean(JNIEnv *env, struct MethodFrame *frame) { GetAs(env, frame, 'Z'); }
+void JAmiga_java_lang_reflect_Field_getByte(JNIEnv *env, struct MethodFrame *frame) { GetAs(env, frame, 'B'); }
+void JAmiga_java_lang_reflect_Field_getChar(JNIEnv *env, struct MethodFrame *frame) { GetAs(env, frame, 'C'); }
+void JAmiga_java_lang_reflect_Field_getShort(JNIEnv *env, struct MethodFrame *frame) { GetAs(env, frame, 'S'); }
+void JAmiga_java_lang_reflect_Field_getInt(JNIEnv *env, struct MethodFrame *frame) { GetAs(env, frame, 'I'); }
+void JAmiga_java_lang_reflect_Field_getLong(JNIEnv *env, struct MethodFrame *frame) { GetAs(env, frame, 'J'); }
+void JAmiga_java_lang_reflect_Field_getFloat(JNIEnv *env, struct MethodFrame *frame) { GetAs(env, frame, 'F'); }
+void JAmiga_java_lang_reflect_Field_getDouble(JNIEnv *env, struct MethodFrame *frame) { GetAs(env, frame, 'D'); }
 
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			field->value.z = value;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + field->position);
-			*ptr = (signed long)value;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method sets the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	setByte
- * Type:		(Ljava/lang/Object;B)V
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_setByte(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	jbyte value = (jbyte)frame->locals[2];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			field->value.b = value;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + field->position);
-			*ptr = (signed long)value;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method sets the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	setChar
- * Type:		(Ljava/lang/Object;C)V
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_setChar(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	jchar value = (jchar)frame->locals[2];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			field->value.c = value;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + field->position);
-			*ptr = (unsigned long)value;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method sets the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	setShort
- * Type:		(Ljava/lang/Object;S)V
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_setShort(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	jshort value = (jshort)frame->locals[2];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			field->value.s = value;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + field->position);
-			*ptr = (signed long)value;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method sets the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	setInt
- * Type:		(Ljava/lang/Object;I)V
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_setInt(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	jint value = (jint)frame->locals[2];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			field->value.i = value;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long *)((int)objInf + field->position);
-			*ptr = (unsigned long)value;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method sets the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	setLong
- * Type:		(Ljava/lang/Object;J)V
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_setLong(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	unsigned long long value = ((unsigned long long *)&frame->locals[2])[0];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	unsigned long long *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			field->value.j = value;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (unsigned long long *)((int)objInf + field->position);
-			*ptr = value;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method sets the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	setFloat
- * Type:		(Ljava/lang/Object;F)V
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_setFloat(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	float value = ((float *)&frame->locals[2])[0];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	float	*ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			field->value.f = value;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (float *)((int)objInf + field->position);
-			*ptr = value;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-/**
- * This method sets the content of an object field
- *
- * Class:	java.lang.reflect.Field
- * Method:	setDouble
- * Type:		(Ljava/lang/Object;D)V
- *
- * @param env (JNIEnv *) the environment
- * @param frame (struct MethodFrame *)
- */
-void JAmiga_java_lang_reflect_Field_setDouble(JNIEnv *env, struct MethodFrame *frame) {
-	JavaVM *vm = (*env)->reserved0;
-	jobject fieldObj = (jobject)frame->locals[0];
-	jobject obj = (jobject)frame->locals[1];
-	double value = ((double *)&frame->locals[2])[0];
-	struct FieldInfo *field = FindUsableField(env, fieldObj, frame);
-	struct ObjectInfo *objInf;
-	double *ptr;
-
-	if(field) {
-		if(field->flags & FIELD_FLAG_STATIC) {
-			// static field, ignore obj
-			field->value.d = value;
-		}
-		else {
-			// object (non-static) field
-			objInf = LockHeapMem(*vm, (HEAPHANDLE)obj);
-			ptr = (double *)((int)objInf + field->position);
-			*ptr = value;
-			UnlockHeapMem(*vm, (HEAPHANDLE)obj);
-		}
-	}
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
+void JAmiga_java_lang_reflect_Field_setBoolean(JNIEnv *env, struct MethodFrame *frame) { SetFrom(env, frame, 'Z'); }
+void JAmiga_java_lang_reflect_Field_setByte(JNIEnv *env, struct MethodFrame *frame) { SetFrom(env, frame, 'B'); }
+void JAmiga_java_lang_reflect_Field_setChar(JNIEnv *env, struct MethodFrame *frame) { SetFrom(env, frame, 'C'); }
+void JAmiga_java_lang_reflect_Field_setShort(JNIEnv *env, struct MethodFrame *frame) { SetFrom(env, frame, 'S'); }
+void JAmiga_java_lang_reflect_Field_setInt(JNIEnv *env, struct MethodFrame *frame) { SetFrom(env, frame, 'I'); }
+void JAmiga_java_lang_reflect_Field_setLong(JNIEnv *env, struct MethodFrame *frame) { SetFrom(env, frame, 'J'); }
+void JAmiga_java_lang_reflect_Field_setFloat(JNIEnv *env, struct MethodFrame *frame) { SetFrom(env, frame, 'F'); }
+void JAmiga_java_lang_reflect_Field_setDouble(JNIEnv *env, struct MethodFrame *frame) { SetFrom(env, frame, 'D'); }
