@@ -71,6 +71,8 @@ bootable FFS hard disk image (no RDB) with the VM, its libraries,
 (`aros-rom.bin` plus extension ROM `aros-ext.bin`), e.g. in vAmiga: ROMs under
 Virtual Machine > Roms, the image as hard drive under Peripherals, at least
 1 MB chip and 4 MB fast RAM. JAmiga is built for the plain 68000.
+With `APPS=<folder with their JARs>` the image also gets the drawer `Apps` with
+seven ready-made programs from the net (`examples/apps/LIESMICH.txt`).
 `Farben 256 Bilder` (`tools/Farben.c`) shows a program in 256 colours; for this
 the emulator needs the AGA chips (A1200) and 2 MB chip RAM. The image starts
 `tools/ChipRev.c` first: AROS switches AGA on late, which distorts screens

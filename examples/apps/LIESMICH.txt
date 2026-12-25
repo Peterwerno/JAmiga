@@ -1,0 +1,30 @@
+JAmiga - fertige Java-Programme aus dem Netz
+============================================
+
+So startest du ein Programm (in der Shell):
+
+  1. CD SYS:Apps
+  2. Den Namen eintippen, z.B.  LuaJ  und Return drücken
+
+Mit Fenster (Swing braucht etwa 6 MB freien Speicher und etwas Geduld):
+  JIU           Bildbetrachter; liest IFF, BMP, PNG, GIF und mehr.
+                Ohne Angabe zeigt es SYS:Programs/Galerie/Plasma.iff
+  HSolitaire    Solitär-Brettspiel (Swing)
+  Jeppers       kleine Tabellenkalkulation (Swing)
+
+In der Shell:
+  LuaJ          Skriptsprache Lua. Ohne Angabe läuft hallo.lua,
+                LuaJ -i  nimmt eigene Zeilen entgegen
+  JScheme       Skriptsprache Scheme. Führt hallo.scm aus und wartet dann
+                auf eigene Ausdrücke, (exit) beendet das Programm
+  Hecl          kleine Skriptsprache, ähnlich wie Tcl. Führt hallo.hcl aus
+  JTidy         repariert HTML-Dateien. Zeigt, was es aus hallo.html macht
+
+Woher sie kommen (die Quelltexte gibt es dort auch):
+  JIU           sourceforge.net/projects/jiu         GPL
+  HSolitaire    sourceforge.net/projects/hsolitaire  GPL
+  Jeppers       sourceforge.net/projects/jeppers     GPL
+  LuaJ 2.0.3    sourceforge.net/projects/luaj        MIT
+  JScheme       sourceforge.net/projects/jscheme
+  Hecl          sourceforge.net/projects/hecl        (ohne den Netzwerkteil)
+  JTidy         sourceforge.net/projects/jtidy
