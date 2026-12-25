@@ -4,7 +4,8 @@ import javax.swing.*;
 
 /**
  * Types into text fields of Swing on an (emulated) Amiga, with the events
- * that IntuiWindowPeer makes, and compares the text.
+ * that IntuiWindowPeer makes, and compares the text. Then opens windows that
+ * are larger than the screen.
  *
  * Usage: java -cp test/ KeyTest
  */
@@ -74,11 +75,52 @@ public class KeyTest {
         frame.dispose();
     }
 
+    static JFrame packed(Component content) {
+        JFrame frame = new JFrame("KeyTest");
+        frame.getContentPane().add(content);
+        frame.pack();
+        return frame;
+    }
+
+    static boolean fits(JFrame frame) {
+        Dimension screen = frame.getToolkit().getScreenSize();
+        return frame.getWidth() <= screen.width && frame.getHeight() <= screen.height;
+    }
+
+    static boolean scrolls(JFrame frame) {
+        return SwingUtilities.getAncestorOfClass(JScrollPane.class, frame.getContentPane()) != null;
+    }
+
+    static void windows() {
+        JPanel board = new JPanel(new GridLayout(50, 1));
+        for(int i = 0; i < 50; i++) board.add(new JButton("Button " + i));
+        JFrame frame = packed(board);
+        check("large window fits on the screen", fits(frame));
+        check("its content can be scrolled", scrolls(frame));
+        check("the content has its full size", board.getHeight() >= board.getPreferredSize().height);
+        board.removeAll();
+        board.setLayout(new FlowLayout());
+        board.add(new JLabel("small"));
+        frame.pack();
+        check("small after the next pack()", fits(frame) && !scrolls(frame));
+        check("content is in the window", SwingUtilities.getWindowAncestor(board) == frame);
+        frame.dispose();
+
+        // Can be smaller: no second scroll bar
+        JTable table = new JTable(100, 3);
+        JScrollPane pane = new JScrollPane(table);
+        pane.setPreferredSize(new Dimension(300, 2000));
+        frame = packed(pane);
+        check("table in a large window", fits(frame) && !scrolls(frame));
+        frame.dispose();
+    }
+
     public static void main(String[] args) throws Exception {
         SwingUtilities.invokeAndWait(new Runnable() {
             public void run() {
                 try {
                     KeyTest.run();
+                    windows();
                 }
                 catch(RuntimeException e) {
                     e.printStackTrace();

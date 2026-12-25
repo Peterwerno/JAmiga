@@ -102,10 +102,12 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             // The program planned its layout with the insets known before
             // the window was open; keep the inner size it asked for
             boolean resized = fitToInsets();
+            int w = width, h = height;
             syncBounds();
             // The window is new: let the component draw itself (after a
             // correction of the size that happens with its NEWSIZE message)
-            if(!resized) queue.postEvent(new PaintEvent(component, PaintEvent.PAINT, new Rectangle(0, 0, width, height)));
+            if(!resized && (width != w || height != h)) layoutAgain();     // limited to the screen
+            else if(!resized) queue.postEvent(new PaintEvent(component, PaintEvent.PAINT, new Rectangle(0, 0, width, height)));
             
             // The message is copied into this array and replied at once, the
             // event is handled by the dispatch thread
@@ -227,32 +229,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 // (Component.setBounds sends COMPONENT_RESIZED), then lay
                 // out, clear and draw everything again
                 syncBounds();
-                // (one event: a separate PaintEvent could be merged with
-                // one still waiting in the queue, before the clearing)
-                queue.postEvent(new InvocationEvent(component, new Runnable() {
-                    public void run() {
-                        // The new places of the components are not drawn
-                        // one by one: all is cleared and drawn below
-                        quiet = true;
-                        try {
-                            component.validate();
-                        }
-                        finally {
-                            quiet = false;
-                        }
-                        Graphics g = component.getGraphics();
-                        if(g == null) return;
-                        try {
-                            Insets in = getInsets();
-                            g.clearRect(in.left, in.top, component.getWidth() - in.left - in.right,
-                                        component.getHeight() - in.top - in.bottom);
-                        }
-                        finally {
-                            g.dispose();
-                        }
-                        paintTree(component, false);
-                    }
-                }));
+                layoutAgain();
             }
             else if((type & de.jamiga.intuition.Window.WINDOW_EVENT_CHANGEWINDOW) != 0) {
                 syncBounds();       // moved
@@ -322,6 +299,36 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             }
         }
         
+        /** Lays out, clears and draws everything again, in the dispatch thread */
+        void layoutAgain() {
+            // (one event: a separate PaintEvent could be merged with
+            // one still waiting in the queue, before the clearing)
+            queue.postEvent(new InvocationEvent(component, new Runnable() {
+                public void run() {
+                    // The new places of the components are not drawn
+                    // one by one: all is cleared and drawn below
+                    quiet = true;
+                    try {
+                        component.validate();
+                    }
+                    finally {
+                        quiet = false;
+                    }
+                    Graphics g = component.getGraphics();
+                    if(g == null) return;
+                    try {
+                        Insets in = getInsets();
+                        g.clearRect(in.left, in.top, component.getWidth() - in.left - in.right,
+                                    component.getHeight() - in.top - in.bottom);
+                    }
+                    finally {
+                        g.dispose();
+                    }
+                    paintTree(component, false);
+                }
+            }));
+        }
+
         /** Gives the component the window's real position and size */
         void syncBounds() {
             win.updateCoordinates();
@@ -813,8 +820,11 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         assumed = r;
         int dw = (r.left + r.right) - (a.left + a.right);
         int dh = (r.top + r.bottom) - (a.top + a.bottom);
+        win.updateCoordinates();
+        // The screen was too small for the window: no space for more, and
+        // no NEWSIZE message would come
+        if(win.getWidth() < width || win.getHeight() < height) return false;
         if(dw != 0 || dh != 0) {
-            win.updateCoordinates();
             win.setBox(win.getX(), win.getY(), win.getWidth() + dw, win.getHeight() + dh);
             // ChangeWindowBox() is done later by Intuition: wait a moment
             // for the new size (the NEWSIZE message follows as well)
