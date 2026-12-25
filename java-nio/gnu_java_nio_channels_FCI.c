@@ -76,6 +76,14 @@ static void FlushWritten(JNIEnv *env, jobject obj, BPTR file) {
 }
 
 /**
+ * Text for the console must appear at once, not only with the next line
+ * end: a prompt ("> ") before the program reads the answer
+ */
+static void ShowWritten(BPTR file) {
+    if(IsInteractive(file)) Flush(file);
+}
+
+/**
  * This method throws an exception
  *
  * @param env (JNIEnv *) the environment
@@ -205,6 +213,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.3\n");
 
     // (this was FPrintf(), which lost every 0 and '%')
     FPutC(myStream, value & 0xFF);
+    ShowWritten(myStream);
 }
 
 /**
@@ -249,6 +258,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.5\n");
     content = (*env)->GetByteArrayElements(env, buffer, NULL);
 
     FWrite(myStream, &content[offset], length, 1);
+    ShowWritten(myStream);
 
     (*env)->ReleaseByteArrayElements(env, buffer, content, 0);
 }
