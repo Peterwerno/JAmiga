@@ -2,13 +2,15 @@
 # Builds a bootable hard disk image (FFS, no RDB) with JAmiga for emulators
 # such as vAmiga or FS-UAE with the free AROS kickstart (aros-rom.bin and
 # aros-ext.bin, see ci/fetch-aros-libs.sh). C: and the disk libraries come
-# from AROS too, and a TCP/IP stack for tests inside of the emulator.
+# from AROS too.
 # Expects src/java, build/libs and classes.zip, swing.zip (ci/classpath.sh).
 # Usage: [APPS=<dir>] ci/make-hdf.sh <out.hdf> [<aros-files dir with C, Libs, Fonts>]
 # APPS: folder with the JARs of programs from the net (jiu, luaj, jscheme,
 # hecl, jtidy, hsol, jeppers, ecj21; see examples/apps/LIESMICH.txt for where they
 # come from). They go to SYS:Apps with a start script each.
 # Needs xdftool (pip3 install amitools).
+# AROSTCP (aros-net/, see ci/fetch-aros-libs.sh) is for network tests inside
+# of the emulator.
 set -eu
 OUTHDF=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 AROS=${2:-}
