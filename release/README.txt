@@ -158,8 +158,26 @@ of chip RAM. Other Amigas show 16 colours at most.
 
 Your own programs
 -----------------
-On the Amiga the compiler ECJ from the archive JAmiga-Apps-@VERSION@.lha
-compiles them (see README there). A PC or Mac with JDK 8 is faster:
+On the Amiga the command javac compiles them, for Java up to 1.4:
+
+  CD Work:JAmiga/Programs
+  /javac Hallo.java
+  /java Hallo
+
+javac knows the usual options (-d, -classpath, -source, -target, -g,
+javac -help  lists them) and patterns like  javac #?.java . A small program
+takes just under a minute on an A1200 at 14 MHz (measured in an emulator).
+The compiler needs 4 MB of fast RAM, with 2 MB it reports too little memory.
+With  Assign C: Work:JAmiga ADD  the Shell finds java and javac in every
+drawer.
+
+The compiler inside is ECJ 2.1 from the Eclipse project (JDT Core 2.1.0,
+Common Public License, see Licenses/ECJ-CPL), without the parts for the
+Eclipse user interface. It comes without any warranty. Its source is there in
+the file eclipse-sourceBuild-srcIncluded-2.1.zip:
+  https://archive.eclipse.org/eclipse/downloads/drops/R-2.1-200303272130/
+
+A PC or Mac with JDK 8 is faster:
 
   javac -source 1.4 -target 1.4 -bootclasspath classes.zip Hello.java
 

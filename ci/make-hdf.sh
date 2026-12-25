@@ -3,10 +3,11 @@
 # such as vAmiga or FS-UAE with the free AROS kickstart (aros-rom.bin and
 # aros-ext.bin, see ci/fetch-aros-libs.sh). C: and the disk libraries come
 # from AROS too.
-# Expects src/java, build/libs and classes.zip, swing.zip (ci/classpath.sh).
+# Expects src/java, build/libs and classes.zip, swing.zip (ci/classpath.sh);
+# with build/javac and ecj.jar (ci/ecj.sh) the image gets the javac command.
 # Usage: [APPS=<dir>] ci/make-hdf.sh <out.hdf> [<aros-files dir with C, Libs, Fonts>]
 # APPS: folder with the JARs of programs from the net (jiu, luaj, jscheme,
-# hecl, jtidy, hsol, jeppers, ecj21; see examples/apps/LIESMICH.txt for where they
+# hecl, jtidy, hsol, jeppers; see examples/apps/LIESMICH.txt for where they
 # come from). They go to SYS:Apps with a start script each.
 # Needs xdftool (pip3 install amitools).
 set -eu
@@ -21,6 +22,7 @@ cp "$ROOT/src/java" "$D/java"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
 cp "$ROOT/classes.zip" "$D/classes.zip"
 [ ! -f "$ROOT/swing.zip" ] || cp "$ROOT/swing.zip" "$D/swing.zip"
+[ ! -f "$ROOT/ecj.jar" ] || cp "$ROOT/ecj.jar" "$ROOT/build/javac" "$D/"
 # Start scripts in a drawer; each line of the input: name, arguments of java, "|", default
 start_scripts() {
   while IFS='|' read -r line default; do
@@ -35,7 +37,7 @@ start_scripts() {
 # Example and test programs (ci/examples.sh), if built
 if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   mkdir -p "$D/Programs"
-  cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$D/Programs/"
+  cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$D/Programs/"
   mkdir -p "$D/Programs/Galerie"
   cp "$ROOT"/examples/bilder/* "$D/Programs/Galerie/"
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/LIESMICH.txt" > "$D/Programs/LIESMICH"
@@ -74,8 +76,8 @@ LIST
 fi
 if [ -n "${APPS:-}" ]; then
   mkdir -p "$D/Apps"
-  for j in jiu luaj jscheme hecl jtidy hsol jeppers ecj21; do cp "$APPS/$j.jar" "$D/Apps/"; done
-  cp "$ROOT"/examples/apps/hallo.* "$ROOT/examples/apps/Hallo.java" "$D/Apps/"
+  for j in jiu luaj jscheme hecl jtidy hsol jeppers; do cp "$APPS/$j.jar" "$D/Apps/"; done
+  cp "$ROOT"/examples/apps/hallo.* "$D/Apps/"
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/apps/LIESMICH.txt" > "$D/Apps/LIESMICH"
   A=SYS:Apps
   start_scripts Apps <<LIST
@@ -85,8 +87,6 @@ Jeppers -cp $A/jeppers.jar grid.designer.SpreadsheetDesigner
 LuaJ -cp $A/luaj.jar lua|$A/hallo.lua
 JScheme -cp $A/jscheme.jar jscheme.REPL|$A/hallo.scm
 Hecl -cp $A/hecl.jar Hecl|$A/hallo.hcl
-ECJ -cp $A/ecj21.jar org.eclipse.jdt.internal.compiler.batch.Main -bootclasspath SYS:classes.zip -classpath .|$A/Hallo.java
-ECJSwing -cp $A/ecj21.jar org.eclipse.jdt.internal.compiler.batch.Main -bootclasspath SYS:classes.zip,SYS:swing.zip -classpath .
 JTidy -cp $A/jtidy.jar org.w3c.tidy.Tidy|$A/hallo.html
 LIST
 fi
@@ -109,6 +109,8 @@ EndIf
 Stack 65536
 CD SYS:
 C:Assign LIBS: SYS:Libs
+; java and javac in every drawer
+C:Assign C: SYS: ADD
 C:Assign FONTS: SYS:Fonts
 If EXISTS SYS:Devs
   C:Assign DEVS: SYS:Devs
@@ -120,6 +122,9 @@ Echo "Try: java -version, java HelloWorld, java TestFrame, java TestGraphics"
 If EXISTS SYS:Programs
   Echo "Beispielprogramme: CD SYS:Programs, dann z.B. TicTacToe eintippen"
   Echo "Liste aller Programme: Type SYS:Programs/LIESMICH"
+EndIf
+If EXISTS SYS:javac
+  Echo "Java-Compiler: CD SYS:Programs, dann javac Hallo.java und java Hallo"
 EndIf
 If EXISTS SYS:Apps
   Echo "Fertige Java-Programme aus dem Netz: Type SYS:Apps/LIESMICH"

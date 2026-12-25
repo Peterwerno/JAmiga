@@ -48,6 +48,7 @@ jobs:
             src/java
             build/libs/
             build/BreakRun
+            build/javac
       - name: Fail if the build failed
         if: steps.build.outcome == 'failure'
         run: exit 1
@@ -135,6 +136,11 @@ jobs:
               -- src/java -jar jartest.jar jartest.jar plugin.jar 2>&1 | grep -v 'mem_alloc\|WARNING' > jartest.txt
             diff jdk-jartest.txt jartest.txt
           done
+      - name: The javac command (ci/javac-test.sh)
+        run: |
+          ci/ecj.sh
+          ci/javac-test.sh 68000
+          ci/javac-test.sh 68020
       - name: Example programs (class library, collections, JUnit, BeanShell, Rhino)
         run: |
           ci/examples.sh
@@ -367,6 +373,7 @@ jobs:
         if: matrix.machine == 'a1200'
         run: |
           ci/examples.sh
+          ci/ecj.sh
           ci/make-hdf.sh jamiga.hdf /tmp/aros-files
       - uses: actions/upload-artifact@v5
         if: matrix.machine == 'a1200'

@@ -8,3 +8,4 @@ swing.zip
 build/
 src/java
 examples/jars/
+ecj.jar
