@@ -303,13 +303,17 @@ of `classes.zip` and `swing.zip`.
   `MenuPreparation` makes, lays out and paints a small hidden menu in short
   steps after the first window with a menu bar is painted, so that the first
   real menu does not have to wait for classes, key bindings and the JIT.
+  `JFrame` and `JDialog`: when `pack()` makes the window larger than the
+  screen and the content cannot shrink, `JRootPane` puts it into a scroll
+  pane. A window with a size set by the program is only limited to the screen.
 - **Clipboard** (`IntuiClipboard`, `Clip`): text goes to unit 0 of
   clipboard.device as IFF FTXT, everything else stays inside of the
   program. Text fields know right Amiga or Ctrl with X, C, V and A.
 - **Tests for both:** `ci/imgtest.py` (decoders on the host, against
   Pillow, with damaged files), `ci/ImageClassTest.java` (same output as the
   JDK), `ci/ImageTest.java` (draws and reads back, in FS-UAE);
-  `ci/KeyTest.java` types into text fields of Swing;
+  `ci/KeyTest.java` types into text fields of Swing and opens windows larger
+  than the screen;
   `examples/Bilder.java` to try them.
 - **AmigaOS 4:** does not build yet. The library code uses the early OS4
   interface style (`IDOS` in the library manager, one-argument `Open`,

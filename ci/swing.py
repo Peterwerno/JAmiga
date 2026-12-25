@@ -2148,6 +2148,90 @@ patch('javax/swing/plaf/basic/BasicTextUI.java', [
 """),
 ])
 
+# A window with pack() can be larger than the screen (most programs were
+# written for much larger ones), and Intuition limits it: what is at the
+# bottom could not be reached. If the content cannot be made that small, it
+# goes into a scroll pane; getContentPane() still returns the content.
+patch('javax/swing/JRootPane.java', [
+    ('import java.awt.Rectangle;\n', 'import java.awt.Rectangle;\nimport java.awt.Window;\n'),
+    ("      getContentPane().setBounds(contentPaneBounds);\n",
+     "      (scroller != null ? scroller : getContentPane()).setBounds(contentPaneBounds);\n"),
+    ("        if (contentPane != null && contentPane.getParent() == layeredPane)\n",
+     "        setScrolling(false);\n        if (contentPane != null && contentPane.getParent() == layeredPane)\n"),
+    ("    if (layeredPane != null)\n      remove(layeredPane);\n",
+     "    setScrolling(false);\n    if (layeredPane != null)\n      remove(layeredPane);\n"),
+])
+end_of('javax/swing/JRootPane.java', """
+  /** Around the content pane when that is too large for the screen, or null */
+  private JScrollPane scroller;
+
+  private void setScrolling(boolean on)
+  {
+    if (on == (scroller != null))
+      return;
+    if (on)
+      {
+        layeredPane.remove(contentPane);
+        scroller = new JScrollPane(contentPane);
+        scroller.setBorder(null);
+        scroller.getVerticalScrollBar().setUnitIncrement(16);
+        scroller.getHorizontalScrollBar().setUnitIncrement(16);
+        Dimension screen = getToolkit().getScreenSize();
+        scroller.getVerticalScrollBar().setBlockIncrement(screen.height / 2);
+        scroller.getHorizontalScrollBar().setBlockIncrement(screen.width / 2);
+        layeredPane.add(scroller, JLayeredPane.FRAME_CONTENT_LAYER);
+      }
+    else
+      {
+        JScrollPane s = scroller;
+        scroller = null;
+        layeredPane.remove(s);
+        s.setViewportView(null);
+        layeredPane.add(contentPane, JLayeredPane.FRAME_CONTENT_LAYER);
+      }
+  }
+
+  /** After pack() of the window: makes it fit on the screen */
+  void fitToScreen(Window w)
+  {
+    Dimension size = w.getSize();
+    Dimension screen = w.getToolkit().getScreenSize();
+    boolean high = size.height > screen.height;
+    boolean wide = size.width > screen.width;
+    boolean scroll = false;
+    if (high || wide)
+      {
+        // Lists, tables and texts scroll themselves and can be smaller
+        Dimension pref = getContentPane().getPreferredSize();
+        Dimension min = contentPane.getMinimumSize();
+        scroll = size.height - pref.height + min.height > screen.height
+                 || size.width - pref.width + min.width > screen.width;
+      }
+    else if (scroller == null)
+      return;
+
+    setScrolling(scroll);
+    if (scroll)
+      {
+        if (high)
+          size.width += scroller.getVerticalScrollBar().getPreferredSize().width;
+        if (wide)
+          size.height += scroller.getHorizontalScrollBar().getPreferredSize().height;
+      }
+    w.setSize(Math.min(size.width, screen.width),
+              Math.min(size.height, screen.height));
+    w.validate();
+  }
+""")
+for f in ('JFrame', 'JDialog'):
+    end_of('javax/swing/' + f + '.java', """
+  public void pack()
+  {
+    super.pack();
+    getRootPane().fitToScreen(this);
+  }
+""")
+
 # ---------------------------------------------------------------- speed
 #
 # What a click or a key does many times over. Measured with
