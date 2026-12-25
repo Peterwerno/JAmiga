@@ -2036,6 +2036,18 @@ assert n == 1
 open(p, 'w', encoding='latin-1').write(new)
 PY2
 
+# Class.forName(name) only loaded the class: static { ... } blocks (drivers
+# that register themselves) did not run until the first use.
+python3 - "$CP/java/lang/Class.java" <<'PY2'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+old = "\t\t\t     VMSecurityManager.getClassContext()[1].getClassLoader());\n    return result;"
+assert s.count(old) == 1
+s = s.replace(old, old.replace("    return", "    else\n      VMClass.initialize(result);\n    return"))
+open(p, 'w', encoding='latin-1').write(s)
+PY2
+
 # Start-up (round 11): System.<clinit> spent a fifth of the HelloWorld
 # start on its properties. initProperties() put 60 encoding aliases into
 # the properties and then copied all of them (clone()); the aliases are now

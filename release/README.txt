@@ -149,6 +149,8 @@ Copy Hello.class to the Amiga and start it in the Shell:
 
   Work:JAmiga/java Hello
 
+Ctrl-C in the Shell stops a running program.
+
 JAR files must be packed without compression (jar cf0M or zip -0).
 Entries of the class path are separated by commas:
 
@@ -176,7 +178,6 @@ Known limits
   - AWT uses the colours of the Workbench screen; pictures are dithered
   - Swing: JEditorPane does not show HTML
   - Graphics2D: no smooth edges, no partial transparency
-  - Ctrl-C does not stop a running program
 
 
 Source code and license

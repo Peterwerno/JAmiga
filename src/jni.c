@@ -52,6 +52,7 @@
 #include "java_lang_VMSecurityMgr.h"
 #include "java_lang_VMSystem.h"
 #include "java_lang_VMThread.h"
+#include "ctrlc.h"
 
 /**
  * These variables store the virtual machines array
@@ -1121,7 +1122,9 @@ int JNI_DestroyJavaVM(JavaVM *vm) {
 	struct JNIInvokeInterface *invVM = (struct JNIInvokeInterface *)*vm;
 
         // Make sure to stop all other tasks
+        JaStopWatcher();
         StopAllTasks(invVM);
+        JaCloseLoops(vm);
         VmProfReport();
         VmProfReportMethods(*vm);
         VmProfReportSamples(*vm);
@@ -1137,6 +1140,7 @@ int JNI_DestroyJavaVM(JavaVM *vm) {
 	//OSFreeMemory(invVM->reserved0);
 	OSFreeMemory(invVM);
 	OSFreeAllMemory();
+	JaReportBreak();
 
 	return JNI_OK;
 }

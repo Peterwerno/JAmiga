@@ -145,6 +145,14 @@ struct JitTarget {
 	unsigned long newStub[3];
 };
 
+/* A branch backwards: every loop has one. The word at pos in the code (a
+   displacement or, in the jump table of a switch, an offset) goes to an exit
+   to the interpreter instead when it is replaced by other. */
+struct JitLoop {
+	unsigned short pos;
+	unsigned short other;
+};
+
 struct JitStats {
 	int nativeOps;            /* byte codes translated to native code */
 	int exitOps;              /* byte codes that leave the native code */
@@ -153,6 +161,8 @@ struct JitStats {
 	                             the call; creates the method's frame. Its locals start
 	                             with the arguments on the caller's operand stack. */
 	int returnPc;             /* pc of a return byte code or -1 */
+	int loopCount;            /* the branches backwards, in the scratch memory */
+	struct JitLoop *loops;
 };
 
 /* Upper bound of the code size for a method with codeLength bytes of byte code */

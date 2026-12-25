@@ -65,6 +65,8 @@ jclass primitiveDouble = NULL;
  */
 void InitializeNativeInterface(JavaVM *vm, struct JNINativeInterface *env) {
     env->reserved0 = vm;
+    // for a native method that waits: ends the thread if the VM ends (JaPoll)
+    env->reserved2 = jamigaMainEnv ? (*jamigaMainEnv)->reserved2 : NULL;
 
     // Version information
     env->GetVersion = &J_GetVersion;
@@ -1070,7 +1072,7 @@ jobject J_AllocObject(JNIEnv *env, jclass clazz) {
 	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 
 	// before the memory is requested: this may run Java code (and the GC)
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return NULL;
 
 	return NewHeapObject(*vm, (HEAPHANDLE)clazz, clInfo->instanceVarEnd, MEM_STATUS_OBJECT);
 }
@@ -1088,6 +1090,7 @@ jobject J_NewObject(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
 	jobject retVal = (*env)->AllocObject(env, clazz);
 	va_list ap;
 
+	if(!retVal) return NULL;
 	va_start(ap, methodID);
 	(*env)->CallVoidMethodV(env, retVal, methodID, ap);
 	va_end(ap);
@@ -1106,6 +1109,8 @@ jobject J_NewObject(JNIEnv *env, jclass clazz, jmethodID methodID, ...) {
  */
 jobject J_NewObjectA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args) {
 	jobject retVal = (*env)->AllocObject(env, clazz);
+
+	if(!retVal) return NULL;
 	(*env)->CallVoidMethodA(env, retVal, methodID, args);
 
 	return retVal;
@@ -1122,6 +1127,8 @@ jobject J_NewObjectA(JNIEnv *env, jclass clazz, jmethodID methodID, jvalue *args
  */
 jobject J_NewObjectV(JNIEnv *env, jclass clazz, jmethodID methodID, va_list args) {
 	jobject retVal = (*env)->AllocObject(env, clazz);
+
+	if(!retVal) return NULL;
 	(*env)->CallVoidMethodV(env, retVal, methodID, args);
 
 	return retVal;
@@ -1603,7 +1610,6 @@ jmethodID J_GetMethodID(JNIEnv *env, jclass clazz, const char *name, const char 
  * @param methodID (jmethodID) the method that should be called
  * @param ... the parameters for the method
  */
-extern int debug;
 void J_CallVoidMethod(JNIEnv *env, jobject obj, jmethodID methodID, ...) {
 	va_list ap;
 //    if (debug) Printf("In CallVoidMethod\n");
@@ -3731,7 +3737,7 @@ JA_DEBUGTRACE("jnienv.exception.81\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return NULL;
 
 	return clInfo->classVars[fieldID-1].value.l;
 }
@@ -3755,7 +3761,7 @@ JA_DEBUGTRACE("jnienv.exception.82\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return JNI_FALSE;
 
 	return clInfo->classVars[fieldID-1].value.z;
 }
@@ -3779,7 +3785,7 @@ JA_DEBUGTRACE("jnienv.exception.83\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return 0;
 
 	return clInfo->classVars[fieldID-1].value.b;
 }
@@ -3803,7 +3809,7 @@ JA_DEBUGTRACE("jnienv.exception.84\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return 0;
 
 	return clInfo->classVars[fieldID-1].value.c;
 }
@@ -3827,7 +3833,7 @@ JA_DEBUGTRACE("jnienv.exception.85\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return 0;
 
 	return clInfo->classVars[fieldID-1].value.s;
 }
@@ -3851,7 +3857,7 @@ JA_DEBUGTRACE("jnienv.exception.86\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return 0;
 
 	return clInfo->classVars[fieldID-1].value.i;
 }
@@ -3875,7 +3881,7 @@ JA_DEBUGTRACE("jnienv.exception.87\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return 0;
 
 	return clInfo->classVars[fieldID-1].value.j;
 }
@@ -3899,7 +3905,7 @@ JA_DEBUGTRACE("jnienv.exception.88\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return 0;
 
 	return clInfo->classVars[fieldID-1].value.f;
 }
@@ -3923,7 +3929,7 @@ JA_DEBUGTRACE("jnienv.exception.89\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return 0;
 
 	return clInfo->classVars[fieldID-1].value.d;
 }
@@ -3947,7 +3953,7 @@ JA_DEBUGTRACE("jnienv.exception.90\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return;
 
 	clInfo->classVars[fieldID-1].value.l = value;
 }
@@ -3971,7 +3977,7 @@ JA_DEBUGTRACE("jnienv.exception.91\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return;
 
 	clInfo->classVars[fieldID-1].value.z = value;
 }
@@ -3995,7 +4001,7 @@ JA_DEBUGTRACE("jnienv.exception.92\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return;
 
 	clInfo->classVars[fieldID-1].value.b = value;
 }
@@ -4019,7 +4025,7 @@ JA_DEBUGTRACE("jnienv.exception.93\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return;
 
 	clInfo->classVars[fieldID-1].value.c = value;
 }
@@ -4043,7 +4049,7 @@ JA_DEBUGTRACE("jnienv.exception.94\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return;
 
 	clInfo->classVars[fieldID-1].value.s = value;
 }
@@ -4067,7 +4073,7 @@ JA_DEBUGTRACE("jnienv.exception.95\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return;
 
 	clInfo->classVars[fieldID-1].value.i = value;
 }
@@ -4091,7 +4097,7 @@ JA_DEBUGTRACE("jnienv.exception.96\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return;
 
 	clInfo->classVars[fieldID-1].value.j = value;
 }
@@ -4115,7 +4121,7 @@ JA_DEBUGTRACE("jnienv.exception.97\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return;
 
 	clInfo->classVars[fieldID-1].value.f = value;
 }
@@ -4139,7 +4145,7 @@ JA_DEBUGTRACE("jnienv.exception.98\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return;
 
 	clInfo->classVars[fieldID-1].value.d = value;
 }
@@ -4233,7 +4239,10 @@ JA_DEBUGTRACE("jnienv.exception.101\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersA(env, method, frame, args, 0);
@@ -4271,7 +4280,10 @@ JA_DEBUGTRACE("jnienv.exception.103\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersV(env, method, frame, args, 0);
@@ -4332,7 +4344,10 @@ JA_DEBUGTRACE("jnienv.exception.105\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersA(env, method, frame, args, 0);
@@ -4375,7 +4390,10 @@ JA_DEBUGTRACE("jnienv.exception.107\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersV(env, method, frame, args, 0);
@@ -4439,7 +4457,10 @@ JA_DEBUGTRACE("jnienv.exception.109\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersA(env, method, frame, args, 0);
@@ -4482,7 +4503,10 @@ JA_DEBUGTRACE("jnienv.exception.111\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersV(env, method, frame, args, 0);
@@ -4546,7 +4570,10 @@ JA_DEBUGTRACE("jnienv.exception.113\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersA(env, method, frame, args, 0);
@@ -4589,7 +4616,10 @@ JA_DEBUGTRACE("jnienv.exception.115\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersV(env, method, frame, args, 0);
@@ -4653,7 +4683,10 @@ JA_DEBUGTRACE("jnienv.exception.117\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersA(env, method, frame, args, 0);
@@ -4696,7 +4729,10 @@ JA_DEBUGTRACE("jnienv.exception.119\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersV(env, method, frame, args, 0);
@@ -4760,7 +4796,10 @@ JA_DEBUGTRACE("jnienv.exception.121\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersA(env, method, frame, args, 0);
@@ -4803,7 +4842,10 @@ JA_DEBUGTRACE("jnienv.exception.123\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersV(env, method, frame, args, 0);
@@ -4867,7 +4909,10 @@ JA_DEBUGTRACE("jnienv.exception.125\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersA(env, method, frame, args, 0);
@@ -4910,7 +4955,10 @@ JA_DEBUGTRACE("jnienv.exception.127\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersV(env, method, frame, args, 0);
@@ -4974,7 +5022,10 @@ JA_DEBUGTRACE("jnienv.exception.129\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersA(env, method, frame, args, 0);
@@ -5017,7 +5068,10 @@ JA_DEBUGTRACE("jnienv.exception.131\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersV(env, method, frame, args, 0);
@@ -5081,7 +5135,10 @@ JA_DEBUGTRACE("jnienv.exception.133\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersA(env, method, frame, args, 0);
@@ -5124,7 +5181,10 @@ JA_DEBUGTRACE("jnienv.exception.135\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersV(env, method, frame, args, 0);
@@ -5188,7 +5248,10 @@ JA_DEBUGTRACE("jnienv.exception.137\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersA(env, method, frame, args, 0);
@@ -5231,7 +5294,10 @@ JA_DEBUGTRACE("jnienv.exception.139\n");
 	}
 
         // Check if class needs to be initialized
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, (HEAPHANDLE)clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) {
+		RemoveFrame(env, frame);
+		return retVal;
+	}
 
 	// Push all arguments on frame stack
 	PushParametersV(env, method, frame, args, 0);

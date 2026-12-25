@@ -35,6 +35,7 @@
 #include "libs.h"
 #include "fileio.h"
 #include "vmprof.h"
+#include "ctrlc.h"
 #include <stdlib.h>
 #include <string.h>
 #include <proto/dos.h>
@@ -222,8 +223,11 @@ volatile int jamigaStopping = 0;
 void JaExitVM(JNIEnv *env, int code) {
     JavaVM *vm = (JavaVM *)((*env)->reserved0);
 
+    JaStopWatcher();
+
     // Now browse all objects for more threads and (if not this thread)
     StopAllTasks(*vm);
+    JaCloseLoops(vm);
     VmProfReport();
     VmProfReportMethods(*vm);
     VmProfReportSamples(*vm);
@@ -240,15 +244,8 @@ void JaExitVM(JNIEnv *env, int code) {
     InternFreeAll();
     OSFreeAllMemory();
 
+    JaReportBreak();
     exit(code);
-}
-
-/**
- * In main: ends the VM if another thread called System.exit()
- */
-void JaCheckExitRequest(void) {
-    if(jamigaExitRequested && jamigaMainEnv && FindTask(NULL) == jamigaMainTask)
-        JaExitVM(jamigaMainEnv, jamigaExitCode);
 }
 
 /**
@@ -285,6 +282,8 @@ void JAmiga_java_lang_VMRuntime_exit(JNIEnv *env, struct MethodFrame *frame) {
     if(jamigaMainTask && FindTask(NULL) != jamigaMainTask && thrd && thrd->exitJump) {
         jamigaExitCode = result;
         jamigaExitRequested = 1;
+        // main may be in a loop
+        JaOpenLoops((JavaVM *)(*env)->reserved0);
         Signal(jamigaMainTask, SIGBREAKF_CTRL_E);
         longjmp(*(jmp_buf *)thrd->exitJump, 1);
     }

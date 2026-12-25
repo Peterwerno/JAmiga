@@ -38,9 +38,10 @@
 #include "mnemonics.h"
 #include "jit.h"
 #include "jconv.h"
+#include "ctrlc.h"
 #include "java_lang_VMSystem.h"
 
-int debug=0;
+volatile int debug=0;	// DEBUG_... (ctrlc.h)
 
 /**
  * This method raises an exception into the current environment
@@ -330,12 +331,12 @@ static struct FieldInfo *FindStaticField(JNIEnv *env, struct ClassInfo *clInfo, 
             struct ClassInfo *inter = GetHeapAddress(*vm, clInfo->interfaces[i]);
             found = FindStaticField(env, inter, name, type);
             if(found) {
-                if(!(inter->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clInfo->interfaces[i]);
+                if(!(inter->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, clInfo->interfaces[i])) return NULL;
                 return found;
             }
         }
         if(!clInfo->superClass) return NULL;
-        InitializeClass(env, clInfo->superClass);
+        if(!InitializeClass(env, clInfo->superClass)) return NULL;
         clInfo = GetHeapAddress(*vm, clInfo->superClass);
     }
 }
@@ -389,11 +390,12 @@ void Jop_GetStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
         if(!classCP->clInfo) classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         // The class entry may have been resolved by an instruction that
         // does not initialize (getfield, checkcast, ...), so check here.
-        if(!(classCP->clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clazz);
+        if(!(classCP->clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, clazz)) return;
         clInf = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         refCP->reference = FindStaticField(env, clInf, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content, (char *)clInfo->constPool[nameAndTypeCP->descriptorIndex].content);
         if(!refCP->reference) {
-            RaiseException(env, "java/lang/NoSuchFieldError", NULL);
+            // (or the initializer of an interface failed)
+            if(!(*env)->ExceptionOccurred(env)) RaiseException(env, "java/lang/NoSuchFieldError", NULL);
             return;
         }
     }
@@ -476,11 +478,12 @@ void Jop_PutStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
         if(!classCP->clInfo) classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         // The class entry may have been resolved by an instruction that
         // does not initialize (getfield, checkcast, ...), so check here.
-        if(!(classCP->clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clazz);
+        if(!(classCP->clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, clazz)) return;
         clInf = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         refCP->reference = FindStaticField(env, clInf, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content, (char *)clInfo->constPool[nameAndTypeCP->descriptorIndex].content);
         if(!refCP->reference) {
-            RaiseException(env, "java/lang/NoSuchFieldError", NULL);
+            // (or the initializer of an interface failed)
+            if(!(*env)->ExceptionOccurred(env)) RaiseException(env, "java/lang/NoSuchFieldError", NULL);
             return;
         }
     }
@@ -1265,7 +1268,7 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
 
         clazz = (*env)->FindClass(env, (char *)mthClass->constPool[classCP->nameIndex].content);
         clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
-        if(!(clInfo->status & CLASS_STATUS_INITIALIZED)) InitializeClass(env, clazz);
+        if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, clazz)) return NULL;
         if(!classCP->clInfo) {
             classCP->clInfo = clInfo;
         }
@@ -1589,7 +1592,8 @@ jobject Jop_New(JNIEnv *env, struct MethodInfo *method, int index) {
 	}
 
 	retVal = (*env)->AllocObject(env, clazz);
-	if(!retVal) {
+	// (a pending exception: from the initializer of the class)
+	if(!retVal && !(*env)->ExceptionOccurred(env)) {
         JA_DEBUGTRACE("Interpreter.exception.68\n");
             RaiseException(env, "java/lang/OutOfMemoryError", NULL);
         }
@@ -1860,6 +1864,17 @@ void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame 
 	InterpretMethodAt(env, method, frame, 0);
 }
 
+static void TraceByteCode(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame) {
+	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(NULL, method->clazz);
+	int top = 0;
+
+	if(frame->stackPointer>0) top = frame->stack[frame->stackPointer-1];
+	Forbid();
+	printf("%x: %s.%s%s ->%3x %s, Stack: %x, stackpointer: %i\n", (int)thrd->systemTask, clInfo ? (char *)clInfo->className : "?", method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), top, frame->stackPointer);
+	Permit();
+}
+
 /**
  * Like InterpretMethod, but starts at frame->pc. With skipJit set, the
  * first byte code runs in the interpreter even where there is native code
@@ -1932,13 +1947,10 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 #endif
 
 		// Trace output only when debugging: this ran before every byte code
+		// or while the VM looks for a place to end this thread
 		if(debug) {
-			clInfo = (struct ClassInfo *)GetHeapAddress(*vm, method->clazz);
-			addr = 0;
-			if(frame->stackPointer>0) addr = frame->stack[frame->stackPointer-1];
-			Forbid();
-			printf("%x: %s.%s%s ->%3x %s, Stack: %x, stackpointer: %i\n", (int)thrd->systemTask, clInfo ? (char *)clInfo->className : "?", method->name, method->type, frame->pc, (mnemonicName[method->code[frame->pc]]), addr, frame->stackPointer);
-			Permit();
+			if(debug & DEBUG_POLL) JaPoll(env);
+			if(debug & DEBUG_TRACE) TraceByteCode(env, method, frame);
 		}
 
 		switch(method->code[frame->pc]) {

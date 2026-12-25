@@ -91,6 +91,7 @@
 #define CLASS_STATUS_FINALIZED		0x0004
 #define CLASS_STATUS_ININITIALIZER      0x0008
 #define CLASS_STATUS_APPCLASS		0x0010	/* loaded from the application class path (not classes.zip) */
+#define CLASS_STATUS_FAILED		0x0020	/* its static initializer threw an exception: not usable */
 
 // Structures for the constant pool
 
@@ -274,7 +275,7 @@ struct MethodProfile {
 struct MethodProfile *MethodProfile(struct MethodInfo *method);
 struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const jbyte *buf, jsize buflen);
 void NumberClass(JNIEnv *env, struct ClassInfo *clazz);
-void InitializeClass(JNIEnv *env, HEAPHANDLE clHdl);
+int InitializeClass(JNIEnv *env, HEAPHANDLE clHdl);
 void CalcExtraArgs(struct MethodInfo *method);
 
 /*

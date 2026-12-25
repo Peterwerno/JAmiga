@@ -144,7 +144,9 @@ int JAmigaUnlock(JAMIGALOCK *lock) {
 }
 
 #ifndef LOCK_PTHREAD
-void JaCheckExitRequest(void);   /* java_lang_VMRuntime.c */
+int JaExitDue(void);              /* ctrlc.c */
+void JaCheckExitRequest(void);
+int JaMainInterrupted(void);
 
 /**
  * Waits on a lock until JAmigaNotify/NotifyAll, an interrupt (CTRL-E) or,
@@ -159,11 +161,13 @@ void JaCheckExitRequest(void);   /* java_lang_VMRuntime.c */
  * @param lock (JAMIGALOCK *) the generic lock
  * @param milliseconds (int) the timeout, or -1 to wait without timeout
  * @param nanosecs (int) additional nanoseconds
+ * @param interruptible (int) 0: only a notify or the timeout end the wait
  * @return LOCK_OK, LOCK_INTERRUPTED, LOCK_NOLOCKERROR or LOCK_MEMERROR
  */
-static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
-	int i, j, nest;
-	ULONG sig, waitMask = SIGBREAKF_CTRL_F | SIGBREAKF_CTRL_E;
+static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int interruptible) {
+	int i, j, nest, waiting, leave = 0;
+	ULONG interrupt = interruptible ? SIGBREAKF_CTRL_E : 0;
+	ULONG sig, waitMask = SIGBREAKF_CTRL_F | interrupt;
 	struct Task *myTask = FindTask(NULL);
 	struct Task **newArray;
 	struct Task **help;
@@ -201,7 +205,7 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 
 	// Register as waiting, release the lock completely and wait
 	lock->taskList[lock->waitCount++] = myTask;
-	SetSignal(0L, SIGBREAKF_CTRL_F | SIGBREAKF_CTRL_E);
+	SetSignal(0L, SIGBREAKF_CTRL_F | interrupt);
 	if(timerOpen) SendIO((struct IORequest *)timerReq);
 	nest = lock->semaphore.ss_NestCount;
 	for(i=0; i<nest; i++) SemRelease(&(lock->semaphore));
@@ -211,12 +215,28 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 		Delay(milliseconds / 20 + 1);
 		sig = SetSignal(0L, 0L) & waitMask;
 	}
-	else sig = Wait(waitMask);
+	else for(;;) {
+		sig = Wait(waitMask);
+		// Main is also woken by a CTRL-C and by System.exit() in another
+		// thread. If the program goes on (shutdown hooks), so does the wait
+		if(sig != SIGBREAKF_CTRL_E || JaMainInterrupted()) break;
+		if((leave = JaExitDue()) != 0) break;
+		// The hooks' thread was started meanwhile, which waits, too, and
+		// clears CTRL-F
+		Forbid();
+		for(i=0, waiting=0; i<lock->waitCount; i++)
+			if(lock->taskList[i] == myTask) waiting = 1;
+		Permit();
+		if(!waiting) {
+			sig = SIGBREAKF_CTRL_F;
+			break;
+		}
+	}
 
-	for(i=0; i<nest; i++) ObtainLock(&(lock->semaphore));
+	if(!leave) for(i=0; i<nest; i++) ObtainLock(&(lock->semaphore));
 
 	// Remove this task from the list again (if nobody else did)
-	for(i=0; i<lock->waitCount; i++) {
+	for(i=0; !leave && i<lock->waitCount; i++) {
 		if(lock->taskList[i] == myTask) {
 			for(j=i; j<lock->waitCount-1; j++) {
 				lock->taskList[j] = lock->taskList[j+1];
@@ -236,10 +256,10 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 	if(timerPort) DeleteMsgPort(timerPort);
 
 	SetSignal(0L, SIGBREAKF_CTRL_F);
+	// The VM ends, which main can do without the lock
+	if(leave) JaCheckExitRequest();
 	if(sig & SIGBREAKF_CTRL_E) {
 		SetSignal(0L, SIGBREAKF_CTRL_E);
-		// main sleeping or waiting while another thread called System.exit()
-		JaCheckExitRequest();
 		return LOCK_INTERRUPTED;
 	}
 	return LOCK_OK;
@@ -264,7 +284,7 @@ int JAmigaWait(JAMIGALOCK *lock) {
 	}
 	return LOCK_OK;
 #else
-	return WaitOnLock(lock, -1, 0);
+	return WaitOnLock(lock, -1, 0, 1);
 #endif
 }
 
@@ -296,7 +316,20 @@ int JAmigaWaitTime(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 	return LOCK_OK;
 #else
 	if(milliseconds < 0) milliseconds = 0;
-	return WaitOnLock(lock, milliseconds, nanosecs);
+	return WaitOnLock(lock, milliseconds, nanosecs, 1);
+#endif
+}
+
+/**
+ * Like JAmigaWait(), but only JAmigaNotify() ends it: for the VM's own locks
+ *
+ * @param lock (JAMIGALOCK *) the generic lock
+ */
+int JAmigaWaitNotify(JAMIGALOCK *lock) {
+#ifdef LOCK_PTHREAD
+	return JAmigaWait(lock);
+#else
+	return WaitOnLock(lock, -1, 0, 0);
 #endif
 }
 

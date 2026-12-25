@@ -72,6 +72,7 @@ int JAmigaLock(JAMIGALOCK *);
 int JAmigaUnlock(JAMIGALOCK *);
 int JAmigaWait(JAMIGALOCK *);
 int JAmigaWaitTime(JAMIGALOCK *, int, int);
+int JAmigaWaitNotify(JAMIGALOCK *);
 int JAmigaNotify(JAMIGALOCK *);
 int JAmigaNotifyAll(JAMIGALOCK *);
 

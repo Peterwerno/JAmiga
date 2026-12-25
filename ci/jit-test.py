@@ -158,9 +158,14 @@ def resolve_call(ctx, cp, c):
 RL = RESOLVE_CALL(resolve_call)
 
 
+class JitLoop(ctypes.Structure):
+    _fields_ = [("pos", ctypes.c_ushort), ("other", ctypes.c_ushort)]
+
+
 class JitStats(ctypes.Structure):
     _fields_ = [("nativeOps", ctypes.c_int), ("exitOps", ctypes.c_int),
-                ("directEntry", ctypes.c_int), ("returnPc", ctypes.c_int)]
+                ("directEntry", ctypes.c_int), ("returnPc", ctypes.c_int),
+                ("loopCount", ctypes.c_int), ("loops", ctypes.POINTER(JitLoop))]
 
 
 def build_lib():
@@ -611,7 +616,7 @@ class Runner:
                     cpu.w_reg(1 + i, S[len(S) - nres + i])
         return handler
 
-    def run(self, code, locals_, stack, heap, verbose=False, instance=False):
+    def run(self, code, locals_, stack, heap, verbose=False, instance=False, stop=False):
         lib = self.lib
         t = JitTarget()
         t.cpu020 = t.mul64 = 1 if self.cpu == "68020" else 0
@@ -633,6 +638,13 @@ class Runner:
         self.size = n
         self.code = code
         blob = out.raw[:n]
+        self.loops = st.loopCount
+        if stop:                # what JitOpenLoops() in the VM does
+            blob = bytearray(blob)
+            for i in range(st.loopCount):
+                p = st.loops[i].pos
+                blob[p:p + 2] = bytes(b16(st.loops[i].other))
+            blob = bytes(blob)
         if verbose:
             disasm(blob, entry, code, self.cpu)
         mem = self.mem
@@ -1026,6 +1038,33 @@ def loop_programs():
         for pos, l in tab:
             code[pos:pos + 4] = list((a.labels[l] - sw).to_bytes(4, "big", signed=True))
         progs.append(("tableswitch" if kind == 0xAA else "lookupswitch", code))
+    # loops made by a switch: while(true) switch(i++) { case 0..2: continue; case 3: return i; default: continue; }
+    for kind in (0xAA, 0xAB):
+        a = Asm()
+        a.op(0x02, 0x3C)                      # i = -1
+        a.label("top")
+        a.op(0x84, 1, 1, 0x1B)
+        sw = len(a.code)
+        a.op(kind)
+        while len(a.code) % 4:
+            a.op(0)
+        dest = {"top": 2, "end": 0}
+        if kind == 0xAA:
+            head, tab = [0, 3], ["top", "top", "top", "end"]
+            size = 12 + 16
+        else:
+            head, tab = [1], ["end"]
+            size = 8 + 8
+        dest["end"] = len(a.code) + size
+        a.op(*list((2 - sw).to_bytes(4, "big", signed=True)))
+        for v in head:
+            a.op(*list(v.to_bytes(4, "big")))
+        for l in tab:
+            if kind == 0xAB:
+                a.op(0, 0, 0, 3)
+            a.op(*list((dest[l] - sw).to_bytes(4, "big", signed=True)))
+        a.op(0x1B, 0xAC)
+        progs.append(("switchloop%x" % kind, a.done()))
     # division by zero exits before the idiv
     progs.append(("div0", [0x10, 5, 0x03, 0x6C, 0xAC]))
     progs.append(("rem0", [0x10, 5, 0x03, 0x70, 0xAC]))
@@ -1043,7 +1082,7 @@ def main():
     lib = build_lib()
     r = random.Random(args.seed)
     fails = 0
-    total = 0
+    total = stopped = 0
     for cpu in ("68000", "68020"):
         run = Runner(lib, cpu)
         cases = [(name, c, None) for name, c in loop_programs()]
@@ -1066,6 +1105,18 @@ def main():
                     if code[want[0]] in range(0xAC, 0xB2):
                         want = (pc, want[1], want[2][len(want[2]) - n:], want[3])
                 got = (pc, L, S, H)
+                if run.loops and got == want:
+                    # loops opened (Ctrl-C): no branch backwards stays in native
+                    # code, and the interpreter can go on where it stops
+                    pc, L, S, H, st, entry = run.run(code, L0, S0, H0, stop=True)
+                    stopped += 1
+                    if pc == "return" or run.cycles > 200 * len(code) + 10000:
+                        assert name.startswith("random"), "loop not left"
+                        got = (pc, L, S, H)
+                    else:
+                        got = reference(code, L, S, H, pc=pc)
+                        if code[got[0]] in range(0xAC, 0xB2) and want[0] == "return":
+                            got = ("return", got[1], got[2][len(got[2]) - len(want[2]):] if want[2] else [], got[3])
                 if got != want:
                     fails += 1
                     print("FAIL %s %s: code %s" % (cpu, name, " ".join("%02x" % b for b in code)))
@@ -1079,7 +1130,7 @@ def main():
             except Exception as ex:
                 fails += 1
                 print("ERROR %s %s: %s; code %s" % (cpu, name, ex, " ".join("%02x" % b for b in code)))
-    print("jit-test: %d cases, %d failed" % (total, fails))
+    print("jit-test: %d cases, %d failed, %d with loops" % (total, fails, stopped))
     return 1 if fails else 0
 
 

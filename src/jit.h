@@ -72,6 +72,9 @@ extern int jitThreshold;
 void JitInit(void);
 void JitCompile(void *env, struct MethodInfo *method);
 void JitNativeMethod(struct MethodInfo *method, void *address);
+/* 1: loops in native code go on in the interpreter from now on, 0: no longer.
+   Nothing is translated meanwhile. */
+void JitOpenLoops(int open);
 void JitRun(void *env, struct MethodInfo *method, struct MethodFrame *frame);
 
 #endif

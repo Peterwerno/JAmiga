@@ -197,6 +197,7 @@ void JAmiga_java_lang_VMObject_wait(JNIEnv *env, struct MethodFrame *frame) {
             while(ObjectOwned(env, (HEAPHANDLE)obj)) ObjectUnlock(env, (HEAPHANDLE)obj);
             JaEndThread(env);
         }
+        thrd->interrupted = JNI_FALSE;
 JA_DEBUGTRACE("java.lang.VMObject.exception.3\n");
         excCl = (*env)->FindClass(env, "java/lang/InterruptedException");
         methodID = (*env)->GetMethodID(env, excCl, "<init>", "()V");

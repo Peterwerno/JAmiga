@@ -286,6 +286,19 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.6\n");
     return (jint)file;
 }
 
+/*
+ * Read() on a console waits until the user has typed a line, and the thread
+ * cannot be ended until then. So this waits for the line, and gives the VM
+ * the chance to end the thread (after a CTRL-C) meanwhile.
+ */
+static int ReadInput(JNIEnv *env, BPTR file, void *buffer, int length) {
+    void (*poll)(JNIEnv *) = (void (*)(JNIEnv *))(*env)->reserved2;
+
+    if(poll && IsInteractive(file))
+        while(!WaitForChar(file, 200000)) poll(env);
+    return Read(file, buffer, length);
+}
+
 /**
  * This method reads a single byte from a stream
  *
@@ -310,7 +323,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.7\n");
         return -1;
     }
 
-    read = Read(file, (APTR)&result, 1);
+    read = ReadInput(env, file, &result, 1);
     if(read <= 0) {
         return -1;
     }
@@ -358,7 +371,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.9\n");
         ThrowException(env, "java/lang/OutOfMemoryError", NULL);
         return -1;
     }
-    retVal = Read(file, buffer, length);
+    retVal = ReadInput(env, file, buffer, length);
 
     // Read() gives 0 at the end of the file, Java wants -1
     if(retVal > 0)

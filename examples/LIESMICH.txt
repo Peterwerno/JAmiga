@@ -68,6 +68,10 @@ Programme in der Shell:
   NativeTest    misst, was der Aufruf einer C-Funktion aus Java kostet
                 (letzte Zahl vor der 0: Mikrosekunden je Aufruf);
                 NativeTest check prüft Argumente, Ergebnisse und Fehler
+  BreakTest     Endlosschleife, bis man in der Shell Ctrl-C drückt;
+                andere Fälle z. B. BreakTest sleep, BreakTest read
+  InitTest      Fehler beim Initialisieren von Klassen;
+                InitTest main endet mit einer solchen Meldung
   JUnitTest     JUnit 3.8.1 testet den Rechner
   BeanShell     startet das BeanShell-Skript hallo.bsh
   Rhino         startet das JavaScript hallo.js
