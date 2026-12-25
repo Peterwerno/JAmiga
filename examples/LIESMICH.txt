@@ -72,6 +72,8 @@ Programme in der Shell:
                 andere Fälle z. B. BreakTest sleep, BreakTest read
   InitTest      Fehler beim Initialisieren von Klassen;
                 InitTest main endet mit einer solchen Meldung
+  FieldTest     prüft den Zugriff auf Felder über Reflection
+  PathTest      prüft "." und ".." in Pfaden
   JUnitTest     JUnit 3.8.1 testet den Rechner
   BeanShell     startet das BeanShell-Skript hallo.bsh
   Rhino         startet das JavaScript hallo.js

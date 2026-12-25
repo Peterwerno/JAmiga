@@ -32,6 +32,7 @@
 #include "natives.h"
 #include "class.h"
 #include "interpreter.h"
+#include "jconv.h"
 
 extern struct ExecBase *SysBase;
 
@@ -153,6 +154,131 @@ int WrapTargetException(JNIEnv *env, struct MethodFrame *frame) {
 	return 1;
 }
 
+/* The classes that hold primitive values */
+static const struct Box {
+	char type;
+	const char *className, *init, *getter, *getterType;
+} boxes[] = {
+	{ 'I', "java/lang/Integer", "(I)V", "intValue", "()I" },
+	{ 'Z', "java/lang/Boolean", "(Z)V", "booleanValue", "()Z" },
+	{ 'J', "java/lang/Long", "(J)V", "longValue", "()J" },
+	{ 'D', "java/lang/Double", "(D)V", "doubleValue", "()D" },
+	{ 'F', "java/lang/Float", "(F)V", "floatValue", "()F" },
+	{ 'C', "java/lang/Character", "(C)V", "charValue", "()C" },
+	{ 'B', "java/lang/Byte", "(B)V", "byteValue", "()B" },
+	{ 'S', "java/lang/Short", "(S)V", "shortValue", "()S" }
+};
+#define BOXES (sizeof(boxes) / sizeof(boxes[0]))
+
+/**
+ * This method creates the object for a primitive value
+ *
+ * @param env (JNIEnv *) the environment
+ * @param type (char) the type of the value
+ * @param value (jvalue *) the value
+ * @return the Integer, Boolean, ... or NULL
+ */
+jobject BoxPrimitive(JNIEnv *env, char type, jvalue *value) {
+	int i;
+
+	for(i = 0; i < BOXES; i++) {
+		if(boxes[i].type == type) {
+			jclass clazz = (*env)->FindClass(env, boxes[i].className);
+			jmethodID init = clazz ? (*env)->GetMethodID(env, clazz, "<init>", boxes[i].init) : NULL;
+
+			return init ? (*env)->NewObjectA(env, clazz, init, value) : NULL;
+		}
+	}
+	return NULL;
+}
+
+/**
+ * This method converts a primitive value to a larger type (JLS 5.1.2)
+ *
+ * @param value (jvalue *) the value, will be changed
+ * @param from (char) its type
+ * @param to (char) the type wanted
+ * @return 1, or 0 if there is no such conversion
+ */
+int WidenPrimitive(jvalue *value, char from, char to) {
+	jint i;
+
+	if(from == to) return from != 'L' && from != '[';
+	switch(from) {
+		case 'B':
+			i = value->b;
+			if(to == 'S') {
+				value->s = i;
+				return 1;
+			}
+			break;
+		case 'S':
+			i = value->s;
+			break;
+		case 'C':
+			i = value->c;
+			break;
+		case 'I':
+			i = value->i;
+			break;
+		case 'J':
+			if(to == 'F') value->f = JaL2F(value->j);
+			else if(to == 'D') value->d = JaL2D(value->j);
+			else return 0;
+			return 1;
+		case 'F':
+			if(to != 'D') return 0;
+			value->d = (double)value->f;
+			return 1;
+		default:
+			return 0;
+	}
+	switch(to) {
+		case 'I': value->i = i; return 1;
+		case 'J': value->j = i; return 1;
+		case 'F': value->f = (float)i; return 1;
+		case 'D': value->d = (double)i; return 1;
+	}
+	return 0;
+}
+
+/**
+ * This method takes the primitive value out of an object
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) an Integer, Boolean, ...
+ * @param dest (jvalue *) receives the value
+ * @param type (char) the type wanted
+ * @return JNI_OK, or JNI_ERR if the object does not hold such a value
+ */
+int UnboxPrimitive(JNIEnv *env, jobject obj, jvalue *dest, char type) {
+	jclass clazz;
+	jmethodID getter;
+	int i;
+
+	if(!obj) return JNI_ERR;
+	clazz = (*env)->GetObjectClass(env, obj);
+	for(i = 0; i < BOXES; i++) {
+		if((*env)->FindClass(env, boxes[i].className) == clazz) break;
+		if((*env)->ExceptionOccurred(env)) return JNI_ERR;
+	}
+	if(i == BOXES) return JNI_ERR;
+
+	getter = (*env)->GetMethodID(env, clazz, boxes[i].getter, boxes[i].getterType);
+	if(!getter) return JNI_ERR;
+	switch(boxes[i].type) {
+		case 'Z': dest->z = (*env)->CallBooleanMethod(env, obj, getter); break;
+		case 'B': dest->b = (*env)->CallByteMethod(env, obj, getter); break;
+		case 'C': dest->c = (*env)->CallCharMethod(env, obj, getter); break;
+		case 'S': dest->s = (*env)->CallShortMethod(env, obj, getter); break;
+		case 'I': dest->i = (*env)->CallIntMethod(env, obj, getter); break;
+		case 'J': dest->j = (*env)->CallLongMethod(env, obj, getter); break;
+		case 'F': dest->f = (*env)->CallFloatMethod(env, obj, getter); break;
+		case 'D': dest->d = (*env)->CallDoubleMethod(env, obj, getter); break;
+	}
+	return WidenPrimitive(dest, boxes[i].type, type) ? JNI_OK : JNI_ERR;
+}
+
 /**
  * This method takes a primitive value from an object array
  * and stores it in the destination jvalue array
@@ -165,65 +291,7 @@ int WrapTargetException(JNIEnv *env, struct MethodFrame *frame) {
  * @return the error / success code
  */
 int TransferPrimitive(JNIEnv *env, int index, jobjectArray source, jvalue *dest, char type) {
-	jclass clazz;
-	jmethodID methodID;
-	jobject obj;
-
-	obj = (*env)->GetObjectArrayElement(env, source, index);
-	if(!obj) return JNI_ERR;
-
-	switch(type) {
-		case 'Z':
-			clazz = (*env)->FindClass(env, "java/lang/Boolean");
-			methodID = (*env)->GetMethodID(env, clazz, "booleanValue", "()Z");
-			if((*env)->IsInstanceOf(env, obj, clazz) != JNI_TRUE) return JNI_ERR;
-			dest[index].z = (*env)->CallBooleanMethod(env, obj, methodID);
-			break;
-		case 'B':
-			clazz = (*env)->FindClass(env, "java/lang/Byte");
-			methodID = (*env)->GetMethodID(env, clazz, "byteValue", "()B");
-			if((*env)->IsInstanceOf(env, obj, clazz) != JNI_TRUE) return JNI_ERR;
-			dest[index].b = (*env)->CallByteMethod(env, obj, methodID);
-			break;
-		case 'C':
-			clazz = (*env)->FindClass(env, "java/lang/Character");
-			methodID = (*env)->GetMethodID(env, clazz, "charValue", "()C");
-			if((*env)->IsInstanceOf(env, obj, clazz) != JNI_TRUE) return JNI_ERR;
-			dest[index].c = (*env)->CallCharMethod(env, obj, methodID);
-			break;
-		case 'S':
-			clazz = (*env)->FindClass(env, "java/lang/Short");
-			methodID = (*env)->GetMethodID(env, clazz, "shortValue", "()S");
-			if((*env)->IsInstanceOf(env, obj, clazz) != JNI_TRUE) return JNI_ERR;
-			dest[index].s = (*env)->CallShortMethod(env, obj, methodID);
-			break;
-		case 'I':
-			clazz = (*env)->FindClass(env, "java/lang/Integer");
-			methodID = (*env)->GetMethodID(env, clazz, "intValue", "()I");
-			if((*env)->IsInstanceOf(env, obj, clazz) != JNI_TRUE) return JNI_ERR;
-			dest[index].i = (*env)->CallIntMethod(env, obj, methodID);
-			break;
-		case 'J':
-			clazz = (*env)->FindClass(env, "java/lang/Long");
-			methodID = (*env)->GetMethodID(env, clazz, "longValue", "()J");
-			if((*env)->IsInstanceOf(env, obj, clazz) != JNI_TRUE) return JNI_ERR;
-			dest[index].j = (*env)->CallLongMethod(env, obj, methodID);
-			break;
-		case 'F':
-			clazz = (*env)->FindClass(env, "java/lang/Float");
-			methodID = (*env)->GetMethodID(env, clazz, "floatValue", "()F");
-			if((*env)->IsInstanceOf(env, obj, clazz) != JNI_TRUE) return JNI_ERR;
-			dest[index].f = (*env)->CallFloatMethod(env, obj, methodID);
-			break;
-		case 'D':
-			clazz = (*env)->FindClass(env, "java/lang/Double");
-			methodID = (*env)->GetMethodID(env, clazz, "doubleValue", "()D");
-			if((*env)->IsInstanceOf(env, obj, clazz) != JNI_TRUE) return JNI_ERR;
-			dest[index].d = (*env)->CallDoubleMethod(env, obj, methodID);
-			break;
-	}
-
-	return JNI_OK;
+	return UnboxPrimitive(env, (*env)->GetObjectArrayElement(env, source, index), &dest[index], type);
 }
 
 static void FreeParameters(jvalue *params) {

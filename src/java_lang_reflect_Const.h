@@ -45,6 +45,9 @@ struct ClassInfo *FindReflected(JNIEnv *env, jobject obj, struct ReflectMember *
 void ThrowException(JNIEnv *env, struct MethodFrame *frame, char *exceptionClass, char *message);
 int WrapTargetException(JNIEnv *env, struct MethodFrame *frame);
 
+jobject BoxPrimitive(JNIEnv *env, char type, jvalue *value);
+int WidenPrimitive(jvalue *value, char from, char to);
+int UnboxPrimitive(JNIEnv *env, jobject obj, jvalue *dest, char type);
 int TransferPrimitive(JNIEnv *env, int index, jobjectArray source, jvalue *dest, char type);
 
 void JAmiga_java_lang_reflect_Constructor_getModifiers(JNIEnv *env, struct MethodFrame *frame);

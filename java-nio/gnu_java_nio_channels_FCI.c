@@ -31,6 +31,7 @@
 #include <proto/dos.h>
 
 #include "gnu_java_nio_channels_FCI.h"
+#include "amigapath.h"
 #include "natives.h"
 #include "jni.h"
 
@@ -269,6 +270,9 @@ JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_open(JNIEnv *e
     char *fileName = (char *)((*env)->GetStringUTFChars(env, name, NULL));
 
     BPTR file = 0;
+
+    if(!fileName) return 0;
+    AmigaPath(fileName);
 
     // mode is a set of flags: FileOutputStream(name, true) gives
     // WRITE|APPEND, RandomAccessFile "rw" READ|WRITE
