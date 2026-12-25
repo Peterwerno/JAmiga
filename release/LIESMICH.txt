@@ -9,6 +9,27 @@ Paket da.
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 
+Neu seit 0.0.9
+--------------
+  - Größere fertige Java-Programme laufen: ein Java-Compiler, eine
+    Tabellenkalkulation, ein Bildbetrachter, Lua und andere. Acht davon
+    gibt es im eigenen Archiv JAmiga-Apps-@VERSION@.lha.
+  - Java-Programme lassen sich damit auf dem Amiga selbst übersetzen,
+    siehe "Eigene Programme".
+  - JAR-Dateien dürfen wie üblich komprimiert sein, java.util.zip und
+    java.util.jar sind vollständig.
+  - Ctrl-C bricht ein laufendes Programm ab.
+  - Swing: Umlaute und Zeichen wie + und = kommen nur noch einmal an,
+    Tabellenzellen lassen sich bearbeiten, und Fenster, die größer als der
+    Bildschirm sind, bekommen Rollbalken.
+  - Neu ist java.math.BigDecimal.
+  - Behobene Fehler: FileOutputStream.write verlor einzelne Bytes,
+    RandomAccessFile und ZipFile lasen falsch, Field.get und Field.set
+    gingen nicht mit Zahlen, "." und ".." in Dateinamen gingen nicht, und
+    ein Fehler beim Laden einer Klasse kommt jetzt als
+    ExceptionInInitializerError.
+
+
 Neu seit 0.0.8
 --------------
   - Swing: Tabellen, Menüs, Dialoge und die übrigen Bedienelemente im
@@ -142,7 +163,9 @@ Chip-RAM. Andere Amigas zeigen höchstens 16 Farben.
 
 Eigene Programme
 ----------------
-Kompiliert wird auf einem PC oder Mac mit JDK 8:
+Auf dem Amiga übersetzt sie der Compiler ECJ aus dem Archiv
+JAmiga-Apps-@VERSION@.lha (siehe LIESMICH dort). Schneller geht es auf
+einem PC oder Mac mit JDK 8:
 
   javac -source 1.4 -target 1.4 -bootclasspath classes.zip Hallo.java
 
@@ -176,8 +199,7 @@ Wenn etwas nicht geht
 
 Bekannte Grenzen
 ----------------
-  - Java 1.4, nur ein Teil der Klassenbibliothek; kein Netzwerk, kein
-    javac auf dem Amiga
+  - Java 1.4, nur ein Teil der Klassenbibliothek; kein Netzwerk
   - Fließkomma-Rechnung ist langsam
   - AWT: animierte GIFs zeigen nur das erste Bild
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert

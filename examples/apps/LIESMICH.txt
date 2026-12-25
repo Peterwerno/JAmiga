@@ -34,6 +34,6 @@ Woher sie kommen (die Quelltexte gibt es dort auch):
   Jeppers       sourceforge.net/projects/jeppers     GPL
   LuaJ 2.0.3    sourceforge.net/projects/luaj        MIT
   JScheme       sourceforge.net/projects/jscheme
-  Hecl          sourceforge.net/projects/hecl        (ohne den Netzwerkteil)
+  Hecl          sourceforge.net/projects/hecl
   JTidy         sourceforge.net/projects/jtidy
   ECJ 2.1       eclipse.org (Maven: eclipse:jdtcore:2.1.0)  CPL

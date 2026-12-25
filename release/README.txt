@@ -8,6 +8,26 @@ real Amigas with AmigaOS yet, which is what this package is for. Please
 save your work first, a crash is possible.
 
 
+New since 0.0.9
+---------------
+  - Larger ready-made Java programs run: a Java compiler, a spreadsheet, a
+    picture viewer, Lua and others. Eight of them are in an archive of
+    their own, JAmiga-Apps-@VERSION@.lha.
+  - With it you can compile Java programs on the Amiga itself, see "Your
+    own programs".
+  - JAR files can be compressed as usual, java.util.zip and java.util.jar
+    are complete.
+  - Ctrl-C stops a running program.
+  - Swing: umlauts and characters like + and = arrive only once, table
+    cells can be edited, and windows larger than the screen get scroll
+    bars.
+  - java.math.BigDecimal is new.
+  - Fixed: FileOutputStream.write lost single bytes, RandomAccessFile and
+    ZipFile read wrong data, Field.get and Field.set failed with numbers,
+    "." and ".." in file names did not work, and an error while loading a
+    class is now an ExceptionInInitializerError.
+
+
 New since 0.0.8
 ---------------
   - Swing: tables, menus, dialogs and the other controls in the look of
@@ -138,7 +158,8 @@ of chip RAM. Other Amigas show 16 colours at most.
 
 Your own programs
 -----------------
-Compile on a PC or Mac with JDK 8:
+On the Amiga the compiler ECJ from the archive JAmiga-Apps-@VERSION@.lha
+compiles them (see README there). A PC or Mac with JDK 8 is faster:
 
   javac -source 1.4 -target 1.4 -bootclasspath classes.zip Hello.java
 
@@ -171,8 +192,7 @@ If something does not work
 
 Known limits
 ------------
-  - Java 1.4, only a part of the class library; no network, no
-    javac on the Amiga
+  - Java 1.4, only a part of the class library; no network
   - floating point is slow
   - AWT: animated GIFs show only their first picture
   - AWT uses the colours of the Workbench screen; pictures are dithered
