@@ -151,6 +151,12 @@ script `Testlauf` are in `release/`. Testers run `Execute Testlauf` and
 send back `Testbericht.txt`. `jlha` writes level 2 headers, which
 `ci/lha-level0.py` turns into level 0 for old LhA versions.
 
+`ci/make-apps.sh <out-dir> <dir with the JARs>` packs the second archive,
+`JAmiga-Apps-<version>.lha`: programs by other authors with start scripts,
+guides (`release/apps/`) and their license texts. The JARs are not in the
+repository. The release must also carry `JAmiga-Apps-<version>-src.zip`
+from the same script, the sources of the GPL and LGPL programs.
+
 Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 (4 MB with AWT). The GitHub release should also carry
 `classpath-0.12.tar.gz` and `classpath-0.92.tar.gz`, the sources of most
