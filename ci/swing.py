@@ -2176,6 +2176,9 @@ end_of('javax/swing/JRootPane.java', """
         scroller.setBorder(null);
         scroller.getVerticalScrollBar().setUnitIncrement(16);
         scroller.getHorizontalScrollBar().setUnitIncrement(16);
+        Dimension screen = getToolkit().getScreenSize();
+        scroller.getVerticalScrollBar().setBlockIncrement(screen.height / 2);
+        scroller.getHorizontalScrollBar().setBlockIncrement(screen.width / 2);
         layeredPane.add(scroller, JLayeredPane.FRAME_CONTENT_LAYER);
       }
     else
