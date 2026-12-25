@@ -21,8 +21,8 @@ Cross build > Run workflow) and tick "os4".
 
 `ci/build.sh <target>` runs the original Makefiles. They call plain `gcc`,
 so the script puts a `gcc` wrapper for the cross compiler first on `PATH`.
-Each part (`src`, `java-lang`, `java-io`, `java-nio`, `java-util`,
-`jamiga/jamint`, `jamiga/jammsg`) is reported as OK or FAIL, and the first
+Each part (`src`, `java-lang`, `java-io`, `java-net`, `java-nio`,
+`java-util`, `jamiga/jamint`, `jamiga/jammsg`) is reported as OK or FAIL, and the first
 compiler errors appear as annotations on the commit. The build output
 (`src/java`, `build/libs/*.library`, logs) is attached to the run as an
 artifact.
@@ -285,6 +285,23 @@ of `classes.zip` and `swing.zip`.
   `ci/JarTest.java` tests resources, `java.util.zip`, `java.util.jar`,
   `URLClassLoader` and `RandomAccessFile` (same output as the JDK). Missing:
   the `Class-Path` line of a manifest.
+- **Network** (`java-net`, `de.jamiga.io.Net`, `classpath/gnu/java/net`,
+  `ci/net.py`): `Socket`, `ServerSocket`, `DatagramSocket`, `InetAddress`
+  and `http:` URLs on top of `bsdsocket.library` (AmiTCP, Miami, Roadshow,
+  AROSTCP). The library and its sockets belong to the process that opened
+  them, so one process, started with the first socket, owns all sockets of a
+  program. They do not block; the threads send it messages, and it waits for
+  all of them in one `WaitSelect()`. Closing a socket, a timeout and Ctrl-C
+  therefore end a waiting `accept()` or `read()`. Names are looked up by the
+  thread that asks. Without a TCP/IP stack there is a `SocketException`; a
+  program that does not use the network does not load any of this.
+  Missing: `https:` (no TLS), IPv6, socket channels of `java.nio`.
+  `ci/NetTest.java` needs no connection to the outside and prints the same as
+  the JDK. In FS-UAE set `bsdsocket_library = 1`: programs then use the
+  network of the host, with Internet. vAmiga has no network, but the hard disk
+  image contains AROSTCP (`Programs/Netzwerk`), with which NetTest,
+  `examples/WebServer.java` and `examples/Holen.java` talk to each other over
+  127.0.0.1.
 - **Fonts** (`Face`): the names and sizes of Java are mapped to the bitmap
   fonts in `FONTS:`, bold and italic are made from the plain ones. Up to 13
   points the font of the Workbench is used.

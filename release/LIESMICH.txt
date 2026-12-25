@@ -199,7 +199,9 @@ Wenn etwas nicht geht
 
 Bekannte Grenzen
 ----------------
-  - Java 1.4, nur ein Teil der Klassenbibliothek; kein Netzwerk
+  - Java 1.4, nur ein Teil der Klassenbibliothek
+  - Netzwerk (Sockets, http) braucht einen TCP/IP-Stack mit
+    bsdsocket.library; kein https
   - Fließkomma-Rechnung ist langsam
   - AWT: animierte GIFs zeigen nur das erste Bild
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert

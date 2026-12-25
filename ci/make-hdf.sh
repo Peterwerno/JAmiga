@@ -2,7 +2,7 @@
 # Builds a bootable hard disk image (FFS, no RDB) with JAmiga for emulators
 # such as vAmiga or FS-UAE with the free AROS kickstart (aros-rom.bin and
 # aros-ext.bin, see ci/fetch-aros-libs.sh). C: and the disk libraries come
-# from AROS too.
+# from AROS too, and a TCP/IP stack for tests inside of the emulator.
 # Expects src/java, build/libs and classes.zip, swing.zip (ci/classpath.sh).
 # Usage: [APPS=<dir>] ci/make-hdf.sh <out.hdf> [<aros-files dir with C, Libs, Fonts>]
 # APPS: folder with the JARs of programs from the net (jiu, luaj, jscheme,
@@ -65,6 +65,9 @@ NativeTest -cp $P/examples.jar NativeTest
 InitTest -cp $P/examples.jar InitTest
 FieldTest -cp $P/examples.jar FieldTest
 PathTest -cp $P/examples.jar PathTest
+NetTest -cp $P/examples.jar NetTest
+Holen -cp $P/examples.jar Holen|http://127.0.0.1:8080/
+WebServer -cp $P/examples.jar WebServer|SYS:
 BreakTest -cp $P/examples.jar BreakTest|loop
 JUnitTest -cp $P/examples.jar,$P/junit-3.8.1.jar junit.textui.TestRunner RechnerTest
 BeanShell -cp $P/bsh-1.3.0.jar bsh.Interpreter|$P/hallo.bsh
@@ -99,6 +102,30 @@ if [ -n "$AROS" ]; then
   for f in "$AROS"/Fonts/*; do
     n=$(basename "$f"); [ ${#n} -le 30 ] && cp -r "$f" "$D/Fonts/"
   done
+fi
+# The TCP/IP stack of AROS, started by the script "Netzwerk"
+NET=${AROS:+$AROS/../aros-net}
+if [ -n "$NET" ] && [ -d "$NET" ] && [ -d "$D/Programs" ]; then
+  cp -r "$NET"/. "$D/"
+  cat > "$D/Programs/Netzwerk" <<'SEQ'
+C:Assign EXISTS ENV: >NIL:
+If WARN
+  C:MakeDir RAM:ENV
+  C:Assign ENV: RAM:ENV
+  C:Assign ENVARC: RAM:ENV
+EndIf
+CD SYS:System/Network/AROSTCP
+C:Run >NIL: C/AROSTCP
+CD SYS:Programs
+C:WaitForPort AROSTCP
+If WARN
+  Echo "Der Netzwerkstack startet nicht."
+Else
+  Echo "Der Netzwerkstack von AROS läuft. Er erreicht nur diesen Amiga (127.0.0.1)."
+EndIf
+SEQ
+  iconv -f UTF-8 -t ISO-8859-1 "$D/Programs/Netzwerk" > "$WORK/netz" && mv "$WORK/netz" "$D/Programs/Netzwerk"
+  SCRIPTS="$SCRIPTS Programs/Netzwerk"
 fi
 [ ! -f "$ROOT/build/ChipRev" ] || { mkdir -p "$D/C"; cp "$ROOT/build/ChipRev" "$D/C/"; }
 cat > "$D/S/Startup-Sequence" <<'SEQ'

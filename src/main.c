@@ -124,6 +124,26 @@ static void EndMainThread(JNIEnv *env) {
     (*env)->MonitorExit(env, vmThread);
 }
 
+/* java -Dname=value: System.setProperty(name, value). definition: name=value */
+static void SetProperty(JNIEnv *env, const char *definition) {
+    char name[256];
+    const char *value = strchr(definition, '=');
+    int length = value ? value - definition : (int)strlen(definition);
+    jclass clazz;
+    jmethodID method;
+    jstring nameString, valueString;
+
+    if(length == 0 || length >= (int)sizeof(name)) return;
+    memcpy(name, definition, length);
+    name[length] = 0;
+    clazz = (*env)->FindClass(env, "java/lang/System");
+    method = clazz ? (*env)->GetStaticMethodID(env, clazz, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;") : NULL;
+    nameString = method ? (*env)->NewStringUTF(env, name) : NULL;
+    valueString = nameString ? (*env)->NewStringUTF(env, value ? value + 1 : "") : NULL;
+    if(valueString) (*env)->CallStaticObjectMethod(env, clazz, method, nameString, valueString);
+    (*env)->ExceptionClear(env);
+}
+
 int main(int argc, char *argv[]) {
     struct JDK1_1InitArgs vmArgs;
     JavaVM *vm;
@@ -205,7 +225,7 @@ int main(int argc, char *argv[]) {
                 showDebug = 0;
         }
         else if((argv[argp][0] == '-') && (argv[argp][1] == 'D')) {
-            // COME BACK !!!! Set System Property here!
+            // System property: set below, when the VM runs
         }
         else {
             // Class name as given, with '/' for '.' (java my.pkg.Main)
@@ -255,6 +275,10 @@ runClass:
                 }
                 (*env)->SetObjectArrayElement(env, args, i, arg);
             }
+
+            // System properties (-Dname=value)
+            for(i=1; i<argp; i++)
+                if(argv[i][0] == '-' && argv[i][1] == 'D') SetProperty(env, argv[i] + 2);
 
             // Load Class as in parameter
             // COME BACK !!!! Replace dots with / or $ !!!

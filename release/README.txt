@@ -192,7 +192,9 @@ If something does not work
 
 Known limits
 ------------
-  - Java 1.4, only a part of the class library; no network
+  - Java 1.4, only a part of the class library
+  - Network (sockets, http) needs a TCP/IP stack with bsdsocket.library;
+    no https
   - floating point is slow
   - AWT: animated GIFs show only their first picture
   - AWT uses the colours of the Workbench screen; pictures are dithered

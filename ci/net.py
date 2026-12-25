@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""Corrects java.net of GNU Classpath 0.12 for JAmiga.
+
+The natives of java.net are in de.jamiga.io.Net (java-net/), so InetAddress
+and NetworkInterface call that class, and PlainSocketImpl,
+PlainDatagramSocketImpl and the handler for "http:" are JAmiga's own
+(classpath/gnu/java/net). The rest is about errors in 0.12, see below.
+
+Usage: ci/net.py <classpath-0.12 source dir> <classpath-0.92 source dir>
+"""
+import os
+import re
+import shutil
+import sys
+
+CP = sys.argv[1]
+
+
+def patch(name, reps):
+    path = os.path.join(CP, name)
+    with open(path, encoding="latin-1") as f:
+        s = f.read()
+    for old, new in reps:
+        assert old in s, (name, old)
+        s = s.replace(old, new, 1)
+    with open(path, "w", encoding="latin-1") as f:
+        f.write(s)
+
+
+def cut(name, start, end, new):
+    """Replaces everything from start up to (not including) end"""
+    path = os.path.join(CP, name)
+    with open(path, encoding="latin-1") as f:
+        s = f.read()
+    i = s.index(start)
+    j = s.index(end, i)
+    with open(path, "w", encoding="latin-1") as f:
+        f.write(s[:i] + new + s[j:])
+
+
+def drop_native(name, method, new=""):
+    """Replaces the declaration of a native method"""
+    path = os.path.join(CP, name)
+    with open(path, encoding="latin-1") as f:
+        s = f.read()
+    s, n = re.subn(r"  private static native [^;(]*\b" + method + r"\([^)]*\)[^;]*;\n", lambda m: new, s)
+    assert n == 1, (name, method)
+    with open(path, "w", encoding="latin-1") as f:
+        f.write(s)
+
+
+for own in ("PlainSocketImpl.java", "PlainDatagramSocketImpl.java", "protocol/http/Connection.java"):
+    os.remove(os.path.join(CP, "gnu/java/net", own))
+
+# --- InetAddress ---
+# The class loaded the library in its static initializer, although a program
+# may only want an address for a file: URL. Numbers ("127.0.0.1") went to
+# the name server. toString() prints no name if none is known, as the JDK.
+N = "java/net/InetAddress.java"
+patch(N, [
+    ("""    // load the shared library needed for name resolution
+    if (Configuration.INIT_LOAD_LIBRARY)
+      System.loadLibrary("javanet");
+""", ""),
+    ("	hostName = getHostByAddr(addr);\n", "	hostName = de.jamiga.io.Net.getHostByAddr(addr);\n"),
+    ("    String host = (hostName != null) ? hostName : addr;\n", "    String host = (hostName != null) ? hostName : \"\";\n"),
+    ("    if (hostname == null)\n", "    if (hostname == null || hostname.length() == 0)\n"),
+    ("    // Check the cache for this host before doing a lookup\n", """    byte[] number = aton(hostname);
+    if (number != null)
+      return new InetAddress[] { new Inet4Address(number, null) };
+
+    // Check the cache for this host before doing a lookup
+"""),
+    ("    byte[][] iplist = getHostByName(hostname);\n", "    byte[][] iplist = de.jamiga.io.Net.getHostByName(hostname);\n"),
+    ("	byte[] tmp = lookupInaddrAny();\n	inaddr_any = new Inet4Address(tmp, null);\n",
+     "	inaddr_any = ANY_IF;\n"),
+    ("""    String hostname = getLocalHostname();
+    return getByName(hostname);
+""", """    return de.jamiga.io.Net.getLocalHost();
+"""),
+    # bytes have a sign: 0xAC was never equal
+    ("addr[0] == 0xAC && (addr[1] & 0xF0) == 0x01", "(addr[0] & 0xFF) == 0xAC && (addr[1] & 0xF0) == 0x10"),
+    ("addr[0] == 0xC0 && addr[1] == 0xA8", "(addr[0] & 0xFF) == 0xC0 && (addr[1] & 0xFF) == 0xA8"),
+    ("addr[0] == 0xE0 && addr[1] == 0x00", "(addr[0] & 0xFF) == 0xE0 && addr[1] == 0x00"),
+])
+cut(N, "    try\n      {\n        ANY_IF = getInaddrAny();", "  }\n\n  /**\n   * The Serialized", """    byte[] any = { 0, 0, 0, 0 };
+    ANY_IF = inaddr_any = new Inet4Address(any, "0.0.0.0");
+    byte[] ip_localhost = { 127, 0, 0, 1 };
+    LOCALHOST = new Inet4Address(ip_localhost, "localhost");
+""")
+for m in ("getLocalHostname", "lookupInaddrAny", "getHostByAddr", "getHostByName"):
+    drop_native(N, m)
+patch("java/net/Inet4Address.java", [
+    ("addr[0] == 0xAC && (addr[1] & 0xF0) == 0x01", "(addr[0] & 0xFF) == 0xAC && (addr[1] & 0xF0) == 0x10"),
+    ("addr[0] == 0xC0 && addr[1] == 0xA8", "(addr[0] & 0xFF) == 0xC0 && (addr[1] & 0xFF) == 0xA8"),
+    ("(addr[0] == 0xE0)", "((addr[0] & 0xFF) == 0xE0)"),
+])
+cut("java/net/Inet4Address.java", "    // XXX: This seems to not exist with IPv4 addresses\n    return false;", "  }",
+    "    return (addr[0] & 0xFF) == 169 && (addr[1] & 0xFF) == 254;\n")
+# getAddress() handed out the array of the object itself
+patch("java/net/Inet4Address.java", [("    return addr;\n", "    return (byte[]) addr.clone();\n")])
+
+# --- InetSocketAddress ---
+# Every new one asked the name server for the name of its address, so each
+# connect() and accept() could wait for a minute.
+patch("java/net/InetSocketAddress.java", [
+    ("    this.hostname = addr.getHostName();\n", ""),
+    ("    return hostname;\n", "    return hostname != null ? hostname : addr.getHostName();\n"),
+    ("    return port + addr.hashCode();\n", "    return port + (addr != null ? addr.hashCode() : hostname.hashCode());\n"),
+    ("(addr == null ? hostname : addr.getHostName())", "(addr == null ? hostname : addr.toString())"),
+])
+
+# --- URL, URI ---
+# The message of the JDK. normalize(), resolve() and parts of the host were
+# not finished in URI, 0.92 has them.
+for i in range(2):
+    patch("java/net/URL.java", [("\"Protocol handler not found: \"", "\"unknown protocol: \"")])
+shutil.copy(os.path.join(sys.argv[2], "java/net/URI.java"), os.path.join(CP, "java/net/URI.java"))
+
+# --- NetworkInterface ---
+# The stacks have no common way to list their interfaces: the loopback and
+# the one with the address of the computer.
+patch("java/net/NetworkInterface.java", [
+    ("""      if (Configuration.INIT_LOAD_LIBRARY)
+	System.loadLibrary("javanet");
+""", ""),
+    ("    throw new SocketException(\"no network interface is bound to such an IP address\");", "    return null;"),
+])
+drop_native("java/net/NetworkInterface.java", "getRealNetworkInterfaces", """  private static Vector getRealNetworkInterfaces()
+    throws SocketException
+  {
+    Vector v = new Vector(2);
+    int address = de.jamiga.io.Net.getLocalAddress();
+    if (address != 0)
+      v.add(new NetworkInterface("net0", de.jamiga.io.Net.toAddress(address)));
+    v.add(new NetworkInterface("lo0", InetAddress.LOCALHOST));
+    return v;
+  }
+""")
+
+# --- Socket ---
+# close() took the implementation away, so most methods of a closed socket
+# ended in a NullPointerException, and isConnected() made a socket. The one
+# from accept() did not know its own port.
+patch("java/net/Socket.java", [
+    ("  private boolean bound;\n", "  boolean bound;\n\n  private boolean closed;\n"),
+    ("""    getImpl().close();
+    impl = null;
+    bound = false;
+""", """    closed = true;
+    if (implCreated)
+      impl.close();
+"""),
+    ("    return impl == null;\n", "    return closed;\n"),
+])
+cut("java/net/Socket.java", "    try\n      {\n	if (getImpl() == null)\n	  return false;\n", "  }\n\n  /**",
+    "    return impl.getInetAddress() != null;\n")
+# --- ServerSocket ---
+# The same; and a server that is started again gets its port at once.
+patch("java/net/ServerSocket.java", [
+    ("  private boolean bound;\n", "  private boolean bound;\n\n  private boolean closed;\n"),
+    ("      impl = new PlainSocketImpl();\n\n    impl.create(true);\n",
+     "      impl = new PlainSocketImpl();\n\n    impl.create(true);\n    impl.setOption(SocketOptions.SO_REUSEADDR, Boolean.TRUE);\n"),
+    ("    impl.close();\n    impl = null;\n    bound = false;\n", "    closed = true;\n    impl.close();\n"),
+    ("    return impl == null;\n", "    return closed;\n"),
+    ("    socket.implCreated = true;\n", "    socket.implCreated = true;\n    socket.bound = true;\n"),
+    ("    // The Sun spec says", "    if (! isBound())\n      throw new SocketException(\"Socket is not bound yet\");\n\n    // The Sun spec says"),
+])
+# --- DatagramSocket ---
+# A connected socket takes packets from that address only, and packets
+# without an address go there. A packet could not be used to receive a
+# longer one than the last.
+patch("java/net/DatagramSocket.java", [
+    ("""    getImpl().receive(p);
+""", """    int length = p.length;
+    int max = p.maxlen;
+    boolean done = false;
+    try
+      {
+	do
+	  {
+	    p.length = max;
+	    getImpl().receive(p);
+	  }
+	while (isConnected()
+	       && ! (remotePort == p.getPort() && remoteAddress.equals(p.getAddress())));
+	done = true;
+      }
+    finally
+      {
+	p.maxlen = max;
+	if (! done)
+	  p.length = length;
+      }
+"""),
+    ("	    && (remoteAddress != p.getAddress() || remotePort != p.getPort()))\n",
+     "	    && (! remoteAddress.equals(p.getAddress()) || remotePort != p.getPort()))\n"),
+    ("""	  throw new IllegalArgumentException
+	    ("DatagramPacket address does not match remote address");
+""", """	  throw new IllegalArgumentException
+	    ("DatagramPacket address does not match remote address");
+	if (p.getAddress() == null)
+	  {
+	    p.setAddress(remoteAddress);
+	    p.setPort(remotePort);
+	  }
+"""),
+    # the socket is made when it is first needed: not to close it
+    ("	getImpl().close();\n      }\n    catch (SocketException e)\n      {\n	// Ignore this case, just close the socket in finally clause.\n      }\n",
+     "	if (implCreated)\n	  impl.close();\n      }\n"),
+])
+patch("java/net/DatagramPacket.java", [
+    # (a packet for a connected socket has no port)
+    ("  public SocketAddress getSocketAddress()\n  {\n",
+     "  public SocketAddress getSocketAddress()\n  {\n    if (address == null)\n      return null;\n"),
+])
+for name in ("Socket", "ServerSocket", "DatagramSocket", "MulticastSocket"):
+    path = os.path.join(CP, "java/net", name + ".java")
+    with open(path, encoding="latin-1") as f:
+        s = f.read()
+    s = s.replace('"socket is closed"', '"Socket is closed"').replace('"ServerSocket is closed"', '"Socket is closed"')
+    s = s.replace('new IOException("not connected")', 'new SocketException("Socket is not connected")')
+    with open(path, "w", encoding="latin-1") as f:
+        f.write(s)

@@ -53,6 +53,30 @@ Mehr Farben:
                        höchstens 16 Farben, dort nimmt Farben 16.
   Farben 16 Uhr        geht mit jedem Programm und mit 4 bis 256 Farben
 
+Netzwerk (braucht einen TCP/IP-Stack mit bsdsocket.library, z. B. AmiTCP,
+Miami oder Roadshow; ohne ihn melden die Programme das nur):
+  Holen         holt eine Seite oder Datei, z. B.
+                  Holen http://127.0.0.1:8080/LIESMICH
+                  Holen http://aminet.net/ RAM:Seite.html
+                Nur http, kein https (Verschlüsselung).
+  WebServer     zeigt eine Schublade als Webseite an, ohne Angabe SYS:,
+                z. B.  WebServer RAM: 8000 . Ohne Nummer ist es Port 8080.
+                Er liest nur, aber jeder im Netz kann ihn erreichen.
+                Ctrl-C beendet ihn.
+  NetTest       prüft Sockets, UDP und http innerhalb des Amigas
+  Netzwerk      nur auf dem HDF: startet den Netzwerkstack von AROS. Damit
+                geht das alles auch in vAmiga, aber nur mit der Adresse
+                127.0.0.1 (der eigene Amiga), nicht ins Internet:
+                  Netzwerk
+                  Run WebServer
+                  Holen
+                Mit Run läuft der Server im Hintergrund: Status zeigt seine
+                Nummer, und z. B.  Break 3  beendet ihn. Der Stack belegt
+                etwa 1 MB, bis zum nächsten Neustart.
+  Ein Proxy wird so eingestellt:
+    SYS:java -Dhttp.proxyHost=192.168.0.1 -Dhttp.proxyPort=3128 -cp
+    SYS:Programs/examples.jar Holen http://...   (alles in einer Zeile)
+
 Programme in der Shell:
   Rechner       Taschenrechner, z.B.  2*(3+4)^2  oder  x = sqrt(2)
                 leere Zeile beendet

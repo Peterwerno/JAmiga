@@ -117,6 +117,7 @@ Please go through the following folders and run "make" in all of them:
 
 java-io/
 java-lang/
+java-net/
 java-nio/
 java-util/
 jamiga/jamint/

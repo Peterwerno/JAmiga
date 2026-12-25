@@ -5,9 +5,9 @@
 # use ./classes.zip, which is built as well.
 # Only java.lang, java.io, java.util and what they reference are built,
 # plus the charset coders that are loaded by name, and AWT with WITH_AWT=1.
-# With WITH_AWT=1 classpath-0.92.tar.gz must be next to the tarball
-# (ci/fetch-classpath.sh does that): Swing comes from there, see ci/swing.py.
-# It gets a file of its own, swing.zip.
+# classpath-0.92.tar.gz must be next to the tarball (ci/fetch-classpath.sh
+# does that): java.net.URI and, with WITH_AWT=1, Swing come from there, see
+# ci/net.py and ci/swing.py. Swing gets a file of its own, swing.zip.
 # Usage: ci/classpath.sh <classpath-0.12.tar.gz>
 # Needs a JDK 8 javac on PATH.
 set -eu
@@ -2329,12 +2329,15 @@ rep("      case -1:\n	return this;\n", "      case 0:\n      case -1:\n	return t
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
-# Swing, from a later Classpath
+# Swing and java.net.URI, from a later Classpath
+mkdir "$WORK/swing"
+tar xzf "$SWING" -C "$WORK/swing"
 if [ "${WITH_AWT:-0}" = 1 ]; then
-  mkdir "$WORK/swing"
-  tar xzf "$SWING" -C "$WORK/swing"
   python3 "$ROOT/ci/swing.py" "$CP" "$WORK"/swing/classpath-*
 fi
+
+# java.net on top of java-net/ (javanet.library)
+python3 "$ROOT/ci/net.py" "$CP" "$WORK"/swing/classpath-*
 
 # Source roots: Classpath library, reference VM classes, JAmiga classes.
 SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
@@ -2369,8 +2372,10 @@ ROOTS="$ROOTS $(ls "$CP"/java/util/regex/*.java)"
 ROOTS="$ROOTS $CP/java/math/BigDecimal.java"
 # ZIP, GZIP and JAR streams, and the URLs for URLClassLoader (by name, too)
 ROOTS="$ROOTS $(ls "$CP"/java/util/zip/*.java "$CP"/java/util/jar/*.java "$CP"/gnu/java/net/protocol/file/*.java "$CP"/gnu/java/net/protocol/jar/*.java)"
+# Sockets, and http: URLs (by name, too)
+ROOTS="$ROOTS $(ls "$CP"/java/net/*.java "$CP"/gnu/java/net/protocol/http/*.java "$ROOT"/classpath/gnu/java/net/protocol/http/*.java)"
 javac -nowarn -g:none -source 1.4 -target 1.4 -encoding ISO-8859-1 \
-  -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS 2>&1 | grep -v '^Note:' | tail -40
+  -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS >"$WORK/javac.log" 2>&1 || { grep -v '^Note:' "$WORK/javac.log" | tail -40; exit 1; }
 # Resources read through ClassLoader.getResource()
 for r in gnu/regexp/MessagesBundle.properties java/util/iso3166.properties java/util/iso639.properties \
          java/util/iso3166_de.properties java/util/iso639_de.properties; do
