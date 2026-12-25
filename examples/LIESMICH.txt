@@ -78,6 +78,13 @@ Mehr Farben:
                        höchstens 16 Farben, dort nimmt Farben 16.
   Farben 16 Uhr        geht mit jedem Programm und mit 4 bis 256 Farben
 
+Java-Programme übersetzen (Java bis 1.4):
+  javac Hallo.java     übersetzt Hallo.java, danach startet es  java Hallo
+                       Ein kleines Programm dauert auf einem A1200 knapp
+                       eine Minute, der Compiler braucht 4 MB Fast-RAM.
+                       javac -help  zeigt alle Optionen,  javac #?.java
+                       übersetzt alle Quelltexte in der Schublade.
+
 Programme in der Shell:
   Rechner       Taschenrechner, z.B.  2*(3+4)^2  oder  x = sqrt(2)
                 leere Zeile beendet

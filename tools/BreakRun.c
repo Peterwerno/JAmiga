@@ -49,7 +49,7 @@ static long Now(void) {
 	return d.ds_Minute * 3000L + d.ds_Tick;
 }
 
-/* Every process below the runner that runs the command "java" */
+/* Every process below the runner that runs the command "java" or "javac" */
 static void Break(void) {
 	struct Process *p;
 	struct CommandLineInterface *cli;
@@ -65,6 +65,7 @@ static void Break(void) {
 		if(!name) continue;
 		if(name[0] < 32) { n = name[0]; name++; }
 		else n = strlen(name);
+		if(n >= 5 && name[n - 1] == 'c') n--;
 		if(n >= 4 && !strncmp(name + n - 4, "java", 4)) Signal(&p->pr_Task, SIGBREAKF_CTRL_C);
 	}
 	Permit();

@@ -66,6 +66,111 @@ rep("  public void print (char[] charArray)\n  {\n    pw.print (charArray);\n  }
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# java.util.zip.ZipFile: the central directory was read with two or three file
+# accesses per entry. Now it goes through a buffer (javac reads the 2600
+# entries of classes.zip and swing.zip with it).
+python3 - "$CP/java/util/zip/ZipFile.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+def rep(old, new):
+    global s
+    assert s.count(old) == 1, old
+    s = s.replace(old, new)
+rep("""    raf.seek(centralOffset);
+    
+    byte[] buffer = new byte[16];
+""", """    raf.seek(centralOffset);
+    
+    byte[] buffer = new byte[4096];
+    int pos0 = 0, end = 0;
+""")
+start = s.index("      \traf.readFully(ebs);\n\tif (readLeInt(ebs, 0) != CENSIG)")
+stop = s.index("\tentry.offset = offset;\n", start)
+s = s[:start] + """	if (end - pos0 < CENHDR)
+	  {
+	    end = fill(buffer, pos0, end, CENHDR);
+	    pos0 = 0;
+	  }
+	if (readLeInt(buffer, pos0) != CENSIG)
+	  throw new ZipException("Wrong Central Directory signature: " + name);
+
+	int method = readLeShort(buffer, pos0 + CENHOW);
+	int dostime = readLeInt(buffer, pos0 + CENTIM);
+	int crc = readLeInt(buffer, pos0 + CENCRC);
+	int csize = readLeInt(buffer, pos0 + CENSIZ);
+	int size = readLeInt(buffer, pos0 + CENLEN);
+	int nameLen = readLeShort(buffer, pos0 + CENNAM);
+	int extraLen = readLeShort(buffer, pos0 + CENEXT);
+	int commentLen = readLeShort(buffer, pos0 + CENCOM);
+	int offset = readLeInt(buffer, pos0 + CENOFF);
+	pos0 += CENHDR;
+
+	int rest = nameLen + extraLen + commentLen;
+	if (end - pos0 < rest)
+	  {
+	    if (rest > buffer.length)
+	      {
+		byte[] larger = new byte[rest];
+		System.arraycopy(buffer, pos0, larger, 0, end - pos0);
+		buffer = larger;
+		end -= pos0;
+		pos0 = 0;
+	      }
+	    end = fill(buffer, pos0, end, rest);
+	    pos0 = 0;
+	  }
+	String name = new String(buffer, 0, pos0, nameLen);
+	pos0 += nameLen;
+
+	ZipEntry entry = new ZipEntry(name);
+	entry.setMethod(method);
+	entry.setCrc(crc & 0xffffffffL);
+	entry.setSize(size & 0xffffffffL);
+	entry.setCompressedSize(csize & 0xffffffffL);
+	entry.setDOSTime(dostime);
+	if (extraLen > 0)
+	  {
+	    byte[] extra = new byte[extraLen];
+	    System.arraycopy(buffer, pos0, extra, 0, extraLen);
+	    entry.setExtra(extra);
+	    pos0 += extraLen;
+	  }
+	if (commentLen > 0)
+	  {
+	    entry.setComment(new String(buffer, pos0, commentLen));
+	    pos0 += commentLen;
+	  }
+""" + s[stop:]
+rep("""  /**
+   * Closes the ZipFile.  This also closes all input streams given by
+""", """  /**
+   * Moves the bytes from pos to end to the front of the buffer and reads on
+   * until it has at least the given number of bytes.
+   *
+   * @return the new end.
+   */
+  private int fill(byte[] buffer, int pos, int end, int wanted)
+    throws IOException
+  {
+    end -= pos;
+    System.arraycopy(buffer, pos, buffer, 0, end);
+    while (end < wanted)
+      {
+	int count = raf.read(buffer, end, buffer.length - end);
+	if (count <= 0)
+	  throw new EOFException(name);
+	end += count;
+      }
+    return end;
+  }
+
+  /**
+   * Closes the ZipFile.  This also closes all input streams given by
+""")
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 # java.awt.KeyboardFocusManager: getCurrentKeyboardFocusManager() created
 # the manager unsynchronized, so when the window's event thread and main
 # asked at the same time each got its own one, and the loser threw
@@ -2386,6 +2491,10 @@ echo "classes: $(find "$OUT" -name '*.class' | wc -l), size: $(du -sh "$OUT" | c
 # The same classes in one uncompressed ZIP for the VM's default classpath
 # (classes.zip): needs no inflater, and the classic FFS allows only 30
 # characters per file name, which many class files exceed.
+# JAMIGA.PKG: the packages in both files, for javac (tools/ecj)
+(cd "$OUT" && find . -name '*.class' | sed -n 's|^\./\(.*\)/[^/]*$|\1|p' |
+  awk -F/ '{ p = ""; for (i = 1; i <= NF; i++) { p = p (i > 1 ? "/" : "") $i; if (!(p in seen)) { seen[p] = 1; print p } } }' |
+  LC_ALL=C sort > JAMIGA.PKG)
 rm -f "$ROOT/classes.zip" "$ROOT/swing.zip"
 # Data in start-up load order (ci/class-order.txt) so the VM reads the ZIP
 # front to back; central directory sorted by name (byte order). The first
