@@ -46,6 +46,31 @@ Bilder und Zwischenablage:
                 mit rechter Amiga-Taste (oder Ctrl) + X, C, V; A markiert
                 alles.
 
+Netzwerk (braucht einen TCP/IP-Stack mit bsdsocket.library, z. B. AmiTCP,
+Miami oder Roadshow; ohne ihn melden die Programme das nur):
+  Holen         holt eine Seite oder Datei, z. B.
+                  Holen http://127.0.0.1:8080/LIESMICH
+                  Holen http://aminet.net/ RAM:Seite.html
+                Nur http, kein https (Verschlüsselung).
+  WebServer     zeigt eine Schublade als Webseite an, ohne Angabe SYS:,
+                z. B.  WebServer RAM: 8000 . Ohne Nummer ist es Port 8080.
+                Er liest nur, aber jeder im Netz kann ihn erreichen.
+                Ctrl-C beendet ihn, nach dem Start mit Run aber nur Break.
+  NetTest       prüft Sockets, UDP und http innerhalb des Amigas
+  Netzwerk      nur auf dem HDF: startet den Netzwerkstack von AROS. Damit
+                geht das alles auch in vAmiga, aber nur mit der Adresse
+                127.0.0.1 (der eigene Amiga), nicht ins Internet:
+                  Netzwerk
+                  Run WebServer
+                  Holen
+                Mit Run läuft der Server im Hintergrund: Status zeigt seine
+                Nummer, und z. B.  Break 3  beendet ihn (Ctrl-C geht nur an
+                das Programm im Vordergrund). Der Stack belegt
+                etwa 1 MB, bis zum nächsten Neustart.
+  Ein Proxy wird so eingestellt:
+    SYS:java -Dhttp.proxyHost=192.168.0.1 -Dhttp.proxyPort=3128 -cp
+    SYS:Programs/examples.jar Holen http://...   (alles in einer Zeile)
+
 Mehr Farben:
   Farben 256 Bilder    startet ein Programm auf einem eigenen Bildschirm mit
                        256 Farben. Dazu gehören die AGA-Chips (A1200, A4000)

@@ -237,6 +237,17 @@ jobs:
               echo "== $t $run"; diff jdk-$t.txt $t.txt
             done
           done
+      - name: Addresses, URLs and -D (ci/NetTest.java; sockets are tested in FS-UAE)
+        run: |
+          # The same output as with the JDK
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/NetTest.java
+          java -Dnettest=a=b -cp jittest NetTest address url > jdk-net.txt
+          grep -q '^nettest: a=b' jdk-net.txt
+          for cpu in 68000 68020; do
+            timeout 300 vamos -C $cpu -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              -- src/java -Dnettest=a=b -cp jittest/ NetTest address url 2>&1 | grep -v 'mem_alloc\|WARNING' > net.txt
+            diff jdk-net.txt net.txt
+          done
       - name: java.math.BigDecimal (ci/BigDecimalTest.java)
         run: |
           # The same output as with the JDK
@@ -311,11 +322,12 @@ jobs:
           grep -q '^first java.lang.ExceptionInInitializerError' gui-out/init.txt
           grep -q '^second java.lang.NoClassDefFoundError' gui-out/init.txt
           # Programs that only Ctrl-C ends (5), or System.exit()
-          for r in "loop: rc 5" "calls: rc 5" "fib: rc 5" "catch: rc 5" "sleep: rc 5" "wait: rc 5" "waittime: rc 5" "read: rc 5" "locked: rc 5" "lockedbusy: rc 5" "thread: rc 5" "daemon: rc 0" "exit: rc 3" "hookend: rc 0" "hookwait: rc 5" "hookmain: rc 5" "hookloop: rc 5" "frame: rc 5"; do
+          for r in "loop: rc 5" "calls: rc 5" "fib: rc 5" "catch: rc 5" "sleep: rc 5" "wait: rc 5" "waittime: rc 5" "read: rc 5" "locked: rc 5" "lockedbusy: rc 5" "thread: rc 5" "daemon: rc 0" "exit: rc 3" "hookend: rc 0" "hookwait: rc 5" "hookmain: rc 5" "hookloop: rc 5" "frame: rc 5" "accept: rc 5" "socket: rc 5" "acceptthread: rc 5" "acceptexit: rc 4"; do
             grep "^$r," gui-out/break.txt || { echo "Ctrl-C test failed: $r"; exit 1; }
           done
           if grep '^ERROR: [nh]' gui-out/break-*.txt; then exit 1; fi
           grep -q '^hook ends' gui-out/break-hookmain.txt
+          diff gui-out/net-jdk.txt gui-out/net.txt
           grep -q '^ALL OK' gui-out/image.txt
           grep -q '^ALL OK' gui-out/keys.txt
           grep -q '^done' gui-out/frame.txt

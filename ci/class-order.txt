@@ -1,7 +1,8 @@
 # Classes in the order the VM loads them at start-up: HelloWorld and Bench
 # (vamos), then what an AWT program loads in all its threads (main, event
 # thread, window listener; FS-UAE, JAMIGAPROF=classes): a small frame with
-# a button, then what TestFrame and TestGraphics load on top.
+# a button, then what TestFrame and TestGraphics load on top; at the end
+# what examples/Holen.java and WebServer.java (sockets, http) need.
 # ci/classpath.sh stores these first in classes.zip, so start-up reads the
 # ZIP front to back (src/zipfile.c reads ahead only then).
 de/jamiga/io/IOInfo.class
@@ -544,3 +545,49 @@ de/jamiga/intuition/peer/Recorder.class
 java/awt/Polygon.class
 javax/swing/text/FieldView$1.class
 java/util/HashMap$3.class
+java/net/URL$1.class
+gnu/java/net/protocol/http/Handler.class
+java/net/URLStreamHandler.class
+gnu/java/net/protocol/http/Connection.class
+java/net/HttpURLConnection.class
+java/net/URLConnection.class
+java/net/Socket.class
+java/net/InetAddress.class
+java/net/Inet4Address.class
+java/lang/Short.class
+gnu/java/net/PlainSocketImpl.class
+java/net/SocketImpl.class
+java/net/SocketOptions.class
+java/net/InetSocketAddress.class
+java/net/SocketAddress.class
+de/jamiga/io/Net.class
+gnu/java/net/PlainSocketImpl$SocketOutputStream.class
+java/util/LinkedHashMap$1.class
+gnu/java/net/PlainSocketImpl$SocketInputStream.class
+gnu/java/net/protocol/http/Connection$Body.class
+java/net/ServerSocket.class
+java/io/BufferedReader.class
+java/io/InputStreamReader.class
+java/io/VMFile.class
+java/net/URLEncoder.class
+java/util/Date.class
+java/util/Calendar.class
+java/util/TimeZone.class
+java/util/TimeZone$1.class
+java/util/VMTimeZone.class
+java/util/SimpleTimeZone.class
+java/util/ResourceBundle.class
+java/util/ResourceBundle$1.class
+java/util/ResourceBundle$Security.class
+java/lang/SecurityManager.class
+java/lang/VMString.class
+gnu/java/locale/Calendar.class
+java/util/ListResourceBundle.class
+java/lang/ref/SoftReference.class
+gnu/java/locale/Calendar_en.class
+java/util/GregorianCalendar.class
+java/text/DateFormatSymbols.class
+gnu/java/locale/LocaleInformation.class
+gnu/java/locale/LocaleInformation_en.class
+java/net/URLDecoder.class
+gnu/java/io/PlatformHelper.class

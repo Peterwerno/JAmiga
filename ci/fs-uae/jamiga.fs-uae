@@ -12,3 +12,4 @@ window_height = 600
 automatic_input_grab = 0
 sound_card = none
 accuracy = -1
+bsdsocket_library = 1

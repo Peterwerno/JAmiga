@@ -3,6 +3,8 @@
 # copies the disk-based libraries, clipboard.device and the fonts that the built-in AROS ROM of
 # FS-UAE lacks (mathieee*, diskfont, fonts) into the given directory, and
 # the matching AROS ROM files into <target-dir>/../aros-rom/.
+# AROSTCP, the TCP/IP stack of AROS, goes to <target-dir>/../aros-net/, for
+# the hard disk image (ci/make-hdf.sh).
 # Usage: ci/fetch-aros-libs.sh <target-dir>
 set -eu
 DEST=$1
@@ -32,7 +34,21 @@ done
 "$(dirname "$0")/font-contents.py" "$DEST/Fonts"
 cp "$TMP"/C/* "$DEST/C/"
 cp "$TMP"/Devs/* "$DEST/Devs/"
+# The TCP/IP stack without drivers, DHCP and services: only the Amiga itself
+# (127.0.0.1) can be reached, which is enough to try network programs in an
+# emulator without network hardware
+NET=$DEST/../aros-net
+STACK=System/Network/AROSTCP
+mkdir -p "$TMP/net" "$NET/C" "$NET/Libs" "$NET/$STACK/C"
+bsdtar -xf "$ISO" -C "$TMP/net" "$STACK/C/AROSTCP" "$STACK/Libs/*.atcp" "$STACK/Libs/*.prot" "$STACK/db/*" "$STACK/README" \
+  Libs/stdc.library Libs/posixc.library Libs/stdcio.library Libs/rexxsyslib.library Libs/commodities.library \
+  C/Run C/Wait C/WaitForPort C/Break C/NewShell C/ping C/netstat
+chmod -R u+rwX "$TMP/net"
+rm -rf "$TMP/net/$STACK/db/services.d"
+cp -r "$TMP"/net/. "$NET/"
+sed -i 's/^OPENGUI=YES/OPENGUI=NO/; s/^#PROTOCOLS=INET\r*$/PROTOCOLS=INET/' "$NET/$STACK/db/general.config"
+grep -q '^PROTOCOLS=INET$' "$NET/$STACK/db/general.config"
 # Files from the ISO are read-only; FS-UAE would map that to write-
 # protected Amiga files that cannot be loaded or run, so make them normal.
-chmod -R u+rwX,go+rX "$DEST" "$DEST/../aros-rom"
+chmod -R u+rwX,go+rX "$DEST" "$DEST/../aros-rom" "$NET"
 ls -l "$DEST/Libs" "$DEST/C"

@@ -24,6 +24,8 @@
 
 
 import java.io.FileOutputStream;
+import java.net.ServerSocket;
+import java.net.Socket;
 
 /**
  * Programs that only Ctrl-C or System.exit() ends. Needs real processes: runs
@@ -66,6 +68,13 @@ public class BreakTest {
                 counter = 1;
                 for (;;) try { sleep(100000); } catch (InterruptedException e) { System.out.println("interrupted"); }
             }
+        }
+    }
+
+    static class Acceptor extends Thread {
+        public void run() {
+            try { new ServerSocket(0).accept(); }
+            catch (Exception e) { System.out.println("ERROR: " + e); }
         }
     }
 
@@ -125,6 +134,16 @@ public class BreakTest {
             ready();
             synchronized (lock) { System.out.println("ERROR: has the lock"); }
         }
+        // waiting for the network (needs a TCP/IP stack)
+        if (mode.equals("accept")) { ServerSocket s = new ServerSocket(0); ready(); s.accept(); }
+        if (mode.equals("socket")) {
+            ServerSocket s = new ServerSocket(0);
+            Socket a = new Socket("127.0.0.1", s.getLocalPort());
+            ready();
+            a.getInputStream().read();
+        }
+        if (mode.equals("acceptthread")) { new Acceptor().start(); ready(); return; }
+        if (mode.equals("acceptexit")) { new Acceptor().start(); Thread.sleep(1000); System.exit(4); }
         if (mode.equals("thread")) { new Busy(false, false).start(); ready(); return; }
         // these end without a Ctrl-C
         if (mode.equals("daemon")) { new Busy(true, false).start(); return; }
