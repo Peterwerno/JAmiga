@@ -2121,6 +2121,16 @@ patch('javax/swing/text/JTextComponent.java', [
      "          if (mapped == null && ks.getKeyEventType() == KeyEvent.KEY_TYPED\n"
      "              && ks.getKeyChar() != KeyEvent.CHAR_UNDEFINED)\n"),
 ])
+# A repaint can come before the window is open; opening it paints everything
+patch('javax/swing/JComponent.java', [
+    ("""    Graphics g = getGraphics();
+    Graphics g2 = getComponentGraphics(g);
+""", """    Graphics g = getGraphics();
+    if (g == null)
+      return;
+    Graphics g2 = getComponentGraphics(g);
+"""),
+])
 # After updateUI() the old UI still listened to the text and threw a
 # NullPointerException at each change
 patch('javax/swing/plaf/basic/BasicTextUI.java', [
