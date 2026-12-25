@@ -1907,10 +1907,17 @@ patch('javax/swing/plaf/basic/BasicComboPopup.java', [
 """),
 ])
 
-# Something put on a layer of a visible window (popup, menu, tooltip) is laid out without a validate() of the window
-patch('javax/swing/JLayeredPane.java', [
-    ('    super.addImpl(comp, layerConstraint, newIdx);\n', '    super.addImpl(comp, layerConstraint, newIdx);\n    if (getPeer() != null && comp.getPeer() == null)\n      comp.addNotify();\n'),
-])
+# Something put into a visible window (popup, menu, tooltip, the editor of a
+# table) is not always followed by a validate() of the window, only of itself.
+# Without a peer it is not showing: not painted, and it cannot get the focus.
+end_of('javax/swing/JComponent.java', """
+  protected void addImpl(Component comp, Object constraints, int index)
+  {
+    super.addImpl(comp, constraints, index);
+    if (getPeer() != null && comp.getPeer() == null)
+      comp.addNotify();
+  }
+""")
 
 # The user widens a column of a table: the others gave more than they have
 # and were pushed out of the table; one mode took the wrong column
@@ -2102,6 +2109,32 @@ patch('javax/swing/ScrollPaneLayout.java', [
 
     boolean showHsb = 
       (hsb != null)
+"""),
+])
+
+# A key without a key code (+ - = and the umlauts; IntuiWindowPeer): pressing
+# and releasing it gives a stroke without a character that counts as typed.
+# Such a stroke must not run the default action, which inserts the character
+# of the event: it came three times.
+patch('javax/swing/text/JTextComponent.java', [
+    ("          if (mapped == null && ks.getKeyEventType() == KeyEvent.KEY_TYPED)\n",
+     "          if (mapped == null && ks.getKeyEventType() == KeyEvent.KEY_TYPED\n"
+     "              && ks.getKeyChar() != KeyEvent.CHAR_UNDEFINED)\n"),
+])
+# After updateUI() the old UI still listened to the text and threw a
+# NullPointerException at each change
+patch('javax/swing/plaf/basic/BasicTextUI.java', [
+    ("""    uninstallKeyboardActions();
+
+    textComponent = null;
+""", """    uninstallKeyboardActions();
+
+    textComponent.removePropertyChangeListener(updateHandler);
+    Document doc = textComponent.getDocument();
+    if (doc != null)
+      doc.removeDocumentListener(documentHandler);
+
+    textComponent = null;
 """),
 ])
 
