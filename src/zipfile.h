@@ -25,10 +25,11 @@
 /*
  * Reading classes from ZIP/JAR files.
  *
- * Only stored (uncompressed) entries are supported, so no inflater is
- * needed on a 68000 ("zip -0" or "jar cf0"). A ZIP file also gets around
- * the 30 character file name limit of the classic Amiga FFS, which many
- * class files exceed (e.g. ArrayIndexOutOfBoundsException.class).
+ * Entries can be stored or deflated, as the jar tool makes them. JAmiga's
+ * own classes.zip and swing.zip are stored: they load faster on a 68000
+ * that way. A ZIP file also gets around the 30 character file name limit
+ * of the classic Amiga FFS, which many class files exceed (e.g.
+ * ArrayIndexOutOfBoundsException.class).
  */
 
 #ifndef JAMIGA_ZIPFILE_H
@@ -45,12 +46,14 @@ void ZipFreeIndex(struct ZipIndex *zip);
 
 /*
  * Looks up an entry. Returns its uncompressed size, or -1 if the entry
- * does not exist and -2 if it is compressed.
+ * does not exist and -2 if it is encrypted or compressed with something
+ * else than deflate.
  */
 int ZipEntrySize(struct ZipIndex *zip, const char *entryName);
 
 /*
- * Reads an entry into buf. Returns the number of bytes read. The ZIP file
+ * Reads an entry into buf, unpacked. Returns the number of bytes, 0 if the
+ * data is damaged. The ZIP file
  * stays open while the index exists, so calls must not overlap (the class
  * loader is serialized).
  */

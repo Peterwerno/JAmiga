@@ -54,8 +54,8 @@ default classpath is `classes.zip,classpath/` (relative to the current
 directory, or set the `CLASSPATH` variable); `swing.zip` next to
 `classes.zip` is opened when a program uses Swing. Use `classes.zip` on a real
 Amiga: the classic FFS allows only 30 characters per file name, and about
-230 class files have longer names. ZIP/JAR entries must be stored, not
-compressed (`zip -0`, `jar cf0M`). Then run:
+230 class files have longer names. JARs can be
+compressed as usual; `classes.zip` is not, because that loads faster. Then run:
 
 ```sh
 vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs \
@@ -264,6 +264,14 @@ of `classes.zip` and `swing.zip`.
   the other is asked for. Colours drawn with `createGraphics()` are
   therefore those of the screen. `javax.imageio.ImageIO` reads what the AWT
   reads and writes PNG.
+- **JAR files** (`src/zipfile.c`, `src/inflate.c`): stored and deflated
+  entries, unpacked straight from the read-ahead buffer into the memory for
+  the class: about 25 KB of classes per second on a 7 MHz 68000, 120 KB on a
+  14 MHz 68020 (cycles counted in vamos). `ci/ziptest.py` compares the code
+  with Python's `zipfile` on the host, also with damaged files.
+  `ci/JarTest.java` tests resources, `java.util.zip`, `java.util.jar`,
+  `URLClassLoader` and `RandomAccessFile` (same output as the JDK). Missing:
+  the `Class-Path` line of a manifest.
 - **Fonts** (`Face`): the names and sizes of Java are mapped to the bitmap
   fonts in `FONTS:`, bold and italic are made from the plain ones. Up to 13
   points the font of the Workbench is used.

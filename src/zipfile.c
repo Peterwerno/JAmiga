@@ -26,6 +26,7 @@
 #include <string.h>
 #include "config.h"
 #include "zipfile.h"
+#include "inflate.h"
 
 #if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
 #include <stdio.h>
@@ -67,10 +68,11 @@ static int zRead(ZFILE f, void *buf, int len) { return (int)Read(f, buf, len); }
 struct ZipEntry {
 	unsigned long hash;		/* nameHash() */
 	unsigned long localOffset;	/* offset of the local file header */
-	unsigned long size;		/* uncompressed size, | ZIP_COMPRESSED */
+	unsigned long size;		/* uncompressed size, | ZIP_DEFLATED */
 };
 
-#define ZIP_COMPRESSED 0x80000000UL
+#define ZIP_DEFLATED 0x80000000UL
+#define ZIP_UNSUPPORTED 0xFFFFFFFFUL	/* size: encrypted, or another compression */
 
 /*
  * Class files are read through a buffer: classes.zip stores the classes
@@ -90,6 +92,7 @@ struct ZipIndex {
 	long rbufPos;		/* file offset of rbuf[0] */
 	int rbufLen;		/* valid bytes in rbuf */
 	int ahead;		/* the last read-ahead, see fillBuffer() */
+	int moreLen;		/* see moreInput() */
 	long filePos;		/* where the file stands now, -1 = unknown */
 };
 
@@ -211,28 +214,34 @@ static int compareEntries(const void *a, const void *b) {
 static int openCentralDirectory(struct ZipIndex *zip) {
 	ZFILE f = zip->file;
 	long fileSize, tailPos;
-	int tailLen, i, count;
+	int tailLen, want, i, count;
 	unsigned char *tail = NULL, *cd = NULL, *p, *eocd = NULL;
 	unsigned long cdSize, cdOffset;
 
-	/* The end of central directory record is in the last 22+65535 bytes */
+	/* The end of central directory record is in the last 22+65535 bytes,
+	   without a comment (nearly always) in the last 22 */
 	fileSize = zSize(f);
 	zip->filePos = -1;
 	if(fileSize < 22) goto fail;
-	tailLen = fileSize < 22 + 65535 ? (int)fileSize : 22 + 65535;
-	tailPos = fileSize - tailLen;
-	tail = malloc(tailLen);
-	if(!tail || readAt(zip, tailPos, tail, tailLen) != tailLen) goto fail;
-	for(p = tail + tailLen - 22; p >= tail; p--) {
-		if(p[0] == 'P' && p[1] == 'K' && p[2] == 5 && p[3] == 6) { eocd = p; break; }
+	for(want = 512; !eocd; want = 22 + 65535) {
+		tailLen = fileSize < want ? (int)fileSize : want;
+		tailPos = fileSize - tailLen;
+		tail = malloc(tailLen);
+		if(!tail || readAt(zip, tailPos, tail, tailLen) != tailLen) goto fail;
+		for(p = tail + tailLen - 22; p >= tail; p--) {
+			if(p[0] == 'P' && p[1] == 'K' && p[2] == 5 && p[3] == 6) { eocd = p; break; }
+		}
+		if(eocd) break;
+		if(want > 512 || tailPos == 0) goto fail;
+		free(tail); tail = NULL;
 	}
-	if(!eocd) goto fail;
 	count = (int)le16(eocd + 10);
 	cdSize = le32(eocd + 12);
 	cdOffset = le32(eocd + 16);
 	free(tail); tail = NULL;
 
-	cd = malloc(cdSize);
+	if(cdSize > (unsigned long)fileSize) goto fail;
+	cd = malloc(cdSize ? cdSize : 1);
 	if(!cd || readAt(zip, cdOffset, cd, (int)cdSize) != (int)cdSize) goto fail;
 
 	zip->entries = malloc(sizeof(struct ZipEntry) * (count ? count : 1));
@@ -240,8 +249,12 @@ static int openCentralDirectory(struct ZipIndex *zip) {
 	for(i = 0, p = cd; i < count; i++) {
 		struct ZipEntry *e = &zip->entries[i];
 		if(p + 46 > cd + cdSize || le32(p) != 0x02014b50) goto fail;
+		if(p + 46 + le16(p + 28) > cd + cdSize || le32(p + 42) >= (unsigned long)fileSize) goto fail;
 		e->hash = nameHash(p + 46, (int)le16(p + 28));
-		e->size = le32(p + 24) | (le16(p + 10) ? ZIP_COMPRESSED : 0);
+		e->size = le32(p + 24);
+		if((e->size & ZIP_DEFLATED) || (le16(p + 8) & 1)) e->size = ZIP_UNSUPPORTED;
+		else if(le16(p + 10) == 8) e->size |= ZIP_DEFLATED;
+		else if(le16(p + 10) != 0) e->size = ZIP_UNSUPPORTED;
 		e->localOffset = le32(p + 42);
 		p += 46 + le16(p + 28) + le16(p + 30) + le16(p + 32);
 	}
@@ -308,6 +321,18 @@ static int fillBuffer(struct ZipIndex *zip, long pos, int len) {
 }
 
 /*
+ * How many bytes of data to read at first. The compressed size is not in the
+ * index (JAMIGA.IDX has no room for it), and often not in the local header
+ * either: the jar tool writes it behind the data. Classes shrink to about
+ * half; if there is more, moreInput() reads it.
+ */
+static int firstRead(const struct ZipEntry *e) {
+	if(e->size == ZIP_UNSUPPORTED) return 0;
+	if(e->size & ZIP_DEFLATED) return (int)((e->size & ~ZIP_DEFLATED) >> 1) + 128;
+	return (int)e->size;
+}
+
+/*
  * Checks the local header of an entry; the buffer then holds it and as much
  * of the data as fits. Returns the position of the data in the file, 0 if the
  * entry has another name with the same hash, or -1 if the index does not
@@ -319,7 +344,7 @@ static long checkEntry(struct ZipIndex *zip, struct ZipEntry *e, const char *nam
 	int len = 30 + nameLen, n;
 
 	/* local header + name + a little for the extra field, and the data */
-	if(!fillBuffer(zip, pos, len + 64 + (int)(e->size & ~ZIP_COMPRESSED)) &&
+	if(!fillBuffer(zip, pos, len + 64 + firstRead(e)) &&
 	   (pos < zip->rbufPos || pos + len > zip->rbufPos + zip->rbufLen)) return -1;
 	lh = zip->rbuf + (pos - zip->rbufPos);
 	if(le32(lh) != 0x04034b50) return -1;
@@ -366,16 +391,48 @@ int ZipEntrySize(struct ZipIndex *zip, const char *entryName) {
 	long data;
 	struct ZipEntry *e = findEntry(zip, entryName, &data);
 	if(!e) return -1;
-	if(e->size & ZIP_COMPRESSED) return -2;
-	return (int)e->size;
+	if(e->size == ZIP_UNSUPPORTED) return -2;
+	return (int)(e->size & ~ZIP_DEFLATED);
+}
+
+/* The compressed data goes on behind the read-ahead buffer (see Inflate()) */
+#define ZIP_READ_MORE 1024
+static int moreInput(struct InflateInput *in) {
+	struct ZipIndex *zip = (struct ZipIndex *)in->user;
+	long pos = zip->rbufPos + zip->rbufLen;
+	int got = readAt(zip, pos, zip->rbuf, zip->moreLen);
+
+	zip->rbufPos = pos;
+	zip->rbufLen = got > 0 ? got : 0;
+	in->p = zip->rbuf;
+	in->end = zip->rbuf + zip->rbufLen;
+	return zip->rbufLen > 0;
+}
+
+/* Unpacks a deflated entry straight from the read-ahead buffer */
+static int readDeflated(struct ZipIndex *zip, struct ZipEntry *e, long data, unsigned char *buf, int bufLen) {
+	struct InflateInput in;
+
+	/* The extra field of the local header can reach beyond the buffer */
+	if(data >= zip->rbufPos + zip->rbufLen && !fillBuffer(zip, data, 1)) return 0;
+	in.p = zip->rbuf + (data - zip->rbufPos);
+	in.end = zip->rbuf + zip->rbufLen;
+	in.more = moreInput;
+	in.user = zip;
+	/* a quarter of what firstRead() took */
+	zip->moreLen = firstRead(e) >> 2;
+	if(zip->moreLen < ZIP_READ_MORE) zip->moreLen = ZIP_READ_MORE;
+	if(zip->moreLen > ZIP_READ_AHEAD) zip->moreLen = ZIP_READ_AHEAD;
+	return Inflate(&in, buf, bufLen) == bufLen ? bufLen : 0;
 }
 
 int ZipReadEntry(struct ZipIndex *zip, const char *entryName, unsigned char *buf, int bufLen) {
 	long data, have;
 	struct ZipEntry *e = findEntry(zip, entryName, &data);
 
-	if(!e || (e->size & ZIP_COMPRESSED)) return 0;
-	if(bufLen > (int)e->size) bufLen = (int)e->size;
+	if(!e || e->size == ZIP_UNSUPPORTED) return 0;
+	if(bufLen > (int)(e->size & ~ZIP_DEFLATED)) bufLen = (int)(e->size & ~ZIP_DEFLATED);
+	if(e->size & ZIP_DEFLATED) return readDeflated(zip, e, data, buf, bufLen);
 	if(bufLen <= ZIP_READ_AHEAD && !fillBuffer(zip, data, bufLen)) return 0;
 	/* copy what the buffer has, read the rest directly */
 	have = 0;

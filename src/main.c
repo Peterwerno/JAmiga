@@ -161,7 +161,7 @@ int main(int argc, char *argv[]) {
             Printf("Usage: java [-options] class [args...]\n");
             Printf("           (to execute a class)\n");
             Printf("    or java [-options] -jar jarfile [args...]\n");
-            Printf("           (to execute a jar file, stored without compression)\n\n");
+            Printf("           (to execute a jar file)\n\n");
             Printf("where options include:\n");
             Printf("    -cp <class search path of directories and zip/jar files>\n");
             Printf("    -classpath <class search path of directories and zip/jar files>\n");
@@ -188,7 +188,7 @@ int main(int argc, char *argv[]) {
             // The JAR is the class path; its manifest names the main class
             jarFile = argv[++argp];
             if(!JarMainClass(jarFile, className, sizeof(className))) {
-                Printf("Error: no Main-Class in %s (only stored JARs: zip -0)\n", jarFile);
+                Printf("Error: no Main-Class in %s\n", jarFile);
                 return 1;
             }
             vmArgs.classpath = jarFile;

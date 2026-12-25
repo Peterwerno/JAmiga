@@ -151,7 +151,7 @@ Copy Hello.class to the Amiga and start it in the Shell:
 
 Ctrl-C in the Shell stops a running program.
 
-JAR files must be packed without compression (jar cf0M or zip -0).
+JAR files can be compressed as usual.  java -jar prog.jar  works, too.
 Entries of the class path are separated by commas:
 
   java -cp prog.jar,lib.jar Main

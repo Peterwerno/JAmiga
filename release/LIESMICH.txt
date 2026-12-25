@@ -155,7 +155,8 @@ Hallo.class auf den Amiga kopieren und dort in der Shell starten:
 
 Ctrl-C in der Shell bricht ein laufendes Programm ab.
 
-JAR-Dateien müssen ohne Kompression gepackt sein (jar cf0M oder zip -0).
+JAR-Dateien dürfen wie üblich komprimiert sein. Auch  java -jar prog.jar
+funktioniert.
 Mehrere Einträge im Klassenpfad trennt ein Komma:
 
   java -cp prog.jar,lib.jar Main

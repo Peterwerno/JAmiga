@@ -117,6 +117,24 @@ jobs:
           (cd awt && timeout 300 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp imagetest/ ImageClassTest 2>&1) | grep -v 'mem_alloc\|WARNING' > images.txt
           diff jdk-images.txt images.txt
+      - name: ZIP and JAR files (ci/ziptest.py, ci/JarTest.java)
+        run: |
+          python3 ci/ziptest.py classes.zip
+          # A compressed JAR; must print the same as with the JDK
+          mkdir jartest plugin
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jartest ci/JarTest.java
+          cat LICENSE LICENSE LICENSE LICENSE LICENSE > jartest/big.txt && : > jartest/empty.txt
+          echo 'public class Plugin { public String toString() { return "plugin " + getClass().getName(); } }' > plugin/Plugin.java
+          echo plugin > plugin/plugin.txt
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d plugin plugin/Plugin.java
+          jar cfe jartest.jar JarTest -C jartest .
+          jar cf plugin.jar -C plugin .
+          java -jar jartest.jar jartest.jar plugin.jar | tee jdk-jartest.txt
+          for cpu in 68000 68020; do
+            timeout 300 vamos -C $cpu -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              -- src/java -jar jartest.jar jartest.jar plugin.jar 2>&1 | grep -v 'mem_alloc\|WARNING' > jartest.txt
+            diff jdk-jartest.txt jartest.txt
+          done
       - name: Example programs (class library, collections, JUnit, BeanShell, Rhino)
         run: |
           ci/examples.sh
