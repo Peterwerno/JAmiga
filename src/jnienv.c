@@ -636,7 +636,7 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 	// Okay, not loaded yet, so load class
 	for(i=0; i<vmInfo->classPathCount; i++) {
 		if(strstr(vmInfo->classPaths[i], ".jar") || strstr(vmInfo->classPaths[i], ".zip")) {
-			// In zipped file (stored entries only, see zipfile.h)
+			// In zipped file (see zipfile.h)
 			if(NotInZip(vmInfo->classPaths[i], name)) continue;
 			if(!vmInfo->zips || !vmInfo->zipState) continue;
 			if(vmInfo->zipState[i] == 0) {
@@ -656,7 +656,7 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 
 			fileSize = ZipEntrySize(vmInfo->zips[i], myPath);
 			if(fileSize == -2) {
-				printf("JAmiga: %s in %s is compressed, only stored entries are supported (zip -0)\n", myPath, vmInfo->classPaths[i]);
+				printf("JAmiga: %s in %s is encrypted or in a compression other than deflate\n", myPath, vmInfo->classPaths[i]);
 			}
 			if(fileSize > 0) {
 				hf = RequestHeapMem(*vm, fileSize, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
@@ -670,7 +670,12 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 					PROF_LEAVE(profSave);
 				}
 				if(vmProfClasses) VmProfClassLog(myPath);
-				if(fileRead != fileSize) break;
+				if(fileRead != fileSize) {
+					printf("JAmiga: cannot read %s in %s (damaged, or not enough memory)\n", myPath, vmInfo->classPaths[i]);
+					ReleaseHeapMem(*vm, hf);
+					ReleaseHeapMem(*vm, h);
+					break;
+				}
 
 				retVal = J_DefineClass(env, name, NULL, (jbyte *)buffer, fileSize);
 				MarkAppClass(env, retVal, vmInfo->classPaths[i]);

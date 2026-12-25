@@ -2306,6 +2306,8 @@ for f in LocaleInformation LocaleInformation_en LocaleInformation_en_US LocaleIn
   ROOTS="$ROOTS $CP/gnu/java/locale/$f.java"
 done
 ROOTS="$ROOTS $(ls "$CP"/java/util/regex/*.java)"
+# ZIP, GZIP and JAR streams, and the URLs for URLClassLoader (by name, too)
+ROOTS="$ROOTS $(ls "$CP"/java/util/zip/*.java "$CP"/java/util/jar/*.java "$CP"/gnu/java/net/protocol/file/*.java "$CP"/gnu/java/net/protocol/jar/*.java)"
 javac -nowarn -g:none -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS 2>&1 | grep -v '^Note:' | tail -40
 # Resources read through ClassLoader.getResource()

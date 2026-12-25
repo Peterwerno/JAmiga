@@ -52,6 +52,7 @@ extern struct ExecBase *SysBase;
 
 
 static jfieldID native_fd_fieldID;
+static jfieldID mode_fieldID;
 
 /**
  * Returns the fd "id" from an FileChannelImpl object
@@ -62,6 +63,15 @@ static jfieldID native_fd_fieldID;
  */
 static jint get_native_fd(JNIEnv *env, jobject obj) {
     return (*env)->GetIntField(env, obj, native_fd_fieldID);
+}
+
+/*
+ * Writing goes through the buffer of dos.library (FWrite), but Seek(),
+ * Read() and SetFileSize() do not know it. For a file that is open for
+ * writing it must be empty before them (RandomAccessFile "rw").
+ */
+static void FlushWritten(JNIEnv *env, jobject obj, BPTR file) {
+    if((*env)->GetIntField(env, obj, mode_fieldID) & (FILECHANNELIMPL_WRITE | FILECHANNELIMPL_APPEND)) Flush(file);
 }
 
 /**
@@ -142,6 +152,8 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.2\n");
     }
 
     native_fd_fieldID = field;
+    mode_fieldID = (*env)->GetFieldID(env, clazz_fc, "mode", "I");
+    if(!mode_fieldID) return;
 
     constructor = (*env)->GetMethodID(env, clazz_fc, "<init>", "(II)V");
     if(!constructor) return;
@@ -176,7 +188,6 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.2\n");
 JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_write__I(JNIEnv *env, jobject obj, jint value) {
     jclass clazz_fc;
     jfieldID field;
-    char test[2];
 
     // Obtaining stream
     BPTR myStream = 0;
@@ -191,12 +202,8 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.3\n");
         return;
     }
 
-    test[0] = (char)value;
-    test[1] = 0;
-
-
-    if(myStream)
-        FPrintf(myStream, test);
+    // (this was FPrintf(), which lost every 0 and '%')
+    FPutC(myStream, value & 0xFF);
 }
 
 /**
@@ -237,6 +244,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.5\n");
         return;
     }
 
+    if(length == 0) return;     // FWrite() divides by it
     content = (*env)->GetByteArrayElements(env, buffer, NULL);
 
     FWrite(myStream, &content[offset], length, 1);
@@ -323,6 +331,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.7\n");
         return -1;
     }
 
+    FlushWritten(env, obj, file);
     read = ReadInput(env, file, &result, 1);
     if(read <= 0) {
         return -1;
@@ -371,6 +380,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.9\n");
         ThrowException(env, "java/lang/OutOfMemoryError", NULL);
         return -1;
     }
+    FlushWritten(env, obj, file);
     retVal = ReadInput(env, file, buffer, length);
 
     // Read() gives 0 at the end of the file, Java wants -1
@@ -408,6 +418,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.10\n");
         return 0;
     }
 
+    FlushWritten(env, obj, file);
     // Move to EOF and find out current position by that. Consoles and
     // pipes cannot seek: nothing is known to be available then (0, as in
     // Java), which is no error.
@@ -443,7 +454,8 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.13\n");
         return 0;
     }
 
-    current = Seek(file, 0, OFFSET_END);
+    FlushWritten(env, obj, file);
+    current = Seek(file, 0, OFFSET_CURRENT);
 
     if(current < 0) {
 JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.14\n");
@@ -474,6 +486,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.15\n");
         return;
     }
 
+    FlushWritten(env, obj, file);
     if(Seek(file, (int)newPosition, OFFSET_BEGINNING) < 0) {
 JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.16\n");
         ThrowException(env, "java/io/IOException", NULL);
@@ -500,6 +513,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.17\n");
         return;
     }
 
+    FlushWritten(env, obj, file);
     if(SetFileSize(file, (int)size, OFFSET_BEGINNING) < 0) {
 JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.18\n");
         ThrowException(env, "java/io/IOException", NULL);
@@ -545,6 +559,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.19\n");
         return (jlong)0;
     }
 
+    FlushWritten(env, obj, file);
     current = Seek(file, 0, OFFSET_END);
     if(current < 0) {
 JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.20\n");

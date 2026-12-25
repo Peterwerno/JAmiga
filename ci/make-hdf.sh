@@ -4,7 +4,10 @@
 # aros-ext.bin, see ci/fetch-aros-libs.sh). C: and the disk libraries come
 # from AROS too.
 # Expects src/java, build/libs and classes.zip, swing.zip (ci/classpath.sh).
-# Usage: ci/make-hdf.sh <out.hdf> [<aros-files dir with C, Libs, Fonts>]
+# Usage: [APPS=<dir>] ci/make-hdf.sh <out.hdf> [<aros-files dir with C, Libs, Fonts>]
+# APPS: folder with the JARs of programs from the net (jiu, luaj, jscheme,
+# hecl, jtidy, hsol, jeppers; see examples/apps/LIESMICH.txt for where they
+# come from). They go to SYS:Apps with a start script each.
 # Needs xdftool (pip3 install amitools).
 set -eu
 OUTHDF=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
@@ -18,6 +21,17 @@ cp "$ROOT/src/java" "$D/java"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
 cp "$ROOT/classes.zip" "$D/classes.zip"
 [ ! -f "$ROOT/swing.zip" ] || cp "$ROOT/swing.zip" "$D/swing.zip"
+# Start scripts in a drawer; each line of the input: name, arguments of java, "|", default
+start_scripts() {
+  while IFS='|' read -r line default; do
+    name=${line%% *}
+    {
+      printf '.KEY args/F\n.BRA {\n.KET }\n'
+      echo "SYS:java ${line#* } {args${default:+\$$default}}"
+    } > "$D/$1/$name"
+    SCRIPTS="$SCRIPTS $1/$name"
+  done
+}
 # Example and test programs (ci/examples.sh), if built
 if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   mkdir -p "$D/Programs"
@@ -31,14 +45,7 @@ if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   # One-word start scripts (script bit set below): CD SYS:Programs, TicTacToe
   # What follows the name goes to the program; after "|": the default for it
   P=SYS:Programs
-  while IFS='|' read -r line default; do
-    name=${line%% *}
-    {
-      printf '.KEY args/F\n.BRA {\n.KET }\n'
-      echo "SYS:java ${line#* } {args${default:+\$$default}}"
-    } > "$D/Programs/$name"
-    SCRIPTS="$SCRIPTS Programs/$name"
-  done <<LIST
+  start_scripts Programs <<LIST
 TicTacToe -cp $P/examples.jar TicTacToe
 MineSweeper -cp $P/examples.jar MineSweeper
 Bedienelemente -cp $P/examples.jar Bedienelemente
@@ -61,6 +68,22 @@ JUnitTest -cp $P/examples.jar,$P/junit-3.8.1.jar junit.textui.TestRunner Rechner
 BeanShell -cp $P/bsh-1.3.0.jar bsh.Interpreter|$P/hallo.bsh
 Rhino -cp $P/js-1.5R4.1.jar org.mozilla.javascript.tools.shell.Main|$P/hallo.js
 SciMark -cp $P/scimark-2.0.jar jnt.scimark2.commandline
+LIST
+fi
+if [ -n "${APPS:-}" ]; then
+  mkdir -p "$D/Apps"
+  for j in jiu luaj jscheme hecl jtidy hsol jeppers; do cp "$APPS/$j.jar" "$D/Apps/"; done
+  cp "$ROOT"/examples/apps/hallo.* "$D/Apps/"
+  iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/apps/LIESMICH.txt" > "$D/Apps/LIESMICH"
+  A=SYS:Apps
+  start_scripts Apps <<LIST
+JIU -cp $A/jiu.jar net.sourceforge.jiu.apps.jiuawt|SYS:Programs/Galerie/Plasma.iff
+HSolitaire -cp $A/hsol.jar org.qfirst.asolitaire.Main
+Jeppers -cp $A/jeppers.jar grid.designer.SpreadsheetDesigner
+LuaJ -cp $A/luaj.jar lua|$A/hallo.lua
+JScheme -cp $A/jscheme.jar jscheme.REPL|$A/hallo.scm
+Hecl -cp $A/hecl.jar Hecl|$A/hallo.hcl
+JTidy -cp $A/jtidy.jar org.w3c.tidy.Tidy|$A/hallo.html
 LIST
 fi
 if [ -n "$AROS" ]; then
@@ -93,6 +116,9 @@ Echo "Try: java -version, java HelloWorld, java TestFrame, java TestGraphics"
 If EXISTS SYS:Programs
   Echo "Beispielprogramme: CD SYS:Programs, dann z.B. TicTacToe eintippen"
   Echo "Liste aller Programme: Type SYS:Programs/LIESMICH"
+EndIf
+If EXISTS SYS:Apps
+  Echo "Fertige Java-Programme aus dem Netz: Type SYS:Apps/LIESMICH"
 EndIf
 SEQ
 SIZE=$(du -sm "$D" | cut -f1)

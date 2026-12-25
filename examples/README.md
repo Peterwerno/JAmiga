@@ -2,8 +2,7 @@
 
 Small Java programs to try JAmiga with, plus four open source programs
 from Maven Central. `ci/examples.sh` builds `examples.jar` and fetches the
-others into `examples/jars/` (all stored without compression, the only
-kind of JAR JAmiga reads). `ci/make-hdf.sh` copies them to `Programs/` on
+others into `examples/jars/` (compressed, as they are). `ci/make-hdf.sh` copies them to `Programs/` on
 the hard disk image.
 
 On the image each program also has a one-word start script: `CD SYS:Programs`,
