@@ -231,6 +231,16 @@ jobs:
               echo "== $t $run"; diff jdk-$t.txt $t.txt
             done
           done
+      - name: java.math.BigDecimal (ci/BigDecimalTest.java)
+        run: |
+          # The same output as with the JDK
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/BigDecimalTest.java
+          java -cp jittest BigDecimalTest > jdk-decimal.txt
+          for cpu in 68000 68020; do
+            timeout 300 vamos -C $cpu -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              -- src/java -cp jittest/ BigDecimalTest 2>&1 | grep -v 'mem_alloc\|WARNING' > decimal.txt
+            diff jdk-decimal.txt decimal.txt
+          done
       - name: Garbage collection when memory runs low (ci/GarbageTest.java)
         run: |
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/GarbageTest.java
@@ -301,6 +311,7 @@ jobs:
           if grep '^ERROR: [nh]' gui-out/break-*.txt; then exit 1; fi
           grep -q '^hook ends' gui-out/break-hookmain.txt
           grep -q '^ALL OK' gui-out/image.txt
+          grep -q '^ALL OK' gui-out/keys.txt
           grep -q '^done' gui-out/frame.txt
           grep -Eqi 'AWT World|Please wait' gui-out/ocr.txt
       - uses: actions/upload-artifact@v5

@@ -2292,6 +2292,43 @@ rep("""	int pos = PlatformHelper.lastIndexOfSeparator(path);
 open(p, 'w', encoding='latin-1').write(s)
 PY2
 
+# java.math.BigDecimal: compareTo() compared the digits after the point
+# without their place (0.05 was equal to 0.5), 0/0 was 0, and texts like ""
+# and "1e" threw a StringIndexOutOfBoundsException.
+python3 - "$CP/java/math/BigDecimal.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+def rep(old, new, n=1):
+    global s
+    assert s.count(old) == n, (s.count(old), old)
+    s = s.replace(old, new)
+a = s.index("    BigInteger thisParts[] = ")
+b = s.index("  public int compareTo (Object val)")
+s = s[:a] + """    // The one with fewer digits after the point gets zeros
+    if (scale < val.scale)
+      return intVal.multiply (BigInteger.valueOf (10).pow (val.scale - scale))
+	.compareTo (val.intVal);
+    return intVal.compareTo
+      (val.intVal.multiply (BigInteger.valueOf (10).pow (scale - val.scale)));
+  }
+
+""" + s[b:]
+rep("    int len = num.length();\n", """    int len = num.length();
+    if (len == 0)
+      throw new NumberFormatException ("no digits seen");
+""")
+rep("        if (num.charAt(point) == '+')\n", "        if (point < len && num.charAt(point) == '+')\n")
+rep("    if (intVal.signum () == 0)	// handle", """    if (val.intVal.signum () == 0)
+      throw new ArithmeticException ("division by zero");
+
+    if (intVal.signum () == 0)	// handle""")
+# Of two equal numbers max() and min() return this one
+rep("      case 1:\n	return this;\n", "      case 0:\n      case 1:\n	return this;\n")
+rep("      case -1:\n	return this;\n", "      case 0:\n      case -1:\n	return this;\n")
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 # Swing, from a later Classpath
 if [ "${WITH_AWT:-0}" = 1 ]; then
   mkdir "$WORK/swing"
@@ -2328,6 +2365,8 @@ for f in LocaleInformation LocaleInformation_en LocaleInformation_en_US LocaleIn
   ROOTS="$ROOTS $CP/gnu/java/locale/$f.java"
 done
 ROOTS="$ROOTS $(ls "$CP"/java/util/regex/*.java)"
+# Not used by the library itself, but by programs
+ROOTS="$ROOTS $CP/java/math/BigDecimal.java"
 # ZIP, GZIP and JAR streams, and the URLs for URLClassLoader (by name, too)
 ROOTS="$ROOTS $(ls "$CP"/java/util/zip/*.java "$CP"/java/util/jar/*.java "$CP"/gnu/java/net/protocol/file/*.java "$CP"/gnu/java/net/protocol/jar/*.java)"
 javac -nowarn -g:none -source 1.4 -target 1.4 -encoding ISO-8859-1 \

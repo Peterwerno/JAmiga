@@ -309,6 +309,7 @@ of `classes.zip` and `swing.zip`.
 - **Tests for both:** `ci/imgtest.py` (decoders on the host, against
   Pillow, with damaged files), `ci/ImageClassTest.java` (same output as the
   JDK), `ci/ImageTest.java` (draws and reads back, in FS-UAE);
+  `ci/KeyTest.java` types into text fields of Swing;
   `examples/Bilder.java` to try them.
 - **AmigaOS 4:** does not build yet. The library code uses the early OS4
   interface style (`IDOS` in the library manager, one-argument `Open`,

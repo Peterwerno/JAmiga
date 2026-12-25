@@ -10,7 +10,8 @@ Mit Fenster (Swing braucht etwa 6 MB freien Speicher und etwas Geduld):
   JIU           Bildbetrachter; liest IFF, BMP, PNG, GIF und mehr.
                 Ohne Angabe zeigt es SYS:Programs/Galerie/Plasma.iff
   HSolitaire    Solitär-Brettspiel (Swing)
-  Jeppers       kleine Tabellenkalkulation (Swing)
+  Jeppers       kleine Tabellenkalkulation (Swing). Formeln beginnen mit =,
+                z.B.  =A0+B0*2  (die Zeilen zählen ab 0)
 
 In der Shell:
   LuaJ          Skriptsprache Lua. Ohne Angabe läuft hallo.lua,
