@@ -55,7 +55,7 @@ Miami oder Roadshow; ohne ihn melden die Programme das nur):
   WebServer     zeigt eine Schublade als Webseite an, ohne Angabe SYS:,
                 z. B.  WebServer RAM: 8000 . Ohne Nummer ist es Port 8080.
                 Er liest nur, aber jeder im Netz kann ihn erreichen.
-                Ctrl-C beendet ihn.
+                Ctrl-C beendet ihn, nach dem Start mit Run aber nur Break.
   NetTest       prüft Sockets, UDP und http innerhalb des Amigas
   Netzwerk      nur auf dem HDF: startet den Netzwerkstack von AROS. Damit
                 geht das alles auch in vAmiga, aber nur mit der Adresse
@@ -64,7 +64,8 @@ Miami oder Roadshow; ohne ihn melden die Programme das nur):
                   Run WebServer
                   Holen
                 Mit Run läuft der Server im Hintergrund: Status zeigt seine
-                Nummer, und z. B.  Break 3  beendet ihn. Der Stack belegt
+                Nummer, und z. B.  Break 3  beendet ihn (Ctrl-C geht nur an
+                das Programm im Vordergrund). Der Stack belegt
                 etwa 1 MB, bis zum nächsten Neustart.
   Ein Proxy wird so eingestellt:
     SYS:java -Dhttp.proxyHost=192.168.0.1 -Dhttp.proxyPort=3128 -cp

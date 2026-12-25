@@ -6,7 +6,8 @@
  *
  *   java WebServer [<drawer> [<port>]]
  *
- * Only reads files, and only below that drawer. Ctrl-C ends it.
+ * Only reads files, and only below that drawer. Ctrl-C ends it, or Break
+ * <number> if it was started with Run.
  *
  * Peter Werno <pwerno@gmx.de>, LGPL 2.1 or later
  */
@@ -50,7 +51,9 @@ public class WebServer extends Thread {
         System.out.println("Der Webserver zeigt die Schublade " + root.getAbsolutePath());
         System.out.println("Adresse: http://" + InetAddress.getLocalHost().getHostAddress() + ":" + port
                 + "/ (auf diesem Amiga: http://127.0.0.1:" + port + "/)");
-        System.out.println("Ctrl-C beendet ihn.");
+        // (the Shell sends Ctrl-C to the program in the foreground only)
+        System.out.println("Ctrl-C beendet ihn. Wurde er mit Run gestartet: Status zeigt seine Nummer,");
+        System.out.println("und Break <Nummer> beendet ihn.");
         for (;;)
             new WebServer(server.accept()).start();
     }
