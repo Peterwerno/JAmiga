@@ -109,6 +109,7 @@ fi
 NET=${AROS:+$AROS/../aros-net}
 if [ -n "$NET" ] && [ -d "$NET" ] && [ -d "$D/Programs" ]; then
   cp -r "$NET"/. "$D/"
+  # WaitForPort waits 10 seconds, a 68000 needs longer
   cat > "$D/Programs/Netzwerk" <<'SEQ'
 C:Assign EXISTS ENV: >NIL:
 If WARN
@@ -120,6 +121,15 @@ CD SYS:System/Network/AROSTCP
 C:Run >NIL: C/AROSTCP
 CD SYS:Programs
 C:WaitForPort AROSTCP
+If WARN
+  C:WaitForPort AROSTCP
+EndIf
+If WARN
+  C:WaitForPort AROSTCP
+EndIf
+If WARN
+  C:WaitForPort AROSTCP
+EndIf
 If WARN
   Echo "Der Netzwerkstack startet nicht."
 Else
