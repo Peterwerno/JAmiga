@@ -1,4 +1,4 @@
-/* Uebersetzen: ECJ Hallo.java    Starten: SYS:java Hallo */
+/* Uebersetzen: SYS:javac Hallo.java    Starten: SYS:java Hallo */
 public class Hallo {
     public static void main(String[] args) {
         int summe = 0;

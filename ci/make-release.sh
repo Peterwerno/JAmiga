@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds the release archive for real Amigas: JAmiga-<version>-68k.lha with
-# one drawer (VM, libraries, classes.zip, swing.zip, examples, guide, test run).
-# Expects src/java, build/libs, build/Farben (ci/build.sh), classes.zip (ci/classpath.sh
-# with WITH_AWT=1) and examples/jars/examples.jar (ci/examples.sh).
+# one drawer (VM, compiler, libraries, classes.zip, swing.zip, examples, guide, test run).
+# Expects src/java, build/libs, build/Farben, build/javac (ci/build.sh), classes.zip
+# (ci/classpath.sh with WITH_AWT=1), ecj.jar (ci/ecj.sh) and examples/jars/examples.jar (ci/examples.sh).
 # Usage: ci/make-release.sh <out-dir> <classpath-0.12.tar.gz>
 # Needs jlha (Debian/Ubuntu: jlha-utils) and python3.
 set -eu
@@ -21,9 +21,9 @@ import sys, zipfile
 if 'java/awt/Frame.class' not in zipfile.ZipFile(sys.argv[1]).namelist():
     sys.exit("classes.zip has no AWT: build it with WITH_AWT=1")
 PY
-cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/swing.zip" "$D/"
+cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/build/javac" "$ROOT/ecj.jar" "$D/"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
-cp "$ROOT/examples/jars/examples.jar" "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$D/Programs/"
+cp "$ROOT/examples/jars/examples.jar" "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$D/Programs/"
 # Runs a program on a screen with more colours (tools/Farben.c)
 cp "$ROOT/build/Farben" "$D/Programs/"
 mkdir "$D/Programs/Galerie"
@@ -43,6 +43,7 @@ for f in LIESMICH README; do
     iconv -f UTF-8 -t ISO-8859-1 > "$D/$f"
 done
 cp "$ROOT/LICENSE" "$D/Licenses/JAmiga-LGPL"
+cp "$ROOT/release/CPL-1.0.txt" "$D/Licenses/ECJ-CPL"
 tar xzf "$CPTAR" -C "$WORK" --wildcards '*/COPYING' '*/LICENSE'
 cat "$WORK"/classpath*/LICENSE > "$D/Licenses/Classpath-LICENSE"
 cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"

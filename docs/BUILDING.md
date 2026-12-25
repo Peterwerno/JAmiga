@@ -62,6 +62,14 @@ vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs \
   --set-var JAMIGALIBPATH=jam:build/libs/ -- src/java HelloWorld
 ```
 
+**The `javac` command:** `tools/javac.c` translates the options of Sun's
+`javac` and starts the Eclipse compiler ECJ 2.1 with `java`. `ci/ecj.sh`
+builds `ecj.jar`: ECJ without its IDE parts plus the start class in
+`tools/ecj`, which takes the library classes from the running VM instead of
+reading `classes.zip` and `swing.zip` again (`JAMIGA.PKG` in `classes.zip`
+lists the packages). `java`, `javac`, `ecj.jar`, `classes.zip` and `swing.zip`
+belong in one drawer. Test: `ci/javac-test.sh`.
+
 ## 3. Real tests with GUI and AWT: an emulator
 
 **Ready-made hard disk:** `ci/make-hdf.sh jamiga.hdf /tmp/aros-files` builds a

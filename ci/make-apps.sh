@@ -25,10 +25,9 @@ mkdir -p "$D/Licenses" "$WORK/src" "$WORK/pkg"
 9bf1fea6c1763447ee7ea08385b3ebeb8fc2a0dbc4f468aefc8311a6d880e2f9  jtidy.jar
 577db35611681577e2cdd863ac94af666cf97e7a962240163244fc304f9a7eec  hsol.jar
 a27c001763a0ed1faa918ba0b0fce97a80489463541967f12d71ee3b8656c119  jeppers.jar
-f3fdfd2f0afba808ca726c29e3c23056a2d2189f9d3a9a0f2a696fde71bef1c8  ecj21.jar
 SUMS
-for j in jiu luaj jscheme jtidy hsol jeppers ecj21; do cp "$APPS/$j.jar" "$D/"; done
-cp "$ROOT"/examples/apps/hallo.* "$ROOT/examples/apps/Hallo.java" "$D/"
+for j in jiu luaj jscheme jtidy hsol jeppers; do cp "$APPS/$j.jar" "$D/"; done
+cp "$ROOT"/examples/apps/hallo.* "$D/"
 
 # directory below $WORK, file, path at SourceForge, sha256
 fetch() {
@@ -68,7 +67,6 @@ unzip -p "$WORK/pkg/jscheme.zip" jscheme-7.2/licenses/JScheme.txt > "$L/JScheme-
 unzip -p "$WORK/pkg/jscheme.zip" jscheme-7.2/licenses/ApacheSoftwareLicense.txt > "$L/JScheme-Apache"
 unzip -p "$WORK/pkg/jtidy.zip" '*LICENSE.txt' > "$L/JTidy-LICENSE"
 cp "$ROOT/release/apps/LuaJ-MIT.txt" "$L/LuaJ-MIT"
-cp "$ROOT/release/apps/CPL-1.0.txt" "$L/ECJ-CPL"
 for f in "$L"/*; do
   [ -s "$f" ] || { echo "empty: $f" >&2; exit 1; }
   # Line ends of DOS and of the old Mac
@@ -94,8 +92,6 @@ Jeppers -cp jeppers.jar grid.designer.SpreadsheetDesigner
 LuaJ -cp luaj.jar lua|hallo.lua
 JScheme -cp jscheme.jar jscheme.REPL|hallo.scm
 Hecl -cp hecl.jar Hecl|hallo.hcl
-ECJ -cp ecj21.jar org.eclipse.jdt.internal.compiler.batch.Main -bootclasspath /classes.zip -classpath .|Hallo.java
-ECJSwing -cp ecj21.jar org.eclipse.jdt.internal.compiler.batch.Main -bootclasspath /classes.zip,/swing.zip -classpath .
 JTidy -cp jtidy.jar org.w3c.tidy.Tidy|hallo.html
 LIST
 for f in LIESMICH README; do

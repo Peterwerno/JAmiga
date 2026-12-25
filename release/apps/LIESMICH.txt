@@ -1,7 +1,7 @@
 JAmiga @VERSION@ - fertige Java-Programme
 ===================================
 
-Diese acht Programme stammen nicht von JAmiga, sondern von anderen
+Diese sieben Programme stammen nicht von JAmiga, sondern von anderen
 Autoren. Sie wurden für PCs geschrieben und laufen auf dem Amiga ohne
 Änderung an ihrem Programmcode.
 
@@ -34,27 +34,12 @@ Mit Fenster (6 MB freier Speicher und etwas Geduld):
 
 In der Shell:
 
-  ECJ           Java-Compiler von Eclipse, siehe unten
   LuaJ          Skriptsprache Lua. Ohne Angabe läuft hallo.lua,
                 Execute LuaJ -i  nimmt eigene Zeilen entgegen
   JScheme       Skriptsprache Scheme. Führt hallo.scm aus und wartet dann
                 auf eigene Ausdrücke, (exit) beendet das Programm
   Hecl          kleine Skriptsprache, ähnlich wie Tcl. Führt hallo.hcl aus
   JTidy         repariert HTML-Dateien. Zeigt, was es aus hallo.html macht
-
-
-Java-Programme auf dem Amiga übersetzen
----------------------------------------
-ECJ übersetzt Programme bis Java 1.4, ein PC ist dafür nicht mehr nötig:
-
-  CD Work:JAmiga/Apps
-  Execute ECJ Hallo.java
-  /java Hallo
-
-Lege eigene Quelltexte am einfachsten auch in die Schublade Apps. Für
-Programme mit Swing gibt es ECJSwing, das dauert etwas länger. Ein kleines
-Programm braucht auf einem A1200 mit 14 MHz etwa 80 Sekunden (im Emulator
-gemessen), der Compiler braucht etwa 4 MB freien Speicher.
 
 
 Woher die Programme kommen, Lizenzen
@@ -67,7 +52,6 @@ Woher die Programme kommen, Lizenzen
   JScheme 7.2      sourceforge.net/projects/jscheme      zlib/libpng, Apache
   Hecl (5.1.2006)  sourceforge.net/projects/hecl         Apache 2.0
   JTidy r938       sourceforge.net/projects/jtidy        eigene Lizenz
-  ECJ 2.1          eclipse.org (JDT Core 2.1.0)          CPL 1.0
 
 Die Lizenztexte liegen in der Schublade Apps/Licenses. Bei Jeppers
 sind mehrere JAR-Dateien zu einer zusammengefasst, die anderen JARs sind
@@ -76,9 +60,6 @@ die unveränderten Originale.
 Die Quelltexte von JIU, HSolitaire und Jeppers liegen in der Datei
 @SOURCES@ bei derselben Release auf GitHub:
   https://github.com/Peterwerno/JAmiga/releases
-Den Quelltext von ECJ 2.1 gibt es beim Eclipse-Projekt, in der Datei
-eclipse-sourceBuild-srcIncluded-2.1.zip:
-  https://archive.eclipse.org/eclipse/downloads/drops/R-2.1-200303272130/
 
 Für alle Programme gilt: ohne Gewähr. Fehler, die nur auf dem Amiga
 auftreten, bitte an JAmiga melden und nicht an die Autoren.
