@@ -1907,10 +1907,17 @@ patch('javax/swing/plaf/basic/BasicComboPopup.java', [
 """),
 ])
 
-# Something put on a layer of a visible window (popup, menu, tooltip) is laid out without a validate() of the window
-patch('javax/swing/JLayeredPane.java', [
-    ('    super.addImpl(comp, layerConstraint, newIdx);\n', '    super.addImpl(comp, layerConstraint, newIdx);\n    if (getPeer() != null && comp.getPeer() == null)\n      comp.addNotify();\n'),
-])
+# Something put into a visible window (popup, menu, tooltip, the editor of a
+# table) is not always followed by a validate() of the window, only of itself.
+# Without a peer it is not showing: not painted, and it cannot get the focus.
+end_of('javax/swing/JComponent.java', """
+  protected void addImpl(Component comp, Object constraints, int index)
+  {
+    super.addImpl(comp, constraints, index);
+    if (getPeer() != null && comp.getPeer() == null)
+      comp.addNotify();
+  }
+""")
 
 # The user widens a column of a table: the others gave more than they have
 # and were pushed out of the table; one mode took the wrong column
@@ -2104,6 +2111,126 @@ patch('javax/swing/ScrollPaneLayout.java', [
       (hsb != null)
 """),
 ])
+
+# A key without a key code (+ - = and the umlauts; IntuiWindowPeer): pressing
+# and releasing it gives a stroke without a character that counts as typed.
+# Such a stroke must not run the default action, which inserts the character
+# of the event: it came three times.
+patch('javax/swing/text/JTextComponent.java', [
+    ("          if (mapped == null && ks.getKeyEventType() == KeyEvent.KEY_TYPED)\n",
+     "          if (mapped == null && ks.getKeyEventType() == KeyEvent.KEY_TYPED\n"
+     "              && ks.getKeyChar() != KeyEvent.CHAR_UNDEFINED)\n"),
+])
+# A repaint can come before the window is open; opening it paints everything
+patch('javax/swing/JComponent.java', [
+    ("""    Graphics g = getGraphics();
+    Graphics g2 = getComponentGraphics(g);
+""", """    Graphics g = getGraphics();
+    if (g == null)
+      return;
+    Graphics g2 = getComponentGraphics(g);
+"""),
+])
+# After updateUI() the old UI still listened to the text and threw a
+# NullPointerException at each change
+patch('javax/swing/plaf/basic/BasicTextUI.java', [
+    ("""    uninstallKeyboardActions();
+
+    textComponent = null;
+""", """    uninstallKeyboardActions();
+
+    textComponent.removePropertyChangeListener(updateHandler);
+    Document doc = textComponent.getDocument();
+    if (doc != null)
+      doc.removeDocumentListener(documentHandler);
+
+    textComponent = null;
+"""),
+])
+
+# A window with pack() can be larger than the screen (most programs were
+# written for much larger ones), and Intuition limits it: what is at the
+# bottom could not be reached. If the content cannot be made that small, it
+# goes into a scroll pane; getContentPane() still returns the content.
+patch('javax/swing/JRootPane.java', [
+    ('import java.awt.Rectangle;\n', 'import java.awt.Rectangle;\nimport java.awt.Window;\n'),
+    ("      getContentPane().setBounds(contentPaneBounds);\n",
+     "      (scroller != null ? scroller : getContentPane()).setBounds(contentPaneBounds);\n"),
+    ("        if (contentPane != null && contentPane.getParent() == layeredPane)\n",
+     "        setScrolling(false);\n        if (contentPane != null && contentPane.getParent() == layeredPane)\n"),
+    ("    if (layeredPane != null)\n      remove(layeredPane);\n",
+     "    setScrolling(false);\n    if (layeredPane != null)\n      remove(layeredPane);\n"),
+])
+end_of('javax/swing/JRootPane.java', """
+  /** Around the content pane when that is too large for the screen, or null */
+  private JScrollPane scroller;
+
+  private void setScrolling(boolean on)
+  {
+    if (on == (scroller != null))
+      return;
+    if (on)
+      {
+        layeredPane.remove(contentPane);
+        scroller = new JScrollPane(contentPane);
+        scroller.setBorder(null);
+        scroller.getVerticalScrollBar().setUnitIncrement(16);
+        scroller.getHorizontalScrollBar().setUnitIncrement(16);
+        Dimension screen = getToolkit().getScreenSize();
+        scroller.getVerticalScrollBar().setBlockIncrement(screen.height / 2);
+        scroller.getHorizontalScrollBar().setBlockIncrement(screen.width / 2);
+        layeredPane.add(scroller, JLayeredPane.FRAME_CONTENT_LAYER);
+      }
+    else
+      {
+        JScrollPane s = scroller;
+        scroller = null;
+        layeredPane.remove(s);
+        s.setViewportView(null);
+        layeredPane.add(contentPane, JLayeredPane.FRAME_CONTENT_LAYER);
+      }
+  }
+
+  /** After pack() of the window: makes it fit on the screen */
+  void fitToScreen(Window w)
+  {
+    Dimension size = w.getSize();
+    Dimension screen = w.getToolkit().getScreenSize();
+    boolean high = size.height > screen.height;
+    boolean wide = size.width > screen.width;
+    boolean scroll = false;
+    if (high || wide)
+      {
+        // Lists, tables and texts scroll themselves and can be smaller
+        Dimension pref = getContentPane().getPreferredSize();
+        Dimension min = contentPane.getMinimumSize();
+        scroll = size.height - pref.height + min.height > screen.height
+                 || size.width - pref.width + min.width > screen.width;
+      }
+    else if (scroller == null)
+      return;
+
+    setScrolling(scroll);
+    if (scroll)
+      {
+        if (high)
+          size.width += scroller.getVerticalScrollBar().getPreferredSize().width;
+        if (wide)
+          size.height += scroller.getHorizontalScrollBar().getPreferredSize().height;
+      }
+    w.setSize(Math.min(size.width, screen.width),
+              Math.min(size.height, screen.height));
+    w.validate();
+  }
+""")
+for f in ('JFrame', 'JDialog'):
+    end_of('javax/swing/' + f + '.java', """
+  public void pack()
+  {
+    super.pack();
+    getRootPane().fitToScreen(this);
+  }
+""")
 
 # ---------------------------------------------------------------- speed
 #

@@ -33,6 +33,7 @@ BreakRun >>DH0:out/break.txt hookmain DH0:out/ready DH0:out/break-hookmain.txt 1
 BreakRun >>DH0:out/break.txt hookloop DH0:out/ready DH0:out/break-hookloop.txt 2 java -cp DH0:test/ BreakTest hookloop DH0:out/ready
 BreakRun >>DH0:out/break.txt frame 10 DH0:out/break-frame.txt 1 java TestFrame
 java >DH0:out/image.txt -cp DH0:test/ ImageTest DH0:bilder/
+java >DH0:out/keys.txt -cp DH0:test/ KeyTest
 java >DH0:out/frame.txt TestFrame
 C:Avail >DH0:out/avail.txt
 C:Status FULL >DH0:out/status.txt
