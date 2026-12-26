@@ -115,12 +115,32 @@ public class KeyTest {
         frame.dispose();
     }
 
+    /** A command goes to the item, and to its menu only if the item has no listener */
+    static void menus() {
+        final StringBuffer got = new StringBuffer();
+        ActionListener l = new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                got.append(((MenuItem)e.getSource()).getLabel()).append(':').append(e.getActionCommand()).append(' ');
+            }
+        };
+        Menu menu = new Menu("File");
+        MenuItem open = new MenuItem("Open"), close = new MenuItem("Close");
+        menu.add(open);
+        menu.add(close);
+        menu.addActionListener(l);
+        open.addActionListener(l);
+        open.dispatchEvent(new ActionEvent(open, ActionEvent.ACTION_PERFORMED, "Open"));
+        close.dispatchEvent(new ActionEvent(close, ActionEvent.ACTION_PERFORMED, "Close"));
+        check("each menu command once: " + got, got.toString().equals("Open:Open File:Close "));
+    }
+
     public static void main(String[] args) throws Exception {
         SwingUtilities.invokeAndWait(new Runnable() {
             public void run() {
                 try {
                     KeyTest.run();
                     windows();
+                    menus();
                 }
                 catch(RuntimeException e) {
                     e.printStackTrace();
