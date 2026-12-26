@@ -3,6 +3,7 @@ gui-out/
 out/
 classes.zip
 swing.zip
+extra.zip
 *.hdf
 *.o
 build/

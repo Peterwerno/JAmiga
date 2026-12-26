@@ -4,7 +4,7 @@
  * The compiler itself is ECJ, the Eclipse compiler for Java, a Java program
  * in ecj.jar. This command takes the options that Sun's javac has, translates
  * them for ECJ and starts it with the java command. java, classes.zip,
- * swing.zip and ecj.jar have to be in the same drawer as javac.
+ * swing.zip, extra.zip and ecj.jar have to be in the same drawer as javac.
  *
  * Usage: javac [options] <files>, e.g. javac Hallo.java
  *
@@ -154,7 +154,7 @@ static void Usage(void) {
            "                            JAR and ZIP files, divided by \",\" (default: the\n"
            "                            CLASSPATH variable, else the current drawer)\n"
            "  -sourcepath <path>        where to find more sources\n"
-           "  -bootclasspath <path>     instead of classes.zip and swing.zip\n"
+           "  -bootclasspath <path>     instead of classes.zip, swing.zip, extra.zip\n"
            "  -source <release>         1.3 or 1.4 (default)\n"
            "  -target <release>         class files for Java 1.1 to 1.4 (default)\n"
            "  -g, -g:none, -g:{lines,vars,source}\n"
@@ -376,7 +376,7 @@ int main(int argc, char *argv[]) {
         AddArg(&line, "-bootclasspath");
         AddArg(&line, bootPath.s);
     }
-    else AddArg(&line, dir);        /* classes.zip and swing.zip of this drawer */
+    else AddArg(&line, dir);        /* classes.zip and the others of this drawer */
     AddArg(&line, "-classpath");
     AddArg(&line, classPath.s);
     AddChar(&line, ' ');

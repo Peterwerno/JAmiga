@@ -49,10 +49,11 @@ For vamos: `pip3 install amitools greenlet machine68k`, then
 with `ci/classpath.sh classpath-0.12.tar.gz` (needs JDK 8, tarball from
 <https://ftp.gnu.org/gnu/classpath/>). It writes the classes to
 `classpath-build/` and, as one uncompressed ZIP, to `classes.zip` (Swing to
-`swing.zip`, see below). The VM's
+`swing.zip`, XML and other packages that few programs need to `extra.zip`, see
+below). The VM's
 default classpath is `classes.zip,classpath/` (relative to the current
-directory, or set the `CLASSPATH` variable); `swing.zip` next to
-`classes.zip` is opened when a program uses Swing. Use `classes.zip` on a real
+directory, or set the `CLASSPATH` variable); `swing.zip` and
+`extra.zip` next to `classes.zip` are opened when a program uses what is in them. Use `classes.zip` on a real
 Amiga: the classic FFS allows only 30 characters per file name, and about
 230 class files have longer names. JARs can be
 compressed as usual; `classes.zip` is not, because that loads faster. Then run:
@@ -66,15 +67,15 @@ vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs \
 `javac` and starts the Eclipse compiler ECJ 2.1 with `java`. `ci/ecj.sh`
 builds `ecj.jar`: ECJ without its IDE parts plus the start class in
 `tools/ecj`, which takes the library classes from the running VM instead of
-reading `classes.zip` and `swing.zip` again (`JAMIGA.PKG` in `classes.zip`
-lists the packages). `java`, `javac`, `ecj.jar`, `classes.zip` and `swing.zip`
-belong in one drawer. Test: `ci/javac-test.sh`.
+reading `classes.zip`, `swing.zip` and `extra.zip` again (`JAMIGA.PKG` in `classes.zip`
+lists the packages). `java`, `javac`, `ecj.jar`, `classes.zip`, `swing.zip` and
+`extra.zip` belong in one drawer. Test: `ci/javac-test.sh`.
 
 ## 3. Real tests with GUI and AWT: an emulator
 
 **Ready-made hard disk:** `ci/make-hdf.sh jamiga.hdf /tmp/aros-files` builds a
 bootable FFS hard disk image (no RDB) with the VM, its libraries,
-`classes.zip`, `swing.zip` and the AROS disk libraries from `ci/fetch-aros-libs.sh`
+`classes.zip`, `swing.zip`, `extra.zip` and the AROS disk libraries from `ci/fetch-aros-libs.sh`
 (needs `pip3 install amitools`). Boot it with the free AROS kickstart
 (`aros-rom.bin` plus extension ROM `aros-ext.bin`), e.g. in vAmiga: ROMs under
 Virtual Machine > Roms, the image as hard drive under Peripherals, at least
@@ -99,7 +100,7 @@ For Intuition, AWT and anything multithreaded you need a real AmigaOS:
   hard drive folder (`hard_drive_1 = /path/to/JAmiga/build`); it shows up
   as a volume in Workbench.
 - **Install:** unpack the release archive (see below), no variables needed:
-  `java` finds `classes.zip`, `swing.zip` and the drawer `Libs` next to itself and gets
+  `java` finds `classes.zip`, `swing.zip`, `extra.zip` and the drawer `Libs` next to itself and gets
   a 64 KB stack on its own. (`build/Install` is from 0.0.5 and expects
   the old layout.)
 - JAmiga needs **GNU Classpath 0.12** compiled to `.class` files, see
@@ -152,8 +153,8 @@ hosts.
 ## 4. Release archive for real Amigas
 
 `ci/make-release.sh <out-dir> classpath-0.12.tar.gz` packs
-`JAmiga-<version>-68k.lha` from `src/java`, `build/libs`, `classes.zip`, `swing.zip`
-(built with `WITH_AWT=1`) and `examples/jars/examples.jar`. The version
+`JAmiga-<version>-68k.lha` from `src/java`, `build/libs`, `classes.zip`, `swing.zip`,
+`extra.zip` (built with `WITH_AWT=1`) and `examples/jars/examples.jar`. The version
 comes from `config.h`; the guides (German and English) and the test run
 script `Testlauf` are in `release/`. Testers run `Execute Testlauf` and
 send back `Testbericht.txt`. `jlha` writes level 2 headers, which
@@ -168,7 +169,7 @@ from the same script, the sources of the GPL and LGPL programs.
 Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 (4 MB with AWT). The GitHub release should also carry
 `classpath-0.12.tar.gz` and `classpath-0.92.tar.gz`, the sources of most
-of `classes.zip` and `swing.zip`.
+of `classes.zip`, `swing.zip` and `extra.zip`.
 
 ## Known state (December 2026)
 
@@ -337,6 +338,30 @@ of `classes.zip` and `swing.zip`.
   `JFrame` and `JDialog`: when `pack()` makes the window larger than the
   screen and the content cannot shrink, `JRootPane` puts it into a scroll
   pane. A window with a size set by the program is only limited to the screen.
+- **XML, preferences and other packages** (`ci/extra.py`, `extra.zip`): the VM
+  opens `extra.zip` only for names that begin as listed in `src/jnienv.c`
+  (`extraNames`), so programs without these packages start as fast as before
+  and need no memory for it. In it:
+  - *XML* (`javax.xml`, `org.xml.sax`, `org.w3c.dom`): the parser AElfred2 and
+    the DOM of GNU Classpath 0.92, with corrections. `de.jamiga.xml` builds the
+    tree and writes it. XPath 1.0 (`de.jamiga.xpath`) and XSLT 1.0
+    (`de.jamiga.xslt`, with `exsl:node-set`) are JAmiga's own. DTDs are used
+    for entities and default values; validation, schemas and `javax.xml.stream`
+    are missing. `javax.xml.xpath` is there although it came with Java 5.
+  - *`java.util.prefs`* (`de.jamiga.prefs`): each tree is one text file in
+    `SYS:Prefs/JAmiga` (`user.home`), written by `flush()` and at the end of
+    the program.
+  - *`java.beans`* with `XMLEncoder` and `XMLDecoder`, *`java.sql`* and
+    `javax.sql` (the interfaces; a program brings its driver),
+    *`java.util.logging`* with all handlers, `java.text.Collator` (a dictionary
+    order for all languages with Latin letters) and `java.nio.charset`.
+
+  Tests with the same output as the JDK: `ci/XmlTest.java`,
+  `ci/PrefsTest.java`, `ci/ExtraTest.java`. `XmlTest time <file>` measures.
+  Tried with JDOM 1.0, log4j 1.2.8 and the database HSQLDB 1.7.3 (which also
+  showed what was wrong with the calendar of 0.12, now that of 0.92, and with
+  `RandomAccessFile` on new files).
+  Not included: RMI, CORBA, `javax.naming`, `javax.print`, `javax.sound`.
 - **Clipboard** (`IntuiClipboard`, `Clip`): text goes to unit 0 of
   clipboard.device as IFF FTXT, everything else stays inside of the
   program. Text fields know right Amiga or Ctrl with X, C, V and A.

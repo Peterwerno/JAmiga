@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the release archive for real Amigas: JAmiga-<version>-68k.lha with
-# one drawer (VM, compiler, libraries, classes.zip, swing.zip, examples, guide, test run).
+# one drawer (VM, compiler, libraries, classes.zip, swing.zip, extra.zip, examples, guide, test run).
 # Expects src/java, build/libs, build/Farben, build/javac (ci/build.sh), classes.zip
 # (ci/classpath.sh with WITH_AWT=1), ecj.jar (ci/ecj.sh) and examples/jars/examples.jar (ci/examples.sh).
 # Usage: ci/make-release.sh <out-dir> <classpath-0.12.tar.gz>
@@ -21,19 +21,20 @@ import sys, zipfile
 if 'java/awt/Frame.class' not in zipfile.ZipFile(sys.argv[1]).namelist():
     sys.exit("classes.zip has no AWT: build it with WITH_AWT=1")
 PY
-cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/build/javac" "$ROOT/ecj.jar" "$D/"
+cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$ROOT/build/javac" "$ROOT/ecj.jar" "$D/"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
-cp "$ROOT/examples/jars/examples.jar" "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$D/Programs/"
+cp "$ROOT/examples/jars/examples.jar" "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$ROOT/examples/buecher.xml" "$ROOT"/examples/*.xsl "$D/Programs/"
 # Runs a program on a screen with more colours (tools/Farben.c)
 cp "$ROOT/build/Farben" "$D/Programs/"
 mkdir "$D/Programs/Galerie"
 cp "$ROOT"/examples/bilder/* "$D/Programs/Galerie/"
 # Start scripts, to be run in the drawer Programs ("/" is the parent drawer).
 # What follows the name goes to the program
-for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Adressen Uhr Mandelbrot Schlange Rechner; do
+for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Adressen Uhr Mandelbrot Schlange Rechner Umwandeln; do
   args='{args}'
   [ $p != Zeichenbrett ] || args='{args$Haus.bild}'
   [ $p != Adressen ] || args='{args$freunde.txt}'
+  [ $p != Umwandeln ] || args='{args$buecher.xml liste.xsl}'
   [ $p != Bilder ] || args='{args$Galerie/Landschaft.jpg}'
   printf '.KEY args/F\n.BRA {\n.KET }\n%s\n' "/java -cp examples.jar $p $args" > "$D/Programs/$p"
 done
@@ -44,6 +45,7 @@ for f in LIESMICH README; do
 done
 cp "$ROOT/LICENSE" "$D/Licenses/JAmiga-LGPL"
 cp "$ROOT/release/CPL-1.0.txt" "$D/Licenses/ECJ-CPL"
+cp "$ROOT/release/W3C-SAX.txt" "$D/Licenses/W3C-SAX"
 tar xzf "$CPTAR" -C "$WORK" --wildcards '*/COPYING' '*/LICENSE'
 cat "$WORK"/classpath*/LICENSE > "$D/Licenses/Classpath-LICENSE"
 cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"
@@ -53,6 +55,6 @@ cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" JAmiga/Testlauf \
   JAmiga/Programs/TicTacToe JAmiga/Programs/MineSweeper JAmiga/Programs/Bedienelemente \
   JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Adressen JAmiga/Programs/Uhr JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange \
-  JAmiga/Programs/Rechner
+  JAmiga/Programs/Rechner JAmiga/Programs/Umwandeln
 rm -rf "${WORK:?}"
 ls -l "$OUT/$ARCHIVE"

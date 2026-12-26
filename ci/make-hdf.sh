@@ -3,7 +3,7 @@
 # such as vAmiga or FS-UAE with the free AROS kickstart (aros-rom.bin and
 # aros-ext.bin, see ci/fetch-aros-libs.sh). C: and the disk libraries come
 # from AROS too.
-# Expects src/java, build/libs and classes.zip, swing.zip (ci/classpath.sh);
+# Expects src/java, build/libs and classes.zip, swing.zip, extra.zip (ci/classpath.sh);
 # with build/javac and ecj.jar (ci/ecj.sh) the image gets the javac command.
 # Usage: [APPS=<dir>] ci/make-hdf.sh <out.hdf> [<aros-files dir with C, Libs, Fonts>]
 # APPS: folder with the JARs of programs from the net (jiu, luaj, jscheme,
@@ -23,7 +23,7 @@ mkdir -p "$D/S" "$D/Libs" "$D/Fonts"
 cp "$ROOT/src/java" "$D/java"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
 cp "$ROOT/classes.zip" "$D/classes.zip"
-[ ! -f "$ROOT/swing.zip" ] || cp "$ROOT/swing.zip" "$D/swing.zip"
+for z in swing extra; do [ ! -f "$ROOT/$z.zip" ] || cp "$ROOT/$z.zip" "$D/"; done
 [ ! -f "$ROOT/ecj.jar" ] || cp "$ROOT/ecj.jar" "$ROOT/build/javac" "$D/"
 # Start scripts in a drawer; each line of the input: name, arguments of java, "|", default
 start_scripts() {
@@ -39,7 +39,7 @@ start_scripts() {
 # Example and test programs (ci/examples.sh), if built
 if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   mkdir -p "$D/Programs"
-  cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$D/Programs/"
+  cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$ROOT/examples/buecher.xml" "$ROOT"/examples/*.xsl "$D/Programs/"
   mkdir -p "$D/Programs/Galerie"
   cp "$ROOT"/examples/bilder/* "$D/Programs/Galerie/"
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/LIESMICH.txt" > "$D/Programs/LIESMICH"
@@ -61,6 +61,7 @@ Mandelbrot -cp $P/examples.jar Mandelbrot
 Schlange -cp $P/examples.jar Schlange
 Rechner -cp $P/examples.jar Rechner
 Woerter -cp $P/examples.jar Woerter|$P/lizenz.txt
+Umwandeln -cp $P/examples.jar Umwandeln|$P/buecher.xml $P/liste.xsl
 Sprachtest -cp $P/examples.jar Sprachtest
 Bibliothek -cp $P/examples.jar Bibliothek
 SyncTest -cp $P/examples.jar SyncTest
@@ -72,6 +73,9 @@ PathTest -cp $P/examples.jar PathTest
 NetTest -cp $P/examples.jar NetTest
 Holen -cp $P/examples.jar Holen|http://127.0.0.1:8080/
 WebServer -cp $P/examples.jar WebServer|SYS:
+XmlTest -cp $P/examples.jar XmlTest
+PrefsTest -cp $P/examples.jar PrefsTest
+ExtraTest -cp $P/examples.jar ExtraTest
 BreakTest -cp $P/examples.jar BreakTest|loop
 JUnitTest -cp $P/examples.jar,$P/junit-3.8.1.jar junit.textui.TestRunner RechnerTest
 BeanShell -cp $P/bsh-1.3.0.jar bsh.Interpreter|$P/hallo.bsh
