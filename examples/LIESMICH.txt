@@ -126,6 +126,8 @@ Programme in der Shell:
   NativeTest    misst, was der Aufruf einer C-Funktion aus Java kostet
                 (letzte Zahl vor der 0: Mikrosekunden je Aufruf);
                 NativeTest check prüft Argumente, Ergebnisse und Fehler
+  InlineTest    prüft kurze Methoden, die der JIT in den Aufrufer einbaut;
+                InlineTest time misst sie
   BreakTest     Endlosschleife, bis man in der Shell Ctrl-C drückt;
                 andere Fälle z. B. BreakTest sleep, BreakTest read
   InitTest      Fehler beim Initialisieren von Klassen;

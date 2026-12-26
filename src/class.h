@@ -262,6 +262,7 @@ struct MethodInfo {
 		unsigned short jitReturnPc;	// pc of a return byte code
 		unsigned short nativeResult;	// native method: NATIVE_RESULT_...
 	};
+	unsigned char jitNeverInline;		// failed attempts to inline it (JIT_INLINE_NEVER: enough)
 };
 
 // Counted with JAMIGAPROF only, see MethodProfile()

@@ -4,7 +4,7 @@
 # ci/make-release.sh) and JAmiga-Apps-<version>-src.zip with the sources
 # of the GPL and LGPL ones. Their packages come from SourceForge.
 # Usage: ci/make-apps.sh <out-dir> <dir with the JARs, see ci/make-hdf.sh>
-# Needs jlha (Debian/Ubuntu: jlha-utils), python3, curl, unzip and zip.
+# Needs a JDK 8, jlha (Debian/Ubuntu: jlha-utils), python3, curl, unzip and zip.
 set -eu
 mkdir -p "$1"
 OUT=$(cd "$1" && pwd)
@@ -26,7 +26,11 @@ mkdir -p "$D/Licenses" "$WORK/src" "$WORK/pkg"
 577db35611681577e2cdd863ac94af666cf97e7a962240163244fc304f9a7eec  hsol.jar
 a27c001763a0ed1faa918ba0b0fce97a80489463541967f12d71ee3b8656c119  jeppers.jar
 SUMS
-for j in jiu luaj jscheme jtidy hsol jeppers; do cp "$APPS/$j.jar" "$D/"; done
+for j in jiu luaj jscheme jtidy hsol; do cp "$APPS/$j.jar" "$D/"; done
+# Jeppers with our corrections; their sources go into the archive of the sources
+"$ROOT/ci/jeppers.sh" "$APPS/jeppers.jar" "$D/jeppers.jar"
+mkdir "$WORK/src/jeppers-jamiga"
+cp "$ROOT"/examples/apps/jeppers/*.java "$ROOT/ci/jeppers.sh" "$WORK/src/jeppers-jamiga/"
 cp "$ROOT"/examples/apps/hallo.* "$D/"
 
 # directory below $WORK, file, path at SourceForge, sha256
@@ -102,7 +106,7 @@ done
 (cd "$WORK" && jlha a level2.lha JAmiga) >/dev/null
 # shellcheck disable=SC2086
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" $SCRIPTS
-(cd "$WORK/src" && zip -q -0 "$WORK/sources.zip" ./*)
+(cd "$WORK/src" && zip -q -r -0 "$WORK/sources.zip" ./*)
 mv -f "$WORK/sources.zip" "$OUT/$SOURCES"
 rm -rf "${WORK:?}"
 ls -l "$OUT/$ARCHIVE" "$OUT/$SOURCES"

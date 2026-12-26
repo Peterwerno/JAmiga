@@ -1,5 +1,5 @@
 /*
- * File:    java-io/java_io_ObjectInputStream.h
+ * File:    java-io/java_io_VMObjectInputStr.h
  * Project: JAmiga
  *
  * Copyright (C) 2003-2004 Peter Werno
@@ -24,18 +24,16 @@
 
 /*
  * This file contains structures and definitions for native methods
- * in the class java.io.ObjectInputStream
+ * in the class java.io.VMObjectInputStream
  */
 
-#ifndef JAMIGA_JAVA_IO_OBJECTINPUTSTREAM_H
-#define JAMIGA_JAVA_IO_OBJECTINPUTSTREAM_H
+#ifndef JAMIGA_JAVA_IO_VMOBJECTINPUTSTREAM_H
+#define JAMIGA_JAVA_IO_VMOBJECTINPUTSTREAM_H
 
 #include "jni.h"
 
-JNIEXPORT jobject JNICALL Java_java_io_ObjectInputStream_currentClassLoader(JNIEnv *env, jclass clazz, jobject loader);
-JNIEXPORT jobject JNICALL Java_java_io_ObjectInputStream_allocateObject(JNIEnv *env, jobject self __attribute__ ((__unused__)), jclass clazz);
-JNIEXPORT void JNICALL Java_java_io_ObjectInputStream_callConstructor(JNIEnv *env, jobject self __attribute__ ((__unused__)), jclass constr_class, jobject obj);
+JNIEXPORT jobject JNICALL Java_java_io_VMObjectInputStream_allocateObject(JNIEnv *env, jclass self, jclass clazz, jclass constrClass);
 
-#endif /* JAMIGA_JAVA_IO_OBJECTINPUTSTREAM_H */
+#endif /* JAMIGA_JAVA_IO_VMOBJECTINPUTSTREAM_H */
 
 

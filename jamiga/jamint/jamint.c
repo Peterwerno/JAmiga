@@ -1044,7 +1044,7 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     {
         "de/jamiga/intuition/BitMap",
         "nativeDecode",
-        "(I[BIZ)I",
+        "(I[BIZ[I)I",
         &Java_de_jamiga_intuition_BitMap_nativeDecode,
         0
     },

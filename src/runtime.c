@@ -280,7 +280,14 @@ struct MethodFrame *CreateNewFrame(JNIEnv *env, struct MethodInfo *methodInfo) {
     // interpreter's overflow check runs after a push).
     int pad = (methodInfo->flags & METHOD_FLAG_NATIVE) ? 10 : 2;
     int slots = methodInfo->maxStack + methodInfo->maxLocals + 2 * pad;
-    int size = sizeof(struct MethodFrame) + slots * 4;
+#ifdef JAMIGA_JIT
+    // Not cleared and not part of the stack: native code keeps values of
+    // inlined methods there
+    int inlined = (methodInfo->flags & METHOD_FLAG_NATIVE) ? 0 : JIT_INLINE_SLOTS;
+#else
+    int inlined = 0;
+#endif
+    int size = sizeof(struct MethodFrame) + (slots + inlined) * 4;
     struct MethodFrame *current = thrd->currentFrame;
     char *top = current ? current->end : thrd->frameFloor;
     HEAPHANDLE h = NULL;

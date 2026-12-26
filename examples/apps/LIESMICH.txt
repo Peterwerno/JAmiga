@@ -25,6 +25,7 @@ Woher sie kommen (die Quelltexte gibt es dort auch):
   JIU           sourceforge.net/projects/jiu         GPL
   HSolitaire    sourceforge.net/projects/hsolitaire  GPL
   Jeppers       sourceforge.net/projects/jeppers     GPL
+                (für JAmiga geändert: speichert auch Formeln)
   LuaJ 2.0.3    sourceforge.net/projects/luaj        MIT
   JScheme       sourceforge.net/projects/jscheme
   Hecl          sourceforge.net/projects/hecl

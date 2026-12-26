@@ -33,15 +33,6 @@
 #include "jni.h"
 
 JNIEXPORT jboolean JNICALL Java_java_io_VMObjectStreamClass_hasClassInitializer(JNIEnv *env, jclass clazz, jclass refCl);
-JNIEXPORT void JNICALL Java_java_io_VMObjectStreamClass_setBooleanNative(JNIEnv *env, jclass clazz, jobject field, jobject obj, jboolean val);
-JNIEXPORT void JNICALL Java_java_io_VMObjectStreamClass_setByteNative(JNIEnv *env, jclass clazz, jobject field, jobject obj, jbyte val);
-JNIEXPORT void JNICALL Java_java_io_VMObjectStreamClass_setCharNative(JNIEnv *env, jclass clazz, jobject field, jobject obj, jchar val);
-JNIEXPORT void JNICALL Java_java_io_VMObjectStreamClass_setShortNative(JNIEnv *env, jclass clazz, jobject field, jobject obj, jshort val);
-JNIEXPORT void JNICALL Java_java_io_VMObjectStreamClass_setIntNative(JNIEnv *env, jclass clazz, jobject field, jobject obj, jint val);
-JNIEXPORT void JNICALL Java_java_io_VMObjectStreamClass_setLongNative(JNIEnv *env, jclass clazz, jobject field, jobject obj, jlong val);
-JNIEXPORT void JNICALL Java_java_io_VMObjectStreamClass_setFloatNative(JNIEnv *env, jclass clazz, jobject field, jobject obj, jfloat val);
-JNIEXPORT void JNICALL Java_java_io_VMObjectStreamClass_setDoubleNative(JNIEnv *env, jclass clazz, jobject field, jobject obj, jdouble val);
-JNIEXPORT void JNICALL Java_java_io_VMObjectStreamClass_setObjectNative(JNIEnv *env, jclass clazz, jobject field, jobject obj, jobject val);
 
 #endif /* JAMIGA_JAVA_IO_VMOBJECTSTREAMCLASS_H */
 

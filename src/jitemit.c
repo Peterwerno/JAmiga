@@ -82,6 +82,7 @@ enum {
 
 
 /* 68k condition codes */
+#define CC_T  0x0
 #define CC_HS 0x4
 #define CC_NE 0x6
 #define CC_EQ 0x7
@@ -119,7 +120,19 @@ struct Val {
 	int v;                     /* V_CONST: value, V_LOCAL: number of the local */
 };
 
-#define MAXVALS   8
+#define MAXVALS   16
+
+/* Inlined methods: memory behind the caller's operand stack (JIT_INLINE_SLOTS
+   longs), first room for operands, then the locals. Local n of the caller
+   has the number n, such a place ILOCAL + its number. */
+#define JIT_FLUSHSLOTS 8
+#define ILOCAL     0x4000
+#define MAXARGS    8
+#define MAXILOCALS 12
+#define MAXILABELS 16
+#define MAXDEPTH   5
+#define MAXINLINE  500         /* bytes of native code for one call */
+#define MAXBODY    600         /* bytes of byte code of a method */
 #define MAXSTUBS  16
 
 /* An exit behind the code that checks for it (null reference, index out of
@@ -133,6 +146,17 @@ struct Stub {
 	struct Val vals[MAXVALS];
 	int npos;
 	int pos[4];                /* the branches to patch */
+
+	/* The call behind an inlined method (see "inlining"), instead of an exit */
+	const struct JitCall *call;
+	struct JitCall callInfo;
+	int nargs;                 /* where its arguments are */
+	struct Val args[MAXARGS];
+	int callOp;
+	int cont;                  /* position of the code after the call */
+	unsigned short bail[JIT_FLUSHSLOTS + 1];
+	int tag[8];                /* what the registers have to hold again there */
+	int atag[2];
 };
 
 struct Fixup {
@@ -163,6 +187,20 @@ struct Emit {
 	int nextAddr;
 	unsigned long nonNull;     /* locals 0-31 known not to be null here */
 	int thisSafe;              /* local 0 is "this" and never stored to */
+	void *ctx;                 /* for target->resolve...: the method the byte code is from */
+
+	/* inlining */
+	struct Inline *inl;        /* the inlined method, NULL: none */
+	int inlErr;                /* cannot be inlined after all */
+	int effect;                /* it has changed a field or an array: no way back */
+	int sp;                    /* a3 in longs, 0 = operand stack without the arguments of the call */
+	int slots;                 /* used for locals, from JIT_FLUSHSLOTS on */
+	unsigned long nonNullIn;   /* like nonNull, bit n = local ILOCAL + n */
+	int guardLocal;            /* the object in this local ... */
+	unsigned long guardClass;  /* ... is known to be of this class */
+	unsigned short bail[JIT_FLUSHSLOTS + 1];  /* branches to the call for each value of sp, see Chain() */
+	int usedSlots;             /* some call was inlined */
+	int frameSize;             /* position of the frame size in the direct entry */
 
 	struct Stub *stubs;
 	int nstubs;
@@ -172,13 +210,31 @@ struct Emit {
 	int codeLength;
 };
 
+/* A method that is being inlined */
+struct ILabel {
+	int pc;
+	int sp;
+	unsigned short chain;
+	unsigned long nonNull, nonNullIn;
+};
+
+struct Inline {
+	struct Val bind[MAXILOCALS];   /* its local variables: V_CONST, or V_LOCAL with the number */
+	struct ILabel labels[MAXILABELS];
+	int nlabels;
+};
+
 static void w16(struct Emit *e, unsigned long v) {
 	if(e->pos + 2 > e->max) {
 		e->err = 1;
 		return;
 	}
+#ifdef __mc68000__
+	*(unsigned short *)(e->buf + e->pos) = (unsigned short)v;
+#else
 	e->buf[e->pos] = (unsigned char)(v >> 8);
 	e->buf[e->pos + 1] = (unsigned char)v;
+#endif
 	e->pos += 2;
 }
 
@@ -201,8 +257,8 @@ static long rd32s(const unsigned char *p) {
 	                   ((unsigned long)p[2] << 8) | (unsigned long)p[3]);
 }
 
-/* Length of the byte code at pc, 0 if invalid */
-static int InsnLength(const unsigned char *code, int codeLength, int pc) {
+/* Length of the byte code at pc, 0 if invalid. Most have a fixed length. */
+static int LongInsnLength(const unsigned char *code, int codeLength, int pc) {
 	int op = code[pc];
 	int pad, len;
 
@@ -225,11 +281,15 @@ static int InsnLength(const unsigned char *code, int codeLength, int pc) {
 		if(pc + 1 >= codeLength) return 0;
 		len = (code[pc + 1] == OP_IINC) ? 6 : 4;
 	}
-	else
-		len = opLength[op];
+	else return 0;
 
-	if(len == 0 || pc + len > codeLength) return 0;
-	return len;
+	return pc + len <= codeLength ? len : 0;
+}
+
+static inline int InsnLength(const unsigned char *code, int codeLength, int pc) {
+	int len = opLength[code[pc]];
+	if(!len) return LongInsnLength(code, codeLength, pc);
+	return pc + len <= codeLength ? len : 0;
 }
 
 
@@ -238,6 +298,7 @@ static int InsnLength(const unsigned char *code, int codeLength, int pc) {
 /* Effective addresses of the operand sources */
 #define EA_LOCAL0  0x12        /* (a2) */
 #define EA_LOCAL   0x2A        /* d16(a2) */
+#define EA_ILOCAL  0x2B        /* d16(a3): inlined methods */
 #define EA_POP     0x23        /* -(a3) */
 #define EA_IMM     0x3C
 #define EA_ABS     0x39
@@ -280,6 +341,7 @@ static void ForgetRegs(struct Emit *e) {
 	int i;
 	for(i = 0; i < 8; i++) e->tag[i] = -1;
 	e->atag[0] = e->atag[1] = -1;
+	e->guardLocal = -1;
 }
 
 static struct Val MkConst(long v) {
@@ -315,6 +377,45 @@ static struct Val Simplify(struct Emit *e, struct Val v) {
 	return v;
 }
 
+#define INLINED(n) ((n) >= ILOCAL)
+
+static unsigned int LocalEA(int n) {
+	return n == 0 ? EA_LOCAL0 : INLINED(n) ? EA_ILOCAL : EA_LOCAL;
+}
+
+/* The displacement that follows */
+static void LocalDisp(struct Emit *e, int n) {
+	if(INLINED(n)) w16(e, ((n - ILOCAL - e->sp) * 4) & 0xFFFF);
+	else if(n) w16(e, n * 4);
+}
+
+/* move.l Dr,<local n> */
+static void RegToLocal(struct Emit *e, int r, int n) {
+	w16(e, (n == 0 ? 0x2480 : INLINED(n) ? 0x2740 : 0x2540) | r);
+	LocalDisp(e, n);
+}
+
+/* Local variable n of the byte code that is being translated */
+static struct Val LocalVal(struct Emit *e, int n) {
+	return e->inl ? e->inl->bind[n] : MkLocal(n);
+}
+
+static int LocalNum(struct Emit *e, int n) {
+	return e->inl ? e->inl->bind[n].v : n;
+}
+
+static int KnownNonNull(struct Emit *e, int n) {
+	if(n < 0) return 0;
+	if(n == 0 && e->thisSafe) return 1;
+	if(INLINED(n)) return (e->nonNullIn >> (n - ILOCAL)) & 1;
+	return n < 32 && ((e->nonNull >> n) & 1);
+}
+
+static void SetNonNull(struct Emit *e, int n) {
+	if(INLINED(n)) e->nonNullIn |= 1UL << (n - ILOCAL);
+	else if(n >= 0 && n < 32) e->nonNull |= 1UL << n;
+}
+
 /* opcode with a 32 bit source operand (move.l, add.l, cmp.l ... <v>,Dn) */
 static void OpVal(struct Emit *e, unsigned int opcode, struct Val v) {
 	switch(v.t) {
@@ -326,12 +427,8 @@ static void OpVal(struct Emit *e, unsigned int opcode, struct Val v) {
 			w32(e, (unsigned long)(long)v.v);
 			break;
 		default:
-			if(v.v == 0)
-				w16(e, opcode | EA_LOCAL0);
-			else {
-				w16(e, opcode | EA_LOCAL);
-				w16(e, v.v * 4);
-			}
+			w16(e, opcode | LocalEA(v.v));
+			LocalDisp(e, v.v);
 			break;
 	}
 }
@@ -354,13 +451,25 @@ static void PushMem(struct Emit *e, struct Val v) {
 		w16(e, 0x429B);                /* clr.l (a3)+ */
 	else
 		OpVal(e, 0x26C0, v);           /* move.l <v>,(a3)+ */
+	if(++e->sp > JIT_FLUSHSLOTS) e->inlErr = 1;
 }
 
-/* Writes all operands to memory. Leaves the registers alone. */
-static void Flush(struct Emit *e) {
+/* subq.l #4,a3 */
+static void DropMem(struct Emit *e) {
+	w16(e, 0x598B);
+	e->sp--;
+}
+
+/* Writes the lowest n operands to memory. Leaves the registers alone. */
+static void FlushLow(struct Emit *e, int n) {
 	int i;
-	for(i = 0; i < e->nvals; i++) PushMem(e, e->vals[i]);
-	e->nvals = 0;
+	for(i = 0; i < n; i++) PushMem(e, e->vals[i]);
+	for(; i < e->nvals; i++) e->vals[i - n] = e->vals[i];
+	e->nvals -= n;
+}
+
+static void Flush(struct Emit *e) {
+	FlushLow(e, e->nvals);
 }
 
 static void Push(struct Emit *e, struct Val v) {
@@ -388,6 +497,7 @@ static struct Val Pop(struct Emit *e) {
 	v = MkReg(AllocReg(e));
 	w16(e, MOVE_L(v.r) | EA_POP);      /* move.l -(a3),Dr */
 	e->pops++;
+	e->sp--;
 	return v;
 }
 
@@ -430,17 +540,38 @@ static int ToOwnReg(struct Emit *e, struct Val v) {
 	return r;
 }
 
+/* The most operands a byte code may want in registers */
+static int Operands(int op) {
+	switch(op) {
+		case OP_LADD: case OP_LSUB: case OP_LMUL: case OP_LAND: case OP_LOR: case OP_LXOR:
+		case OP_LCMP: case OP_LASTORE: case OP_DASTORE:
+			return 4;
+		case OP_PUTFIELD: case OP_IASTORE: case OP_FASTORE: case OP_AASTORE: case OP_BASTORE:
+		case OP_CASTORE: case OP_SASTORE: case OP_LSHL: case OP_LSHR: case OP_LUSHR:
+			return 3;
+		default:
+			return 2;
+	}
+}
+
 /* Start of a byte code: makes sure it finds enough registers. The longest
-   templates need three besides their operands. */
-static void BeginOp(struct Emit *e) {
+   templates need three besides their operands, lmul four. */
+static void BeginOp(struct Emit *e, int op) {
 	unsigned int m;
-	int n = 0;
+	int n, i, operands, limit = (op == OP_LMUL ? 4 : 5);
 	e->busy = e->shared = 0;
 	e->abusy = 0;
 	e->pops = 0;
-	if(e->nvals == 0) return;
-	for(m = UsedRegs(e); m; m &= m - 1) n++;
-	if(n > 4 || e->nvals > 5) Flush(e);
+	if(e->nvals > MAXVALS - 4) FlushLow(e, e->nvals - (MAXVALS - 4));
+	if(e->nvals <= limit) return;
+	operands = Operands(op);
+	while(e->nvals > limit) {
+		for(n = 0, m = UsedRegs(e); m; m &= m - 1) n++;
+		for(i = e->nvals - 1; i >= 0 && i >= e->nvals - operands; i--)
+			if(e->vals[i].t != V_REG) n++;
+		if(n <= limit) break;
+		FlushLow(e, 1);
+	}
 }
 
 /* ------------------------------------------------- exits behind the code */
@@ -463,11 +594,76 @@ static void EmitExit(struct Emit *e, int pc) {
 	w16(e, (-e->pos) & 0xFFFF);
 }
 
+static void Patch16(struct Emit *e, int pos, int v) {
+	e->buf[pos] = (unsigned char)(v >> 8);
+	e->buf[pos + 1] = (unsigned char)v;
+}
+
+/* Branches whose target is not known yet: the displacement of each holds
+   the position of the one before, *chain that of the last (0 = none) */
+static void Chain(struct Emit *e, int cc, unsigned short *chain) {
+	w16(e, 0x6000 | (cc << 8));        /* bcc.w */
+	w16(e, *chain);
+	*chain = (unsigned short)(e->pos - 2);
+}
+
+/* Their target is here */
+static void PatchChain(struct Emit *e, unsigned short *chain) {
+	int pos = *chain, next;
+	while(pos && !e->err) {
+		next = rd16u(e->buf + pos);
+		Patch16(e, pos, e->pos - pos);
+		pos = next;
+	}
+	*chain = 0;
+}
+
+/* The call through the VM's stub; the arguments are in memory */
+static void EmitCall(struct Emit *e, int op, const struct JitCall *c, int pc) {
+	w16(e, 0x227C); w32(e, c->ref);                          /* movea.l #ref,a1 */
+	LoadPc(e, pc);
+	if(op != OP_INVOKESTATIC) {
+		w16(e, 0x222B); w16(e, (-4 * (c->args + 1)) & 0xFFFF);   /* move.l obj(a3),d1 */
+	}
+	w16(e, 0x4EB9); w32(e, e->t->callStub[op - OP_INVOKEVIRTUAL]);   /* jsr stub */
+}
+
+/* An inlined method that gives up: puts the arguments onto the operand
+   stack, makes the call, brings back the registers and goes on behind the inlined code */
+static void WriteCallStub(struct Emit *e, struct Stub *s) {
+	int i;
+	for(i = JIT_FLUSHSLOTS; i > 0; i--) {
+		int k, used = 0;
+		for(k = i; k <= JIT_FLUSHSLOTS; k++) used |= s->bail[k];
+		if(!used) continue;
+		PatchChain(e, &s->bail[i]);
+		s->bail[i] = 1;                          /* (goes on with the next one) */
+		w16(e, 0x598B);                          /* subq.l #4,a3 */
+	}
+	PatchChain(e, &s->bail[0]);
+	e->sp = 0;
+	for(i = 0; i < s->nargs; i++) PushMem(e, s->args[i]);
+	EmitCall(e, s->callOp, &s->callInfo, s->pc);
+	for(i = 0; i < 8; i++)
+		if(s->tag[i] >= 0) OpVal(e, MOVE_L(i), MkLocal(s->tag[i]));
+	for(i = 0; i < 2; i++)
+		if(s->atag[i] >= 0) {
+			OpVal(e, 0x2040 | (i << 9), MkLocal(s->atag[i]));   /* movea.l <local>,Ai */
+			w16(e, 0x2050 | (i << 9) | i);                      /* movea.l (Ai),Ai */
+		}
+	w16(e, 0x6000);                              /* bra.w */
+	w16(e, (s->cont - e->pos) & 0xFFFF);
+}
+
 /* Writes the pending stubs. Only where the code before does not fall through. */
 static void WriteStubs(struct Emit *e) {
 	int i, k, d;
 	for(i = 0; i < e->nstubs && !e->err; i++) {
 		struct Stub *s = &e->stubs[i];
+		if(s->call) {
+			WriteCallStub(e, s);
+			continue;
+		}
 		if(!s->npos) continue;
 		for(k = 0; k < s->npos; k++) {
 			d = e->pos - s->pos[k];
@@ -492,6 +688,7 @@ static void WriteStubs(struct Emit *e) {
 static struct Stub *NewStub(struct Emit *e, int pc) {
 	struct Stub *s;
 	int i;
+	if(e->inl) return NULL;            /* see StubBranch() */
 	if(e->nstubs >= MAXSTUBS) {
 		int skip;
 		w16(e, 0x6000);                /* bra.w over the stubs */
@@ -506,6 +703,7 @@ static struct Stub *NewStub(struct Emit *e, int pc) {
 	}
 	s = &e->stubs[e->nstubs++];
 	s->pc = pc;
+	s->call = NULL;
 	s->pops = 0;
 	s->npos = 0;
 	s->nvals = e->nvals;
@@ -513,9 +711,22 @@ static struct Stub *NewStub(struct Emit *e, int pc) {
 	return s;
 }
 
+/* An inlined method gives up: the VM makes the whole call from the start.
+   That only works as long as it has not changed anything. */
+static void BailBranch(struct Emit *e, int cc) {
+	if(e->effect || e->sp < 0 || e->sp > JIT_FLUSHSLOTS)
+		e->inlErr = 1;
+	else
+		Chain(e, cc, &e->bail[e->sp]);
+}
+
 /* Branch to the stub. All operands from memory have to be popped, and the
    registers of the operands unchanged. */
 static void StubBranch(struct Emit *e, struct Stub *s, int cc) {
+	if(e->inl) {
+		BailBranch(e, cc);
+		return;
+	}
 	if(s->npos >= 4 || (s->npos && s->pops != e->pops)) {
 		e->err = 1;
 		return;
@@ -555,7 +766,7 @@ static int Deref(struct Emit *e, struct Val v, struct Stub *s) {
 	e->nextAddr = k ^ 1;
 	e->abusy |= 1u << k;
 
-	if((n == 0 && e->thisSafe) || (n >= 0 && n < 32 && (e->nonNull & (1UL << n))))
+	if(KnownNonNull(e, n))
 		OpVal(e, 0x2040 | (k << 9), v);          /* movea.l <v>,Ak */
 	else {
 		int inReg = (v.t == V_REG);
@@ -563,7 +774,7 @@ static int Deref(struct Emit *e, struct Val v, struct Stub *s) {
 		if(inReg) w16(e, 0x4A80 | r);            /* tst.l Dr (a load sets the flags) */
 		StubBranch(e, s, CC_EQ);
 		w16(e, 0x2040 | (k << 9) | r);           /* movea.l Dr,Ak */
-		if(n >= 0 && n < 32) e->nonNull |= 1UL << n;
+		SetNonNull(e, n);
 	}
 	w16(e, 0x2050 | (k << 9) | k);               /* movea.l (Ak),Ak */
 	e->atag[k] = n;
@@ -582,7 +793,9 @@ static void KillLocal(struct Emit *e, int n) {
 		if(e->tag[i] == n) e->tag[i] = -1;
 	for(i = 0; i < 2; i++)
 		if(e->atag[i] == n) e->atag[i] = -1;
-	if(n < 32) e->nonNull &= ~(1UL << n);
+	if(INLINED(n)) e->nonNullIn &= ~(1UL << (n - ILOCAL));
+	else if(n < 32) e->nonNull &= ~(1UL << n);
+	if(e->guardLocal == n) e->guardLocal = -1;
 }
 
 /* move.l <v>,n*4(a2) */
@@ -594,14 +807,14 @@ static void StoreLocal(struct Emit *e, int n, struct Val v) {
 	}
 	if(v.t != V_CONST || (v.v >= -128 && v.v <= 127)) {
 		int r = ToReg(e, v);
-		w16(e, (n ? 0x2540 : 0x2480) | r);
+		RegToLocal(e, r, n);
 		if(e->tag[r] < 0) e->tag[r] = n;
 	}
 	else {
-		w16(e, (n ? 0x2540 : 0x2480) | EA_IMM);
+		w16(e, (n == 0 ? 0x2480 : INLINED(n) ? 0x2740 : 0x2540) | EA_IMM);
 		w32(e, (unsigned long)(long)v.v);
+		LocalDisp(e, n);
 	}
-	if(n) w16(e, n * 4);
 }
 
 /* move.l <v>,disp(Ak) */
@@ -898,8 +1111,9 @@ static void AddFixup(struct Emit *e, int target, int abs) {
 	w16(e, 0);
 }
 
-/* Compares a and b, writes the other operands to memory and branches */
-static void EmitCompare(struct Emit *e, int cc, struct Val a, struct Val b, int target) {
+/* Compares a and b, returns the condition of the branch. flush: writes the
+   other operands to memory before */
+static int CompareFlags(struct Emit *e, int cc, struct Val a, struct Val b, int flush) {
 	int ra, pos;
 	if(a.t == V_CONST && b.t != V_CONST) {
 		struct Val x = a;
@@ -916,16 +1130,21 @@ static void EmitCompare(struct Emit *e, int cc, struct Val a, struct Val b, int 
 	ra = ToReg(e, a);
 	if(b.t == V_CONST && b.v == 0) {
 		pos = e->pos;
-		if(e->nvals == 0 && a.t == V_LOCAL) pos = -1;    /* the load set the flags */
-		Flush(e);
+		if((e->nvals == 0 || !flush) && a.t == V_LOCAL) pos = -1;    /* the load set the flags */
+		if(flush) Flush(e);
 		if(pos >= 0) w16(e, 0x4A80 | ra);        /* tst.l Da */
 	}
 	else {
 		if(b.t == V_CONST && b.v >= -128 && b.v <= 127) b = MkReg(ToReg(e, b));
 		b = Simplify(e, b);
-		Flush(e);
+		if(flush) Flush(e);
 		OpVal(e, 0xB080 | (ra << 9), b);         /* cmp.l <b>,Da */
 	}
+	return cc;
+}
+
+static void EmitCompare(struct Emit *e, int cc, struct Val a, struct Val b, int target) {
+	cc = CompareFlags(e, cc, a, b, 1);
 	w16(e, 0x6000 | (cc << 8));
 	AddFixup(e, target, 0);
 }
@@ -975,14 +1194,16 @@ static int EmitDirectEntry(struct Emit *e) {
 	long size = extra * 4L + JIT_FRAME_SIZE + (t->maxStack + 2) * 4L;
 	int fail, start, k;
 
-	if(!t->method || extra < 0 || size > 0x7000 || t->argSlots > 255) return -1;
+	if(!t->method || extra < 0 || size > 0x6000 || t->argSlots > 255) return -1;
 
 	fail = e->pos;
 	w16(e, 0x4EF9); w32(e, t->noRoomStub);       /* jmp noRoomStub */
 	start = e->pos;
 	w16(e, 0x4AAC); w16(e, JIT_FRAME_HANDLE);    /* tst.l ownHandle(a4): caller in the frame area? */
 	w16(e, 0x6600 | ((fail - e->pos - 2) & 0xFF)); /* bne.s fail */
-	w16(e, 0x41EB); w16(e, (unsigned int)size);  /* lea size(a3),a0 */
+	w16(e, 0x41EB);                              /* lea size(a3),a0 */
+	e->frameSize = e->pos;
+	w16(e, (unsigned int)size);
 	w16(e, 0xB1EE); w16(e, JIT_THREAD_LIMIT);    /* cmpa.l frameLimit(a6),a0 */
 	w16(e, 0x6200 | ((fail - e->pos - 2) & 0xFF)); /* bhi.s fail */
 	w16(e, 0x5680);                              /* addq.l #3,d0 */
@@ -1030,8 +1251,12 @@ static int EmitDirectEntry(struct Emit *e) {
 	return start;
 }
 
+/* Room for inlined methods in short ones; long ones never need their 64
+   bytes of native code per byte */
+#define INLINEROOM 2048
+
 int JitCodeEstimate(int codeLength) {
-	long n = 256 + 64L * codeLength;
+	long n = 256 + 64L * codeLength + INLINEROOM;
 	if(n > JIT_MAXCODE) n = JIT_MAXCODE;
 	return (int)n;
 }
@@ -1075,6 +1300,1093 @@ static int FindLabels(struct Emit *e, const unsigned char *code, unsigned char *
 	return 1;
 }
 
+/*
+ * The byte codes that only work on operands, locals, fields and arrays; n =
+ * number of the local variable. Returns 0, before anything is popped, for
+ * those that need more: branches, calls, helpers.
+ */
+static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int wide, int n) {
+	const struct JitTarget *target = e->t;
+	const unsigned char *p = code + pc;
+	struct Val a, b;
+	int i;
+
+	switch(op) {
+		case OP_NOP:
+			break;
+
+		case OP_ACONST_NULL:
+		case OP_FCONST_0:
+			Push(e, MkConst(0));
+			break;
+
+		case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07: case 0x08:
+			Push(e, MkConst((long)op - 3));  /* iconst_m1 .. iconst_5 */
+			break;
+
+		case OP_LCONST_0:
+		case OP_LCONST_1:
+			Push(e, MkConst(0));
+			Push(e, MkConst(op - OP_LCONST_0));
+			break;
+
+		case OP_FCONST_1:
+			Push(e, MkConst(0x3F800000L));
+			break;
+
+		case OP_FCONST_2:
+			Push(e, MkConst(0x40000000L));
+			break;
+
+		case OP_DCONST_0:
+		case OP_DCONST_1:
+			Push(e, MkConst(op == OP_DCONST_1 ? 0x3FF00000L : 0));
+			Push(e, MkConst(0));
+			break;
+
+		case OP_BIPUSH:
+			Push(e, MkConst((long)(signed char)p[1]));
+			break;
+
+		case OP_SIPUSH:
+			Push(e, MkConst((long)rd16s(p + 1)));
+			break;
+
+		case 0x1A: case 0x1B: case 0x1C: case 0x1D: n = op - 0x1A; goto load1; /* iload_n */
+		case 0x22: case 0x23: case 0x24: case 0x25: n = op - 0x22; goto load1;  /* fload_n */
+		case 0x2A: case 0x2B: case 0x2C: case 0x2D: n = op - 0x2A; /* fall through */
+		case OP_ILOAD: case OP_FLOAD: case OP_ALOAD:
+		load1:
+			Push(e, Simplify(e, LocalVal(e, n)));
+			break;
+
+		case 0x1E: case 0x1F: case 0x20: case 0x21: n = op - 0x1E; goto load2;  /* lload_n */
+		case 0x26: case 0x27: case 0x28: case 0x29: n = op - 0x26; /* fall through */
+		case OP_LLOAD: case OP_DLOAD:
+		load2:
+			Push(e, Simplify(e, LocalVal(e, n)));
+			Push(e, Simplify(e, LocalVal(e, n + 1)));
+			break;
+
+		case 0x3B: case 0x3C: case 0x3D: case 0x3E: n = op - 0x3B; goto store1; /* istore_n */
+		case 0x43: case 0x44: case 0x45: case 0x46: n = op - 0x43; goto store1; /* fstore_n */
+		case 0x4B: case 0x4C: case 0x4D: case 0x4E: n = op - 0x4B; /* fall through */
+		case OP_ISTORE: case OP_FSTORE: case OP_ASTORE:
+		store1:
+			a = Pop(e);
+			StoreLocal(e, LocalNum(e, n), a);
+			break;
+
+		case 0x3F: case 0x40: case 0x41: case 0x42: n = op - 0x3F; goto store2; /* lstore_n */
+		case 0x47: case 0x48: case 0x49: case 0x4A: n = op - 0x47; /* fall through */
+		case OP_LSTORE: case OP_DSTORE:
+		store2:
+			b = Pop(e);
+			a = Pop(e);
+			/* a may be the local that b overwrites (lload n; lstore n+1) */
+			if(a.t == V_LOCAL) a = MkReg(ToReg(e, a));
+			StoreLocal(e, LocalNum(e, n + 1), b);
+			StoreLocal(e, LocalNum(e, n), a);
+			break;
+
+		case OP_POP2:
+			if(e->nvals == 0) {
+				w16(e, 0x518B);              /* subq.l #8,a3 */
+				e->sp -= 2;
+				break;
+			}
+			e->nvals--;
+			/* fall through */
+		case OP_POP:
+			if(e->nvals > 0) e->nvals--;
+			else DropMem(e);
+			break;
+
+		case OP_DUP:
+			a = Pop(e);
+			Push(e, a); Push(e, a);
+			break;
+
+		case OP_DUP_X1: {                    /* a b -> b a b */
+			b = Pop(e); a = Pop(e);
+			Push(e, b); Push(e, a); Push(e, b);
+			break;
+		}
+
+		case OP_DUP2:                        /* a b -> a b a b */
+			b = Pop(e); a = Pop(e);
+			Push(e, a); Push(e, b); Push(e, a); Push(e, b);
+			break;
+
+		case OP_DUP_X2: {                    /* a b c -> c a b c */
+			struct Val c = Pop(e);
+			b = Pop(e); a = Pop(e);
+			Push(e, c); Push(e, a); Push(e, b); Push(e, c);
+			break;
+		}
+
+		case OP_DUP2_X1: {                   /* a b c -> b c a b c */
+			struct Val c = Pop(e);
+			b = Pop(e); a = Pop(e);
+			Push(e, b); Push(e, c); Push(e, a); Push(e, b); Push(e, c);
+			break;
+		}
+
+		case OP_DUP2_X2: {                   /* a b c d -> c d a b c d */
+			struct Val d = Pop(e), c = Pop(e);
+			b = Pop(e); a = Pop(e);
+			Push(e, c); Push(e, d); Push(e, a); Push(e, b); Push(e, c); Push(e, d);
+			break;
+		}
+
+		case OP_SWAP:                        /* a b -> b a */
+			b = Pop(e); a = Pop(e);
+			Push(e, b); Push(e, a);
+			break;
+
+		case OP_IADD: case OP_ISUB: case OP_IAND: case OP_IOR: case OP_IXOR:
+			b = Pop(e); a = Pop(e);
+			Push(e, EmitBinary(e, op, a, b));
+			break;
+
+		case OP_INEG:
+			i = ToOwnReg(e, Pop(e));
+			w16(e, 0x4480 | i);              /* neg.l */
+			PushReg(e, i);
+			break;
+
+		case OP_ISHL: case OP_ISHR: case OP_IUSHR: {
+			int kind = (op == OP_ISHL) ? 0 : (op == OP_ISHR) ? 1 : 2;
+			b = Pop(e); a = Pop(e);
+			if(b.t == V_CONST) {
+				if((b.v & 31) == 0) {
+					Push(e, a);
+					break;
+				}
+				i = ToOwnReg(e, a);
+				ShiftConst(e, kind, i, b.v & 31);
+			}
+			else {
+				static const unsigned int byReg[3] = { 0xE1A8, 0xE0A0, 0xE0A8 };
+				int c = ToOwnReg(e, b), m;
+				i = ToOwnReg(e, a);
+				m = AllocReg(e);
+				MOVEQ(e, m, 31);
+				w16(e, 0xC080 | (c << 9) | m);   /* and.l #31,Dc */
+				w16(e, byReg[kind] | (c << 9) | i);
+			}
+			PushReg(e, i);
+			break;
+		}
+
+		case OP_IMUL:
+			b = Pop(e); a = Pop(e);
+			Push(e, EmitMul(e, a, b));
+			break;
+
+		case OP_IDIV:
+		case OP_IREM: {
+			struct Stub *s;
+			int isRem = (op == OP_IREM), k, r, c = 0;
+
+			if(e->nvals > 0 && e->vals[e->nvals - 1].t == V_CONST) c = e->vals[e->nvals - 1].v;
+			if((k = Log2((unsigned int)c)) > 0 && k < 31) {
+				Pop(e);
+				a = Pop(e);
+				PushReg(e, EmitDivPow2(e, isRem, a, k));
+				break;
+			}
+			if(!target->cpu020 && (e->inl || !(isRem ? target->iremHelper : target->idivHelper))) {
+				return 0;
+			}
+			if(!target->cpu020) {
+				/* a C function: operands in D1 and D0 */
+				Flush(e);
+				s = NewStub(e, pc);
+				w16(e, 0x2223);                  /* move.l -(a3),d1 */
+				e->pops = 1;
+				if(!c) StubBranch(e, s, CC_EQ);
+				w16(e, 0x2F01);                  /* move.l d1,-(sp) */
+				w16(e, 0x2F23);                  /* move.l -(a3),-(sp) */
+				w16(e, 0x4EB9);                  /* jsr helper */
+				w32(e, isRem ? target->iremHelper : target->idivHelper);
+				w16(e, 0x508F);                  /* addq.l #8,sp */
+				ForgetRegs(e);
+				PushReg(e, 0);
+				break;
+			}
+			s = NewStub(e, pc);
+			b = Pop(e); a = Pop(e);
+			r = ToReg(e, b);
+			if(!c) {
+				/* division by zero: the interpreter raises the exception */
+				w16(e, 0x4A80 | r);              /* tst.l */
+				StubBranch(e, s, CC_EQ);
+			}
+			/* MIN_VALUE / -1 overflows: the 68020 leaves the registers
+			   unchanged, which gives the Java results (MIN_VALUE, 0) */
+			i = ToOwnReg(e, a);
+			if(isRem) {
+				k = AllocReg(e);
+				MOVEQ(e, k, 0);
+				w16(e, 0x4C40 | r); w16(e, 0x0800 | (i << 12) | k);  /* divsl.l Db,Dk:Da */
+				i = k;
+			}
+			else {
+				w16(e, 0x4C40 | r); w16(e, 0x0800 | (i << 12) | i);  /* divs.l Db,Da */
+			}
+			PushReg(e, i);
+			break;
+		}
+
+		case OP_IINC: {
+			long d = wide ? (long)rd16s(p + 4) : (long)(signed char)p[2];
+			int r = -1, q;
+			if(d == 0) break;
+			n = LocalNum(e, n);
+			/* operands that hold the old value */
+			for(i = 0; i < e->nvals; i++)
+				if(e->vals[i].t == V_LOCAL && e->vals[i].v == n) {
+					KillLocal(e, n);
+					break;
+				}
+			for(i = 0; i < 8; i++)
+				if(e->tag[i] == n && !(UsedRegs(e) & (1u << i))) r = i;
+			KillLocal(e, n);
+			q = (d >= -8 && d <= 8) ? (d > 0 ? 0x5080 | (((int)d & 7) << 9) : 0x5180 | (((int)-d & 7) << 9)) : 0x0680;
+			if(r >= 0) {
+				/* in a register and in memory */
+				w16(e, q | r);
+				if(q == 0x0680) w32(e, (unsigned long)d);
+				RegToLocal(e, r, n);
+				e->tag[r] = n;
+			}
+			else {
+				w16(e, q | LocalEA(n));
+				if(q == 0x0680) w32(e, (unsigned long)d);
+				LocalDisp(e, n);
+			}
+			break;
+		}
+
+		case OP_I2L:                             /* a -> sign(a) a */
+			a = Pop(e);
+			if(a.t == V_CONST)
+				Push(e, MkConst(a.v < 0 ? -1 : 0));
+			else {
+				i = ToReg(e, a);
+				a = MkReg(i);
+				n = AllocReg(e);
+				MOVE_REG(e, i, n);
+				w16(e, 0xD080 | (n << 9) | n);   /* add.l Dn,Dn  ; X = sign */
+				w16(e, 0x9180 | (n << 9) | n);   /* subx.l Dn,Dn ; 0 or -1 */
+				PushReg(e, n);
+			}
+			Push(e, a);
+			break;
+
+		case OP_L2I:                             /* hi lo -> lo */
+			a = Pop(e);
+			if(e->nvals > 0) e->nvals--;
+			else DropMem(e);
+			Push(e, a);
+			break;
+
+		case OP_I2B:
+			i = ToOwnReg(e, Pop(e));
+			ExtendByte(e, i);
+			PushReg(e, i);
+			break;
+
+		case OP_I2C:
+			i = ToOwnReg(e, Pop(e));
+			w16(e, 0x0280 | i); w32(e, 0xFFFF);  /* andi.l #$ffff,Di */
+			PushReg(e, i);
+			break;
+
+		case OP_I2S:
+			i = ToOwnReg(e, Pop(e));
+			w16(e, 0x48C0 | i);                  /* ext.l */
+			PushReg(e, i);
+			break;
+
+		case OP_LDC:
+		case OP_LDC_W:
+		case OP_LDC2_W: {
+			unsigned long v[2];
+			int idx = (op == OP_LDC) ? p[1] : (int)rd16u(p + 1);
+			if(!target->resolveConst || !(i = target->resolveConst(e->ctx, idx, v)))
+				return 0;
+			Push(e, MkConst((long)v[0]));
+			if(i == 2) Push(e, MkConst((long)v[1]));
+			break;
+		}
+
+		case OP_IALOAD: case OP_FALOAD: case OP_AALOAD:
+		case OP_BALOAD: case OP_CALOAD: case OP_SALOAD:
+		case OP_LALOAD: case OP_DALOAD: {
+			struct Stub *s = NewStub(e, pc);
+			unsigned int ext;
+			int k;
+			b = Pop(e); a = Pop(e);
+			k = EmitElement(e, a, b, (op == OP_BALOAD) ? 0 : (op == OP_CALOAD || op == OP_SALOAD) ? 1 :
+			                (op == OP_LALOAD || op == OP_DALOAD) ? 3 : 2, s, &ext);
+			i = AllocReg(e);
+			switch(op) {
+				case OP_BALOAD:
+					w16(e, 0x1030 | (i << 9) | k); w16(e, ext);     /* move.b d(Ak,Di.l),Dr */
+					ExtendByte(e, i);
+					break;
+				case OP_CALOAD:
+					MOVEQ(e, i, 0);
+					w16(e, 0x3030 | (i << 9) | k); w16(e, ext);     /* move.w */
+					break;
+				case OP_SALOAD:
+					w16(e, 0x3030 | (i << 9) | k); w16(e, ext);
+					w16(e, 0x48C0 | i);
+					break;
+				case OP_LALOAD:
+				case OP_DALOAD:
+					w16(e, 0x2030 | (i << 9) | k); w16(e, ext);     /* move.l */
+					PushReg(e, i);
+					i = AllocReg(e);
+					w16(e, 0x2030 | (i << 9) | k); w16(e, ext + 4);
+					break;
+				default:
+					w16(e, 0x2030 | (i << 9) | k); w16(e, ext);
+					break;
+			}
+			PushReg(e, i);
+			break;
+		}
+
+		case OP_IASTORE: case OP_FASTORE: case OP_AASTORE:
+		case OP_BASTORE: case OP_CASTORE: case OP_SASTORE:
+		case OP_LASTORE: case OP_DASTORE: {
+			/* aastore: the interpreter does not check the element type either */
+			struct Stub *s = NewStub(e, pc);
+			struct Val v = Pop(e), v2 = v;
+			int two = (op == OP_LASTORE || op == OP_DASTORE), k;
+			unsigned int ext;
+			if(two) v = Pop(e);
+			b = Pop(e); a = Pop(e);
+			k = EmitElement(e, a, b, (op == OP_BASTORE) ? 0 : (op == OP_CASTORE || op == OP_SASTORE) ? 1 :
+			                two ? 3 : 2, s, &ext);
+			if(op == OP_BASTORE) {
+				w16(e, 0x1180 | (k << 9) | ToReg(e, v)); w16(e, ext);   /* move.b Dv,d(Ak,Di.l) */
+			}
+			else if(op == OP_CASTORE || op == OP_SASTORE) {
+				w16(e, 0x3180 | (k << 9) | ToReg(e, v)); w16(e, ext);
+			}
+			else {
+				OpVal(e, 0x2180 | (k << 9), Simplify(e, v)); w16(e, ext);
+				if(two) {
+					OpVal(e, 0x2180 | (k << 9), Simplify(e, v2)); w16(e, ext + 4);
+				}
+			}
+			break;
+		}
+
+		case OP_ARRAYLENGTH: {
+			struct Stub *s = NewStub(e, pc);
+			int k = Deref(e, Pop(e), s);
+			i = AllocReg(e);
+			w16(e, MOVE_L(i) | 0x28 | k); w16(e, target->arrayLengthOffset);
+			PushReg(e, i);
+			break;
+		}
+
+		case OP_GETFIELD: {
+			struct JitField f;
+			struct Stub *s;
+			int k, pos;
+			if(!target->resolveField || !target->resolveField(e->ctx, (int)rd16u(p + 1), 0, &f) ||
+			   f.addr > 0x7FF0)
+				return 0;
+			pos = (int)f.addr;
+			s = NewStub(e, pc);
+			k = Deref(e, Pop(e), s);
+			i = AllocReg(e);
+			switch(f.type) {
+				case 'Z':                        /* 1 = true, as the interpreter does it */
+					MOVEQ(e, i, 1);
+					w16(e, 0xB0A8 | (i << 9) | k); w16(e, pos);  /* cmp.l pos(Ak),Di */
+					w16(e, 0x6702);              /* beq.s +2 */
+					MOVEQ(e, i, 0);
+					break;
+				case 'B':
+					w16(e, 0x1028 | (i << 9) | k); w16(e, pos + 3);
+					ExtendByte(e, i);
+					break;
+				case 'C':
+					MOVEQ(e, i, 0);
+					w16(e, 0x3028 | (i << 9) | k); w16(e, pos + 2);
+					break;
+				case 'S':
+					w16(e, 0x3028 | (i << 9) | k); w16(e, pos + 2);
+					w16(e, 0x48C0 | i);
+					break;
+				case 'J':
+				case 'D':
+					w16(e, 0x2028 | (i << 9) | k); w16(e, pos);
+					PushReg(e, i);
+					i = AllocReg(e);
+					w16(e, 0x2028 | (i << 9) | k); w16(e, pos + 4);
+					break;
+				default:
+					w16(e, 0x2028 | (i << 9) | k); w16(e, pos);
+					break;
+			}
+			PushReg(e, i);
+			break;
+		}
+
+		case OP_PUTFIELD: {
+			struct JitField f;
+			struct Stub *s;
+			struct Val v2 = MkConst(0);
+			int k, two;
+			if(!target->resolveField || !target->resolveField(e->ctx, (int)rd16u(p + 1), 0, &f) ||
+			   f.addr > 0x7FF0)
+				return 0;
+			two = (f.type == 'J' || f.type == 'D');
+			s = NewStub(e, pc);
+			if(two) v2 = Pop(e);
+			b = Pop(e); a = Pop(e);
+			k = Deref(e, a, s);
+			/* every 32 bit type is stored as a whole long */
+			StoreMem(e, k, (int)f.addr, Simplify(e, b));
+			if(two) StoreMem(e, k, (int)f.addr + 4, Simplify(e, v2));
+			break;
+		}
+
+		case OP_GETSTATIC: {
+			struct JitField f;
+			if(!target->resolveField || !target->resolveField(e->ctx, (int)rd16u(p + 1), 1, &f))
+				return 0;
+			i = AllocReg(e);
+			switch(f.type) {
+				case 'Z':
+					MOVEQ(e, i, 0);
+					w16(e, 0x1039 | (i << 9)); w32(e, f.addr);   /* move.b a,Di */
+					break;
+				case 'B':
+					w16(e, 0x1039 | (i << 9)); w32(e, f.addr);
+					ExtendByte(e, i);
+					break;
+				case 'C':
+					MOVEQ(e, i, 0);
+					w16(e, 0x3039 | (i << 9)); w32(e, f.addr);
+					break;
+				case 'S':
+					w16(e, 0x3039 | (i << 9)); w32(e, f.addr);
+					w16(e, 0x48C0 | i);
+					break;
+				case 'J':
+				case 'D':
+					w16(e, 0x2039 | (i << 9)); w32(e, f.addr);
+					PushReg(e, i);
+					i = AllocReg(e);
+					w16(e, 0x2039 | (i << 9)); w32(e, f.addr + 4);
+					break;
+				default:
+					w16(e, 0x2039 | (i << 9)); w32(e, f.addr);
+					break;
+			}
+			PushReg(e, i);
+			break;
+		}
+
+		case OP_PUTSTATIC: {
+			struct JitField f;
+			if(!target->resolveField || !target->resolveField(e->ctx, (int)rd16u(p + 1), 1, &f))
+				return 0;
+			b = Pop(e);
+			switch(f.type) {
+				case 'Z':
+					n = ToReg(e, b);
+					i = AllocReg(e);
+					w16(e, 0x4A80 | n);                          /* tst.l Dn */
+					w16(e, 0x56C0 | i);                          /* sne Di */
+					w16(e, 0x4400 | i);                          /* neg.b Di */
+					w16(e, 0x13C0 | i); w32(e, f.addr);          /* move.b Di,a */
+					break;
+				case 'B':
+					w16(e, 0x13C0 | ToReg(e, b)); w32(e, f.addr);
+					break;
+				case 'C':
+				case 'S':
+					w16(e, 0x33C0 | ToReg(e, b)); w32(e, f.addr);
+					break;
+				case 'J':
+				case 'D':
+					a = Pop(e);
+					OpVal(e, 0x23C0, a); w32(e, f.addr);
+					OpVal(e, 0x23C0, b); w32(e, f.addr + 4);
+					break;
+				default:
+					OpVal(e, 0x23C0, b); w32(e, f.addr);         /* move.l <v>,a */
+					break;
+			}
+			break;
+		}
+
+		case OP_LADD: case OP_LSUB: {
+			struct Val ah, al, bh, bl;
+			int h, l;
+			bl = Pop(e); bh = Pop(e); al = Pop(e); ah = Pop(e);
+			i = ToReg(e, bh);
+			l = ToOwnReg(e, al);
+			h = ToOwnReg(e, ah);
+			if(op == OP_LADD) {
+				OpVal(e, 0xD080 | (l << 9), Simplify(e, bl));    /* add.l */
+				w16(e, 0xD180 | (h << 9) | i);                   /* addx.l */
+			}
+			else {
+				OpVal(e, 0x9080 | (l << 9), Simplify(e, bl));    /* sub.l */
+				w16(e, 0x9180 | (h << 9) | i);                   /* subx.l */
+			}
+			PushReg(e, h);
+			PushReg(e, l);
+			break;
+		}
+
+		case OP_LAND: case OP_LOR: case OP_LXOR: {
+			struct Val ah, al, bh, bl;
+			int iop = (op == OP_LAND) ? OP_IAND : (op == OP_LOR) ? OP_IOR : OP_IXOR;
+			bl = Pop(e); bh = Pop(e); al = Pop(e); ah = Pop(e);
+			al = EmitBinary(e, iop, al, bl);
+			if(al.t == V_REG) e->busy |= 1u << al.r;
+			ah = EmitBinary(e, iop, Simplify(e, ah), Simplify(e, bh));
+			Push(e, ah);
+			Push(e, al);
+			break;
+		}
+
+		case OP_LNEG: {
+			int h, l;
+			b = Pop(e); a = Pop(e);
+			l = ToOwnReg(e, b);
+			h = ToOwnReg(e, a);
+			w16(e, 0x4480 | l);                                  /* neg.l */
+			w16(e, 0x4080 | h);                                  /* negx.l */
+			PushReg(e, h);
+			PushReg(e, l);
+			break;
+		}
+
+		case OP_LMUL: {
+			struct Val ah, al, bh, bl;
+			int ral, rbl, rah, rbh, h;
+			if(!target->cpu020 || !target->mul64) return 0;
+			bl = Pop(e); bh = Pop(e); al = Pop(e); ah = Pop(e);
+			rah = ToOwnReg(e, ah);
+			rbh = ToOwnReg(e, bh);
+			rbl = ToReg(e, bl);
+			ral = ToOwnReg(e, al);
+			h = AllocReg(e);
+			w16(e, 0x4C00 | rbl); w16(e, 0x0800 | (rah << 12));       /* muls.l bl,ah */
+			w16(e, 0x4C00 | ral); w16(e, 0x0800 | (rbh << 12));       /* muls.l al,bh */
+			w16(e, 0x4C00 | rbl); w16(e, 0x0400 | (ral << 12) | h);   /* mulu.l bl,h:al */
+			w16(e, 0xD080 | (h << 9) | rah);
+			w16(e, 0xD080 | (h << 9) | rbh);
+			PushReg(e, h);
+			PushReg(e, ral);
+			break;
+		}
+
+		case OP_LSHL: case OP_LSHR: case OP_LUSHR:
+			if(!e->nvals || e->vals[e->nvals - 1].t != V_CONST) return 0;
+			i = Pop(e).v & 63;
+			b = Pop(e); a = Pop(e);
+			EmitLongShift(e, op == OP_LSHL ? 0 : op == OP_LSHR ? 1 : 2, a, b, i);
+			break;
+
+		default:
+			return 0;
+	}
+	return 1;
+}
+
+/* A long result into D1 (high), D2 (low) */
+static void ResultLong(struct Emit *e, struct Val a, struct Val b) {
+	if(b.t == V_REG && b.r == 1) {
+		if(a.t == V_REG && a.r == 2)
+			w16(e, 0xC342);              /* exg d1,d2 */
+		else {
+			MOVE_REG(e, 1, 2);
+			LoadInto(e, 1, a);
+		}
+	}
+	else {
+		LoadInto(e, 1, a);
+		LoadInto(e, 2, b);
+	}
+}
+
+/* ------------------------------------------------------------- inlining */
+
+/*
+ * A call of a short method costs a few hundred cycles for its frame, the
+ * work of a getter only a few. InlineCall() puts the code of such a method
+ * into the caller, and that of the methods it calls.
+ *
+ * There is no frame then, so inlined code never does anything that needs
+ * one: exceptions, new objects, calls that are not inlined. Where that would
+ * be necessary it branches to a stub (BailBranch), and the VM makes the
+ * call as usual, from its start. This is right as long as nothing outside
+ * of registers and the method's own locals has changed. So once a field or an array is written,
+ * the rest must not have such a branch, otherwise there is no inlining.
+ *
+ * The arguments that are constants or locals of the caller are used where
+ * they are (Inline.bind). The others, and locals the method writes to, get a
+ * place behind the caller's operand stack. Only branches forward are
+ * allowed: loops must be able to stop (struct JitLoop).
+ */
+
+/* A place for a local of an inlined method, returns its number */
+static int NewSlot(struct Emit *e) {
+	if(e->slots >= JIT_INLINE_SLOTS) {
+		e->inlErr = 1;
+		return ILOCAL;
+	}
+	KillLocal(e, ILOCAL + e->slots);
+	return ILOCAL + e->slots++;
+}
+
+/* Byte codes that only run in unusual cases, mostly to throw an exception */
+static int IsColdOp(int op) {
+	return op == OP_NEW || op == OP_ATHROW;
+}
+
+/* The label at pc, a new one if there is none and make is set */
+static struct ILabel *FindILabel(struct Emit *e, struct Inline *s, int pc, int make) {
+	struct ILabel *l;
+	int i;
+	for(i = 0; i < s->nlabels; i++)
+		if(s->labels[i].pc == pc) return &s->labels[i];
+	if(!make) return NULL;
+	if(s->nlabels >= MAXILABELS) {
+		e->inlErr = 1;
+		return &s->labels[0];
+	}
+	l = &s->labels[s->nlabels++];
+	l->pc = pc;
+	l->sp = e->sp;
+	l->chain = 0;
+	l->nonNull = l->nonNullIn = ~0UL;
+	return l;
+}
+
+/* Branch to a label; the operands are in memory */
+static void LabelBranch(struct Emit *e, struct Inline *s, int cc, int pc) {
+	struct ILabel *l = FindILabel(e, s, pc, 1);
+	if(l->sp != e->sp) e->inlErr = 1;
+	l->nonNull &= e->nonNull;
+	l->nonNullIn &= e->nonNullIn;
+	Chain(e, cc, &l->chain);
+}
+
+/* a <cc> b for constants */
+static int CompareConst(int cc, int a, int b) {
+	switch(cc) {
+		case CC_EQ: return a == b;
+		case CC_NE: return a != b;
+		case CC_LT: return a < b;
+		case CC_GE: return a >= b;
+		case CC_GT: return a > b;
+		default:    return a <= b;
+	}
+}
+
+/* The byte codes that inlined code cannot have, one bit each: float and
+   double arithmetic, lcmp, ldiv, lrem, switches, monitors, type checks, new
+   arrays, wide forms, jsr and ret */
+static const unsigned char notInlined[32] = {
+	0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xCC,0xEC,0xCE,0x00,
+	0xC0,0xFE,0xF1,0x01,0x00,0x0F,0x00,0x34,0x3F,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF
+};
+
+/*
+ * A look at the method before any code is written, because most attempts
+ * would fail: marks the locals it writes to. Returns 0 if it cannot be
+ * inlined. What only runs after a cold byte code does not matter.
+ */
+static int ScanMethod(struct Emit *e, const struct JitInline *in, unsigned char *written) {
+	const unsigned char *code = in->code;
+	int pc, len, op, n, i, two, live = 1, returns = 0, ntargets = 0;
+	short targets[MAXILABELS];
+
+	memset(written, 0, MAXILOCALS);
+	for(pc = 0; pc < in->codeLength; pc += len) {
+		len = InsnLength(code, in->codeLength, pc);
+		if(!len) return 0;
+		if(!live) {
+			for(i = 0; i < ntargets && targets[i] != pc; i++);
+			if(i == ntargets) continue;
+			live = 1;
+		}
+		op = code[pc];
+		if(notInlined[op >> 3] & (1 << (op & 7))) return 0;
+		if(op < OP_ISTORE) continue;
+		if(op <= OP_ASTORE_3) {
+			if(op <= OP_ASTORE) {
+				n = code[pc + 1];
+				two = (op == OP_LSTORE || op == OP_DSTORE);
+			}
+			else {
+				n = (op - OP_ISTORE_0) & 3;
+				two = ((op - OP_ISTORE_0) >> 2) & 1;
+			}
+		}
+		else if(op == OP_IINC) {
+			n = code[pc + 1];
+			two = 0;
+		}
+		else {
+			if((op >= OP_IFEQ && op <= OP_GOTO) || op == OP_IFNULL || op == OP_IFNONNULL) {
+				n = pc + rd16s(code + pc + 1);
+				if(n <= pc || n >= in->codeLength) return 0;
+				if(op == OP_GOTO) live = 0;
+				if(!IsColdOp(code[n])) {
+					if(ntargets == MAXILABELS) return 0;
+					targets[ntargets++] = n;
+				}
+			}
+			else if(op >= OP_IRETURN && op <= OP_RETURN) {
+				returns = 1;
+				live = 0;
+			}
+			else if(IsColdOp(op)) live = 0;
+			else if(op >= OP_INVOKEVIRTUAL && op <= OP_INVOKEINTERFACE) {
+				struct JitInline nested;
+				i = e->t->resolveInline(in->ctx, op, (int)rd16u(code + pc + 1), &nested);
+				if(!i) return 0;
+				if(i < 0) live = 0;
+			}
+			continue;
+		}
+		if(n + two >= in->maxLocals) return 0;
+		written[n] = 1;
+		if(two) written[n + 1] = 1;
+	}
+	return returns;
+}
+
+static int InlineNested(struct Emit *e, int op, int cpIndex, int depth);
+
+/*
+ * The code of the method, whose locals are in s. The result is left on the
+ * operand stack. Returns 0 if it cannot be inlined.
+ */
+static int InlineBody(struct Emit *e, struct Inline *s, const struct JitInline *in, int depth) {
+	const unsigned char *code = in->code;
+	int pc, len, op, n, r, cc, i;
+	int base = e->sp + e->nvals;       /* operands of the callers */
+	int live = 1, jump = -1;           /* jump: where a goto leads that is not written yet */
+	unsigned short ends = 0;           /* branches to the end */
+	unsigned long endNonNull = ~0UL, endNonNullIn = ~0UL;
+	struct Val a, b;
+
+	for(pc = 0; pc < in->codeLength; pc += len) {
+		struct ILabel *l = FindILabel(e, s, pc, 0);
+
+		if(e->inlErr || e->err) return 0;
+		len = InsnLength(code, in->codeLength, pc);
+		op = code[pc];
+		if(jump == pc) {
+			live = 1;
+			jump = -1;
+		}
+		if(l) {
+			if(jump >= 0) {
+				/* other code in between: the goto is needed */
+				Flush(e);
+				LabelBranch(e, s, CC_T, jump);
+				jump = -1;
+			}
+			if(live) {
+				Flush(e);
+				if(e->sp != l->sp) return 0;
+				l->nonNull &= e->nonNull;
+				l->nonNullIn &= e->nonNullIn;
+			}
+			e->nvals = 0;
+			e->sp = l->sp;
+			PatchChain(e, &l->chain);
+			ForgetRegs(e);
+			e->nonNull = l->nonNull;
+			e->nonNullIn = l->nonNullIn;
+			l->pc = -1;
+			live = 1;
+		}
+		if(!live) continue;
+
+		BeginOp(e, op);
+		if(IsColdOp(op)) {
+			BailBranch(e, CC_T);
+			live = 0;
+			continue;
+		}
+
+		/* conditional branches */
+		cc = -1;
+		if(op >= OP_IFEQ && op <= OP_IFLE) cc = condition[op - OP_IFEQ];
+		else if(op >= OP_IF_ICMPEQ && op <= OP_IF_ACMPNE) cc = condition[(op - OP_IF_ICMPEQ) % 6];
+		else if(op == OP_IFNULL) cc = CC_EQ;
+		else if(op == OP_IFNONNULL) cc = CC_NE;
+		if(cc >= 0 || op == OP_GOTO) {
+			int target = pc + rd16s(code + pc + 1);
+			if(target <= pc || target >= in->codeLength || pc + 3 >= in->codeLength) return 0;
+			if(op == OP_GOTO) {
+				live = 0;
+				jump = target;
+				continue;
+			}
+			b = (op >= OP_IF_ICMPEQ && op <= OP_IF_ACMPNE) ? Pop(e) : MkConst(0);
+			a = Pop(e);
+			if(a.t == V_CONST && b.t == V_CONST) {
+				if(CompareConst(cc, a.v, b.v)) {
+					live = 0;
+					jump = target;
+				}
+			}
+			else if((op == OP_IFNULL || op == OP_IFNONNULL) && KnownNonNull(e, LocalOf(e, a))) {
+				if(cc == CC_NE) {
+					live = 0;
+					jump = target;
+				}
+			}
+			else if(IsColdOp(code[target]))
+				BailBranch(e, CompareFlags(e, cc, a, b, 0));
+			else if(IsColdOp(code[pc + 3])) {
+				BailBranch(e, CompareFlags(e, cc, a, b, 0) ^ 1);
+				live = 0;
+				jump = target;
+			}
+			else {
+				cc = CompareFlags(e, cc, a, b, 1);
+				LabelBranch(e, s, cc, target);
+			}
+			continue;
+		}
+
+		if(op >= OP_IRETURN && op <= OP_RETURN) {
+			int more = 0;
+			if(e->sp + e->nvals != base + in->result) return 0;
+			for(i = 0; i < s->nlabels; i++)
+				if(s->labels[i].pc >= 0) more = 1;
+			if(!more && !ends) return 1;       /* the only one */
+			Flush(e);
+			endNonNull &= e->nonNull;
+			endNonNullIn &= e->nonNullIn;
+			if(!more) break;
+			Chain(e, CC_T, &ends);
+			live = 0;
+			continue;
+		}
+
+		if(op >= OP_INVOKEVIRTUAL && op <= OP_INVOKEINTERFACE) {
+			r = InlineNested(e, op, (int)rd16u(code + pc + 1), depth + 1);
+			if(!r) return 0;
+			if(r < 0) {
+				BailBranch(e, CC_T);
+				live = 0;
+			}
+			continue;
+		}
+
+		n = (pc + 1 < in->codeLength) ? code[pc + 1] : 0;
+		if(!EmitOp(e, code, pc, op, 0, n)) {
+			/* not resolved: it never came here so far */
+			if(!(op == OP_LDC || op == OP_LDC_W || (op >= OP_GETSTATIC && op <= OP_PUTFIELD))) return 0;
+			BailBranch(e, CC_T);
+			live = 0;
+			continue;
+		}
+		if(op == OP_PUTFIELD || op == OP_PUTSTATIC || (op >= OP_IASTORE && op <= OP_SASTORE))
+			e->effect = 1;
+	}
+	if(!ends || e->inlErr || jump >= 0) return 0;
+	for(i = 0; i < s->nlabels; i++)
+		if(s->labels[i].pc >= 0) return 0;
+
+	/* several returns: the result is in memory */
+	e->nvals = 0;
+	e->sp = base + in->result;
+	PatchChain(e, &ends);
+	ForgetRegs(e);
+	e->nonNull = endNonNull;
+	e->nonNullIn = endNonNullIn;
+	return 1;
+}
+
+/* Checks the object, if there is one, then writes the code of the method */
+static int InlineMethod(struct Emit *e, struct Inline *s, const struct JitInline *in,
+                        const unsigned char *written, int op, int depth) {
+	void *ctx = e->ctx;
+	struct Inline *outer = e->inl;
+	int i, n, k, ok;
+
+	s->nlabels = 0;
+	e->inl = s;
+	e->busy = e->shared = 0;
+	e->abusy = 0;
+	if(op != OP_INVOKESTATIC) {
+		n = LocalOf(e, s->bind[0]);
+		if(in->guard && !(n >= 0 && e->guardLocal == n && e->guardClass == in->guard)) {
+			k = Deref(e, s->bind[0], NULL);
+			w16(e, 0x0C90 | k); w32(e, in->guard);       /* cmpi.l #class,(Ak) */
+			BailBranch(e, CC_NE);
+			e->guardLocal = n;
+			e->guardClass = in->guard;
+		}
+		else if(!KnownNonNull(e, n))
+			Deref(e, s->bind[0], NULL);
+	}
+	for(i = 0; i < in->maxLocals; i++)
+		if(written[i]) {
+			e->busy = e->shared = 0;
+			n = NewSlot(e);
+			if(i < in->args) StoreLocal(e, n, Simplify(e, s->bind[i]));
+			s->bind[i] = MkLocal(n);
+		}
+	e->ctx = in->ctx;
+	ok = !e->inlErr && InlineBody(e, s, in, depth);
+	e->ctx = ctx;
+	e->inl = outer;
+	return ok && !e->inlErr && !e->err;
+}
+
+/* Asks the VM for the method: 1 = can be inlined, 0 = no, -1 = the call
+   was never made */
+static int ResolveInline(struct Emit *e, int op, int cpIndex, struct JitInline *in, unsigned char *written) {
+	int r;
+	if(!e->t->resolveInline) return 0;
+	r = e->t->resolveInline(e->ctx, op, cpIndex, in);
+	if(r <= 0) return r;
+	if(in->args > MAXARGS || in->maxLocals > MAXILOCALS || in->args > in->maxLocals ||
+	   in->codeLength <= 0 || in->codeLength > MAXBODY || !ScanMethod(e, in, written)) {
+		*in->never = JIT_INLINE_NEVER;
+		return 0;
+	}
+	return 1;
+}
+
+/* Takes the arguments from the operand stack */
+static void BindArguments(struct Emit *e, struct Inline *s, const struct JitInline *in) {
+	int i, n;
+	for(i = in->maxLocals; i-- > in->args; ) s->bind[i] = MkConst(0);
+	for(i = in->args; i-- > 0; ) {
+		struct Val v;
+		e->busy = e->shared = 0;
+		v = Pop(e);
+		n = LocalOf(e, v);
+		if(v.t == V_CONST) s->bind[i] = v;
+		else if(n >= 0) s->bind[i] = MkLocal(n);
+		else {
+			n = NewSlot(e);
+			StoreLocal(e, n, v);
+			s->bind[i] = MkLocal(n);
+		}
+	}
+}
+
+/* A call in an inlined method. Returns 1, 0 = nothing can be inlined, -1 =
+   the call was never made */
+static int InlineNested(struct Emit *e, int op, int cpIndex, int depth) {
+	struct Inline s;
+	struct JitInline in;
+	unsigned char written[MAXILOCALS];
+	int r, slots = e->slots;
+
+	if(depth > MAXDEPTH) return 0;
+	r = ResolveInline(e, op, cpIndex, &in, written);
+	if(r <= 0) return r;
+	BindArguments(e, &s, &in);
+	if(e->inlErr) return 0;
+	r = InlineMethod(e, &s, &in, written, op, depth);
+	e->slots = slots;              /* (NewSlot() saves what is still used) */
+	return r;
+}
+
+/* A call of the method that is being translated. Returns 0 if it has to be
+   made as usual */
+static int InlineCall(struct Emit *e, int op, int cpIndex, const struct JitCall *c, int pc) {
+	struct Inline s;
+	struct JitInline in;
+	struct Emit saved;
+	struct Stub *stub;
+	unsigned char written[MAXILOCALS];
+	struct Val args[MAXARGS];
+	int i, k;
+
+	/* room for this one and the rest of the method? */
+	if(e->pos + 2 * MAXINLINE + 64L * (e->codeLength - pc) > e->max) return 0;
+	if(ResolveInline(e, op, cpIndex, &in, written) <= 0) return 0;
+	if(in.args != c->args + (op != OP_INVOKESTATIC) || in.result != c->result) return 0;
+
+	saved = *e;
+	if(e->nvals > in.args) FlushLow(e, e->nvals - in.args);
+	e->sp = in.args - e->nvals;                  /* those in memory */
+	e->slots = JIT_FLUSHSLOTS;
+	e->effect = e->inlErr = 0;
+	e->nonNullIn = 0;
+	memset(e->bail, 0, sizeof(e->bail));
+	BindArguments(e, &s, &in);
+	for(i = 0; i < in.args; i++) args[i] = s.bind[i];
+	if(e->inlErr) goto fail;
+
+	if(!InlineMethod(e, &s, &in, written, op, 1)) goto fail;
+
+	/* the result as after a call: in D1, D2 */
+	e->inl = &s;                                 /* (Pop() and Deref() as in there) */
+	e->busy = e->shared = 0;
+	if(in.result == 2) {
+		struct Val lo = Pop(e), hi = Pop(e);
+		ResultLong(e, hi, lo);
+		e->tag[1] = e->tag[2] = -1;
+	}
+	else if(in.result) {
+		LoadInto(e, 1, Pop(e));
+		e->tag[1] = -1;
+	}
+	if(e->sp) {
+		w16(e, 0x47EB); w16(e, (-4 * e->sp) & 0xFFFF);   /* lea -sp*4(a3),a3 */
+	}
+	e->inl = NULL;
+	if(e->inlErr || e->err || e->nvals || e->pos - saved.pos > MAXINLINE) goto fail;
+
+	/* What is known on both ways: registers can be loaded again after the
+	   call, but the rest depends on the inlined code */
+	e->nonNull = saved.nonNull;
+	e->guardLocal = -1;
+	for(i = 0; i < 8; i++)
+		if(INLINED(e->tag[i])) e->tag[i] = -1;
+	for(i = 0; i < 2; i++)
+		if(e->atag[i] >= 0 && (INLINED(e->atag[i]) || !KnownNonNull(e, e->atag[i]))) e->atag[i] = -1;
+	e->usedSlots = 1;
+	for(i = k = 0; i <= JIT_FLUSHSLOTS; i++) k |= e->bail[i];
+	if(k) {
+		stub = NewStub(e, pc);
+		stub->callInfo = *c;
+		stub->call = &stub->callInfo;
+		stub->callOp = op;
+		stub->nargs = in.args;
+		memcpy(stub->args, args, sizeof(args));
+		stub->cont = e->pos;
+		memcpy(stub->bail, e->bail, sizeof(stub->bail));
+		memcpy(stub->tag, e->tag, sizeof(stub->tag));
+		memcpy(stub->atag, e->atag, sizeof(stub->atag));
+	}
+	return 1;
+
+fail:
+	if(!e->err) ++*in.never;
+	*e = saved;
+	return 0;
+}
+
 int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *target,
             unsigned char *out, int outMax, unsigned short *entry, void *scratch,
             struct JitStats *stats) {
@@ -1105,6 +2417,14 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 	e->nextReg = e->nextAddr = 0;
 	e->nonNull = 0;
 	e->thisSafe = target->isInstance;
+	e->ctx = target->ctx;
+	e->inl = NULL;
+	e->inlErr = e->effect = 0;
+	e->sp = e->slots = 0;
+	e->nonNullIn = 0;
+	e->guardClass = 0;
+	e->usedSlots = 0;
+	e->frameSize = 0;
 	ForgetRegs(e);
 	e->nstubs = 0;
 	e->nfix = 0;
@@ -1144,7 +2464,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 			op = p[1];
 		}
 
-		BeginOp(e);
+		BeginOp(e, op);
 		if(clean || label[pc]) {
 			Flush(e);
 			ForgetRegs(e);
@@ -1156,7 +2476,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 		}
 		/* The interpreter can come in where no register is in use */
 		i = (e->nvals == 0 && e->atag[0] < 0 && e->atag[1] < 0);
-		for(n = 0; n < 8; n++) if(e->tag[n] >= 0) i = 0;
+		for(n = 0; i && n < 8; n++) if(e->tag[n] >= 0) i = 0;
 		entry[pc] = i ? (unsigned short)e->pos : JIT_NOENTRY;
 		native[pc] = 2;
 
@@ -1167,304 +2487,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 			goto done_op;
 		}
 
-		switch(op) {
-			case OP_NOP:
-				break;
-
-			case OP_ACONST_NULL:
-			case OP_FCONST_0:
-				Push(e, MkConst(0));
-				break;
-
-			case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07: case 0x08:
-				Push(e, MkConst((long)op - 3));  /* iconst_m1 .. iconst_5 */
-				break;
-
-			case OP_LCONST_0:
-			case OP_LCONST_1:
-				Push(e, MkConst(0));
-				Push(e, MkConst(op - OP_LCONST_0));
-				break;
-
-			case OP_FCONST_1:
-				Push(e, MkConst(0x3F800000L));
-				break;
-
-			case OP_FCONST_2:
-				Push(e, MkConst(0x40000000L));
-				break;
-
-			case OP_DCONST_0:
-			case OP_DCONST_1:
-				Push(e, MkConst(op == OP_DCONST_1 ? 0x3FF00000L : 0));
-				Push(e, MkConst(0));
-				break;
-
-			case OP_BIPUSH:
-				Push(e, MkConst((long)(signed char)p[1]));
-				break;
-
-			case OP_SIPUSH:
-				Push(e, MkConst((long)rd16s(p + 1)));
-				break;
-
-			case 0x1A: case 0x1B: case 0x1C: case 0x1D: n = op - 0x1A; goto load1; /* iload_n */
-			case 0x22: case 0x23: case 0x24: case 0x25: n = op - 0x22; goto load1;  /* fload_n */
-			case 0x2A: case 0x2B: case 0x2C: case 0x2D: n = op - 0x2A; /* fall through */
-			case OP_ILOAD: case OP_FLOAD: case OP_ALOAD:
-			load1:
-				Push(e, Simplify(e, MkLocal(n)));
-				break;
-
-			case 0x1E: case 0x1F: case 0x20: case 0x21: n = op - 0x1E; goto load2;  /* lload_n */
-			case 0x26: case 0x27: case 0x28: case 0x29: n = op - 0x26; /* fall through */
-			case OP_LLOAD: case OP_DLOAD:
-			load2:
-				Push(e, Simplify(e, MkLocal(n)));
-				Push(e, Simplify(e, MkLocal(n + 1)));
-				break;
-
-			case 0x3B: case 0x3C: case 0x3D: case 0x3E: n = op - 0x3B; goto store1; /* istore_n */
-			case 0x43: case 0x44: case 0x45: case 0x46: n = op - 0x43; goto store1; /* fstore_n */
-			case 0x4B: case 0x4C: case 0x4D: case 0x4E: n = op - 0x4B; /* fall through */
-			case OP_ISTORE: case OP_FSTORE: case OP_ASTORE:
-			store1:
-				a = Pop(e);
-				StoreLocal(e, n, a);
-				break;
-
-			case 0x3F: case 0x40: case 0x41: case 0x42: n = op - 0x3F; goto store2; /* lstore_n */
-			case 0x47: case 0x48: case 0x49: case 0x4A: n = op - 0x47; /* fall through */
-			case OP_LSTORE: case OP_DSTORE:
-			store2:
-				b = Pop(e);
-				a = Pop(e);
-				/* a may be the local that b overwrites (lload n; lstore n+1) */
-				if(a.t == V_LOCAL) a = MkReg(ToReg(e, a));
-				StoreLocal(e, n + 1, b);
-				StoreLocal(e, n, a);
-				break;
-
-			case OP_POP2:
-				if(e->nvals == 0) {
-					w16(e, 0x518B);              /* subq.l #8,a3 */
-					break;
-				}
-				e->nvals--;
-				/* fall through */
-			case OP_POP:
-				if(e->nvals > 0) e->nvals--;
-				else w16(e, 0x598B);             /* subq.l #4,a3 */
-				break;
-
-			case OP_DUP:
-				a = Pop(e);
-				Push(e, a); Push(e, a);
-				break;
-
-			case OP_DUP_X1: {                    /* a b -> b a b */
-				b = Pop(e); a = Pop(e);
-				Push(e, b); Push(e, a); Push(e, b);
-				break;
-			}
-
-			case OP_DUP2:                        /* a b -> a b a b */
-				b = Pop(e); a = Pop(e);
-				Push(e, a); Push(e, b); Push(e, a); Push(e, b);
-				break;
-
-			case OP_DUP_X2: {                    /* a b c -> c a b c */
-				struct Val c = Pop(e);
-				b = Pop(e); a = Pop(e);
-				Push(e, c); Push(e, a); Push(e, b); Push(e, c);
-				break;
-			}
-
-			case OP_DUP2_X1: {                   /* a b c -> b c a b c */
-				struct Val c = Pop(e);
-				b = Pop(e); a = Pop(e);
-				Push(e, b); Push(e, c); Push(e, a); Push(e, b); Push(e, c);
-				break;
-			}
-
-			case OP_DUP2_X2: {                   /* a b c d -> c d a b c d */
-				struct Val d = Pop(e), c = Pop(e);
-				b = Pop(e); a = Pop(e);
-				Push(e, c); Push(e, d); Push(e, a); Push(e, b); Push(e, c); Push(e, d);
-				break;
-			}
-
-			case OP_SWAP:                        /* a b -> b a */
-				b = Pop(e); a = Pop(e);
-				Push(e, b); Push(e, a);
-				break;
-
-			case OP_IADD: case OP_ISUB: case OP_IAND: case OP_IOR: case OP_IXOR:
-				b = Pop(e); a = Pop(e);
-				Push(e, EmitBinary(e, op, a, b));
-				break;
-
-			case OP_INEG:
-				i = ToOwnReg(e, Pop(e));
-				w16(e, 0x4480 | i);              /* neg.l */
-				PushReg(e, i);
-				break;
-
-			case OP_ISHL: case OP_ISHR: case OP_IUSHR: {
-				int kind = (op == OP_ISHL) ? 0 : (op == OP_ISHR) ? 1 : 2;
-				b = Pop(e); a = Pop(e);
-				if(b.t == V_CONST) {
-					if((b.v & 31) == 0) {
-						Push(e, a);
-						break;
-					}
-					i = ToOwnReg(e, a);
-					ShiftConst(e, kind, i, b.v & 31);
-				}
-				else {
-					static const unsigned int byReg[3] = { 0xE1A8, 0xE0A0, 0xE0A8 };
-					int c = ToOwnReg(e, b), m;
-					i = ToOwnReg(e, a);
-					m = AllocReg(e);
-					MOVEQ(e, m, 31);
-					w16(e, 0xC080 | (c << 9) | m);   /* and.l #31,Dc */
-					w16(e, byReg[kind] | (c << 9) | i);
-				}
-				PushReg(e, i);
-				break;
-			}
-
-			case OP_IMUL:
-				b = Pop(e); a = Pop(e);
-				Push(e, EmitMul(e, a, b));
-				break;
-
-			case OP_IDIV:
-			case OP_IREM: {
-				struct Stub *s;
-				int isRem = (op == OP_IREM), k, r, c = 0;
-
-				if(e->nvals > 0 && e->vals[e->nvals - 1].t == V_CONST) c = e->vals[e->nvals - 1].v;
-				if((k = Log2((unsigned int)c)) > 0 && k < 31) {
-					Pop(e);
-					a = Pop(e);
-					PushReg(e, EmitDivPow2(e, isRem, a, k));
-					break;
-				}
-				if(!target->cpu020 && !(isRem ? target->iremHelper : target->idivHelper)) {
-					handled = 0;
-					break;
-				}
-				if(!target->cpu020) {
-					/* a C function: operands in D1 and D0 */
-					Flush(e);
-					s = NewStub(e, pc);
-					w16(e, 0x2223);                  /* move.l -(a3),d1 */
-					e->pops = 1;
-					if(!c) StubBranch(e, s, CC_EQ);
-					w16(e, 0x2F01);                  /* move.l d1,-(sp) */
-					w16(e, 0x2F23);                  /* move.l -(a3),-(sp) */
-					w16(e, 0x4EB9);                  /* jsr helper */
-					w32(e, isRem ? target->iremHelper : target->idivHelper);
-					w16(e, 0x508F);                  /* addq.l #8,sp */
-					ForgetRegs(e);
-					PushReg(e, 0);
-					break;
-				}
-				s = NewStub(e, pc);
-				b = Pop(e); a = Pop(e);
-				r = ToReg(e, b);
-				if(!c) {
-					/* division by zero: the interpreter raises the exception */
-					w16(e, 0x4A80 | r);              /* tst.l */
-					StubBranch(e, s, CC_EQ);
-				}
-				/* MIN_VALUE / -1 overflows: the 68020 leaves the registers
-				   unchanged, which gives the Java results (MIN_VALUE, 0) */
-				i = ToOwnReg(e, a);
-				if(isRem) {
-					k = AllocReg(e);
-					MOVEQ(e, k, 0);
-					w16(e, 0x4C40 | r); w16(e, 0x0800 | (i << 12) | k);  /* divsl.l Db,Dk:Da */
-					i = k;
-				}
-				else {
-					w16(e, 0x4C40 | r); w16(e, 0x0800 | (i << 12) | i);  /* divs.l Db,Da */
-				}
-				PushReg(e, i);
-				break;
-			}
-
-			case OP_IINC: {
-				long d = wide ? (long)rd16s(p + 4) : (long)(signed char)p[2];
-				int r = -1, q;
-				if(d == 0) break;
-				/* operands that hold the old value */
-				for(i = 0; i < e->nvals; i++)
-					if(e->vals[i].t == V_LOCAL && e->vals[i].v == n) {
-						KillLocal(e, n);
-						break;
-					}
-				for(i = 0; i < 8; i++)
-					if(e->tag[i] == n && !(UsedRegs(e) & (1u << i))) r = i;
-				KillLocal(e, n);
-				q = (d >= -8 && d <= 8) ? (d > 0 ? 0x5080 | (((int)d & 7) << 9) : 0x5180 | (((int)-d & 7) << 9)) : 0x0680;
-				if(r >= 0) {
-					/* in a register and in memory */
-					w16(e, q | r);
-					if(q == 0x0680) w32(e, (unsigned long)d);
-					w16(e, (n ? 0x2540 : 0x2480) | r);   /* move.l Dr,n*4(a2) */
-					e->tag[r] = n;
-				}
-				else {
-					w16(e, q | (n ? EA_LOCAL : EA_LOCAL0));
-					if(q == 0x0680) w32(e, (unsigned long)d);
-				}
-				if(n) w16(e, n * 4);
-				break;
-			}
-
-			case OP_I2L:                             /* a -> sign(a) a */
-				a = Pop(e);
-				if(a.t == V_CONST)
-					Push(e, MkConst(a.v < 0 ? -1 : 0));
-				else {
-					i = ToReg(e, a);
-					a = MkReg(i);
-					n = AllocReg(e);
-					MOVE_REG(e, i, n);
-					w16(e, 0xD080 | (n << 9) | n);   /* add.l Dn,Dn  ; X = sign */
-					w16(e, 0x9180 | (n << 9) | n);   /* subx.l Dn,Dn ; 0 or -1 */
-					PushReg(e, n);
-				}
-				Push(e, a);
-				break;
-
-			case OP_L2I:                             /* hi lo -> lo */
-				a = Pop(e);
-				if(e->nvals > 0) e->nvals--;
-				else w16(e, 0x598B);                 /* subq.l #4,a3 */
-				Push(e, a);
-				break;
-
-			case OP_I2B:
-				i = ToOwnReg(e, Pop(e));
-				ExtendByte(e, i);
-				PushReg(e, i);
-				break;
-
-			case OP_I2C:
-				i = ToOwnReg(e, Pop(e));
-				w16(e, 0x0280 | i); w32(e, 0xFFFF);  /* andi.l #$ffff,Di */
-				PushReg(e, i);
-				break;
-
-			case OP_I2S:
-				i = ToOwnReg(e, Pop(e));
-				w16(e, 0x48C0 | i);                  /* ext.l */
-				PushReg(e, i);
-				break;
-
+		if(!EmitOp(e, code, pc, op, wide, n)) switch(op) {
 			case OP_IFNULL: case OP_IFNONNULL:
 				a = Pop(e);
 				EmitCompare(e, op == OP_IFNULL ? CC_EQ : CC_NE, a, MkConst(0), pc + rd16s(p + 1));
@@ -1540,18 +2563,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 
 			case OP_LRETURN: case OP_DRETURN:
 				b = Pop(e); a = Pop(e);              /* b = low, a = high */
-				if(b.t == V_REG && b.r == 1) {
-					if(a.t == V_REG && a.r == 2)
-						w16(e, 0xC342);              /* exg d1,d2 */
-					else {
-						MOVE_REG(e, 1, 2);
-						LoadInto(e, 1, a);
-					}
-				}
-				else {
-					LoadInto(e, 1, a);
-					LoadInto(e, 2, b);
-				}
+				ResultLong(e, a, b);
 				MOVEQ(e, 0, 2);
 				goto do_return;
 
@@ -1563,298 +2575,6 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 				returnPc = pc;
 				native[pc] = 1;
 				ends = 1;
-				break;
-
-			case OP_LDC:
-			case OP_LDC_W:
-			case OP_LDC2_W: {
-				unsigned long v[2];
-				int idx = (op == OP_LDC) ? p[1] : (int)rd16u(p + 1);
-				if(!target->resolveConst || !(i = target->resolveConst(target->ctx, idx, v)))
-					goto helper;
-				Push(e, MkConst((long)v[0]));
-				if(i == 2) Push(e, MkConst((long)v[1]));
-				break;
-			}
-
-			case OP_IALOAD: case OP_FALOAD: case OP_AALOAD:
-			case OP_BALOAD: case OP_CALOAD: case OP_SALOAD:
-			case OP_LALOAD: case OP_DALOAD: {
-				struct Stub *s = NewStub(e, pc);
-				unsigned int ext;
-				int k;
-				b = Pop(e); a = Pop(e);
-				k = EmitElement(e, a, b, (op == OP_BALOAD) ? 0 : (op == OP_CALOAD || op == OP_SALOAD) ? 1 :
-				                (op == OP_LALOAD || op == OP_DALOAD) ? 3 : 2, s, &ext);
-				i = AllocReg(e);
-				switch(op) {
-					case OP_BALOAD:
-						w16(e, 0x1030 | (i << 9) | k); w16(e, ext);     /* move.b d(Ak,Di.l),Dr */
-						ExtendByte(e, i);
-						break;
-					case OP_CALOAD:
-						MOVEQ(e, i, 0);
-						w16(e, 0x3030 | (i << 9) | k); w16(e, ext);     /* move.w */
-						break;
-					case OP_SALOAD:
-						w16(e, 0x3030 | (i << 9) | k); w16(e, ext);
-						w16(e, 0x48C0 | i);
-						break;
-					case OP_LALOAD:
-					case OP_DALOAD:
-						w16(e, 0x2030 | (i << 9) | k); w16(e, ext);     /* move.l */
-						PushReg(e, i);
-						i = AllocReg(e);
-						w16(e, 0x2030 | (i << 9) | k); w16(e, ext + 4);
-						break;
-					default:
-						w16(e, 0x2030 | (i << 9) | k); w16(e, ext);
-						break;
-				}
-				PushReg(e, i);
-				break;
-			}
-
-			case OP_IASTORE: case OP_FASTORE: case OP_AASTORE:
-			case OP_BASTORE: case OP_CASTORE: case OP_SASTORE:
-			case OP_LASTORE: case OP_DASTORE: {
-				/* aastore: the interpreter does not check the element type either */
-				struct Stub *s = NewStub(e, pc);
-				struct Val v = Pop(e), v2 = v;
-				int two = (op == OP_LASTORE || op == OP_DASTORE), k;
-				unsigned int ext;
-				if(two) v = Pop(e);
-				b = Pop(e); a = Pop(e);
-				k = EmitElement(e, a, b, (op == OP_BASTORE) ? 0 : (op == OP_CASTORE || op == OP_SASTORE) ? 1 :
-				                two ? 3 : 2, s, &ext);
-				if(op == OP_BASTORE) {
-					w16(e, 0x1180 | (k << 9) | ToReg(e, v)); w16(e, ext);   /* move.b Dv,d(Ak,Di.l) */
-				}
-				else if(op == OP_CASTORE || op == OP_SASTORE) {
-					w16(e, 0x3180 | (k << 9) | ToReg(e, v)); w16(e, ext);
-				}
-				else {
-					OpVal(e, 0x2180 | (k << 9), Simplify(e, v)); w16(e, ext);
-					if(two) {
-						OpVal(e, 0x2180 | (k << 9), Simplify(e, v2)); w16(e, ext + 4);
-					}
-				}
-				break;
-			}
-
-			case OP_ARRAYLENGTH: {
-				struct Stub *s = NewStub(e, pc);
-				int k = Deref(e, Pop(e), s);
-				i = AllocReg(e);
-				w16(e, MOVE_L(i) | 0x28 | k); w16(e, target->arrayLengthOffset);
-				PushReg(e, i);
-				break;
-			}
-
-			case OP_GETFIELD: {
-				struct JitField f;
-				struct Stub *s;
-				int k, pos;
-				if(!target->resolveField || !target->resolveField(target->ctx, (int)rd16u(p + 1), 0, &f) ||
-				   f.addr > 0x7FF0)
-					goto helper;
-				pos = (int)f.addr;
-				s = NewStub(e, pc);
-				k = Deref(e, Pop(e), s);
-				i = AllocReg(e);
-				switch(f.type) {
-					case 'Z':                        /* 1 = true, as the interpreter does it */
-						MOVEQ(e, i, 1);
-						w16(e, 0xB0A8 | (i << 9) | k); w16(e, pos);  /* cmp.l pos(Ak),Di */
-						w16(e, 0x6702);              /* beq.s +2 */
-						MOVEQ(e, i, 0);
-						break;
-					case 'B':
-						w16(e, 0x1028 | (i << 9) | k); w16(e, pos + 3);
-						ExtendByte(e, i);
-						break;
-					case 'C':
-						MOVEQ(e, i, 0);
-						w16(e, 0x3028 | (i << 9) | k); w16(e, pos + 2);
-						break;
-					case 'S':
-						w16(e, 0x3028 | (i << 9) | k); w16(e, pos + 2);
-						w16(e, 0x48C0 | i);
-						break;
-					case 'J':
-					case 'D':
-						w16(e, 0x2028 | (i << 9) | k); w16(e, pos);
-						PushReg(e, i);
-						i = AllocReg(e);
-						w16(e, 0x2028 | (i << 9) | k); w16(e, pos + 4);
-						break;
-					default:
-						w16(e, 0x2028 | (i << 9) | k); w16(e, pos);
-						break;
-				}
-				PushReg(e, i);
-				break;
-			}
-
-			case OP_PUTFIELD: {
-				struct JitField f;
-				struct Stub *s;
-				struct Val v2 = MkConst(0);
-				int k, two;
-				if(!target->resolveField || !target->resolveField(target->ctx, (int)rd16u(p + 1), 0, &f) ||
-				   f.addr > 0x7FF0)
-					goto helper;
-				two = (f.type == 'J' || f.type == 'D');
-				s = NewStub(e, pc);
-				if(two) v2 = Pop(e);
-				b = Pop(e); a = Pop(e);
-				k = Deref(e, a, s);
-				/* every 32 bit type is stored as a whole long */
-				StoreMem(e, k, (int)f.addr, Simplify(e, b));
-				if(two) StoreMem(e, k, (int)f.addr + 4, Simplify(e, v2));
-				break;
-			}
-
-			case OP_GETSTATIC: {
-				struct JitField f;
-				if(!target->resolveField || !target->resolveField(target->ctx, (int)rd16u(p + 1), 1, &f))
-					goto helper;
-				i = AllocReg(e);
-				switch(f.type) {
-					case 'Z':
-						MOVEQ(e, i, 0);
-						w16(e, 0x1039 | (i << 9)); w32(e, f.addr);   /* move.b a,Di */
-						break;
-					case 'B':
-						w16(e, 0x1039 | (i << 9)); w32(e, f.addr);
-						ExtendByte(e, i);
-						break;
-					case 'C':
-						MOVEQ(e, i, 0);
-						w16(e, 0x3039 | (i << 9)); w32(e, f.addr);
-						break;
-					case 'S':
-						w16(e, 0x3039 | (i << 9)); w32(e, f.addr);
-						w16(e, 0x48C0 | i);
-						break;
-					case 'J':
-					case 'D':
-						w16(e, 0x2039 | (i << 9)); w32(e, f.addr);
-						PushReg(e, i);
-						i = AllocReg(e);
-						w16(e, 0x2039 | (i << 9)); w32(e, f.addr + 4);
-						break;
-					default:
-						w16(e, 0x2039 | (i << 9)); w32(e, f.addr);
-						break;
-				}
-				PushReg(e, i);
-				break;
-			}
-
-			case OP_PUTSTATIC: {
-				struct JitField f;
-				if(!target->resolveField || !target->resolveField(target->ctx, (int)rd16u(p + 1), 1, &f))
-					goto helper;
-				b = Pop(e);
-				switch(f.type) {
-					case 'Z':
-						n = ToReg(e, b);
-						i = AllocReg(e);
-						w16(e, 0x4A80 | n);                          /* tst.l Dn */
-						w16(e, 0x56C0 | i);                          /* sne Di */
-						w16(e, 0x4400 | i);                          /* neg.b Di */
-						w16(e, 0x13C0 | i); w32(e, f.addr);          /* move.b Di,a */
-						break;
-					case 'B':
-						w16(e, 0x13C0 | ToReg(e, b)); w32(e, f.addr);
-						break;
-					case 'C':
-					case 'S':
-						w16(e, 0x33C0 | ToReg(e, b)); w32(e, f.addr);
-						break;
-					case 'J':
-					case 'D':
-						a = Pop(e);
-						OpVal(e, 0x23C0, a); w32(e, f.addr);
-						OpVal(e, 0x23C0, b); w32(e, f.addr + 4);
-						break;
-					default:
-						OpVal(e, 0x23C0, b); w32(e, f.addr);         /* move.l <v>,a */
-						break;
-				}
-				break;
-			}
-
-			case OP_LADD: case OP_LSUB: {
-				struct Val ah, al, bh, bl;
-				int h, l;
-				bl = Pop(e); bh = Pop(e); al = Pop(e); ah = Pop(e);
-				i = ToReg(e, bh);
-				l = ToOwnReg(e, al);
-				h = ToOwnReg(e, ah);
-				if(op == OP_LADD) {
-					OpVal(e, 0xD080 | (l << 9), Simplify(e, bl));    /* add.l */
-					w16(e, 0xD180 | (h << 9) | i);                   /* addx.l */
-				}
-				else {
-					OpVal(e, 0x9080 | (l << 9), Simplify(e, bl));    /* sub.l */
-					w16(e, 0x9180 | (h << 9) | i);                   /* subx.l */
-				}
-				PushReg(e, h);
-				PushReg(e, l);
-				break;
-			}
-
-			case OP_LAND: case OP_LOR: case OP_LXOR: {
-				struct Val ah, al, bh, bl;
-				int iop = (op == OP_LAND) ? OP_IAND : (op == OP_LOR) ? OP_IOR : OP_IXOR;
-				bl = Pop(e); bh = Pop(e); al = Pop(e); ah = Pop(e);
-				al = EmitBinary(e, iop, al, bl);
-				if(al.t == V_REG) e->busy |= 1u << al.r;
-				ah = EmitBinary(e, iop, Simplify(e, ah), Simplify(e, bh));
-				Push(e, ah);
-				Push(e, al);
-				break;
-			}
-
-			case OP_LNEG: {
-				int h, l;
-				b = Pop(e); a = Pop(e);
-				l = ToOwnReg(e, b);
-				h = ToOwnReg(e, a);
-				w16(e, 0x4480 | l);                                  /* neg.l */
-				w16(e, 0x4080 | h);                                  /* negx.l */
-				PushReg(e, h);
-				PushReg(e, l);
-				break;
-			}
-
-			case OP_LMUL: {
-				struct Val ah, al, bh, bl;
-				int ral, rbl, rah, rbh, h;
-				if(!target->cpu020 || !target->mul64) goto helper;
-				bl = Pop(e); bh = Pop(e); al = Pop(e); ah = Pop(e);
-				rah = ToOwnReg(e, ah);
-				rbh = ToOwnReg(e, bh);
-				rbl = ToReg(e, bl);
-				ral = ToOwnReg(e, al);
-				h = AllocReg(e);
-				w16(e, 0x4C00 | rbl); w16(e, 0x0800 | (rah << 12));       /* muls.l bl,ah */
-				w16(e, 0x4C00 | ral); w16(e, 0x0800 | (rbh << 12));       /* muls.l al,bh */
-				w16(e, 0x4C00 | rbl); w16(e, 0x0400 | (ral << 12) | h);   /* mulu.l bl,h:al */
-				w16(e, 0xD080 | (h << 9) | rah);
-				w16(e, 0xD080 | (h << 9) | rbh);
-				PushReg(e, h);
-				PushReg(e, ral);
-				break;
-			}
-
-			case OP_LSHL: case OP_LSHR: case OP_LUSHR:
-				if(!e->nvals || e->vals[e->nvals - 1].t != V_CONST) goto helper;
-				i = Pop(e).v & 63;
-				b = Pop(e); a = Pop(e);
-				EmitLongShift(e, op == OP_LSHL ? 0 : op == OP_LSHR ? 1 : 2, a, b, i);
 				break;
 
 			case OP_LCMP: {
@@ -1900,21 +2620,17 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 					handled = 0;
 					break;
 				}
-				Flush(e);
-				w16(e, 0x227C); w32(e, c.ref);                       /* movea.l #ref,a1 */
-				LoadPc(e, pc);
-				if(op != OP_INVOKESTATIC) {
-					w16(e, 0x222B); w16(e, (-4 * (c.args + 1)) & 0xFFFF);  /* move.l obj(a3),d1 */
+				if(!InlineCall(e, op, (int)rd16u(p + 1), &c, pc)) {
+					Flush(e);
+					EmitCall(e, op, &c, pc);
+					ForgetRegs(e);
 				}
-				w16(e, 0x4EB9); w32(e, target->callStub[op - OP_INVOKEVIRTUAL]); /* jsr stub */
-				ForgetRegs(e);
 				if(c.result) PushReg(e, 1);
 				if(c.result == 2) PushReg(e, 2);
 				break;
 			}
 
 			default:
-			helper:
 				if(target->opStub && !wide && IsHelperOp(op)) {
 					unsigned long stub = target->opStub, ref = 0;
 
@@ -1985,6 +2701,8 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 		out[e->fix[i].pos] = (unsigned char)((d >> 8) & 0xFF);
 		out[e->fix[i].pos + 1] = (unsigned char)(d & 0xFF);
 	}
+	if(e->usedSlots && e->frameSize)
+		Patch16(e, e->frameSize, rd16u(out + e->frameSize) + 4 * JIT_INLINE_SLOTS);
 	if(stats) {
 		/* (shorter than the fixups it is written over) */
 		struct JitLoop *loops = (struct JitLoop *)e->fix;

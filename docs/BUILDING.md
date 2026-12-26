@@ -82,6 +82,9 @@ Virtual Machine > Roms, the image as hard drive under Peripherals, at least
 1 MB chip and 4 MB fast RAM. JAmiga is built for the plain 68000.
 With `APPS=<folder with their JARs>` the image also gets the drawer `Apps` with
 seven ready-made programs from the net (`examples/apps/LIESMICH.txt`).
+`ci/jeppers.sh` puts corrected classes into the JAR of one of them, the
+spreadsheet Jeppers (`examples/apps/jeppers/`): it could not save formulas,
+with any Java. Its files differ from those of the original version.
 `Farben 256 Bilder` (`tools/Farben.c`) shows a program in 256 colours; for this
 the emulator needs the AGA chips (A1200) and 2 MB chip RAM. The image starts
 `tools/ChipRev.c` first: AROS switches AGA on late, which distorts screens
@@ -164,7 +167,8 @@ send back `Testbericht.txt`. `jlha` writes level 2 headers, which
 `JAmiga-Apps-<version>.lha`: programs by other authors with start scripts,
 guides (`release/apps/`) and their license texts. The JARs are not in the
 repository. The release must also carry `JAmiga-Apps-<version>-src.zip`
-from the same script, the sources of the GPL and LGPL programs.
+from the same script, the sources of the GPL and LGPL programs and of the
+changed classes of Jeppers.
 
 Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 (4 MB with AWT). The GitHub release should also carry
@@ -238,6 +242,16 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   interpreter and synchronized native methods go through `RunMethod()`.
   With `JAMIGAPROF=methods` or `natives` all of them do, as the profiler
   counts there. `ci/NativeTest.java` measures and tests this.
+- **Short methods:** translated code does not call them, it contains them
+  ("inlining" in `src/jitemit.c`): methods without loops, up to five calls
+  deep. Such code has no frame. Whatever would need one (an exception, a
+  new object, an object of another class than so far) branches to a stub
+  that makes the ordinary call from its start, so the method must not have
+  written a field or an array before that. Methods that cannot be inlined
+  are found by a quick scan (`ScanMethod`) and remembered. `JAMIGAJIT=noinl`
+  switches inlining off. `ci/jit-test.py` tests it with random methods,
+  `ci/InlineTest.java` must print the same as with the JDK, and
+  `InlineTest time` measures some calls.
 - **C stack:** calls from Java to Java do not use it, C functions that call
   Java methods (`Method.invoke()`, `<clinit>`) do. `RunMethod()` throws a
   `StackOverflowError` when less than `VMTHREAD_STACK_MINIMUM` bytes are
@@ -271,7 +285,9 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   are the pens of the Workbench; deeper screens get up to 125 shared pens.
   `createImage(w, h)` is a bitmap with its own layer. Files are loaded by
   a thread that ends after three idle seconds; `getSource()` reads the file
-  again. `java.awt.image` of Classpath 0.12 needed many corrections
+  again, except the first time if the image was not drawn yet and the
+  pixels take less than an eighth of the free memory: then they are kept
+  from loading, as programs such as JIU only want these. `java.awt.image` of Classpath 0.12 needed many corrections
   (`ci/classpath.sh`). Missing: further frames of animated GIFs, CMYK
   JPEGs. Screens of graphics
   cards are untested.
@@ -294,6 +310,13 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `ci/JarTest.java` tests resources, `java.util.zip`, `java.util.jar`,
   `URLClassLoader` and `RandomAccessFile` (same output as the JDK). Missing:
   the `Class-Path` line of a manifest.
+- **Serialization** (`ObjectOutputStream`, `ObjectInputStream`): the classes
+  of GNU Classpath 0.92, those of 0.12 looked up the methods and fields of a
+  class again for each object and left out constructors. The computed
+  `serialVersionUID` is that of the JDK, so files can be exchanged with it.
+  `ci/SerialTest.java` prints the same as the JDK. `SHA`, needed for the
+  `serialVersionUID`, comes straight from the provider `Gnu`, which is built
+  in: `java.security.Security` reads no `.security` files.
 - **Network** (`java-net`, `de.jamiga.io.Net`, `classpath/gnu/java/net`,
   `ci/net.py`): `Socket`, `ServerSocket`, `DatagramSocket`, `InetAddress`
   and `http:` URLs on top of `bsdsocket.library` (AmiTCP, Miami, Roadshow,

@@ -88,6 +88,23 @@ struct JitCall {
 	int result;               /* slots of the result: 0, 1, 2 */
 };
 
+/* A method that can be inlined, see resolveInline */
+struct JitInline {
+	const unsigned char *code;
+	int codeLength;
+	int maxLocals;
+	int args;                 /* slots of the arguments, with the object */
+	int result;               /* slots of the result: 0, 1, 2 */
+	unsigned long guard;      /* only for objects of this class (what the first long of the
+	                             object must be), 0 = for every object */
+	void *ctx;                /* for resolveField, ... in its byte code */
+	unsigned char *never;     /* counts the failed attempts. JIT_INLINE_NEVER: do not try again */
+};
+#define JIT_INLINE_NEVER 2
+
+/* Longs behind the operand stack of every frame, for inlined methods */
+#define JIT_INLINE_SLOTS 16
+
 struct JitTarget {
 	int cpu020;               /* nonzero: 68020+ instructions allowed */
 	int mul64;                /* nonzero: MULU.L with 64 bit result allowed (not on a 68060) */
@@ -143,6 +160,10 @@ struct JitTarget {
 	/* new, newarray, anewarray: called like opStub. A1 = resolveClass(),
 	   newarray: the type code. 0 or no entry: opStub. */
 	unsigned long newStub[3];
+
+	/* The method an invoke (op) calls: 1 = in is set, 0 = not to be inlined,
+	   -1 = this call was never made so far. May be NULL. */
+	int (*resolveInline)(void *ctx, int op, int cpIndex, struct JitInline *in);
 };
 
 /* A branch backwards: every loop has one. The word at pos in the code (a
