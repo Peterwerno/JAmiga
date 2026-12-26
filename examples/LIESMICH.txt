@@ -66,7 +66,8 @@ Ton (alle Amigas, über das audio.device):
                 Instrumente berechnet: auf einem A1200 dauert das ein paar
                 Sekunden, auf einem A500 bis zu einer Viertelminute.
   MidiTest      prüft Synthesizer und Sequencer (ok/FAILED je Zeile; auf
-                einem A500 dauert der Anfang für einige Prüfungen zu lang)
+                einem A500 oder A1200 ohne Turbokarte dauert der Anfang für
+                einige Prüfungen zu lang)
   SoundTest     prüft das Abspielen (ok/FAILED je Zeile, dabei piept es)
 
 Netzwerk (braucht einen TCP/IP-Stack mit bsdsocket.library, z. B. AmiTCP,

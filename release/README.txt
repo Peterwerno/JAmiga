@@ -8,6 +8,23 @@ real Amigas with AmigaOS yet, which is what this package is for. Please
 save your work first, a crash is possible.
 
 
+New since 0.0.11
+----------------
+  - Sound: javax.sound.sampled and AudioClip play WAV, AU, AIFF and 8SVX
+    with the audio.device, on every Amiga and without additional software.
+    With the example programs Klavier and Abspielen
+  - MIDI: javax.sound.midi with a synthesizer and a sequencer, with the
+    example program MidiSpieler and four pieces of music
+  - The JIT compiler puts short methods directly into their callers. With
+    this and a faster picture reader JIU loads JPEG pictures in about half
+    the time.
+  - Saving and loading objects (ObjectOutputStream, ObjectInputStream) is
+    faster and more correct.
+  - Jeppers in the archive of ready-made programs now also saves workbooks
+    with formulas. It cannot read files that an older version of Jeppers
+    has saved.
+
+
 New since 0.0.10
 ----------------
   - The command javac: compile Java programs on the Amiga itself, without

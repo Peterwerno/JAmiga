@@ -9,6 +9,23 @@ Paket da.
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 
+Neu seit 0.0.11
+---------------
+  - Ton: javax.sound.sampled und AudioClip spielen WAV, AU, AIFF und 8SVX
+    über das audio.device, auf jedem Amiga und ohne Zusatzprogramme. Dazu
+    die Beispielprogramme Klavier und Abspielen
+  - MIDI: javax.sound.midi mit Synthesizer und Sequencer, dazu das
+    Beispielprogramm MidiSpieler mit vier Musikstücken
+  - Kurze Methoden baut der JIT-Compiler direkt in den Aufrufer ein. JIU
+    lädt JPEG-Bilder dadurch und durch einen schnelleren Bildleser etwa
+    doppelt so schnell.
+  - Objekte speichern und laden (ObjectOutputStream, ObjectInputStream)
+    ist schneller und richtiger.
+  - Jeppers im Archiv der fertigen Programme speichert jetzt auch
+    Tabellen mit Formeln. Dateien, die eine ältere Fassung von Jeppers
+    gespeichert hat, kann es nicht lesen.
+
+
 Neu seit 0.0.10
 ---------------
   - Der Befehl javac: Java-Programme auf dem Amiga selbst übersetzen,
