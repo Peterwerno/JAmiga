@@ -330,6 +330,9 @@ public class MidiTest {
             add(t, 805 + i * 25, 0x89, 37, 0);
         }
         meta(t, 1300, 0x2f, new int[0]);
+        // ci/sound-test.sh looks once a second whether the program before it has
+        // ended, and divides the recording there
+        Thread.sleep(3000);
         Sequencer q = MidiSystem.getSequencer();
         q.open();
         q.setSequence(s);
