@@ -1795,10 +1795,11 @@ void Jop_MultiANewArray(JNIEnv *env, struct MethodInfo *method, struct MethodFra
     }
 
     retVal = NewArrayOfType(env, typeName, counts[0]);
-    if(!retVal) return;
     // On the stack while the inner arrays are created (reachable for the GC)
-    frame->stack[frame->stackPointer++] = (unsigned long)retVal;
-    if(dimensions > 1) FillMultiArray(env, retVal, typeName, counts, dimensions);
+    if(retVal) frame->stack[frame->stackPointer++] = (unsigned long)retVal;
+    if(!retVal || (dimensions > 1 && !FillMultiArray(env, retVal, typeName, counts, dimensions))) {
+        if(!(*env)->ExceptionOccurred(env)) RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+    }
 }
 
 /**

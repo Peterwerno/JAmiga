@@ -82,6 +82,9 @@ Virtual Machine > Roms, the image as hard drive under Peripherals, at least
 1 MB chip and 4 MB fast RAM. JAmiga is built for the plain 68000.
 With `APPS=<folder with their JARs>` the image also gets the drawer `Apps` with
 seven ready-made programs from the net (`examples/apps/LIESMICH.txt`).
+`ci/jeppers.sh` puts corrected classes into the JAR of one of them, the
+spreadsheet Jeppers (`examples/apps/jeppers/`): it could not save formulas,
+with any Java. Its files differ from those of the original version.
 `Farben 256 Bilder` (`tools/Farben.c`) shows a program in 256 colours; for this
 the emulator needs the AGA chips (A1200) and 2 MB chip RAM. The image starts
 `tools/ChipRev.c` first: AROS switches AGA on late, which distorts screens
@@ -164,7 +167,8 @@ send back `Testbericht.txt`. `jlha` writes level 2 headers, which
 `JAmiga-Apps-<version>.lha`: programs by other authors with start scripts,
 guides (`release/apps/`) and their license texts. The JARs are not in the
 repository. The release must also carry `JAmiga-Apps-<version>-src.zip`
-from the same script, the sources of the GPL and LGPL programs.
+from the same script, the sources of the GPL and LGPL programs and of the
+changed classes of Jeppers.
 
 Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 (4 MB with AWT). The GitHub release should also carry
@@ -294,6 +298,13 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `ci/JarTest.java` tests resources, `java.util.zip`, `java.util.jar`,
   `URLClassLoader` and `RandomAccessFile` (same output as the JDK). Missing:
   the `Class-Path` line of a manifest.
+- **Serialization** (`ObjectOutputStream`, `ObjectInputStream`): the classes
+  of GNU Classpath 0.92, those of 0.12 looked up the methods and fields of a
+  class again for each object and left out constructors. The computed
+  `serialVersionUID` is that of the JDK, so files can be exchanged with it.
+  `ci/SerialTest.java` prints the same as the JDK. `SHA`, needed for the
+  `serialVersionUID`, comes straight from the provider `Gnu`, which is built
+  in: `java.security.Security` reads no `.security` files.
 - **Network** (`java-net`, `de.jamiga.io.Net`, `classpath/gnu/java/net`,
   `ci/net.py`): `Socket`, `ServerSocket`, `DatagramSocket`, `InetAddress`
   and `http:` URLs on top of `bsdsocket.library` (AmiTCP, Miami, Roadshow,

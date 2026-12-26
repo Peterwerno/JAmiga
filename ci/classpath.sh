@@ -623,6 +623,30 @@ patch('Checkbox.java', [
 patch('Font.java', [
 # without its last character
 ("return getStringBounds (str, 0, str.length () - 1, frc);", "return getStringBounds (str, 0, str.length (), frc);"),
+# Serialization: the peer cannot be written; name, style and size can, but
+# were never set. A font that is read gets a new peer.
+("""  private ClasspathFontPeer peer;
+""", """  private transient ClasspathFontPeer peer;
+
+  private void writeObject (java.io.ObjectOutputStream s)
+    throws java.io.IOException
+  {
+    name = getName ();
+    style = getStyle ();
+    size = getSize ();
+    s.defaultWriteObject ();
+  }
+
+  private void readObject (java.io.ObjectInputStream s)
+    throws java.io.IOException, ClassNotFoundException
+  {
+    s.defaultReadObject ();
+    HashMap attrs = new HashMap ();
+    ClasspathFontPeer.copyStyleToAttrs (style, attrs);
+    ClasspathFontPeer.copySizeToAttrs (size, attrs);
+    peer = getPeerFromToolkit (name, attrs);
+  }
+"""),
 ])
 patch('Button.java', [
 ("""  this.label = label;
@@ -2544,6 +2568,144 @@ patch('java/util/logging/LogManager.java', '''      String url = (System.getProp
 ''', '''      inputStream = new java.io.StringBufferInputStream(
         "handlers=java.util.logging.ConsoleHandler\\n.level=INFO\\n");
 ''')
+# Serialization: 0.12 skipped the constructor of an abstract class that is not
+# Serializable, and searched the methods and fields of the class again for
+# every single object (17 seconds for a file of 3 KB on a 14 MHz 68020)
+for name in ('ObjectInputStream', 'ObjectOutputStream', 'ObjectStreamClass', 'ObjectStreamField'):
+    s = open(sys.argv[2] + '/java/io/' + name + '.java', encoding='utf-8').read()
+    open(sys.argv[1] + '/java/io/' + name + '.java', 'w', encoding='latin-1').write(s)
+# without the enums of Java 5
+p = sys.argv[1] + '/java/io/ObjectInputStream.java'
+s = open(p, encoding='latin-1').read()
+i = s.index('       case TC_ENUM:')
+s = s[:i] + s[s.index('       default:', i):]
+s = s.replace('new IllegalArgumentException(e)', 'new IllegalArgumentException(e.toString())')
+open(p, 'w', encoding='latin-1').write(s)
+p = sys.argv[1] + '/java/io/ObjectOutputStream.java'
+s = open(p, encoding='latin-1').read()
+i = s.index('	    if (osc.isEnum())')
+s = s[:i] + s[s.index('	    if ((replacementEnabled', i):]
+open(p, 'w', encoding='latin-1').write(s)
+patch('java/io/ObjectOutputStream.java', '''(clazz.getName()
+					       + " in "
+					       + obj.getClass());''', '(clazz.getName());')
+patch('java/io/ObjectOutputStream.java', '''	if (osc.isEnum())
+	  realOutput.writeLong(0L);
+	else
+''', '')
+patch('java/io/ObjectStreamClass.java', '''    if (cl.isEnum() || cl == Enum.class)
+      flags |= ObjectStreamConstants.SC_ENUM;
+''', '')
+patch('java/io/ObjectStreamClass.java', ' || isEnum())', ')')
+patch('java/io/ObjectStreamClass.java', '''  boolean isEnum()
+  {
+    return (flags & ObjectStreamConstants.SC_ENUM) != 0;
+  }
+''', '')
+s = open(sys.argv[2] + '/vm/reference/java/io/VMObjectStreamClass.java', encoding='utf-8').read()
+s = s.replace('import gnu.classpath.Configuration;\n', '').replace('if (Configuration.INIT_LOAD_LIBRARY)', '')
+open(sys.argv[1] + '/vm/reference/java/io/VMObjectStreamClass.java', 'w', encoding='latin-1').write(s)
+# Every stream computed the serialVersionUID of its classes again. The one of an
+# array says nothing (and is another one with the JDK).
+patch('java/io/ObjectStreamClass.java', '''    cacheMethods();
+
+    long class_uid = getClassUID(cl);
+''', '''    ObjectStreamClass local = lookupForClassObject(cl);
+    readObjectMethod = local.readObjectMethod;
+    readResolveMethod = local.readResolveMethod;
+    writeReplaceMethod = local.writeReplaceMethod;
+    writeObjectMethod = local.writeObjectMethod;
+
+    long class_uid = local.uid;
+''')
+# To compute it, the provider loaded 25 classes, and SHA got every byte alone
+patch('java/io/ObjectStreamClass.java', '''	MessageDigest md;
+	try 
+	  {
+	    md = MessageDigest.getInstance("SHA");
+	  }
+	catch (NoSuchAlgorithmException e)
+	  {
+	    // If a provider already provides SHA, use it; otherwise, use this.
+	    Gnu gnuProvider = new Gnu();
+	    Security.addProvider(gnuProvider);
+	    md = MessageDigest.getInstance("SHA");
+	  }
+
+	DigestOutputStream digest_out =
+	  new DigestOutputStream(nullOutputStream, md);
+''', '''	ByteArrayOutputStream digest_out = new ByteArrayOutputStream(1000);
+''')
+patch('java/io/ObjectStreamClass.java', 'md.digest()', 'new gnu.java.security.provider.SHA().digest(digest_out.toByteArray())')
+patch('java/io/ObjectStreamClass.java', '''    catch (NoSuchAlgorithmException e)
+      {
+	throw new RuntimeException
+	  ("The SHA algorithm was not found to use in computing the Serial Version UID for class "
+	   + cl.getName(), e);
+      }
+''', '')
+patch('java/io/ObjectStreamClass.java', '  private static final NullOutputStream nullOutputStream = new NullOutputStream();\n', '')
+# The natives that set the fields of an object that is read never found the
+# field if it was an object, so all of these stayed null. Field can set them.
+p = sys.argv[1] + '/vm/reference/java/io/VMObjectStreamClass.java'
+s = open(p, encoding='latin-1').read()
+import re
+s, n = re.subn(r'static native void set(\w+)Native\((Field field, Object obj, \w+ val)\)\s*(?:throws \w+)?;',
+               lambda m: """static void set%sNative(%s)
+  {
+    try
+      {
+        field.set%s(obj, val);
+      }
+    catch (IllegalAccessException e)
+      {
+        throw (InternalError) new InternalError(field.toString()).initCause(e);
+      }
+  }""" % (m.group(1), m.group(2), m.group(1).replace('Object', '')), s)
+assert n == 9, n
+open(p, 'w', encoding='latin-1').write(s)
+patch('java/io/ObjectStreamClass.java', '	if (uid != class_uid)', '	if (uid != class_uid && !cl.isArray())')
+# The provider loaded all of its classes to get their names (3 seconds)
+p = sys.argv[1] + '/gnu/java/security/provider/Gnu.java'
+s = open(p, encoding='latin-1').read()
+s, n = re.subn(r'\b(?:gnu\.java\.security\.provider\.)?(\w+)\.class\.getName\(\)', r'"gnu.java.security.provider.\1"', s)
+assert n > 15, n
+open(p, 'w', encoding='latin-1').write(s)
+# There are no security files either: the first use of java.security (writing
+# an object is enough) printed a warning about them. The provider is the one
+# that classpath.security names.
+patch('java/security/Security.java', '''      GetPropertyAction getProp = new GetPropertyAction("gnu.classpath.home.url");
+      String base = (String) AccessController.doPrivileged(getProp);
+      getProp = new GetPropertyAction("gnu.classpath.vm.shortname");
+      String vendor = (String) AccessController.doPrivileged(getProp);
+
+      // Try VM specific security file
+      boolean loaded = loadProviders (base, vendor);
+    
+      // Append classpath standard provider if possible
+      if (!loadProviders (base, "classpath")
+	  && !loaded
+	  && providers.size() == 0)
+        {
+	  // No providers found and both security files failed to load properly.
+	  System.err.println
+	    ("WARNING: could not properly read security provider files:");
+	  System.err.println
+	    ("         " + base + "/security/" + vendor + ".security");
+	  System.err.println
+	    ("         " + base + "/security/" + "classpath" + ".security");
+	  System.err.println
+	    ("         Falling back to standard GNU security provider");
+	  providers.addElement (new gnu.java.security.provider.Gnu());
+        }
+''', '''      secprops.put("security.provider.1", "gnu.java.security.provider.Gnu");
+      providers.addElement (new gnu.java.security.provider.Gnu());
+''')
+p = sys.argv[1] + '/java/security/Security.java'
+s = open(p, encoding='latin-1').read()
+i = s.index('  /**\n   * Tries to load the vender specific')
+j = s.index('  /**\n   * Gets a specified property for an algorithm.', i)
+open(p, 'w', encoding='latin-1').write(s[:i] + s[j:])
 patch('gnu/java/net/protocol/file/Handler.java', '''	setURL (url, "ftp", url.getHost(), url.getPort(), url.getFile(),
 	        url.getRef());
 	return url.openConnection();
@@ -2715,7 +2877,7 @@ SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
 OUT=$ROOT/classpath-build
 rm -rf "$OUT"; mkdir -p "$OUT"
 # Start from the core packages; javac pulls in whatever they reference.
-ROOTS=$(cd "$CP" && ls java/lang/*.java java/io/*.java java/util/*.java gnu/classpath/*.java gnu/java/io/encode/*.java gnu/java/io/decode/*.java 2>/dev/null | sed "s|^|$CP/|")
+ROOTS=$(cd "$CP" && ls java/lang/*.java java/io/*.java java/util/*.java gnu/classpath/*.java gnu/java/io/encode/*.java gnu/java/io/decode/*.java gnu/java/security/provider/*.java 2>/dev/null | sed "s|^|$CP/|")
 ROOTS="$ROOTS $(ls "$CP"/vm/reference/java/lang/*.java "$CP"/vm/reference/java/io/*.java 2>/dev/null || true)"
 if [ "${WITH_AWT:-0}" = 1 ]; then
   # AWT with the Intuition peers and the AWT test programs
