@@ -1,0 +1,70 @@
+/*
+ * Copyright (C) 2026 Peter Werno
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, see
+ * <https://www.gnu.org/licenses/>.
+ *
+ * Peter Werno <pwerno@gmx.de>
+ */
+
+package de.jamiga.sound;
+
+import javax.sound.midi.MidiDevice;
+import javax.sound.midi.MidiUnavailableException;
+import javax.sound.midi.Receiver;
+import javax.sound.midi.Sequencer;
+import javax.sound.midi.spi.MidiDeviceProvider;
+
+/** The devices of JAmiga: a synthesizer and a sequencer */
+public final class MidiProvider extends MidiDeviceProvider
+{
+  private static final class Info extends MidiDevice.Info
+  {
+    Info(String name, String description)
+    {
+      super(name, "Peter Werno", description, "1.0");
+    }
+  }
+
+  static final MidiDevice.Info SYNTHESIZER = new Info("JAmiga Synthesizer", "Software synthesizer for audio.device");
+  static final MidiDevice.Info SEQUENCER = new Info("JAmiga Sequencer", "Software sequencer");
+
+  public MidiDevice.Info[] getDeviceInfo()
+  {
+    return new MidiDevice.Info[] { SEQUENCER, SYNTHESIZER };
+  }
+
+  public MidiDevice getDevice(MidiDevice.Info info)
+  {
+    if (info == SYNTHESIZER)
+      return new MidiSynth();
+    if (info == SEQUENCER)
+      return new MidiSequencer(false);
+    throw new IllegalArgumentException("MIDI device " + info + " not supported by this provider");
+  }
+
+  /** For MidiSystem.getSequencer(): with a synthesizer of its own or without one */
+  public static Sequencer getSequencer(boolean connected)
+  {
+    return new MidiSequencer(connected);
+  }
+
+  /** For MidiSystem.getReceiver(): closing it closes the synthesizer */
+  public static Receiver getReceiver() throws MidiUnavailableException
+  {
+    MidiSynth synth = new MidiSynth();
+    synth.open();
+    return new MidiSynth.Input(synth, true);
+  }
+}

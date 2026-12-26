@@ -60,9 +60,11 @@ public final class Providers implements Iterator
     else if (name.equals("FormatConversionProvider"))
       own = new Converter();
     else if (name.equals("MidiFileReader"))
-      own = new gnu.javax.sound.midi.file.MidiFileReader();
+      own = new MidiFile();
     else if (name.equals("MidiFileWriter"))
       own = new gnu.javax.sound.midi.file.MidiFileWriter();
+    else if (name.equals("MidiDeviceProvider"))
+      own = new MidiProvider();
     return new Providers(kind, own);
   }
 

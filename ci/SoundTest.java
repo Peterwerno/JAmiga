@@ -378,7 +378,7 @@ public class SoundTest
     disk.delete();
     try
       {
-        MidiSystem.getSequencer();
+        System.out.println(MidiSystem.getSequencer().getDeviceInfo());
       }
     catch (javax.sound.midi.MidiUnavailableException e)
       {

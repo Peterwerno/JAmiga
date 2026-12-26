@@ -49,6 +49,11 @@ final class Audio
   {
   }
 
+  /** Loads the library, for Synth */
+  static void init()
+  {
+  }
+
   /**
    * Makes a line, which is only an address for append() and ready() at first.
    * format: bytes of a sample, the number of the most significant one * 256,

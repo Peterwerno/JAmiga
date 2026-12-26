@@ -1,7 +1,7 @@
 #!/bin/sh
-# Runs ci/SoundTest.java in FS-UAE (like ci/gui-test.sh), records what the
+# Runs ci/SoundTest.java and ci/MidiTest.java in FS-UAE (like ci/gui-test.sh), records what the
 # emulated Amiga plays and looks at it with ci/soundcheck.py: pitch, volume,
-# sides, gaps. Expects src/java, build/libs and classes.zip, extra.zip.
+# sides, gaps, time. Expects src/java, build/libs and classes.zip, extra.zip.
 # Usage: AROS_FILES=<dir> ci/sound-test.sh   Results go to sound-out/.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -13,7 +13,7 @@ cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/extra.zip" "$WORK/dh0/"
 cp "$ROOT"/build/libs/*.library "$WORK/dh0/Libs/"
 cp -r "$AROS_FILES"/. "$WORK/dh0/"
 chmod -R u+rwX,go+rX "$WORK/dh0"
-javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/extra.zip" -d "$WORK/dh0/test" "$ROOT/ci/SoundTest.java"
+javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/extra.zip" -d "$WORK/dh0/test" "$ROOT/ci/SoundTest.java" "$ROOT/ci/MidiTest.java"
 cat > "$WORK/dh0/S/Startup-Sequence" <<'SEQ'
 Stack 65536
 FailAt 30
@@ -23,6 +23,11 @@ C:Assign DEVS: DH0:Devs
 java >DH0:out/play.txt -cp DH0:test/ SoundTest play
 Echo "played" >DH0:out/played.txt
 java >DH0:out/tones.txt -cp DH0:test/ SoundTest tones
+Echo "toned" >DH0:out/toned.txt
+java >DH0:out/miditones.txt -cp DH0:test/ MidiTest tones
+Echo "done" >DH0:out/midi.txt
+java >DH0:out/order.txt -cp DH0:test/ MidiTest order
+java >DH0:out/midicheck.txt -cp DH0:test/ MidiTest check
 Echo "all done" >DH0:out/done.txt
 SEQ
 # OpenAL Soft writes what it plays into a file; left and right apart
@@ -46,15 +51,24 @@ sleep 2
 UAE=$!
 t=0
 start=0
-while [ $t -lt "${SOUND_TIMEOUT:-180}" ]; do
+midi=0
+end=0
+while [ $t -lt "${SOUND_TIMEOUT:-240}" ]; do
   sleep 1; t=$((t+1))
   # The recording from here on has the tones (it goes on in real time)
   if [ $start = 0 ] && [ -f "$WORK/dh0/out/played.txt" ]; then start=$(stat -c %s "$WORK/sound.wav"); fi
+  if [ $midi = 0 ] && [ -f "$WORK/dh0/out/toned.txt" ]; then midi=$(stat -c %s "$WORK/sound.wav"); fi
+  if [ $end = 0 ] && [ -f "$WORK/dh0/out/midi.txt" ]; then end=$(stat -c %s "$WORK/sound.wav"); fi
   [ -f "$WORK/dh0/out/done.txt" ] && break
 done
 kill $UAE 2>/dev/null; sleep 1; kill $XVFB 2>/dev/null
 cp "$WORK"/dh0/out/*.txt "$OUT/" 2>/dev/null
-cat "$OUT/play.txt" "$OUT/tones.txt"
-python3 "$ROOT/ci/soundcheck.py" "$WORK/sound.wav" --from "$start" -v | tee "$OUT/check.txt"
+cat "$OUT/play.txt" "$OUT/tones.txt" "$OUT/midicheck.txt"
+# The sequencer sends the same as the one of the JDK
+java -cp "$WORK/dh0/test" MidiTest order > "$OUT/jdk-order.txt" 2>/dev/null
+diff "$OUT/jdk-order.txt" "$OUT/order.txt" && echo "MidiTest order: like the JDK"
+python3 "$ROOT/ci/soundcheck.py" "$WORK/sound.wav" --from "$start" --to "$midi" -v | tee "$OUT/check.txt"
+python3 "$ROOT/ci/soundcheck.py" "$WORK/sound.wav" --from "$midi" --to "$end" --midi -v | tee "$OUT/midi.txt"
 rm -rf "$WORK"
-grep -q '^DONE' "$OUT/play.txt" && grep -q '^DONE' "$OUT/tones.txt" && grep -q '^DONE' "$OUT/check.txt"
+grep -q '^DONE' "$OUT/midi.txt" && grep -q '^ALL OK' "$OUT/midicheck.txt" && cmp "$OUT/jdk-order.txt" "$OUT/order.txt" && grep -q '^DONE' "$OUT/order.txt" &&
+  grep -q '^DONE' "$OUT/play.txt" && grep -q '^DONE' "$OUT/tones.txt" && grep -q '^DONE' "$OUT/check.txt"

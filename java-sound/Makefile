@@ -35,14 +35,23 @@ LIBFLAGS = -lm
 DDIR = ../build/libs/
 LIBNAME = javasound.library
 
-$(DDIR)$(LIBNAME): javasound.o de_jamiga_sound_Audio.o soundserver.o math32.o
+$(DDIR)$(LIBNAME): javasound.o de_jamiga_sound_Audio.o de_jamiga_sound_Synth.o soundserver.o synth.o synthbank.o math32.o
 	gcc $(LFLAGS) -o $@ *.o $(LIBFLAGS)
 
-javasound.o: javasound.c de_jamiga_sound_Audio.h soundserver.h
+javasound.o: javasound.c de_jamiga_sound_Audio.h de_jamiga_sound_Synth.h soundserver.h
 	gcc $(CFLAGS) -o $@ javasound.c
 
 de_jamiga_sound_Audio.o: de_jamiga_sound_Audio.c de_jamiga_sound_Audio.h soundserver.h
 	gcc $(CFLAGS) -o $@ de_jamiga_sound_Audio.c
+
+de_jamiga_sound_Synth.o: de_jamiga_sound_Synth.c de_jamiga_sound_Synth.h de_jamiga_sound_Audio.h soundserver.h synth.h
+	gcc $(CFLAGS) -o $@ de_jamiga_sound_Synth.c
+
+synth.o: synth.c synth.h
+	gcc $(CFLAGS) -o $@ synth.c
+
+synthbank.o: synthbank.c synth.h
+	gcc $(CFLAGS) -o $@ synthbank.c
 
 soundserver.o: soundserver.c soundserver.h
 	gcc $(CFLAGS) -o $@ soundserver.c

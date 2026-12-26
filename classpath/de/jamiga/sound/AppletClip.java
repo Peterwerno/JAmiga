@@ -26,6 +26,12 @@ import java.io.IOException;
 
 import java.net.URL;
 
+import javax.sound.midi.InvalidMidiDataException;
+import javax.sound.midi.MidiSystem;
+import javax.sound.midi.MidiUnavailableException;
+import javax.sound.midi.Sequence;
+import javax.sound.midi.Sequencer;
+
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
@@ -33,14 +39,15 @@ import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
 
 /**
- * The simple sounds of java.applet, made by Applet.newAudioClip(). The file
- * is read when the sound is played for the first time. As usual, nothing
+ * The simple sounds of java.applet, made by Applet.newAudioClip(), also music
+ * in MIDI files. The file is read when the sound is played for the first time. As usual, nothing
  * tells the program if that fails.
  */
 public final class AppletClip implements AudioClip
 {
   private final URL url;
   private Clip clip;
+  private Sequencer music;
   private boolean failed;
 
   public AppletClip(URL url)
@@ -50,8 +57,8 @@ public final class AppletClip implements AudioClip
 
   private boolean load()
   {
-    if (clip != null || failed)
-      return clip != null;
+    if (failed)
+      return clip != null || music != null;
     failed = true;
     try
       {
@@ -72,6 +79,7 @@ public final class AppletClip implements AudioClip
       }
     catch (UnsupportedAudioFileException e)
       {
+        loadMusic();
       }
     catch (LineUnavailableException e)
       {
@@ -79,13 +87,47 @@ public final class AppletClip implements AudioClip
     catch (IllegalArgumentException e)
       {
       }
-    return clip != null;
+    return clip != null || music != null;
+  }
+
+  private void loadMusic()
+  {
+    try
+      {
+        Sequence sequence = MidiSystem.getSequence(url);
+        Sequencer s = MidiSystem.getSequencer();
+        s.open();
+        s.setSequence(sequence);
+        music = s;
+      }
+    catch (IOException e)
+      {
+      }
+    catch (InvalidMidiDataException e)
+      {
+      }
+    catch (MidiUnavailableException e)
+      {
+      }
+  }
+
+  private void playMusic(int loops)
+  {
+    music.stop();
+    music.setTickPosition(0);
+    music.setLoopCount(loops);
+    music.start();
   }
 
   public synchronized void play()
   {
     if (! load())
       return;
+    if (music != null)
+      {
+        playMusic(0);
+        return;
+      }
     clip.stop();
     clip.setFramePosition(0);
     clip.start();
@@ -95,6 +137,11 @@ public final class AppletClip implements AudioClip
   {
     if (! load())
       return;
+    if (music != null)
+      {
+        playMusic(Sequencer.LOOP_CONTINUOUSLY);
+        return;
+      }
     clip.stop();
     clip.setFramePosition(0);
     clip.loop(Clip.LOOP_CONTINUOUSLY);
@@ -104,5 +151,7 @@ public final class AppletClip implements AudioClip
   {
     if (clip != null)
       clip.stop();
+    if (music != null)
+      music.stop();
   }
 }

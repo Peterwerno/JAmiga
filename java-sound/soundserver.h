@@ -168,6 +168,10 @@ void FreeVoice(struct Voice *voice);
 /* A program ends */
 void SoundForget(APTR owner);
 
+/* In de_jamiga_sound_Audio.c and de_jamiga_sound_Synth.c */
+BYTE *Memory(ULONG size);
+void ForgetSynths(APTR owner);
+
 /* Before the last user closes the library */
 void SoundInit(void);
 void SoundStop(void);

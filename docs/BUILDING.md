@@ -352,8 +352,7 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   (streams and endless loops last) and gets a channel back when one is free.
   All running Java programs share the process; it forgets the sounds of a VM
   that ends (`JNI_OnUnload`, called by `src/libs.c`).
-  `javax.sound.midi` reads, writes and builds sequences, but there is no
-  synthesizer and no sequencer. Missing: recording (`TargetDataLine`), MP3
+  Missing: recording (`TargetDataLine`), MP3
   (a decoder as a plug-in is found through `META-INF/services`, but too slow
   for these processors).
   `ci/SoundTest.java files` prints the same as the JDK; `ci/sound-test.sh`
@@ -361,6 +360,32 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   sides, gaps). Examples: `examples/Klavier.java`, `examples/Abspielen.java`.
   The AROS math libraries are wrong on a 68000: there Master Gain does
   nothing, use Volume.
+- **MIDI** (`java-sound/synth.c`, `synthbank.c`, `de.jamiga.sound.Midi*`):
+  `javax.sound.midi` with a synthesizer, a sequencer and a reader for `.mid`
+  and `.rmi`. The synthesizer has the 128 instruments of General MIDI and its
+  drums. Their sounds are not recordings: `synthbank.c` calculates them from
+  small tables when a piece needs them, and keeps them until it is closed.
+  Unlike other sounds, all notes are mixed in software into one stream for
+  the `audio.device`. When it is opened it measures how fast the machine is,
+  and chooses the rate and the number of notes at a time (6 to 32) so that
+  they take no more than about half of the processor: an A500 gets 8000 Hz
+  mono and about 7 notes, an A1200 stereo and about 25. The properties
+  `de.jamiga.midi.rate` and `de.jamiga.midi.voices` set them. If there are
+  too many notes, the least important one ends.
+  The clock of the sequencer is the sound itself (`MidiEngine`): it renders up
+  to three quarters of a second ahead, in a thread that goes before the other
+  Java threads (`Synth.urgent()`; `Thread.setPriority()` does nothing), while
+  notes that a program sends itself are heard after about a tenth of a
+  second. Listeners and receivers of a program get a message when it is
+  heard. After `start()` the sounds are calculated first, up to 3 seconds on
+  an A1200 and 14 on an A500; until then the position does not move.
+  Missing: devices for a MIDI interface at the serial port, loading of sound
+  banks (SF2, DLS), reverb and chorus.
+  `ci/synthtest.c` tests the sounds on the machine that builds,
+  `ci/MidiTest.java` the rest: `read` and `order` print the same as the JDK,
+  `check` tests the timing, `tones` is for `ci/soundcheck.py --midi`, `time`
+  measures. Example: `examples/MidiSpieler.java`; `ci/music.py` wrote its
+  pieces.
 - **Fonts** (`Face`): the names and sizes of Java are mapped to the bitmap
   fonts in `FONTS:`, bold and italic are made from the plain ones. Up to 13
   points the font of the Workbench is used.

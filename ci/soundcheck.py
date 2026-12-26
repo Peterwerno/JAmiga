@@ -3,7 +3,10 @@
 emulator, see ci/gui-test.sh): pitch, volume and side of each sound, and that
 loops and streams have no gaps.
 
-soundcheck.py recording.wav [-v] [--from <byte in the file>]
+With --midi one of "java MidiTest tones": pitch and side of five notes and the
+time between sixteen beats.
+
+soundcheck.py recording.wav [-v] [--from <byte in the file>] [--to <byte>] [--midi]
 """
 import array
 import math
@@ -31,7 +34,7 @@ assert w.getnchannels() == 2 and w.getsampwidth() == 2
 if '--from' in sys.argv:
     w.setpos(max(0, int(sys.argv[sys.argv.index('--from') + 1]) - 100) // 4)
 # (the emulator was stopped, so the length in the header may be wrong)
-raw = w.readframes(1 << 30)
+raw = w.readframes(1 << 30 if '--to' not in sys.argv else int(sys.argv[sys.argv.index('--to') + 1]) // 4 - w.tell())
 data = array.array('h', raw[:len(raw) // 4 * 4])
 if sys.byteorder == 'big':
     data.byteswap()
@@ -69,7 +72,7 @@ for i, on in enumerate(loud):
             parts.append([i, i])
         parts[-1][1] = i
         last = i
-parts = [p for p in parts if p[1] - p[0] > 10]
+parts = [p for p in parts if p[1] - p[0] > (5 if '--midi' in sys.argv else 10)]
 
 failed = 0
 
@@ -82,6 +85,33 @@ def check(ok, text):
         print('  ' + ('ok      ' if ok else 'FAILED  ') + text)
 
 
+# What MidiTest.tones() plays: Hz, left compared to right
+NOTES = [(440, 1), (880, 4), (587.3, 1 / 4), (261.6, 1), (220, 1)]
+
+
+def midi():
+    check(len(parts) == 21, '%d sounds, expected 21' % len(parts))
+    for (hz, balance), (start, end) in zip(NOTES, parts):
+        # a second and what sounds after it
+        length = (end - start + 1) * BLOCK / rate
+        check(1 < length < 1.5, '%.1f Hz: %.2f s long' % (hz, length))
+        at = (start + 60) * BLOCK
+        both = [strength(side[at:at + rate // 2], hz) for side in sides]
+        for side, found, label in zip(sides, both, ('left', 'right')):
+            piece = side[at:at + rate // 2]
+            # half a semitone beside it there must be nothing
+            others = max(strength(piece, hz * x) for x in (0.5, 0.97, 1.03, 1.5))
+            check(found > 200 and others < found / 5, '%s: strength %d, others %d' % (label, found, others))
+        check(0.7 < both[0] / max(1, both[1]) / balance < 1.4, 'left/right %.2f' % (both[0] / max(1, both[1])))
+    beats = [start * BLOCK / rate for start, _ in parts[5:]]
+    for i in range(1, len(beats)):
+        check(abs(beats[i] - beats[0] - i / 4) < 0.03, 'beat %d after %.3f s' % (i, beats[i] - beats[0]))
+    print('FAILED: %d' % failed if failed else 'DONE')
+    sys.exit(1 if failed else 0)
+
+
+if '--midi' in sys.argv:
+    midi()
 check(len(parts) == len(EXPECTED), '%d sounds, expected %d' % (len(parts), len(EXPECTED)))
 FREQUENCIES = [400, 440, 500, 600, 650, 700, 800, 900, 1000, 1100, 1300, 1500]
 reference = None

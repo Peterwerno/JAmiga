@@ -270,12 +270,18 @@ jobs:
               -- src/java -Dnettest=a=b -cp jittest/ NetTest address url 2>&1 | grep -v 'mem_alloc\|WARNING' > net.txt
             diff jdk-net.txt net.txt
           done
+      - name: Sounds of the MIDI synthesizer (ci/synthtest.c, on this machine)
+        run: |
+          gcc -O2 -Wall -fsanitize=undefined,address -I ci/synthtest -I java-sound -o synthtest ci/synthtest.c java-sound/synth.c java-sound/synthbank.c -lm
+          ./synthtest check > synth.txt || { grep -v ' ok' synth.txt; exit 1; }
+          tail -1 synth.txt
       - name: XML, preferences and the other packages in extra.zip (ci/XmlTest.java, ...)
         run: |
           # The same output as with the JDK. java.beans needs AWT; threads
           # (logging, events of the preferences) are tested in FS-UAE.
           mkdir awt/extratest
-          javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip:awt/extra.zip -d awt/extratest ci/XmlTest.java ci/PrefsTest.java ci/ExtraTest.java ci/SoundTest.java
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip:awt/extra.zip -d awt/extratest ci/XmlTest.java ci/PrefsTest.java ci/ExtraTest.java ci/SoundTest.java ci/MidiTest.java
+          cp -r examples/musik awt/
           run() {
             java -Djava.util.prefs.userRoot=/tmp -cp awt/extratest $2 $3 2>/dev/null > jdk-extra.txt
             grep -q '^DONE' jdk-extra.txt
@@ -288,6 +294,10 @@ jobs:
             run $cpu PrefsTest
             run $cpu ExtraTest beans,sql,calendar,collator,charset
             run $cpu SoundTest files
+            (cd awt && java -cp extratest MidiTest read musik/*.mid > ../jdk-extra.txt
+              timeout 600 vamos -C $cpu -m 8192 -s 64 -V jam:$PWD/.. -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              -- src/java -cp extratest/ MidiTest read musik/*.mid 2>&1) | grep -v 'mem_alloc\|WARNING' > extra.txt
+            echo "== $cpu MidiTest"; diff jdk-extra.txt extra.txt
           done
           (cd awt && timeout 600 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp extratest/ SoundTest amiga 2>&1) | grep -v 'mem_alloc\|WARNING' | tee sound.txt

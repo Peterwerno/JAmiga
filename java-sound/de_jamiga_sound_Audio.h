@@ -29,7 +29,14 @@
 #ifndef JAMIGA_DE_JAMIGA_SOUND_AUDIO_H
 #define JAMIGA_DE_JAMIGA_SOUND_AUDIO_H
 
+#include <exec/types.h>
 #include "jni.h"
+
+struct SoundRequest;
+
+/* For de_jamiga_sound_Synth.c, too: a request of a thread, and what tells one VM from another */
+LONG Call(JNIEnv *env, struct SoundRequest *request, LONG command, LONG number);
+APTR Owner(JavaVM *vm);
 
 JNIEXPORT void JNICALL Java_de_jamiga_sound_Audio_unload(JavaVM *, void *);
 JNIEXPORT jint JNICALL Java_de_jamiga_sound_Audio_open(JNIEnv *env, jclass clazz, jint, jint, jint, jint, jint);
