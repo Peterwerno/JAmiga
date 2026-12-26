@@ -24,7 +24,7 @@
 
 /*
  * This library has the native methods for javax.sound: those of the class
- * de.jamiga.sound.Audio
+ * de.jamiga.sound.Audio and Synth
  */
 
 #include "config.h"
@@ -53,6 +53,7 @@
 
 
 #include "de_jamiga_sound_Audio.h"
+#include "de_jamiga_sound_Synth.h"
 #include "soundserver.h"
 
 #define VERSION		1
@@ -441,6 +442,18 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 	{ "de/jamiga/sound/Audio", "halt", "(I)I", &Java_de_jamiga_sound_Audio_halt, 0 },
 	{ "de/jamiga/sound/Audio", "free", "(I)I", &Java_de_jamiga_sound_Audio_free, 0 },
 	{ "de/jamiga/sound/Audio", "detach", "(I)I", &Java_de_jamiga_sound_Audio_detach, 0 },
+	{ "de/jamiga/sound/Synth", "create", "(II)I", &Java_de_jamiga_sound_Synth_create, 0 },
+	{ "de/jamiga/sound/Synth", "free", "(I)V", &Java_de_jamiga_sound_Synth_free, 0 },
+	{ "de/jamiga/sound/Synth", "rate", "(I)I", &Java_de_jamiga_sound_Synth_rate, 0 },
+	{ "de/jamiga/sound/Synth", "voices", "(I)I", &Java_de_jamiga_sound_Synth_voices, 0 },
+	{ "de/jamiga/sound/Synth", "line", "(II)I", &Java_de_jamiga_sound_Synth_line, 0 },
+	{ "de/jamiga/sound/Synth", "message", "(II)V", &Java_de_jamiga_sound_Synth_message, 0 },
+	{ "de/jamiga/sound/Synth", "render", "(II[III)I", &Java_de_jamiga_sound_Synth_render, 0 },
+	{ "de/jamiga/sound/Synth", "active", "(I)I", &Java_de_jamiga_sound_Synth_active, 0 },
+	{ "de/jamiga/sound/Synth", "urgent", "(Z)V", &Java_de_jamiga_sound_Synth_urgent, 0 },
+	{ "de/jamiga/sound/Synth", "prepare", "(IIII)I", &Java_de_jamiga_sound_Synth_prepare, 0 },
+	{ "de/jamiga/sound/Synth", "get", "(III)I", &Java_de_jamiga_sound_Synth_get, 0 },
+	{ "de/jamiga/sound/Synth", "status", "(I[I)I", &Java_de_jamiga_sound_Synth_status, 0 },
 	{ "", "JNI_OnUnload", "", &Java_de_jamiga_sound_Audio_unload, 0 },
 };
 

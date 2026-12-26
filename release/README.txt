@@ -166,6 +166,9 @@ Example programs (in German)
   Klavier       a piano for the mouse and the keys, three instruments
   Abspielen     plays sound files (WAV, AU, AIFF, 8SVX), for example
                 Execute Abspielen Klaenge/Glocke.wav
+  MidiSpieler   plays MIDI files, those in Musik if you name none. It
+                calculates the sounds of the instruments first: on an A500
+                that can take a quarter of a minute
   Rechner       calculator in the Shell, an empty line ends it
   Umwandeln     turns XML into something else with a stylesheet (XSLT)
   Holen         gets a page or a file over http, for example
@@ -248,7 +251,8 @@ Known limits
     no https
   - XML: no validation, no schemas
   - Sound: 8 bits, at most 28 kHz and four sounds heard at a time; no
-    recording, no MP3, MIDI files can only be read and written
+    recording, no MP3, no MIDI interface (a synthesizer with calculated
+    sounds plays MIDI files)
   - floating point is slow
   - AWT: animated GIFs show only their first picture
   - AWT uses the colours of the Workbench screen; pictures are dithered

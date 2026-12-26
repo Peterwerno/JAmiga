@@ -55,10 +55,18 @@ Ton (alle Amigas, über das audio.device):
                 bis K (weiße) und W E T Z U (schwarze Tasten).
                 Klavier, Orgel oder Glocke; "Lied" spielt ein Lied vor,
                 der Regler stellt die Lautstärke ein.
-  Abspielen     spielt Klangdateien (WAV, AU, AIFF, 8SVX) oder alle in einer
-                Schublade, ohne Angabe Klaenge. Ctrl-C beendet es, z. B.
+  Abspielen     spielt Klangdateien (WAV, AU, AIFF, 8SVX) und MIDI-Dateien
+                oder alle in einer Schublade, ohne Angabe Klaenge. Ctrl-C beendet es, z. B.
                   Abspielen SYS:Programs/Klaenge/Glocke.wav
                 Kein MP3.
+  MidiSpieler   spielt MIDI-Dateien (.mid, .rmi), ohne Angabe die vier Stücke
+                in Musik. Die Klaviatur zeigt die Töne an, mit "Stelle"
+                springst du im Stück, "Tempo" macht es langsamer oder
+                schneller. Vor dem ersten Ton werden die Klänge der
+                Instrumente berechnet: auf einem A1200 dauert das ein paar
+                Sekunden, auf einem A500 bis zu einer Viertelminute.
+  MidiTest      prüft Synthesizer und Sequencer (ok/FAILED je Zeile; auf
+                einem A500 dauert der Anfang für einige Prüfungen zu lang)
   SoundTest     prüft das Abspielen (ok/FAILED je Zeile, dabei piept es)
 
 Netzwerk (braucht einen TCP/IP-Stack mit bsdsocket.library, z. B. AmiTCP,

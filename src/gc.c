@@ -1615,9 +1615,10 @@ static void RunGCInner(JNIEnv *env) {
     inGC = 1;
 #if (JA_TARGETOS == JA_CLASSIC)
     // The other Java threads do not run meanwhile (they have the same
-    // priority): they would only make the round longer and change what is
-    // being marked. Input and Intuition have higher priorities and go on.
-    pri = SetTaskPri(FindTask(NULL), FindTask(NULL)->tc_Node.ln_Pri + 1);
+    // priority, the one of the MIDI synthesizer one more): they would only
+    // make the round longer and change what is being marked. Input and
+    // Intuition have higher priorities and go on.
+    pri = SetTaskPri(FindTask(NULL), FindTask(NULL)->tc_Node.ln_Pri + 2);
 #endif
     FreeDead(vm, heap, JAMIGA_HEAP_ENTRIES);
     deadBytes = 0;

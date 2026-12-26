@@ -375,11 +375,11 @@ patch('java/util/prefs/AbstractPreferences.java', [
 
 # ----- javax.sound -----
 
-# AudioSystem and AudioInputStream are JAmiga's own (classpath/javax/sound)
+# AudioSystem, AudioInputStream and Track are JAmiga's own (classpath/javax/sound)
 for d in ('javax/sound/sampled', 'javax/sound/sampled/spi', 'javax/sound/midi', 'javax/sound/midi/spi', 'gnu/javax/sound/midi/file'):
     take(d, root=True)
-drop('javax/sound/sampled/AudioSystem.java', 'javax/sound/sampled/AudioInputStream.java')
-for f in ('javax/sound/sampled/AudioSystem.java', 'javax/sound/sampled/AudioInputStream.java'):
+drop('javax/sound/sampled/AudioSystem.java', 'javax/sound/sampled/AudioInputStream.java', 'javax/sound/midi/Track.java')
+for f in ('javax/sound/sampled/AudioSystem.java', 'javax/sound/sampled/AudioInputStream.java', 'javax/sound/midi/Track.java'):
     roots.append(os.path.join(OWN, f))
 # The simple sounds of java.applet
 if AWT:
@@ -463,11 +463,42 @@ patch(S + 'DataLine.java', [
     ('      if (minBufferSize < other.minBufferSize\n	  || maxBufferSize > other.maxBufferSize)\n',
      '      if (minBufferSize >= 0 && other.minBufferSize >= 0 && minBufferSize < other.minBufferSize\n'
      '          || maxBufferSize >= 0 && other.maxBufferSize >= 0 && maxBufferSize > other.maxBufferSize)\n')])
-# JAmiga's providers come first, without a search of the class path. There are
-# files and sequences, but no synthesizer
+# JAmiga's providers come first, without a search of the class path
 s = read('javax/sound/midi/MidiSystem.java')
-s = s.replace('import gnu.classpath.ServiceFactory;\n', 'import de.jamiga.sound.Providers;\n').replace('ServiceFactory.lookupProviders(', 'Providers.of(')
+s = s.replace('import gnu.classpath.ServiceFactory;\n', 'import de.jamiga.sound.MidiProvider;\nimport de.jamiga.sound.Providers;\n').replace('ServiceFactory.lookupProviders(', 'Providers.of(')
 write('javax/sound/midi/MidiSystem.java', s)
+# The default sequencer has a synthesizer already (Java 5: or not, if asked so)
+s = read('javax/sound/midi/MidiSystem.java')
+for kind, new in (('Receiver getReceiver', '    return MidiProvider.getReceiver();\n'),
+                  ('Transmitter getTransmitter', '    return getSequencer(false).getTransmitter();\n'),
+                  ('Sequencer getSequencer', '''    return getSequencer(true);
+  }
+
+  public static Sequencer getSequencer(boolean connected) throws MidiUnavailableException
+  {
+    return MidiProvider.getSequencer(connected);
+''')):
+    s, n = re.subn(r'(  public static %s\(\) throws MidiUnavailableException\n  \{\n).*?(\n  \})' % kind, lambda m: m.group(1) + new.rstrip('\n') + m.group(2), s, flags=re.S)
+    assert n == 1, kind
+write('javax/sound/midi/MidiSystem.java', s)
+# Loops came with Java 5, but many programs use them
+patch('javax/sound/midi/Sequencer.java', [('public interface Sequencer extends MidiDevice\n{\n', '''public interface Sequencer extends MidiDevice
+{
+  int LOOP_CONTINUOUSLY = -1;
+
+  void setLoopStartPoint(long tick);
+
+  long getLoopStartPoint();
+
+  void setLoopEndPoint(long tick);
+
+  long getLoopEndPoint();
+
+  void setLoopCount(int count);
+
+  int getLoopCount();
+
+''')])
 M = 'javax/sound/midi/Sequence.java'
 cut(M, '      // FIXME\n      // How can this', '    }\n    else\n', '''      // Quarter notes: the tempo events of all tracks tell their length
       java.util.TreeMap tempos = new java.util.TreeMap();
@@ -482,54 +513,36 @@ cut(M, '      // FIXME\n      // How can this', '    }\n    else\n', '''      //
                            new Integer((m[3] & 255) << 16 | (m[4] & 255) << 8 | m[5] & 255));
             }
         }
-      double micros = 0;
+      long micros = 0;
       long tick = 0;
       int tempo = 500000;
       for (Iterator i = tempos.entrySet().iterator(); i.hasNext();)
         {
           java.util.Map.Entry e = (java.util.Map.Entry) i.next();
           long next = ((Long) e.getKey()).longValue();
-          micros += (double) (next - tick) * tempo / resolution;
+          micros += (next - tick) * tempo;
           tick = next;
           tempo = ((Integer) e.getValue()).intValue();
         }
-      return (long) (micros + (double) (tickLength - tick) * tempo / resolution);
+      return (micros + (tickLength - tick) * tempo) / resolution;
 ''')
 cut(M, '    // FIXE: not quite', '  }\n', '''    // Only for a synthesizer with instruments to load; the JDK returns none, too
     return new Patch[0];
 ''')
 # (the length was gone when the data were copied)
-patch('javax/sound/midi/MetaMessage.java', [('System.arraycopy(data, 0, this.data, index, length);', 'System.arraycopy(data, 0, this.data, index, this.length - index);')])
-# As in the JDK a track always ends with an "End of Track" event
-M = 'javax/sound/midi/Track.java'
-patch(M, [('  Track()\n  {\n', '''  Track()
+# (the tracks were missing)
+cut('javax/sound/midi/Sequence.java', '  public Sequence(float divisionType, int resolution, int numTracks)\n', '  /**\n   * The division type of this sequence.', '''  public Sequence(float divisionType, int resolution, int numTracks)
+    throws InvalidMidiDataException
   {
-    MetaMessage message = new MetaMessage();
-    try
-      {
-        message.setMessage(0x2f, new byte[0], 0);
-      }
-    catch (InvalidMidiDataException e)
-      {
-      }
-    events.add(end = new MidiEvent(message, 0));
-'''),
-    ('  private HashSet eventSet = new HashSet();\n', '  private HashSet eventSet = new HashSet();\n  private MidiEvent end;\n'),
-    ('      eventSet.add(event);\n', '''      if (event.getTick() > end.getTick())
-        end.setTick(event.getTick());
-      if (event.getMessage() instanceof MetaMessage && ((MetaMessage) event.getMessage()).getType() == 0x2f)
-        return false;
-      eventSet.add(event);
-'''),
-    ('      int i = events.size() - 1;\n', '      int i = events.size() - 2;\n')])
-M = 'gnu/javax/sound/midi/file/MidiFileReader.java'
-s = read(M)
-# Running status: these events were lost
-s = s.replace('sm.setMessage(runningStatus, sbyte, 0);\n                            continue;', 'sm.setMessage(runningStatus, sbyte, 0);\n                            break;')
-s = s.replace('sm.setMessage(runningStatus, 0, 0);\n                            continue;', 'sm.setMessage(runningStatus, 0, 0);\n                            break;')
-s = s.replace('        division = -((division >>> 8) & 0xFF);\n', '        resolution = division & 0xff;\n        division = -(byte) (division >> 8);\n')
-s = s.replace('        resolution = division & 0xff;\n      }\n    else\n', '      }\n    else\n')
-write(M, s)
+    init(divisionType, resolution, numTracks);
+  }
+
+''')
+patch('javax/sound/midi/Sequence.java', [('    while (numTracks > 0)\n      tracks.set(--numTracks, new Track());\n', '    while (numTracks-- > 0)\n      tracks.add(new Track());\n')])
+patch('javax/sound/midi/MetaMessage.java', [('System.arraycopy(data, 0, this.data, index, length);', 'System.arraycopy(data, 0, this.data, index, this.length - index);')])
+# de.jamiga.sound.MidiFile reads files several times as fast
+drop('gnu/javax/sound/midi/file/MidiFileReader.java', 'gnu/javax/sound/midi/file/MidiDataInputStream.java',
+     'gnu/javax/sound/midi/file/ExtendedMidiFileFormat.java')
 patch('gnu/javax/sound/midi/file/MidiFileWriter.java', [('      division = resolution & 0x7fff;\n',
     '      division = resolution & 0x7fff;\n    else\n      division = -(int) Math.ceil(divisionType) << 8 | resolution & 0xff;\n')])
 

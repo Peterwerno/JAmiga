@@ -52,7 +52,7 @@ static void Poll(void *data) {
 }
 
 /* What tells one running VM from another */
-static APTR Owner(JavaVM *vm) {
+APTR Owner(JavaVM *vm) {
 	return (*vm)->reserved2;
 }
 
@@ -60,9 +60,10 @@ static APTR Owner(JavaVM *vm) {
    has the library open */
 JNIEXPORT void JNICALL Java_de_jamiga_sound_Audio_unload(JavaVM *vm, void *reserved) {
 	SoundForget(Owner(vm));
+	ForgetSynths(Owner(vm));
 }
 
-static LONG Call(JNIEnv *env, struct SoundRequest *request, LONG command, LONG number) {
+LONG Call(JNIEnv *env, struct SoundRequest *request, LONG command, LONG number) {
 	request->owner = Owner((JavaVM *)(*env)->reserved0);
 	request->command = command;
 	request->number = number;
@@ -76,7 +77,8 @@ static LONG Simple(JNIEnv *env, LONG command, LONG number) {
 	return Call(env, &request, command, number);
 }
 
-static BYTE *Memory(ULONG size) {
+/* For the synthesizer, too */
+BYTE *Memory(ULONG size) {
 	BYTE *data = AllocVec(size, MEMF_ANY);
 
 	if(data && AvailMem(MEMF_ANY) < RESERVE) {

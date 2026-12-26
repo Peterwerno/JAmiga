@@ -172,6 +172,9 @@ Beispielprogramme
   Klavier       zwei Oktaven für Maus und Tasten, drei Instrumente
   Abspielen     spielt Klangdateien (WAV, AU, AIFF, 8SVX), zum Beispiel
                 Execute Abspielen Klaenge/Glocke.wav
+  MidiSpieler   spielt MIDI-Dateien, ohne Angabe die Stücke in Musik.
+                Vorher berechnet er die Klänge der Instrumente: auf einem
+                A500 kann das eine Viertelminute dauern
   Rechner       Taschenrechner in der Shell, leere Zeile beendet
   Umwandeln     macht aus XML mit einem Stylesheet (XSLT) etwas anderes
   Holen         holt eine Seite oder Datei über http, zum Beispiel
@@ -255,7 +258,8 @@ Bekannte Grenzen
     bsdsocket.library; kein https
   - XML: keine Prüfung gegen DTD oder Schema
   - Ton: 8 Bit, höchstens 28 kHz und vier Klänge gleichzeitig hörbar;
-    keine Aufnahme, kein MP3, MIDI-Dateien nur lesen und schreiben
+    keine Aufnahme, kein MP3, kein MIDI-Interface (MIDI-Dateien spielt
+    ein Synthesizer mit berechneten Klängen)
   - Fließkomma-Rechnung ist langsam
   - AWT: animierte GIFs zeigen nur das erste Bild
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert
