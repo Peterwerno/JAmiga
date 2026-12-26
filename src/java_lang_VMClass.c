@@ -157,7 +157,8 @@ void JAmiga_java_lang_VMClass_getSuperclass(JNIEnv *env, struct MethodFrame *fra
     jclass cls = (jclass)frame->locals[0];
     struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls);
 
-    frame->stack[frame->stackPointer++] = (unsigned long)clInfo->superClass;
+    // An interface has none (in its class file it is Object)
+    frame->stack[frame->stackPointer++] = (clInfo->accessFlags & CLASS_FLAG_INTERFACE) ? 0 : (unsigned long)clInfo->superClass;
 }
 
 /**
