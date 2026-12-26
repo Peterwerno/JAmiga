@@ -213,6 +213,18 @@ jobs:
             echo "== $run"; grep -v '^ok' nativetest.txt
             grep -q '^ALL OK' nativetest.txt
           done
+      - name: Short methods that become part of their callers (ci/InlineTest.java)
+        run: |
+          # The same output as with the JDK
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/InlineTest.java
+          java -cp jittest InlineTest check > jdk-inline.txt
+          grep -q '^DONE' jdk-inline.txt
+          for run in "68020 on" "68020 off" "68000 on" "68020 noinl"; do
+            set -- $run
+            timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ InlineTest check 2>&1 | grep -v 'mem_alloc\|WARNING' > inline.txt
+            echo "== $run"; diff jdk-inline.txt inline.txt
+          done
       - name: Exceptions in static initializers (ci/InitTest.java)
         run: |
           # The same output as with the JDK

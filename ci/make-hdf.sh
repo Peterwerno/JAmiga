@@ -70,6 +70,7 @@ Bibliothek -cp $P/examples.jar Bibliothek
 SyncTest -cp $P/examples.jar SyncTest
 ObjectTest -cp $P/examples.jar ObjectTest
 NativeTest -cp $P/examples.jar NativeTest
+InlineTest -cp $P/examples.jar InlineTest
 InitTest -cp $P/examples.jar InitTest
 FieldTest -cp $P/examples.jar FieldTest
 PathTest -cp $P/examples.jar PathTest

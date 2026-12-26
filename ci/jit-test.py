@@ -49,6 +49,13 @@ class JitCall(ctypes.Structure):
     _fields_ = [("ref", ctypes.c_ulong), ("args", ctypes.c_int), ("result", ctypes.c_int)]
 
 
+class JitInline(ctypes.Structure):
+    _fields_ = [("code", ctypes.c_void_p), ("codeLength", ctypes.c_int), ("maxLocals", ctypes.c_int),
+                ("args", ctypes.c_int), ("result", ctypes.c_int), ("guard", ctypes.c_ulong), ("ctx", ctypes.c_void_p),
+                ("never", ctypes.c_void_p)]
+
+
+RESOLVE_INLINE = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(JitInline))
 RESOLVE_FIELD = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(JitField))
 RESOLVE_CONST = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_ulong))
 
@@ -70,7 +77,7 @@ class JitTarget(ctypes.Structure):
                 ("castStub", ctypes.c_ulong * 2), ("resolveClass", ctypes.c_void_p),
                 ("syncStub", ctypes.c_ulong), ("syncClass", ctypes.c_ulong),
                 ("monitorStub", ctypes.c_ulong * 2),
-                ("newStub", ctypes.c_ulong * 3)]
+                ("newStub", ctypes.c_ulong * 3), ("resolveInline", RESOLVE_INLINE)]
 
 
 # ---------------------------------------------------------------- fake heap
@@ -94,7 +101,18 @@ for k, ty in enumerate(FTYPES):
 CONSTS = {40: 0x12345678, 41: 0xFFFF8000, 42: 0x3F800000}
 CONSTS2 = {43: 0x123456789ABCDEF0, 44: 5, 45: 0xFFFFFFFF, 46: 0xFFFFFFFF00000000}
 UNRESOLVED = (30, 31, 49)
+CLASS = 0x00C1A550              # first long of the object
 CALLS = {60: (0, 0), 61: (1, 1), 62: (2, 1), 63: (3, 2), 64: (1, 0), 65: (2, 2)}   # cp -> (argument slots, result slots)
+# Methods that can be inlined (rnd_callee): cp -> Callee. 70-74 are called
+# with an object, 75-79 are static
+CALLEES = {}
+
+
+class Callee:
+    def __init__(self, code, args, maxlocals, result, guard, state):
+        self.code, self.args, self.maxlocals, self.result = code, args, maxlocals, result
+        self.guard, self.state = guard, state
+        self.buf = ctypes.create_string_buffer(bytes(code), len(code))
 
 
 def heap_init(r):
@@ -106,6 +124,7 @@ def heap_init(r):
     ARRAYS.clear()
     HANDLES.clear()
     w32(HEAP + 0x00, OBJ)
+    w32(OBJ, CLASS)
     w32(OBJ + IVAR_OFF, 24)
     HANDLES[50] = HEAP + 0x00
     for i, (esize, n) in enumerate(((4, 6), (1, 10), (2, 5), (2, 5), (8, 4))):
@@ -156,6 +175,26 @@ def resolve_call(ctx, cp, c):
 
 
 RL = RESOLVE_CALL(resolve_call)
+
+
+NEVER = ctypes.c_ubyte()
+
+
+def resolve_inline(ctx, op, cp, i):
+    c = CALLEES.get(cp)
+    if not c or c.state <= 0:
+        return c.state if c else 0
+    i[0].code = ctypes.addressof(c.buf)
+    i[0].codeLength = len(c.code)
+    i[0].maxLocals = c.maxlocals
+    i[0].args = c.args + (0 if op == 0xB8 else 1)
+    i[0].result = c.result
+    i[0].never = ctypes.addressof(NEVER)
+    i[0].guard = c.guard if op in (0xB6, 0xB9) else 0
+    return 1
+
+
+RI = RESOLVE_INLINE(resolve_inline)
 
 
 class JitLoop(ctypes.Structure):
@@ -350,8 +389,17 @@ def reference(code, locals_, stack, heap, pc=0, single=False, max_steps=100000):
             args = S[len(S) - n:]
             if op != 0xB8 and args[0] == 0:
                 return pc, L, S, H
-            del S[len(S) - n:]
-            S += call_result(idx, args)
+            if idx in CALLEES:
+                c = CALLEES[idx]
+                p2, _, S2, H2 = reference(c.code, args + [0] * (c.maxlocals - len(args)), [], H)
+                if c.code[p2] not in range(0xAC, 0xB2):
+                    return pc, L, S, H      # exception
+                H = H2
+                del S[len(S) - n:]
+                S += S2[len(S2) - c.result:] if c.result else []
+            else:
+                del S[len(S) - n:]
+                S += call_result(idx, args)
         elif op in (0x61, 0x65, 0x69, 0x7F, 0x81, 0x83, 0x94):
             bl = S.pop(); bh = S.pop(); al = S.pop(); ah = S.pop()
             a = (ah << 32) | al
@@ -533,6 +581,7 @@ class Runner:
         self.mem = self.m.get_mem()
         self.traps = self.m.get_traps()
         self.addr = 0x3000
+        self.gaveup = 0
         self.code = None
         self.locals = None
         self.idiv = self._stub(self._idiv(jdiv), [0x4E75])
@@ -590,6 +639,7 @@ class Runner:
             cpu.w_reg(0, 1)
             return None
         cpu.w_reg(0, 0)
+        self.mem.w_block(HEAP, bytes(H))         # (a method may change fields)
         return S
 
     def _op(self, opcode, pc):
@@ -606,6 +656,8 @@ class Runner:
             bpc = cpu.r_reg(0) & 0xFFFF
             idx = self.code[bpc + 1] << 8 | self.code[bpc + 2]
             nargs, nres = CALLS[idx]
+            if idx in CALLEES:
+                self.gaveup += 1
             assert self.code[bpc] == op and cpu.r_reg(9) == 0xCA110000 + idx
             if op != 0xB8:
                 assert cpu.r_reg(1) == self.mem.r32(cpu.r_reg(11) - 4 * (nargs + 1)), "object in d1"
@@ -616,7 +668,7 @@ class Runner:
                     cpu.w_reg(1 + i, S[len(S) - nres + i])
         return handler
 
-    def run(self, code, locals_, stack, heap, verbose=False, instance=False, stop=False):
+    def run(self, code, locals_, stack, heap, verbose=False, instance=False, stop=False, inline=True):
         lib = self.lib
         t = JitTarget()
         t.cpu020 = t.mul64 = 1 if self.cpu == "68020" else 0
@@ -627,6 +679,8 @@ class Runner:
         for i in range(4):
             t.callStub[i] = self.calls[i]
         t.isInstance = 1 if instance else 0
+        if inline:
+            t.resolveInline = RI
         size = lib.JitCodeEstimate(len(code))
         out = ctypes.create_string_buffer(size)
         entry = (ctypes.c_ushort * len(code))()
@@ -750,12 +804,18 @@ def rnd_val(r):
 BIN = [0x60, 0x64, 0x68, 0x6C, 0x70, 0x78, 0x7A, 0x7C, 0x7E, 0x80, 0x82]
 
 
+# Locals with references, first local with an int (0 is "this" in a method
+# that is called with an object)
+REFS = {-1: 5, 0: 6, 1: 7}
+LOW = 0
+
+
 def heap_op(r, a):
     """Emits a field/array/ldc op with its inputs; returns the stack depth change."""
     def handle(kind):
-        loc = {-1: 5, 0: 6, 1: 7}.get(kind)
+        loc = REFS.get(kind)
         if loc and r.random() < 0.7:
-            if r.random() < 0.1:
+            if r.random() < 0.1 and loc >= NINTS:
                 a.op(0x12, 58 if r.random() < 0.2 else (50 if kind < 0 else 51 + kind), 0x3A, loc)   # astore
             a.op(0x19, loc)
         else:
@@ -817,9 +877,66 @@ def heap_op(r, a):
     return 1
 
 
-def rnd_program(r, length):
+def rnd_callee(r, idx):
+    """A short method for the invoke entry idx; may call those with smaller numbers"""
+    global NLOCALS, NINTS, REFS, LOW
+    nargs, nres = CALLS[idx]
+    this = 0 if idx >= 75 else 1
+    maxl = max(4, nargs + this) + r.randrange(3)
+    saved = NLOCALS, NINTS, REFS, LOW
+    NLOCALS = NINTS = maxl
+    REFS, LOW = ({-1: 0}, 1) if this else ({}, 0)
+    init = []
+    for k in range(nargs + this, maxl):
+        init += [0x03, 0x36, k]
+    while True:
+        code, depth = rnd_program(r, r.randrange(1, 14), callee=(nres, init, idx))
+        if 0xC4 not in code or r.random() < 0.05:   # (wide is not inlined)
+            break
+    NLOCALS, NINTS, REFS, LOW = saved
+    guard = 0 if r.random() < 0.5 else CLASS if r.random() < 0.9 else CLASS + 4
+    return Callee(code, nargs, maxl, nres, guard, 1 if r.random() < 0.95 else r.choice([0, -1]))
+
+
+def make_callees(r):
+    for idx in list(CALLEES):
+        del CALLEES[idx], CALLS[idx]
+    for idx in range(70, 80):
+        CALLS[idx] = r.choice([(0, 0), (0, 1), (1, 1), (2, 1), (3, 1), (1, 0), (2, 0), (2, 2), (4, 1), (1, 2)])
+        CALLEES[idx] = rnd_callee(r, idx)
+
+
+def rnd_call(r, a, limit):
+    """An invoke with its arguments; returns the slots of the result"""
+    idx = r.choice([i for i in CALLS if i < limit])
+    op = 0xB8 if idx >= 75 else r.choice([0xB6, 0xB7, 0xB9]) if idx >= 70 else r.choice([0xB6, 0xB7, 0xB8, 0xB9])
+    if op != 0xB8:
+        if -1 in REFS and r.random() < 0.8:
+            a.op(0x19, REFS[-1])
+        else:
+            a.op(0x12, 50)
+    for _ in range(CALLS[idx][0]):
+        k = r.random()
+        if k < 0.6:
+            a.op(0x15, r.randrange(NLOCALS))
+        elif k < 0.8:
+            a.op(0x10, r.randrange(256))
+        else:
+            a.op(0x15, r.randrange(NLOCALS), r.choice([0x74, 0x91, 0x92, 0x93]))
+    a.op(op, 0, idx)
+    if op == 0xB9:
+        a.op(1, 0)
+    return CALLS[idx][1]
+
+
+def rnd_program(r, length, callee=None, calls=0.03):
     """Random stack-consistent int code with forward branches; ends with an unsupported op (ireturn)."""
     a = Asm()
+    limit = 1000
+    if callee:
+        a.op(*callee[1])
+        limit = callee[2]
+        calls = 0.15 if limit > 70 and r.random() < 0.5 else 0
     depth = 0
     lab = 0
     pending = []  # (label, depth at target)
@@ -829,6 +946,21 @@ def rnd_program(r, length):
             if p[1] == depth and r.random() < 0.5:
                 a.label(p[0])
                 pending.remove(p)
+        if callee and r.random() < 0.12:
+            # an exception or another return: if(local <cond> 0) ...
+            l = "L%d" % lab
+            lab += 1
+            a.op(0x15, r.randrange(NLOCALS))
+            a.br(r.choice(list(range(0x99, 0x9F))), l)
+            if depth or r.random() < 0.5:
+                a.op(0xBB, 0, 1)                 # new
+            else:
+                for _ in range(callee[0]):
+                    a.op(0x15, r.randrange(NLOCALS))
+                a.op([0xB1, 0xAC, 0xAD][callee[0]])
+            a.label(l)
+        if calls and r.random() < calls and (not callee or limit > 70):
+            depth += rnd_call(r, a, limit)
         c = r.random()
         if depth < 2 or c < 0.25:
             k = r.random()
@@ -853,13 +985,13 @@ def rnd_program(r, length):
         elif c < 0.62:
             a.op(r.choice([0x74, 0x91, 0x92, 0x93]))
         elif c < 0.68:
-            a.op(0x36, r.randrange(NINTS)) if r.random() < 0.5 else a.op(0x3B + r.randrange(4))
+            a.op(0x36, r.randrange(LOW, NINTS)) if r.random() < 0.5 else a.op(0x3B + r.randrange(LOW, 4))
             depth -= 1
         elif c < 0.72:
             if r.random() < 0.5:
-                a.op(0x84, r.randrange(NINTS), r.choice([1, 0xFF, 8, 0xF8, r.randrange(256)]))
+                a.op(0x84, r.randrange(LOW, NINTS), r.choice([1, 0xFF, 8, 0xF8, r.randrange(256)]))
             else:
-                a.op(0xC4, 0x84, *b16(r.randrange(NINTS)), *b16(r.randrange(65536)))
+                a.op(0xC4, 0x84, *b16(r.randrange(LOW, NINTS)), *b16(r.randrange(65536)))
         elif c < 0.80:
             k = r.choice([0x57, 0x58, 0x59, 0x5A, 0x5C, 0x5F] + ([0x5B, 0x5D] if depth >= 3 else []) + ([0x5E] if depth >= 4 else []))
             a.op(k)
@@ -898,7 +1030,7 @@ def rnd_program(r, length):
                     depth -= 1
                 elif lop != 0x94:
                     if r.random() < 0.3:
-                        n = r.randrange(NINTS - 1)
+                        n = r.randrange(LOW, NINTS - 1)
                         a.op(0x37, n, 0x16, n)
                     a.op(0x88)
             elif k < 0.5:
@@ -906,7 +1038,7 @@ def rnd_program(r, length):
             elif r.random() < 0.5:
                 a.op(0x85, 0x88)
             else:
-                n = r.randrange(NINTS - 1)
+                n = r.randrange(LOW, NINTS - 1)
                 a.op(0x85, 0x37, n, 0x16, r.choice([n, n, max(n - 1, 0)]), 0x88)
         elif c < 0.93:
             depth += heap_op(r, a)
@@ -931,16 +1063,34 @@ def rnd_program(r, length):
             elif k < 0.3:
                 a.op(r.choice([0x0E, 0x0F]), 0x57, 0x57)
             else:
-                idx = r.choice(list(CALLS))
-                op = r.choice([0xB6, 0xB7, 0xB8, 0xB9])
-                if op != 0xB8:
-                    a.op(0x19, 5) if r.random() < 0.7 else a.op(0x12, 50)
-                for _ in range(CALLS[idx][0]):
-                    a.op(0x15, r.randrange(NLOCALS))
-                a.op(op, 0, idx)
-                if op == 0xB9:
-                    a.op(1, 0)
-                depth += CALLS[idx][1]
+                depth += rnd_call(r, a, limit if not callee or limit <= 60 else 66)
+    if callee:
+        while depth > callee[0]:
+            for p in [p for p in pending if p[1] == depth]:
+                a.label(p[0])
+                pending.remove(p)
+            a.op(0x57)
+            depth -= 1
+        while depth < callee[0]:
+            for p in [p for p in pending if p[1] == depth]:
+                a.label(p[0])
+                pending.remove(p)
+            a.op(0x15, r.randrange(NLOCALS))
+            depth += 1
+        for p in [p for p in pending if p[1] == depth]:
+            a.label(p[0])
+            pending.remove(p)
+        a.op([0xB1, 0xAC, 0xAD][callee[0]])
+        # the others have more operands
+        for d in sorted(set(p[1] for p in pending), reverse=True):
+            for p in [p for p in pending if p[1] == d]:
+                a.label(p[0])
+            for _ in range(d - callee[0] if d > callee[0] else 0):
+                a.op(0x57)
+            for _ in range(callee[0] - d):
+                a.op(0x15, r.randrange(NLOCALS))
+            a.op([0xB1, 0xAC, 0xAD][callee[0]])
+        return a.done(), depth
     here = [p for p in pending if p[1] == depth]
     for p in here:
         a.label(p[0])
@@ -1082,14 +1232,23 @@ def main():
     lib = build_lib()
     r = random.Random(args.seed)
     fails = 0
-    total = stopped = 0
+    total = stopped = inlined = 0
     for cpu in ("68000", "68020"):
         run = Runner(lib, cpu)
         cases = [(name, c, None) for name, c in loop_programs()]
         for i in range(args.random):
-            c, _ = rnd_program(r, r.randrange(3, 60))
-            cases.append(("random%d" % i, c, None))
-        for name, code, _ in cases:
+            if i % 2:
+                c, _ = rnd_program(r, r.randrange(3, 60))
+            else:
+                make_callees(r)
+                c, _ = rnd_program(r, r.randrange(3, 30), calls=0.3)
+            cases.append(("random%d" % i, c, (dict(CALLS), dict(CALLEES))))
+        for name, code, calls in cases:
+            if calls:
+                CALLS.clear()
+                CALLS.update(calls[0])
+                CALLEES.clear()
+                CALLEES.update(calls[1])
             L0 = [rnd_val(r) & M32 for _ in range(NLOCALS)]
             H0 = heap_init(r)
             if name.startswith("random"):
@@ -1097,6 +1256,7 @@ def main():
                     L0[NINTS + k] = 0 if r.random() < 0.07 else HANDLES[50 + k]
             S0 = [rnd_val(r) & M32 for _ in range(r.randrange(0, 3))]
             total += 1
+            before = run.gaveup
             try:
                 want = reference(code, L0, S0, H0)
                 pc, L, S, H, st, entry = run.run(code, L0, S0, H0, verbose=args.v and name in ("sumloop",))
@@ -1105,6 +1265,11 @@ def main():
                     if code[want[0]] in range(0xAC, 0xB2):
                         want = (pc, want[1], want[2][len(want[2]) - n:], want[3])
                 got = (pc, L, S, H)
+                if got == want and calls and any(code[k] in range(0xB6, 0xBA) for k in range(len(code))):
+                    bails = run.gaveup
+                    run.run(code, L0, S0, H0, inline=False)
+                    inlined += run.gaveup - bails != bails - before
+                    run.gaveup = bails
                 if run.loops and got == want:
                     # loops opened (Ctrl-C): no branch backwards stays in native
                     # code, and the interpreter can go on where it stops
@@ -1130,7 +1295,8 @@ def main():
             except Exception as ex:
                 fails += 1
                 print("ERROR %s %s: %s; code %s" % (cpu, name, ex, " ".join("%02x" % b for b in code)))
-    print("jit-test: %d cases, %d failed, %d with loops" % (total, fails, stopped))
+    print("jit-test: %d cases, %d failed, %d with loops, %d with inlined calls" %
+          (total, fails, stopped, inlined))
     return 1 if fails else 0
 
 
