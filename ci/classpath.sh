@@ -2988,7 +2988,8 @@ rest = [n for n in names if n not in set(first)]
 order = first + rest
 
 # JAMIGA.IDX, the first entry: where the VM finds each entry, so it need
-# not seek to the central directory at the end (see src/zipfile.c).
+# not seek to the central directory at the end (see src/zipfile.c), and where
+# the part in the order of loading ends.
 def make_index(offsets, zip_size):
     entries = []
     for n in names:
@@ -2997,13 +2998,20 @@ def make_index(offsets, zip_size):
             h = (h * 31 + c) & 0xffffffff
         entries.append((h, offsets.get(n, 0), os.path.getsize(os.path.join(root, n))))
     entries.sort()
-    return b"JIDX" + struct.pack(">3I", 3, zip_size, len(names)) + b"".join(struct.pack(">3I", *e) for e in entries)
+    return b"JIDX" + struct.pack(">4I", 4, zip_size, len(names), offsets.get(rest[0], zip_size) if rest else zip_size) + b"".join(struct.pack(">3I", *e) for e in entries)
 
 def write(index):
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_STORED) as z:
         z.writestr(zipfile.ZipInfo("JAMIGA.IDX", (2026, 1, 1, 0, 0, 0)), index)
         for n in order:
-            z.write(os.path.join(root, n), n)
+            i = zipfile.ZipInfo(n, (2026, 1, 1, 0, 0, 0))
+            # The data starts at a multiple of four: copying is much slower
+            # from an odd address
+            gap = -(z.fp.tell() + 30 + len(n.encode())) % 4
+            if gap:
+                i.extra = struct.pack("<HH", 0xcafe, gap) + bytes(gap)
+            with open(os.path.join(root, n), "rb") as f:
+                z.writestr(i, f.read())
         offsets = {i.filename: i.header_offset for i in z.infolist()}
         z.filelist.sort(key=lambda i: i.filename.encode())
     return offsets

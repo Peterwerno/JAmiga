@@ -685,7 +685,12 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 			strcpy(myPath, name);
 			strcat(myPath, ".class");
 
-			fileSize = ZipEntrySize(vmInfo->zips[i], myPath);
+			{
+				/* (this reads the entry into the buffer already) */
+				PROF_ENTER(PROF_READ, profSave);
+				fileSize = ZipEntrySize(vmInfo->zips[i], myPath);
+				PROF_LEAVE(profSave);
+			}
 			if(fileSize == -2) {
 				printf("JAmiga: %s in %s is encrypted or in a compression other than deflate\n", myPath, vmInfo->classPaths[i]);
 			}
