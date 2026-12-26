@@ -77,7 +77,7 @@ Miami oder Roadshow; ohne ihn melden die Programme das nur):
                   Holen https://de.wikipedia.org/wiki/Amiga RAM:Seite.html
                 Mit https (verschlüsselt) muss die Uhr des Amigas stimmen.
                 Der Aufbau der ersten Verbindung zu einem Server dauert:
-                auf einem A1200 etwa 10 bis 20 Sekunden, auf einem A500
+                auf einem A1200 etwa 10 bis 25 Sekunden, auf einem A500
                 eine bis drei Minuten.
   WebServer     zeigt eine Schublade als Webseite an, ohne Angabe SYS:,
                 z. B.  WebServer RAM: 8000 . Ohne Nummer ist es Port 8080.

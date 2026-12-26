@@ -267,7 +267,7 @@ Known limits
   - Network (sockets, http, https) needs a TCP/IP stack with
     bsdsocket.library. https: only TLS 1.2, no SSLServerSocket, no
     certificates of the client; the clock of the Amiga must be right. The
-    first connection to a server takes about 10 to 20 seconds on an A1200
+    first connection to a server takes about 10 to 25 seconds on an A1200
     and one to three minutes on an A500
   - XML: no validation, no schemas
   - Sound: 8 bits, at most 28 kHz and four sounds heard at a time; no
