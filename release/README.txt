@@ -8,13 +8,30 @@ real Amigas with AmigaOS yet, which is what this package is for. Please
 save your work first, a crash is possible.
 
 
+New since 0.0.10
+----------------
+  - The command javac: compile Java programs on the Amiga itself, without
+    a second archive, see "Your own programs"
+  - Network: sockets, UDP and http addresses on a TCP/IP stack with
+    bsdsocket.library, with the example programs Holen and WebServer
+  - HTML in Swing (JEditorPane): text, lists, tables, pictures, links and
+    simple stylesheets, with the example program Browser
+  - XML: SAX, DOM, XPath and XSLT, with the example program Umwandeln
+  - java.util.prefs, java.beans, java.sql (only the interfaces, a database
+    brings its own driver), all parts of java.util.logging and
+    java.nio.charset
+  - java -Dname=value sets a system property.
+  - Fixed: Calendar was wrong after set() and at the turn of the year,
+    RandomAccessFile did not create new files on some file systems,
+    JTextArea drew wrapped lines over each other, JIU cut off small
+    pictures, and JAmiga could crash while ending after Ctrl-C.
+
+
 New since 0.0.9
 ---------------
   - Larger ready-made Java programs run: a Java compiler, a spreadsheet, a
-    picture viewer, Lua and others. Eight of them are in an archive of
+    picture viewer, Lua and others. Seven of them are in an archive of
     their own, JAmiga-Apps-@VERSION@.lha.
-  - With it you can compile Java programs on the Amiga itself, see "Your
-    own programs".
   - JAR files can be compressed as usual, java.util.zip and java.util.jar
     are complete.
   - Ctrl-C stops a running program.
@@ -97,8 +114,8 @@ does not change your system. To remove it, delete the drawer. (It has no
 icon. To see it on the Workbench, choose to show all files in the Window
 menu.)
 
-"java", "classes.zip", "swing.zip", "extra.zip" and "Libs" must stay together
-in one drawer.
+"java", "javac", "ecj.jar", "classes.zip", "swing.zip", "extra.zip" and
+"Libs" must stay together in one drawer.
 
 
 First start
@@ -147,6 +164,15 @@ Example programs (in German)
   Schlange      snake: cursor keys or W A S D, space = new game
   Rechner       calculator in the Shell, an empty line ends it
   Umwandeln     turns XML into something else with a stylesheet (XSLT)
+  Holen         gets a page or a file over http, for example
+                Execute Holen http://aminet.net/ RAM:page.html
+  WebServer     shows a drawer as web pages, for example
+                Execute WebServer RAM: 8080  . It only reads, but everybody
+                in the network can reach it. Ctrl-C ends it.
+
+Holen and WebServer need a running TCP/IP stack, for example AmiTCP, Miami
+or Roadshow. JAmiga has not been tried with these yet, only with the stack
+of AROS and that of the emulator FS-UAE.
 
 Close the window to end a program with a window.
 

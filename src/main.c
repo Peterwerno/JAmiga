@@ -17,9 +17,9 @@
 
 char *version = "JAMIGA V" JAMIGA_VERSION_NUMBER " (C) 2003-2026 P.Werno";
 
-// For the AmigaOS Version command (major.revision only: 0.0.10 -> 0.10)
+// For the AmigaOS Version command (major.revision only: 0.0.11 -> 0.11)
 __attribute__((used)) static const char versionTag[] =
-    "$VER: java 0.10 (" JAMIGA_VERSION_DATE ") JAmiga " JAMIGA_VERSION_NUMBER;
+    "$VER: java 0.11 (" JAMIGA_VERSION_DATE ") JAmiga " JAMIGA_VERSION_NUMBER;
 
 #if JA_TARGETOS == JA_CLASSIC
 // The Shell gives programs 4 KB of stack, the interpreter needs 64 KB:

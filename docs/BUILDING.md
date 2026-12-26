@@ -168,8 +168,7 @@ from the same script, the sources of the GPL and LGPL programs.
 
 Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 (4 MB with AWT). The GitHub release should also carry
-`classpath-0.12.tar.gz`, `classpath-0.92.tar.gz` and (from the release after
-0.0.10 on) `classpath-0.98.tar.gz`, the sources of most of `classes.zip`,
+`classpath-0.12.tar.gz`, `classpath-0.92.tar.gz` and (from 0.0.11 on) `classpath-0.98.tar.gz`, the sources of most of `classes.zip`,
 `swing.zip` and `extra.zip`.
 
 ## Known state (December 2026)

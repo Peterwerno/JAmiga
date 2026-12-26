@@ -9,13 +9,31 @@ Paket da.
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 
+Neu seit 0.0.10
+---------------
+  - Der Befehl javac: Java-Programme auf dem Amiga selbst übersetzen,
+    ohne ein zweites Archiv, siehe "Eigene Programme"
+  - Netzwerk: Sockets, UDP und http-Adressen über einen TCP/IP-Stack mit
+    bsdsocket.library, dazu die Beispielprogramme Holen und WebServer
+  - HTML in Swing (JEditorPane): Texte, Listen, Tabellen, Bilder, Links
+    und einfache Stylesheets, dazu das Beispielprogramm Browser
+  - XML: SAX, DOM, XPath und XSLT, dazu das Beispielprogramm Umwandeln
+  - java.util.prefs, java.beans, java.sql (nur die Schnittstellen, eine
+    Datenbank bringt ihren Treiber selbst mit), alle Teile von
+    java.util.logging und java.nio.charset
+  - java -Dname=wert setzt eine Einstellung (System property).
+  - Behobene Fehler: Calendar rechnete nach set() und am Jahreswechsel
+    falsch, RandomAccessFile legte auf manchen Dateisystemen keine neue
+    Datei an, JTextArea zeichnete umbrochene Zeilen übereinander, JIU
+    zeigte kleine Bilder abgeschnitten, und nach Ctrl-C konnte JAmiga beim
+    Beenden abstürzen.
+
+
 Neu seit 0.0.9
 --------------
   - Größere fertige Java-Programme laufen: ein Java-Compiler, eine
-    Tabellenkalkulation, ein Bildbetrachter, Lua und andere. Acht davon
+    Tabellenkalkulation, ein Bildbetrachter, Lua und andere. Sieben davon
     gibt es im eigenen Archiv JAmiga-Apps-@VERSION@.lha.
-  - Java-Programme lassen sich damit auf dem Amiga selbst übersetzen,
-    siehe "Eigene Programme".
   - JAR-Dateien dürfen wie üblich komprimiert sein, java.util.zip und
     java.util.jar sind vollständig.
   - Ctrl-C bricht ein laufendes Programm ab.
@@ -99,8 +117,8 @@ JAmiga ändert nichts am System. Zum Entfernen einfach die Schublade
 löschen. (Die Schublade hat kein Icon. Auf der Workbench siehst du sie,
 wenn du dir im Menü "Fenster" alle Dateien anzeigen lässt.)
 
-"java", "classes.zip", "swing.zip", "extra.zip" und "Libs" müssen zusammen
-in einer Schublade bleiben.
+"java", "javac", "ecj.jar", "classes.zip", "swing.zip", "extra.zip" und
+"Libs" müssen zusammen in einer Schublade bleiben.
 
 
 Erster Start
@@ -152,6 +170,15 @@ Beispielprogramme
   Schlange      Cursortasten oder W A S D, Leertaste = neues Spiel
   Rechner       Taschenrechner in der Shell, leere Zeile beendet
   Umwandeln     macht aus XML mit einem Stylesheet (XSLT) etwas anderes
+  Holen         holt eine Seite oder Datei über http, zum Beispiel
+                Execute Holen http://aminet.net/ RAM:Seite.html
+  WebServer     zeigt eine Schublade als Webseite an, zum Beispiel
+                Execute WebServer RAM: 8080  . Er liest nur, aber jeder im
+                Netz kann ihn erreichen. Ctrl-C beendet ihn.
+
+Holen und WebServer brauchen einen laufenden TCP/IP-Stack, zum Beispiel
+AmiTCP, Miami oder Roadshow. Damit ist JAmiga noch nicht erprobt, bisher
+nur mit dem Stack von AROS und dem des Emulators FS-UAE.
 
 Programme mit Fenster beendest du über das Schließsymbol.
 

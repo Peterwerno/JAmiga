@@ -27,7 +27,6 @@ Mit Fenster (6 MB freier Speicher und etwas Geduld):
 
   JIU           Bildbetrachter; liest IFF, BMP, PNG, GIF und mehr.
                 Execute JIU Work:Bilder/Test.iff  zeigt ein eigenes Bild
-                (kleine Bilder stehen nicht in der Mitte)
   HSolitaire    Solitär-Brettspiel (Swing)
   Jeppers       kleine Tabellenkalkulation (Swing). Formeln beginnen mit
                 =, zum Beispiel  =A0+B0*2  (die Zeilen zählen ab 0)
