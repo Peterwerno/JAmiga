@@ -9,6 +9,19 @@ Paket da.
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 
+Neu seit 0.0.12
+---------------
+  - https: Java-Programme öffnen verschlüsselte Adressen und Verbindungen
+    (HttpsURLConnection, SSLSocket) mit TLS 1.2 und prüfen dabei das
+    Zertifikat des Servers. Die Beispielprogramme Holen und Browser
+    können es auch.
+  - Programme starten schneller, vor allem mit Swing: Auf einem A1200 mit
+    14 MHz ist Adressen nach etwa 40 statt 64 Sekunden bereit, ein
+    einfaches Fenster nach 10 statt 13 (im Emulator gemessen).
+  - Netzwerkverbindungen, die ein Programm offen gelassen hat, schließt
+    JAmiga jetzt, wenn das Programm endet.
+
+
 Neu seit 0.0.11
 ---------------
   - Ton: javax.sound.sampled und AudioClip spielen WAV, AU, AIFF und 8SVX
@@ -117,10 +130,10 @@ Was du brauchst
     mit Fenster, 6 MB für Swing (Beispiel Adressen), mehr ist besser. Mit
     zu wenig Speicher öffnet sich das Fenster nicht oder bleibt leer. Ein
     A1200 ohne Speichererweiterung reicht nicht.
-  - etwa 10 MB Platz auf der Festplatte
+  - etwa 11 MB Platz auf der Festplatte
 
-Ein A1200 mit 14 MHz braucht für HelloWorld etwa 6 Sekunden, für ein
-Programm mit Fenster etwa 15 Sekunden (im Emulator gemessen). Ein 68000
+Ein A1200 mit 14 MHz braucht für HelloWorld etwa 4 Sekunden, für ein
+Programm mit Fenster etwa 10 Sekunden (im Emulator gemessen). Ein 68000
 mit 7 MHz ist deutlich langsamer, also bitte etwas Geduld.
 
 
