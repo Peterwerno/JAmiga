@@ -51,7 +51,7 @@
 #include "SDI_lib.h"
 #include "SDI_stdarg.h"
 
-#include "java_io_ObjectInputStream.h"
+#include "java_io_VMObjectInputStr.h"
 #include "java_io_VMFile.h"
 #include "java_io_VMObjectStreamCls.h"
 
@@ -423,26 +423,12 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 }
 
 static struct JNINativeMethod vmNativeMethodList[] = {
-/* Native methods of java.io.ObjectInputStream */
+/* Native methods of java.io.VMObjectInputStream */
 	{
-		"java/io/ObjectInputStream",
-		"currentClassLoader",
-		"(Ljava/lang/SecurityManager;)Ljava/lang/ClassLoader;",
-		&Java_java_io_ObjectInputStream_currentClassLoader,
-                0
-	},
-	{
-		"java/io/ObjectInputStream",
+		"java/io/VMObjectInputStream",
 		"allocateObject",
-		"(Ljava/lang/Class;)Ljava/lang/Object;",
-		&Java_java_io_ObjectInputStream_allocateObject,
-		0
-	},
-	{
-		"java/io/ObjectInputStream",
-		"callConstructor",
-		"(Ljava/lang/Class;Ljava/lang/Object;)V",
-		&Java_java_io_ObjectInputStream_callConstructor,
+		"(Ljava/lang/Class;Ljava/lang/Class;)Ljava/lang/Object;",
+		&Java_java_io_VMObjectInputStream_allocateObject,
 		0
 	},
 
@@ -559,69 +545,6 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 		"hasClassInitializer",
 		"(Ljava/lang/Class;)Z",
 		&Java_java_io_VMObjectStreamClass_hasClassInitializer,
-		0
-	},
-	{
-		"java/io/VMObjectStreamClass",
-		"setBooleanNative",
-		"(Ljava/lang/reflect/Field;Ljava/lang/Object;Z)V",
-		&Java_java_io_VMObjectStreamClass_setBooleanNative,
-		0
-	},
-	{
-		"java/io/VMObjectStreamClass",
-		"setCharNative",
-		"(Ljava/lang/reflect/Field;Ljava/lang/Object;C)V",
-		&Java_java_io_VMObjectStreamClass_setCharNative,
-		0
-	},
-	{
-		"java/io/VMObjectStreamClass",
-		"setByteNative",
-		"(Ljava/lang/reflect/Field;Ljava/lang/Object;B)V",
-		&Java_java_io_VMObjectStreamClass_setByteNative,
-		0
-	},
-	{
-		"java/io/VMObjectStreamClass",
-		"setShortNative",
-		"(Ljava/lang/reflect/Field;Ljava/lang/Object;S)V",
-		&Java_java_io_VMObjectStreamClass_setShortNative,
-		0
-	},
-	{
-		"java/io/VMObjectStreamClass",
-		"setIntNative",
-		"(Ljava/lang/reflect/Field;Ljava/lang/Object;I)V",
-		&Java_java_io_VMObjectStreamClass_setIntNative,
-		0
-	},
-	{
-		"java/io/VMObjectStreamClass",
-		"setLongNative",
-		"(Ljava/lang/reflect/Field;Ljava/lang/Object;J)V",
-		&Java_java_io_VMObjectStreamClass_setLongNative,
-		0
-	},
-	{
-		"java/io/VMObjectStreamClass",
-		"setFloatNative",
-		"(Ljava/lang/reflect/Field;Ljava/lang/Object;F)V",
-		&Java_java_io_VMObjectStreamClass_setFloatNative,
-		0
-	},
-	{
-		"java/io/VMObjectStreamClass",
-		"setDoubleNative",
-		"(Ljava/lang/reflect/Field;Ljava/lang/Object;D)V",
-		&Java_java_io_VMObjectStreamClass_setDoubleNative,
-		0
-	},
-	{
-		"java/io/VMObjectStreamClass",
-		"setObjectNative",
-		"(Ljava/lang/reflect/Field;Ljava/lang/Object;Ljava/lang/Object;)V",
-		&Java_java_io_VMObjectStreamClass_setObjectNative,
 		0
 	},
 };

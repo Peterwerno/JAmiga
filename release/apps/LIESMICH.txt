@@ -53,8 +53,10 @@ Woher die Programme kommen, Lizenzen
   JTidy r938       sourceforge.net/projects/jtidy        eigene Lizenz
 
 Die Lizenztexte liegen in der Schublade Apps/Licenses. Bei Jeppers
-sind mehrere JAR-Dateien zu einer zusammengefasst, die anderen JARs sind
-die unveränderten Originale.
+sind mehrere JAR-Dateien zu einer zusammengefasst und einige Klassen für
+JAmiga geändert (26.12.2026): Tabellen mit Formeln lassen sich speichern.
+Die geänderten Quelltexte stehen in der unten genannten Datei in der
+Schublade jeppers-jamiga. Die anderen JARs sind die unveränderten Originale.
 
 Die Quelltexte von JIU, HSolitaire und Jeppers liegen in der Datei
 @SOURCES@ bei derselben Release auf GitHub:

@@ -43,14 +43,14 @@ DDIR = ../build/libs/
 LIBNAME = javaio.library
 
 # examplefuncsgcc.o
-$(DDIR)$(LIBNAME): javaio.o java_io_ObjectInputStream.o java_io_VMFile.o java_io_VMObjectStreamCls.o
+$(DDIR)$(LIBNAME): javaio.o java_io_VMObjectInputStr.o java_io_VMFile.o java_io_VMObjectStreamCls.o
 	gcc $(LFLAGS) -o $@ *.o $(LIBFLAGS)
 	
 javaio.o: javaio.c javaio.h
 	gcc $(CFLAGS) -o $@ javaio.c
 
-java_io_ObjectInputStream.o: java_io_ObjectInputStream.c java_io_ObjectInputStream.h
-	gcc $(CFLAGS) -o $@ java_io_ObjectInputStream.c
+java_io_VMObjectInputStr.o: java_io_VMObjectInputStr.c java_io_VMObjectInputStr.h
+	gcc $(CFLAGS) -o $@ java_io_VMObjectInputStr.c
 
 java_io_VMFile.o: java_io_VMFile.c java_io_VMFile.h
 	gcc $(CFLAGS) -o $@ java_io_VMFile.c

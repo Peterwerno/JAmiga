@@ -52,8 +52,10 @@ Where the programs come from, licenses
   JTidy r938       sourceforge.net/projects/jtidy        its own license
 
 The license texts are in the drawer Apps/Licenses. For Jeppers
-several JAR files were put together into one, the other JARs are the
-unchanged originals.
+several JAR files were put together into one, and some classes were changed
+for JAmiga (2026-12-26): workbooks with formulas can be saved. The changed
+sources are in the drawer jeppers-jamiga of the file named below. The other
+JARs are the unchanged originals.
 
 The sources of JIU, HSolitaire and Jeppers are in the file
 @SOURCES@ with the same release on GitHub:

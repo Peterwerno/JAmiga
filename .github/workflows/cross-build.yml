@@ -118,6 +118,16 @@ jobs:
           (cd awt && timeout 300 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp imagetest/ ImageClassTest 2>&1) | grep -v 'mem_alloc\|WARNING' > images.txt
           diff jdk-images.txt images.txt
+      - name: Serialization (ci/SerialTest.java)
+        run: |
+          mkdir awt/serialtest
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip -d awt/serialtest ci/SerialTest.java
+          java -cp awt/serialtest SerialTest > jdk-serial.txt
+          for cpu in 68000 68020; do
+            (cd awt && timeout 300 vamos -C $cpu -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              -- src/java -cp serialtest/ SerialTest 2>&1) | grep -v 'mem_alloc\|WARNING' > serial.txt
+            diff jdk-serial.txt serial.txt
+          done
       - name: ZIP and JAR files (ci/ziptest.py, ci/JarTest.java)
         run: |
           python3 ci/ziptest.py classes.zip
@@ -360,6 +370,7 @@ jobs:
           diff gui-out/net-jdk.txt gui-out/net.txt
           diff gui-out/extra-jdk.txt gui-out/extra.txt
           diff gui-out/prefs-jdk.txt gui-out/prefs.txt
+          grep -q '^font Serif 1 14' gui-out/serial.txt
           grep -q '^ALL OK' gui-out/image.txt
           grep -q '^ALL OK' gui-out/keys.txt
           grep -q '^ALL OK' gui-out/html.txt

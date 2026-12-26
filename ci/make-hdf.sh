@@ -89,7 +89,8 @@ LIST
 fi
 if [ -n "${APPS:-}" ]; then
   mkdir -p "$D/Apps"
-  for j in jiu luaj jscheme hecl jtidy hsol jeppers; do cp "$APPS/$j.jar" "$D/Apps/"; done
+  for j in jiu luaj jscheme hecl jtidy hsol; do cp "$APPS/$j.jar" "$D/Apps/"; done
+  "$ROOT/ci/jeppers.sh" "$APPS/jeppers.jar" "$D/Apps/jeppers.jar"
   cp "$ROOT"/examples/apps/hallo.* "$D/Apps/"
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/apps/LIESMICH.txt" > "$D/Apps/LIESMICH"
   A=SYS:Apps

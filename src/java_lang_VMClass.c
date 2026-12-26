@@ -760,7 +760,6 @@ void JAmiga_java_lang_VMClass_loadArrayClass(JNIEnv *env, struct MethodFrame *fr
     char *className = (char *)((*env)->GetStringUTFChars(env, name, NULL));
     char *help = className;
 
-    printf(">>>Loading array class: %s\n", className);
     while(*help) {
         if(*help == '.') *help = '/';
         help++;

@@ -40,6 +40,7 @@ java >DH0:out/net.txt -cp DH0:test/ NetTest
 java >DH0:out/extra.txt -cp DH0:test/ ExtraTest
 java >DH0:out/prefs.txt -cp DH0:test/ PrefsTest
 java >>DH0:out/prefs.txt -cp DH0:test/ PrefsTest events
+java >DH0:out/serial.txt -cp DH0:test/ SerialTest font
 java >DH0:out/image.txt -cp DH0:test/ ImageTest DH0:bilder/
 java >DH0:out/keys.txt -cp DH0:test/ KeyTest
 java >DH0:out/html.txt -cp DH0:test/ HtmlTest DH0:bilder/Haus.gif
