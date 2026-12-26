@@ -2223,6 +2223,52 @@ JAVA
 # ResourceBundle, gnu.regexp and the locale data find their .properties.
 # Thread.holdsLock() called notify() and caught the exception. The AWT asks
 # with each event.
+# Capital and small letters: most texts are ASCII. The tables of Character
+# take a quarter of a second to load, and each AWT program needed them for
+# the name of its font.
+python3 - "$CP/java/lang/String.java" <<'PY2'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+for name, first in (('toLowerCase', 'A'), ('toUpperCase', 'a')):
+    head = '  public String %s(Locale loc)\n  {\n' % name
+    assert s.count(head) == 1
+    s = s.replace(head, head + """    String ascii = changeAscii(loc, '%s');
+    if (ascii != null)
+      return ascii;
+
+""" % first)
+i = s.rindex('}')
+s = s[:i] + """
+  /**
+   * Changes the case of the 26 letters from a first one on. Returns null if
+   * there are other characters than ASCII, or special rules.
+   */
+  private String changeAscii(Locale loc, char first)
+  {
+    if ("tr".equals(loc.getLanguage()))
+      return null;
+    char[] text = value;
+    char last = (char) (first + 25);
+    int end = offset + count;
+    for (int i = offset; i < end; i++)
+      {
+        char c = text[i];
+        if (c >= 128)
+          return null;
+        if (c >= first && c <= last)
+          {
+            if (text == value)
+              text = (char[]) value.clone();
+            text[i] = (char) (c ^ 32);
+          }
+      }
+    return text == value ? this : new String(text, offset, count, true);
+  }
+""" + s[i:]
+open(p, 'w', encoding='latin-1').write(s)
+PY2
+
 python3 - "$CP/vm/reference/java/lang/VMThread.java" <<'PY2'
 import sys
 p = sys.argv[1]

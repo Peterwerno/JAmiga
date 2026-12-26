@@ -60,8 +60,11 @@ public class AmigaLookAndFeel extends BasicLookAndFeel {
     }
 
     private static void put(String names, Object value) {
-        java.util.StringTokenizer t = new java.util.StringTokenizer(names);
-        while(t.hasMoreTokens()) colours.put(t.nextToken(), value);
+        for(int end, i = 0; i < names.length(); i = end + 1) {
+            end = names.indexOf(' ', i);
+            if(end < 0) end = names.length();
+            colours.put(names.substring(i, end), value);
+        }
     }
 
     public String getName() {
@@ -125,10 +128,6 @@ public class AmigaLookAndFeel extends BasicLookAndFeel {
                     if(c != null) values[i + 1] = c;
                 }
                 else if(v instanceof FontUIResource) values[i + 1] = font;
-                else if(suffix.equals("border") || suffix.endsWith("Icon") || suffix.equals("icon")) {
-                    v = own(key);
-                    if(v != null) values[i + 1] = v;
-                }
             }
             Object[] more = more(name);
             if(more != null) putDefaults(more);
@@ -141,9 +140,7 @@ public class AmigaLookAndFeel extends BasicLookAndFeel {
         private static Object[] more(String name) {
             if(name.equals("Button")) return new Object[] { "Button.margin", new InsetsUIResource(1, 6, 1, 6), "Button.shadow", background };
             if(name.equals("ToggleButton")) return new Object[] {
-                "ToggleButton.margin", new InsetsUIResource(1, 6, 1, 6), "ToggleButton.shadow", background,
-                "ToggleButton.border", new AmigaBorder(AmigaBorder.BUTTON, 4, 2) };
-            if(name.equals("Table")) return new Object[] { "Table.scrollPaneBorder", new AmigaBorder(AmigaBorder.LOWERED, 1, 1) };
+                "ToggleButton.margin", new InsetsUIResource(1, 6, 1, 6), "ToggleButton.shadow", background };
             if(name.equals("Tree")) return pictures(new Object[] { "Tree.editorBorder", new AmigaBorder(AmigaBorder.LOWERED, 1, 1),
                 "Tree.textBackground", background, "Tree.textForeground", text },
                 "Tree.expandedIcon Tree.collapsedIcon Tree.openIcon Tree.closedIcon Tree.leafIcon");
@@ -176,11 +173,11 @@ public class AmigaLookAndFeel extends BasicLookAndFeel {
         }
 
         /** Our own border or icon, null: take the one of the table */
-        private static Object own(String key) {
-            if(key.equals("Button.border")) return new AmigaBorder(AmigaBorder.BUTTON, 4, 2);
+        protected Object own(String key) {
+            if(key.equals("Button.border") || key.equals("ToggleButton.border")) return new AmigaBorder(AmigaBorder.BUTTON, 4, 2);
             if(key.endsWith("TextField.border") || key.equals("PasswordField.border"))
                 return new AmigaBorder(AmigaBorder.FIELD, 5, 3);
-            if(key.equals("ScrollPane.border")) return new AmigaBorder(AmigaBorder.LOWERED, 1, 1);
+            if(key.equals("ScrollPane.border") || key.equals("Table.scrollPaneBorder")) return new AmigaBorder(AmigaBorder.LOWERED, 1, 1);
             if(key.equals("PopupMenu.border") || key.equals("ToolTip.border") || key.equals("InternalFrame.border"))
                 return new AmigaBorder(AmigaBorder.RAISED, 2, 2);
             if(key.equals("ProgressBar.border")) return new AmigaBorder(AmigaBorder.LOWERED, 1, 1);

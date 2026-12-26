@@ -607,12 +607,12 @@ jclass J_FindClass(JNIEnv *env, const char *name) {
 		if(clInfo && (clInfo->status & CLASS_STATUS_NUMBERED)) return retVal;
 	}
 
-	Forbid();
 	if(!classLoaderSemaphoreReady) {
-		InitSemaphore(&classLoaderSemaphore);
+		Forbid();
+		if(!classLoaderSemaphoreReady) InitSemaphore(&classLoaderSemaphore);
 		classLoaderSemaphoreReady = 1;
+		Permit();
 	}
-	Permit();
 
 	ObtainSemaphore(&classLoaderSemaphore);
 	retVal = FindClassLocked(env, name);
@@ -812,12 +812,12 @@ jbyteArray JaReadResource(JNIEnv *env, const char *name) {
 	jbyte *data;
 	int size, got;
 
-	Forbid();
 	if(!classLoaderSemaphoreReady) {
-		InitSemaphore(&classLoaderSemaphore);
+		Forbid();
+		if(!classLoaderSemaphoreReady) InitSemaphore(&classLoaderSemaphore);
 		classLoaderSemaphoreReady = 1;
+		Permit();
 	}
-	Permit();
 
 	ObtainSemaphore(&classLoaderSemaphore);
 	size = ReadResourceLocked(env, name, NULL, 0);
@@ -1592,6 +1592,60 @@ void J_SetDoubleField(JNIEnv *env, jobject obj, jfieldID fieldID, jdouble value)
  *
  ***********************************************************************/
 
+/* The method of a class itself with this entity ID, static or not */
+static struct MethodInfo *OwnMethod(struct ClassInfo *clInfo, int id, int isStatic) {
+	struct MethodInfo *m = clInfo->methods;
+	int low = 0, high = clInfo->methodCount, middle;
+
+	if(id < 0) return NULL;
+	while(low < high) {	// (they are sorted, see NumberClass)
+		middle = (low + high) >> 1;
+		if(m[middle].entityID < id) low = middle + 1;
+		else high = middle;
+	}
+	if(low == clInfo->methodCount || m[low].entityID != id) return NULL;
+	return ((m[low].flags & METHOD_FLAG_STATIC) != 0) == isStatic ? &m[low] : NULL;
+}
+
+/**
+ * Looks for an instance method in a class, its superclasses and interfaces
+ *
+ * @param vm (JavaVM *) the VM
+ * @param clazz (jclass) the class (numbered)
+ * @param id (int) the entity ID of its name and type
+ * @return the method, or NULL
+ */
+struct MethodInfo *FindInstanceMethod(JavaVM *vm, jclass clazz, int id) {
+	struct ClassInfo *first = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz), *clInfo;
+	struct MethodInfo *m;
+	int i;
+
+	for(clInfo = first; clInfo; clInfo = clInfo->superClass ? (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clInfo->superClass) : NULL) {
+		m = OwnMethod(clInfo, id, 0);
+		if(m) return m;
+	}
+
+	// Not in the classes: an interface method that an abstract class
+	// leaves to its subclasses (invokevirtual Base.area() with Base
+	// implements Shape). Search the interfaces, and theirs.
+	for(clInfo = first; clInfo; clInfo = clInfo->superClass ? (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clInfo->superClass) : NULL) {
+		for(i = 0; i < clInfo->interfaceCount; i++) {
+			if(!clInfo->interfaces || !clInfo->interfaces[i]) continue;
+			m = FindInstanceMethod(vm, (jclass)clInfo->interfaces[i], id);
+			if(m) return m;
+		}
+	}
+	return NULL;
+}
+
+/** The static initializer of a class (numbered), or NULL */
+struct MethodInfo *FindClassInitializer(JavaVM *vm, struct ClassInfo *clInfo) {
+	static int id = -1;
+
+	if(id < 0) id = NumberEntity(vm, "<clinit>", "()V");
+	return OwnMethod(clInfo, id, 1);
+}
+
 /**
  * This method returns a reference to an instance method
  *
@@ -1602,44 +1656,11 @@ void J_SetDoubleField(JNIEnv *env, jobject obj, jfieldID fieldID, jdouble value)
  * @return the method reference (jmethodID)
  */
 jmethodID J_GetMethodID(JNIEnv *env, jclass clazz, const char *name, const char *sig) {
-	/* a failed FindClass gives NULL; do not dereference it */
-	if(!clazz || !IsValidHeap(*(JavaVM *)(*env)->reserved0, (HEAPHANDLE)clazz)) return 0;
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-	int i;
-	// numbered classes: compare entity IDs instead of two strcmp per method
-	int id = FindEntityID(vm, name, sig);
 
-	// Find method in the selected class:
-	while(clInfo) {
-		int numbered = (clInfo->status & CLASS_STATUS_NUMBERED) != 0;
-		for(i=0; i<clInfo->methodCount; i++) {
-			if((clInfo->methods[i].flags & METHOD_FLAG_STATIC) == 0) {
-				if(numbered ? (id >= 0 && clInfo->methods[i].entityID == id) :
-				   (!strcmp(clInfo->methods[i].name, name) && !strcmp(clInfo->methods[i].type, sig))) return (jmethodID)&(clInfo->methods[i]);
-			}
-		}
-		if(clInfo->superClass)
-			clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clInfo->superClass);
-		else
-			clInfo = NULL;
-	}
-
-	// Not in the classes: an interface method that an abstract class
-	// leaves to its subclasses (invokevirtual Base.area() with Base
-	// implements Shape). Search the interfaces, and theirs.
-	for(clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz); clInfo;
-	    clInfo = clInfo->superClass ? (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clInfo->superClass) : NULL) {
-		for(i = 0; i < clInfo->interfaceCount; i++) {
-			jmethodID m;
-			if(!clInfo->interfaces || !clInfo->interfaces[i]) continue;
-			m = J_GetMethodID(env, (jclass)clInfo->interfaces[i], name, sig);
-			if(m) return m;
-		}
-	}
-
-	// When execution gets here, the method could not be found!
-	return NULL;
+	/* a failed FindClass gives NULL; do not dereference it */
+	if(!clazz || !IsValidHeap(*vm, (HEAPHANDLE)clazz)) return 0;
+	return (jmethodID)FindInstanceMethod(vm, clazz, FindEntityID(vm, name, sig));
 }
 
 /**
