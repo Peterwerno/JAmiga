@@ -31,11 +31,12 @@ fetch js-1.5R4.1.jar "$M2/rhino/js/1.5R4.1/js-1.5R4.1.jar" \
 # The example programs (Java 1.4, against JAmiga's class library)
 TMP=$(mktemp -d)
 # The AWT programs only when classes.zip was built with WITH_AWT=1
-SRC="$ROOT/ci/SyncTest.java $ROOT/ci/ObjectTest.java $ROOT/ci/NativeTest.java $ROOT/ci/InitTest.java $ROOT/ci/BreakTest.java $ROOT/ci/FieldTest.java $ROOT/ci/PathTest.java $ROOT/ci/NetTest.java $ROOT/ci/XmlTest.java $ROOT/ci/PrefsTest.java $ROOT/ci/SoundTest.java"
+SRC="$ROOT/ci/SyncTest.java $ROOT/ci/ObjectTest.java $ROOT/ci/NativeTest.java $ROOT/ci/InitTest.java $ROOT/ci/BreakTest.java $ROOT/ci/FieldTest.java $ROOT/ci/PathTest.java $ROOT/ci/NetTest.java $ROOT/ci/XmlTest.java $ROOT/ci/PrefsTest.java"
 HAVE_AWT=$(python3 -c "import sys, zipfile; print(int('java/awt/Frame.class' in zipfile.ZipFile(sys.argv[1]).namelist()))" "$ROOT/classes.zip")
 # Swing has a ZIP of its own, and so have XML, preferences and a few more
 BOOT=$ROOT/classes.zip:$ROOT/extra.zip
 [ "$HAVE_AWT" = 1 ] && BOOT=$BOOT:$ROOT/swing.zip
+SRC="$SRC $ROOT/ci/SoundTest.java"
 # java.beans needs AWT
 [ "$HAVE_AWT" = 1 ] && SRC="$SRC $ROOT/ci/ExtraTest.java"
 for f in "$ROOT"/examples/*.java; do
