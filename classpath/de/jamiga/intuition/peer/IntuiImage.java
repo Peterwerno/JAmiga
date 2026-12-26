@@ -17,7 +17,8 @@ import de.jamiga.intuition.BitMap;
  * An image: from a file (GIF, PNG, JPEG, IFF ILBM), from an ImageProducer,
  * or one that a program draws into. As the AWT wants it, files are loaded
  * by a thread of their own when the image is first needed, and an
- * ImageObserver learns about it.
+ * ImageObserver learns about it. An ImageProducer is asked for its pixels
+ * by the thread that needs the image first.
  *
  * Only the bitplanes for the screen stay in memory. When a program asks for
  * the pixels (getSource()), a file is read again.
@@ -193,8 +194,14 @@ public class IntuiImage extends Image implements ImageConsumer {
             if(observer != null) observer.imageUpdate(this, ImageObserver.ERROR | ImageObserver.ABORT, -1, -1, -1, -1);
             return false;
         }
-        Loader.add(this);
-        return false;
+        if(producer == null) {
+            Loader.add(this);
+            return false;
+        }
+        // Pixels that a program has made: here and now, as in the JDK.
+        // Programs ask for the size at once, or draw without an observer.
+        load();
+        return (state & (ImageObserver.ALLBITS | ImageObserver.FRAMEBITS)) != 0;
     }
 
     private void observe(ImageObserver observer) {

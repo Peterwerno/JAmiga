@@ -24,6 +24,7 @@ commands, from `SYS:`:
 | `java -cp Programs/examples.jar Zeichenbrett [file]` | AWT: drawing board; the sheet is in a ScrollPane, the right button opens a PopupMenu (colour, pen, grid, undo), the menu loads and saves with a FileDialog |
 | `java -cp Programs/examples.jar Bilder [drawer or picture]` | AWT: shows GIF, PNG, JPEG and IFF pictures in several sizes, a transparent ball flies over them (double buffer), text goes to and from the clipboard |
 | `java -cp Programs/examples.jar Adressen [file]` | Swing: address book with a table, a form, search, menus and file chooser |
+| `java -cp Programs/examples.jar Browser [file or address]` | Swing: shows HTML pages (`seiten/`) with a JEditorPane, follows links, loads over http too |
 | `java -cp Programs/examples.jar Uhr` | Graphics2D: a clock with turned shapes, thick lines and a gradient, drawn through a BufferedImage |
 | `java -cp Programs/examples.jar Schlange` | AWT: snake, cursor keys or W A S D, space starts again |
 | `java -cp Programs/scimark-2.0.jar jnt.scimark2.commandline` | SciMark 2.0 benchmark (NIST, public domain), takes minutes |

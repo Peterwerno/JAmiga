@@ -145,6 +145,7 @@ Beispielprogramme
                 ein Popup-Menü
   Bilder        zeigt Bilder (GIF, PNG, JPEG, IFF) und benutzt die
                 Zwischenablage
+  Browser       zeigt HTML-Seiten an (Swing), von der Platte oder über http
   Adressen      Adressbuch mit Swing: Tabelle, Formular, Suche, Dateien
   Uhr           eine Uhr, gezeichnet mit Graphics2D
   Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
@@ -222,7 +223,7 @@ Bekannte Grenzen
   - Fließkomma-Rechnung ist langsam
   - AWT: animierte GIFs zeigen nur das erste Bild
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert
-  - Swing: JEditorPane zeigt kein HTML
+  - Swing: HTML ohne JavaScript und ohne https
   - Graphics2D: keine geglätteten Kanten, keine halbe Transparenz
 
 
@@ -231,7 +232,7 @@ Quelltext und Lizenz
 JAmiga: Peter Werno <pwerno@gmx.de>, GNU LGPL 2.1 oder neuer
   https://github.com/Peterwerno/JAmiga
 classes.zip enthält Teile von GNU Classpath 0.12, swing.zip Teile von GNU
-Classpath 0.92 (GNU GPL mit Ausnahme für das Linken), angepasst für JAmiga
-durch ci/classpath.sh und ci/swing.py im Quelltext. Die Lizenztexte liegen
+Classpath 0.92 und 0.98 (GNU GPL mit Ausnahme für das Linken), angepasst für
+JAmiga durch ci/classpath.sh, swing.py und html.py im Quelltext. Die Lizenztexte liegen
 in der Schublade Licenses, die Quellen aller Teile findest du beim Release
 auf GitHub.

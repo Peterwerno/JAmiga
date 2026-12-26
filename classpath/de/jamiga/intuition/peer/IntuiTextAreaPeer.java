@@ -36,7 +36,10 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
 
     /* ----- size ----- */
 
+    /** A TextArea without rows or columns (0) gets the size it has in the JDK */
     public Dimension getPreferredSize(int rows, int cols) {
+        if(rows <= 0) rows = 10;
+        if(cols <= 0) cols = 60;
         return new Dimension(cols * fm.width('n') + 2 * LEFT + (vbar == null ? 0 : IntuiScroller.THICK_V),
                              rows * fm.height() + 2 * TOP + (hbar == null ? 0 : IntuiScroller.THICK_H));
     }
@@ -55,7 +58,7 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
 
     public Dimension getPreferredSize() {
         TextArea t = (TextArea)component;
-        return getPreferredSize(t.getRows() > 0 ? t.getRows() : 8, t.getColumns() > 0 ? t.getColumns() : 40);
+        return getPreferredSize(t.getRows(), t.getColumns());
     }
 
     /** Size of the frame around the text */
