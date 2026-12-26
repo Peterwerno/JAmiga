@@ -8,6 +8,18 @@ real Amigas with AmigaOS yet, which is what this package is for. Please
 save your work first, a crash is possible.
 
 
+New since 0.0.12
+----------------
+  - https: Java programs open encrypted addresses and connections
+    (HttpsURLConnection, SSLSocket) with TLS 1.2 and check the certificate
+    of the server. The example programs Holen and Browser can do it, too.
+  - Programs start faster, above all with Swing: on an A1200 at 14 MHz
+    Adressen is ready after about 40 instead of 64 seconds, a simple window
+    after 10 instead of 13 (measured in an emulator).
+  - JAmiga now closes network connections that a program has left open when
+    the program ends.
+
+
 New since 0.0.11
 ----------------
   - Sound: javax.sound.sampled and AudioClip play WAV, AU, AIFF and 8SVX
@@ -116,7 +128,7 @@ Requirements
     a memory expansion is not enough.
   - about 10 MB of hard disk space
 
-An A1200 at 14 MHz takes about 6 seconds for HelloWorld and about 15
+An A1200 at 14 MHz takes about 4 seconds for HelloWorld and about 10
 seconds for a program with a window (measured in an emulator). A 68000 at
 7 MHz is much slower, so please be patient.
 
