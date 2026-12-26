@@ -128,10 +128,14 @@ startThread(void) {
     // Finally, thread has finished, so remove thread from list
     FreeFrameCache(env);
     RemoveLockOwner(thrd);
-    ReleaseHeapMem(*vm, h);
+    thrd->env = NULL;
     ReleaseHeapMem(*vm, (HEAPHANDLE)env);
 
-    return;
+    // At exit main goes on as soon as this entry is gone: it frees all memory
+    // and the program itself. Forbid() lasts until this process has ended, so
+    // that it no longer runs any code of the VM by then.
+    Forbid();
+    ReleaseHeapMem(*vm, h);
 }
 
 /**
