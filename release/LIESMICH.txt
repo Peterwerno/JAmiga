@@ -276,7 +276,7 @@ Bekannte Grenzen
     bsdsocket.library. https: nur TLS 1.2, kein SSLServerSocket, keine
     Zertifikate des Clients; die Uhr des Amigas muss stimmen. Die erste
     Verbindung zu einem Server dauert auf einem A1200 etwa 10 bis 25
-    Sekunden, auf einem A500 eine bis drei Minuten
+    Sekunden, auf einem A500 zwei bis drei Minuten
   - XML: keine Prüfung gegen DTD oder Schema
   - Ton: 8 Bit, höchstens 28 kHz und vier Klänge gleichzeitig hörbar;
     keine Aufnahme, kein MP3, kein MIDI-Interface (MIDI-Dateien spielt
