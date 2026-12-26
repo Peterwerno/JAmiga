@@ -188,7 +188,7 @@ Example programs (in German)
                 that can take a quarter of a minute
   Rechner       calculator in the Shell, an empty line ends it
   Umwandeln     turns XML into something else with a stylesheet (XSLT)
-  Holen         gets a page or a file over http, for example
+  Holen         gets a page or a file over http or https, for example
                 Execute Holen http://aminet.net/ RAM:page.html
   WebServer     shows a drawer as web pages, for example
                 Execute WebServer RAM: 8080  . It only reads, but everybody
@@ -235,7 +235,7 @@ A PC or Mac with JDK 8 is faster:
 
 Programs with windows need  -bootclasspath classes.zip:swing.zip  (on
 Windows a semicolon instead of the colon). Add extra.zip for XML,
-java.util.prefs, java.beans, java.sql and javax.sound.
+java.util.prefs, java.beans, java.sql, javax.sound and javax.net.ssl.
 
 Copy Hello.class to the Amiga and start it in the Shell:
 
@@ -264,8 +264,11 @@ If something does not work
 Known limits
 ------------
   - Java 1.4, only a part of the class library
-  - Network (sockets, http) needs a TCP/IP stack with bsdsocket.library;
-    no https
+  - Network (sockets, http, https) needs a TCP/IP stack with
+    bsdsocket.library. https: only TLS 1.2, no SSLServerSocket, no
+    certificates of the client; the clock of the Amiga must be right. The
+    first connection to a server takes about 10 to 20 seconds on an A1200
+    and one to three minutes on an A500
   - XML: no validation, no schemas
   - Sound: 8 bits, at most 28 kHz and four sounds heard at a time; no
     recording, no MP3, no MIDI interface (a synthesizer with calculated
@@ -273,7 +276,7 @@ Known limits
   - floating point is slow
   - AWT: animated GIFs show only their first picture
   - AWT uses the colours of the Workbench screen; pictures are dithered
-  - Swing: HTML without JavaScript and without https
+  - Swing: HTML without JavaScript
   - Graphics2D: no smooth edges, no partial transparency
 
 
@@ -286,6 +289,9 @@ Classpath 0.92 and 0.98, extra.zip those of 0.92 (GNU GPL with a linking
 exception), adapted for JAmiga by ci/classpath.sh, swing.py, html.py and
 extra.py in the source code.
 The interfaces org.xml.sax are in the public domain, org.w3c.dom comes from
-the W3C (W3C Software Notice, see Licenses/W3C-SAX). The
+the W3C (W3C Software Notice, see Licenses/W3C-SAX). https uses BearSSL
+by Thomas Pornin (MIT license, see Licenses/BearSSL) and the list of root
+certificates of Mozilla (Mozilla Public License 2.0, taken from
+https://pypi.org/project/certifi/2026.11.20/ ). The
 license texts are in the drawer Licenses, the sources of all parts are
 with the release on GitHub.

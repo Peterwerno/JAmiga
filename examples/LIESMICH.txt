@@ -35,9 +35,9 @@ Swing und Graphics2D:
                 Im Menü "Projekt" stehen Öffnen und Speichern. Braucht
                 etwa 6 MB freien Speicher und beim Start etwas Geduld.
   Browser       zeigt HTML-Seiten an, zuerst Seiten/index.html. Oben steht
-                die Adresse: eine Datei oder http://... . Kann Text,
-                Bilder, Listen, Tabellen und einfache Stylesheets, aber
-                kein JavaScript und kein https. Braucht etwa 6 MB.
+                die Adresse: eine Datei, http://... oder https://... . Kann
+                Text, Bilder, Listen, Tabellen und einfache Stylesheets,
+                aber kein JavaScript. Braucht etwa 6 MB.
   Uhr           eine Uhr mit Verlauf und gedrehten Zeigern; sie passt
                 sich der Größe des Fensters an
 
@@ -74,8 +74,11 @@ Netzwerk (braucht einen TCP/IP-Stack mit bsdsocket.library, z. B. AmiTCP,
 Miami oder Roadshow; ohne ihn melden die Programme das nur):
   Holen         holt eine Seite oder Datei, z. B.
                   Holen http://127.0.0.1:8080/LIESMICH
-                  Holen http://aminet.net/ RAM:Seite.html
-                Nur http, kein https (Verschlüsselung).
+                  Holen https://de.wikipedia.org/wiki/Amiga RAM:Seite.html
+                Mit https (verschlüsselt) muss die Uhr des Amigas stimmen.
+                Der Aufbau der ersten Verbindung zu einem Server dauert:
+                auf einem A1200 etwa 10 bis 20 Sekunden, auf einem A500
+                eine bis drei Minuten.
   WebServer     zeigt eine Schublade als Webseite an, ohne Angabe SYS:,
                 z. B.  WebServer RAM: 8000 . Ohne Nummer ist es Port 8080.
                 Er liest nur, aber jeder im Netz kann ihn erreichen.

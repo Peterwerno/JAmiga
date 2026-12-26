@@ -2,8 +2,8 @@
  * Browser.java - JAmiga example: shows HTML pages with Swing
  *
  * A JEditorPane does all the work: it loads the page (from a disk or over
- * http) and tells when a link was clicked. HTML 3.2 and simple style
- * sheets, no JavaScript, no https.
+ * http, https) and tells when a link was clicked. HTML 3.2 and simple style
+ * sheets, no JavaScript.
  *
  * Usage: Browser [file or address]
  *
@@ -71,7 +71,7 @@ public class Browser extends JFrame implements ActionListener, HyperlinkListener
     /** "http://...", or a file of the Amiga such as SYS:Programs/Seiten/index.html */
     static URL toURL(String text) throws MalformedURLException {
         text = text.trim();
-        if (text.startsWith("http:") || text.startsWith("file:")) return new URL(text);
+        if (text.startsWith("http:") || text.startsWith("https:") || text.startsWith("file:")) return new URL(text);
         if (text.startsWith("www.")) return new URL("http://" + text);
         return new File(text).toURL();
     }

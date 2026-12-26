@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Collects the sources for extra.zip: packages of Java 1.4 that only few
-programs need (XML, java.util.prefs, java.beans, java.sql, javax.sound, ...).
+programs need (XML, java.util.prefs, java.beans, java.sql, javax.sound, https, ...).
 
 They come from GNU Classpath 0.92, corrected here where they need something
 that JAmiga does not have or where they were wrong; JAmiga's own parts are in
-classpath/de/jamiga/xml, xpath, xslt, prefs and sound. The core stays as it is: a class that
+classpath/de/jamiga/xml, xpath, xslt, prefs, sound and ssl. The core stays as it is: a class that
 is in classes.zip or swing.zip already is not taken.
 
 - The SAX parser is AElfred 2 (gnu.xml.aelfred2). The other one of 0.92,
@@ -676,6 +676,37 @@ patch('java/sql/DriverManager.java', [('"No driver found for " + url)', '"No sui
 take('javax/sql', root=True)
 if os.path.exists(os.path.join(SRC, 'javax/sql/XAConnection.java')):
     drop('javax/sql/XAConnection.java', 'javax/sql/XADataSource.java')
+
+# ----- https -----
+# The classes of 0.12 for programs; the work is done by de.jamiga.ssl with
+# javassl.library, and by gnu.java.net.protocol.https.
+for d in ('javax/net', 'javax/net/ssl', 'javax/security/cert'):
+    take(d, src=OLD, root=True)
+for d in ('de/jamiga/ssl', 'gnu/java/net/protocol/https'):
+    roots.extend(os.path.join(OWN, d, f) for f in sorted(os.listdir(os.path.join(OWN, d))))
+# The default comes from JAmiga, without all the factories
+cut('javax/net/ssl/SSLSocketFactory.java', '    if (context == null)\n', '  }\n\n  // Abstract methods.',
+    '    return de.jamiga.ssl.TlsContext.getDefault().getSocketFactory();\n')
+cut('javax/net/ssl/SSLSocketFactory.java', '  private static SSLContext context;\n', '\n')
+# It is made when it is first needed, not with the class
+patch('javax/net/ssl/HttpsURLConnection.java', [
+    ('''    try
+      {
+        defaultFactory = (SSLSocketFactory) SSLSocketFactory.getDefault();
+      }
+    catch (Throwable t)
+      {
+        t.printStackTrace();
+      }
+''', ''),
+    ('  public static SSLSocketFactory getDefaultSSLSocketFactory()\n  {\n',
+     '  public static synchronized SSLSocketFactory getDefaultSSLSocketFactory()\n  {\n'
+     '    if (defaultFactory == null)\n      defaultFactory = (SSLSocketFactory) SSLSocketFactory.getDefault();\n'),
+    ('    factory = defaultFactory;\n', ''),
+    ('    return factory;\n', '    if (factory == null)\n      factory = getDefaultSSLSocketFactory();\n    return factory;\n'),
+])
+for c in ('Trust', 'Key'):
+    patch('javax/net/ssl/%sManagerFactory.java' % c, [('DEFAULT_ALGORITHM = "JessieX509"', 'DEFAULT_ALGORITHM = ' + ('"PKIX"' if c == 'Trust' else '"SunX509"'))])
 
 if AWT:
     for d in ('java/beans', 'java/beans/beancontext', 'gnu/java/beans', 'gnu/java/beans/editors', 'gnu/java/beans/decoder',
