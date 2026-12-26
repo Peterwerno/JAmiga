@@ -126,7 +126,7 @@ Requirements
     a window, 6 MB for Swing (example Adressen), more is better. With too
     little memory the window does not open or stays empty. An A1200 without
     a memory expansion is not enough.
-  - about 10 MB of hard disk space
+  - about 11 MB of hard disk space
 
 An A1200 at 14 MHz takes about 4 seconds for HelloWorld and about 10
 seconds for a program with a window (measured in an emulator). A 68000 at
