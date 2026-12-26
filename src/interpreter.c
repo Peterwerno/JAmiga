@@ -93,6 +93,32 @@ static void RaiseMemberError(JNIEnv *env, const char *clName, const char *cls, c
 	RaiseException(env, clName, msg);
 }
 
+/*
+ * The class of a constant pool entry, cached in the entry once the class
+ * is completely loaded: FindClass by name (loader semaphore, hash, string
+ * compare) cost about 1,200 cycles on every new, anewarray, checkcast and
+ * instanceof, and for every method and field that is used the first time.
+ */
+static jclass CachedClass(JNIEnv *env, struct ClassInfo *clInf, struct ConstPoolClassContent *classCP) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	jclass clazz = (jclass)classCP->classHandle;
+	struct ClassInfo *newInf;
+
+	if(clazz) return clazz;
+	clazz = (*env)->FindClass(env, (char *)clInf->constPool[classCP->nameIndex].content);
+	if(!clazz) return NULL;
+	newInf = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+	if(newInf && (newInf->status & CLASS_STATUS_NUMBERED)) classCP->classHandle = clazz;
+	return clazz;
+}
+
+/* The entity ID (name and type) of a constant pool entry, see NumberEntity() */
+static int EntityOf(JavaVM *vm, struct ClassInfo *clInf, struct ConstPoolNameAndTypeContent *nameAndTypeCP) {
+	if(nameAndTypeCP->entityID < 0)
+		nameAndTypeCP->entityID = NumberEntity(vm, (char *)clInf->constPool[nameAndTypeCP->nameIndex].content, (char *)clInf->constPool[nameAndTypeCP->descriptorIndex].content);
+	return nameAndTypeCP->entityID;
+}
+
 /**
  * This method pushes a value from an instance field onto the stack
  *
@@ -142,17 +168,14 @@ void Jop_GetField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
             return;
         }
 
-        clazz = (*env)->FindClass(env, (char *)clInfo->constPool[classCP->nameIndex].content);
+        clazz = CachedClass(env, clInfo, classCP);
         if(!classCP->clInfo) {
             classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         }
         clInf = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-        if(nameAndTypeCP->entityID < 0)
-            nameAndTypeCP->entityID = NumberEntity(vm, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content, (char *)clInfo->constPool[nameAndTypeCP->descriptorIndex].content);
+        EntityOf(vm, clInfo, nameAndTypeCP);
         while(!refCP->reference) {
             for(i=0; i<clInf->instanceVarCount; i++) {
-//                if(!strcmp(clInf->instanceVars[i].name, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content) &&
-//                   !strcmp(clInf->instanceVars[i].type, (char *)clInfo->constPool[nameAndTypeCP->descriptorIndex].content)) {
                 if(clInf->instanceVars[i].entityID == nameAndTypeCP->entityID) {
                     refCP->reference = &(clInf->instanceVars[i]);
                     break;
@@ -252,16 +275,15 @@ void Jop_PutField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
             return;
         }
 
-        clazz = (*env)->FindClass(env, (char *)clInfo->constPool[classCP->nameIndex].content);
+        clazz = CachedClass(env, clInfo, classCP);
         if(!classCP->clInfo) {
             classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         }
         clInf = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
+        EntityOf(vm, clInfo, nameAndTypeCP);
         while(!refCP->reference) {
             for(i=0; i<clInf->instanceVarCount; i++) {
-                if(!strcmp(clInf->instanceVars[i].name, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content) &&
-                   !strcmp(clInf->instanceVars[i].type, (char *)clInfo->constPool[nameAndTypeCP->descriptorIndex].content)) {
-//                if(clInf->instanceVars[i].entityID == nameAndTypeCP->entityID) {
+                if(clInf->instanceVars[i].entityID == nameAndTypeCP->entityID) {
                     refCP->reference = &(clInf->instanceVars[i]);
                     break;
                 }
@@ -315,21 +337,20 @@ void Jop_PutField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
  *
  * @param env (JNIEnv *) the environment
  * @param clInfo (struct ClassInfo *) the class
- * @param name (char *) the name of the field
- * @param type (char *) its type
+ * @param entityID (int) its name and type
  * @return the field or NULL
  */
-static struct FieldInfo *FindStaticField(JNIEnv *env, struct ClassInfo *clInfo, char *name, char *type) {
+static struct FieldInfo *FindStaticField(JNIEnv *env, struct ClassInfo *clInfo, int entityID) {
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
     struct FieldInfo *found;
     int i;
 
     for(;;) {
         for(i=0; i<clInfo->classVarCount; i++)
-            if(!strcmp(clInfo->classVars[i].name, name) && !strcmp(clInfo->classVars[i].type, type)) return &(clInfo->classVars[i]);
+            if(clInfo->classVars[i].entityID == entityID) return &(clInfo->classVars[i]);
         for(i=0; i<clInfo->interfaceCount; i++) {
             struct ClassInfo *inter = GetHeapAddress(*vm, clInfo->interfaces[i]);
-            found = FindStaticField(env, inter, name, type);
+            found = FindStaticField(env, inter, entityID);
             if(found) {
                 if(!(inter->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, clInfo->interfaces[i])) return NULL;
                 return found;
@@ -386,13 +407,13 @@ void Jop_GetStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
             return;
         }
 
-        clazz = (*env)->FindClass(env, (char *)clInfo->constPool[classCP->nameIndex].content);
+        clazz = CachedClass(env, clInfo, classCP);
         if(!classCP->clInfo) classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         // The class entry may have been resolved by an instruction that
         // does not initialize (getfield, checkcast, ...), so check here.
         if(!(classCP->clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, clazz)) return;
         clInf = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-        refCP->reference = FindStaticField(env, clInf, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content, (char *)clInfo->constPool[nameAndTypeCP->descriptorIndex].content);
+        refCP->reference = FindStaticField(env, clInf, EntityOf(vm, clInfo, nameAndTypeCP));
         if(!refCP->reference) {
             // (or the initializer of an interface failed)
             if(!(*env)->ExceptionOccurred(env)) RaiseException(env, "java/lang/NoSuchFieldError", NULL);
@@ -474,13 +495,13 @@ void Jop_PutStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
             return;
         }
 
-        clazz = (*env)->FindClass(env, (char *)clInfo->constPool[classCP->nameIndex].content);
+        clazz = CachedClass(env, clInfo, classCP);
         if(!classCP->clInfo) classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         // The class entry may have been resolved by an instruction that
         // does not initialize (getfield, checkcast, ...), so check here.
         if(!(classCP->clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, clazz)) return;
         clInf = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-        refCP->reference = FindStaticField(env, clInf, (char *)clInfo->constPool[nameAndTypeCP->nameIndex].content, (char *)clInfo->constPool[nameAndTypeCP->descriptorIndex].content);
+        refCP->reference = FindStaticField(env, clInf, EntityOf(vm, clInfo, nameAndTypeCP));
         if(!refCP->reference) {
             // (or the initializer of an interface failed)
             if(!(*env)->ExceptionOccurred(env)) RaiseException(env, "java/lang/NoSuchFieldError", NULL);
@@ -973,7 +994,7 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
             return NULL;
         }
 
-        clazz = (*env)->FindClass(env, (char *)mthClass->constPool[classCP->nameIndex].content);
+        clazz = CachedClass(env, mthClass, classCP);
         if(!clazz) {
         JA_DEBUGTRACE("Interpreter.exception.36\n");
             RaiseException(env, "java/lang/ClassNotFoundException", NULL);
@@ -981,13 +1002,12 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
         }
         classCP->clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
 
-        newMethod = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
+        newMethod = FindInstanceMethod(vm, clazz, EntityOf(vm, mthClass, nameAndTypeCP));
         if(!newMethod) {
         JA_DEBUGTRACE("Interpreter.exception.37\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
-        nameAndTypeCP->entityID = newMethod->entityID;
         cpRef->reference = (void *)newMethod;
     }
 
@@ -1116,7 +1136,7 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
             return NULL;
         }
 
-        clazz = (*env)->FindClass(env, (char *)mthClass->constPool[classCP->nameIndex].content);
+        clazz = CachedClass(env, mthClass, classCP);
         if(!clazz) {
         JA_DEBUGTRACE("Interpreter.exception.44\n");
             RaiseException(env, "java/lang/ClassNotFoundException", NULL);
@@ -1124,14 +1144,13 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
         }
         classCP->clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
 
-        newMethod = (struct MethodInfo *)(*env)->GetMethodID(env, clazz, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
+        newMethod = FindInstanceMethod(vm, clazz, EntityOf(vm, mthClass, nameAndTypeCP));
 //        Printf("Have obtained method %s.%s%s\n", (char *)mthClass->constPool[classCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
         if(!newMethod) {
         JA_DEBUGTRACE("Interpreter.exception.45\n");
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
-        nameAndTypeCP->entityID = newMethod->entityID;
         cpRef->reference = (void *)newMethod;
     }
 
@@ -1266,13 +1285,13 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
             return NULL;
         }
 
-        clazz = (*env)->FindClass(env, (char *)mthClass->constPool[classCP->nameIndex].content);
+        clazz = CachedClass(env, mthClass, classCP);
         clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
         if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, clazz)) return NULL;
         if(!classCP->clInfo) {
             classCP->clInfo = clInfo;
         }
-        findID = NumberEntity(vm, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
+        findID = EntityOf(vm, mthClass, nameAndTypeCP);
 
         do {
             min = 0; max =clInfo->methodCount;
@@ -1441,7 +1460,7 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
             return NULL;
         }
 
-        clazz = (*env)->FindClass(env, (char *)mthClass->constPool[classCP->nameIndex].content);
+        clazz = CachedClass(env, mthClass, classCP);
         if(!clazz) {
         JA_DEBUGTRACE("Interpreter.exception.60\n");
             RaiseException(env, "java/lang/ClassNotFoundException", NULL);
@@ -1458,7 +1477,6 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
             RaiseException(env, "java/lang/ClassFormatError", NULL);
             return NULL;
         }
-        nameAndTypeCP->entityID = newMethod->entityID;
         cpRef->reference = (void *)newMethod;
     }
 
@@ -1535,25 +1553,6 @@ struct MethodFrame *RemoveAndPrev(JNIEnv *env, struct MethodFrame *frame) {
 //    ReleaseHeapMem(*vm, frame->ownHandle);
 
     return retVal;
-}
-
-/*
- * The class of a constant pool entry, cached in the entry once the class
- * is completely loaded: FindClass by name (loader semaphore, hash, string
- * compare) cost about 1,200 cycles on every new, anewarray, checkcast and
- * instanceof.
- */
-static jclass CachedClass(JNIEnv *env, struct ClassInfo *clInf, struct ConstPoolClassContent *classCP) {
-	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	jclass clazz = (jclass)classCP->classHandle;
-	struct ClassInfo *newInf;
-
-	if(clazz) return clazz;
-	clazz = (*env)->FindClass(env, (char *)clInf->constPool[classCP->nameIndex].content);
-	if(!clazz) return NULL;
-	newInf = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
-	if(newInf && (newInf->status & CLASS_STATUS_NUMBERED)) classCP->classHandle = clazz;
-	return clazz;
 }
 
 /**
@@ -1876,6 +1875,149 @@ static void TraceByteCode(JNIEnv *env, struct MethodInfo *method, struct MethodF
 	Permit();
 }
 
+/*
+ * The byte codes that most code consists of, as far as they need no other
+ * part of the VM: no calls, no exceptions, nothing that is used for the first
+ * time. Runs from frame->pc to the first other one, which is left to
+ * InterpretMethodAt(), like branches backwards (it counts them for the JIT).
+ * At the start of a program most code runs once or twice and is never
+ * translated, so this is about a tenth of the time until a Swing window opens.
+ */
+static void FastByteCodes(struct MethodInfo *method, struct MethodFrame *frame) {
+	const unsigned char *code = method->code, *p = code + frame->pc;
+	unsigned long *sp = frame->stack + frame->stackPointer;	/* first free slot */
+	unsigned long *locals = frame->locals;
+	struct ConstPoolEntry *pool = NULL;
+	unsigned long value;
+	long left, right;
+
+/* Entry of the constant pool; the table is only fetched when needed */
+#define POOL(index) ((pool ? pool : (pool = (*(struct ClassInfo **)method->clazz)->constPool))[index])
+#define INDEX ((p[1] << 8) | p[2])
+/* (the operands stay on the stack if the branch goes backwards) */
+#define BRANCH(count, condition) \
+		if(condition) { \
+			if(p[1] & 0x80) break; \
+			p += INDEX; \
+		} \
+		else p += 3; \
+		sp -= count; \
+		continue
+
+	for(;;) {
+		switch(*p) {
+			case JOP_NOP: p++; continue;
+			case JOP_ACONST_NULL: *sp++ = 0; p++; continue;
+			case JOP_ICONST_M1: case JOP_ICONST_0: case JOP_ICONST_1: case JOP_ICONST_2:
+			case JOP_ICONST_3: case JOP_ICONST_4: case JOP_ICONST_5:
+				*sp++ = (long)*p++ - JOP_ICONST_0; continue;
+			case JOP_BIPUSH: *sp++ = (long)(signed char)p[1]; p += 2; continue;
+			case JOP_SIPUSH: *sp++ = (long)(short)INDEX; p += 3; continue;
+
+			case JOP_LDC: case JOP_LDC_W: {
+				struct ConstPoolEntry *e = &POOL(*p == JOP_LDC ? p[1] : INDEX);
+				if(e->type == CONSTPOOL_TYPE_STRING) {
+					value = (unsigned long)((struct ConstPoolStringContent *)e->content)->string;
+					if(!value) break;	/* the first time */
+				}
+				else if(e->type == CONSTPOOL_TYPE_INTEGER || e->type == CONSTPOOL_TYPE_FLOAT)
+					value = ((struct ConstPoolIntegerContent *)e->content)->intValue;
+				else break;
+				*sp++ = value;
+				p += *p == JOP_LDC ? 2 : 3;
+				continue;
+			}
+
+			case JOP_ILOAD: case JOP_FLOAD: case JOP_ALOAD: *sp++ = locals[p[1]]; p += 2; continue;
+			case JOP_ILOAD_0: case JOP_FLOAD_0: case JOP_ALOAD_0: *sp++ = locals[0]; p++; continue;
+			case JOP_ILOAD_1: case JOP_FLOAD_1: case JOP_ALOAD_1: *sp++ = locals[1]; p++; continue;
+			case JOP_ILOAD_2: case JOP_FLOAD_2: case JOP_ALOAD_2: *sp++ = locals[2]; p++; continue;
+			case JOP_ILOAD_3: case JOP_FLOAD_3: case JOP_ALOAD_3: *sp++ = locals[3]; p++; continue;
+			case JOP_ISTORE: case JOP_FSTORE: case JOP_ASTORE: locals[p[1]] = *--sp; p += 2; continue;
+			case JOP_ISTORE_0: case JOP_FSTORE_0: case JOP_ASTORE_0: locals[0] = *--sp; p++; continue;
+			case JOP_ISTORE_1: case JOP_FSTORE_1: case JOP_ASTORE_1: locals[1] = *--sp; p++; continue;
+			case JOP_ISTORE_2: case JOP_FSTORE_2: case JOP_ASTORE_2: locals[2] = *--sp; p++; continue;
+			case JOP_ISTORE_3: case JOP_FSTORE_3: case JOP_ASTORE_3: locals[3] = *--sp; p++; continue;
+
+			case JOP_POP: sp--; p++; continue;
+			case JOP_DUP: sp[0] = sp[-1]; sp++; p++; continue;
+			case JOP_DUP_X1: sp[0] = value = sp[-1]; sp[-1] = sp[-2]; sp[-2] = value; sp++; p++; continue;
+
+			case JOP_IADD: sp--; sp[-1] += sp[0]; p++; continue;
+			case JOP_ISUB: sp--; sp[-1] -= sp[0]; p++; continue;
+			case JOP_IAND: sp--; sp[-1] &= sp[0]; p++; continue;
+			case JOP_IOR: sp--; sp[-1] |= sp[0]; p++; continue;
+			case JOP_ARRAYLENGTH: {
+				struct ArrayObjectInfo **array = (struct ArrayObjectInfo **)sp[-1];
+				if(!array) break;
+				sp[-1] = (*array)->arrayLength;
+				p++;
+				continue;
+			}
+			case JOP_IALOAD: case JOP_FALOAD: case JOP_AALOAD: case JOP_CALOAD: {
+				struct ArrayObjectInfo **array = (struct ArrayObjectInfo **)sp[-2];
+				value = sp[-1];
+				if(!array || value >= (unsigned long)(*array)->arrayLength) break;
+				if(*p == JOP_CALOAD) value = ((unsigned short *)(*array + 1))[value];
+				else value = ((unsigned long *)(*array + 1))[value];
+				sp--;
+				sp[-1] = value;
+				p++;
+				continue;
+			}
+			case JOP_IINC: locals[p[1]] += (long)(signed char)p[2]; p += 3; continue;
+
+			case JOP_IFEQ: case JOP_IFNULL: BRANCH(1, sp[-1] == 0);
+			case JOP_IFNE: case JOP_IFNONNULL: BRANCH(1, sp[-1] != 0);
+			case JOP_IFLT: BRANCH(1, (long)sp[-1] < 0);
+			case JOP_IFGE: BRANCH(1, (long)sp[-1] >= 0);
+			case JOP_IFGT: BRANCH(1, (long)sp[-1] > 0);
+			case JOP_IFLE: BRANCH(1, (long)sp[-1] <= 0);
+			case JOP_IF_ICMPEQ: case JOP_IF_ACMPEQ: BRANCH(2, sp[-2] == sp[-1]);
+			case JOP_IF_ICMPNE: case JOP_IF_ACMPNE: BRANCH(2, sp[-2] != sp[-1]);
+			case JOP_IF_ICMPLT: left = sp[-2]; right = sp[-1]; BRANCH(2, left < right);
+			case JOP_IF_ICMPGE: left = sp[-2]; right = sp[-1]; BRANCH(2, left >= right);
+			case JOP_IF_ICMPGT: left = sp[-2]; right = sp[-1]; BRANCH(2, left > right);
+			case JOP_IF_ICMPLE: left = sp[-2]; right = sp[-1]; BRANCH(2, left <= right);
+			case JOP_GOTO: BRANCH(0, 1);
+
+			case JOP_GETFIELD: case JOP_PUTFIELD: case JOP_GETSTATIC: case JOP_PUTSTATIC: {
+				struct ConstPoolEntry *e = &POOL(INDEX);
+				struct FieldInfo *f;
+				char type;
+
+				if(e->type != CONSTPOOL_TYPE_FIELDREF) break;
+				f = (struct FieldInfo *)((struct ConstPoolRefContent *)e->content)->reference;
+				if(!f) break;		/* the first time */
+				type = f->type[0];
+				if(type != 'L' && type != 'I' && type != '[' && type != 'F' && (type != 'Z' || (*p != JOP_GETFIELD && *p != JOP_PUTFIELD))) break;
+				if(*p == JOP_GETSTATIC) *sp++ = f->value.i;
+				else if(*p == JOP_PUTSTATIC) f->value.i = *--sp;
+				else if(*p == JOP_GETFIELD) {
+					char **object = (char **)sp[-1];
+					if(!object) break;
+					value = *(unsigned long *)(*object + f->position);
+					sp[-1] = type == 'Z' ? value == JNI_TRUE : value;
+				}
+				else {
+					char **object = (char **)sp[-2];
+					if(!object) break;
+					*(unsigned long *)(*object + f->position) = sp[-1];
+					sp -= 2;
+				}
+				p += 3;
+				continue;
+			}
+		}
+		break;
+	}
+#undef BRANCH
+#undef INDEX
+#undef POOL
+	frame->pc = p - code;
+	frame->stackPointer = sp - frame->stack;
+}
+
 /**
  * Like InterpretMethod, but starts at frame->pc. With skipJit set, the
  * first byte code runs in the interpreter even where there is native code
@@ -1953,6 +2095,8 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			if(debug & DEBUG_POLL) JaPoll(env);
 			if(debug & DEBUG_TRACE) TraceByteCode(env, method, frame);
 		}
+		// (where there is native code it goes on after one byte code)
+		else if(!wide && !method->jitCode) FastByteCodes(method, frame);
 
 		switch(method->code[frame->pc]) {
 			case JOP_NOP:

@@ -992,6 +992,9 @@ static void *PoolAllocMemory(int size) {
  */
 void OSFreeAllMemory(void) {
     int i;
+#ifdef JAMIGA_JIT
+    JitFreeBuffer();
+#endif
     if(memPool) {
         DeletePool(memPool);
         memPool = NULL;

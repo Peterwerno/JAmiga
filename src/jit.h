@@ -38,6 +38,7 @@
  *   noinv      leave method calls (and the byte codes of noop) to the interpreter
  *   noop       leave float/double, some long operations, new, type
  *              checks, monitors, athrow and ldc of strings to the interpreter
+ *   t<n>       translate a method after n calls and loops (default: 6)
  *   v          print every translated method
  */
 
@@ -75,6 +76,7 @@ void JitNativeMethod(struct MethodInfo *method, void *address);
 /* 1: loops in native code go on in the interpreter from now on, 0: no longer.
    Nothing is translated meanwhile. */
 void JitOpenLoops(int open);
+void JitFreeBuffer(void);
 void JitRun(void *env, struct MethodInfo *method, struct MethodFrame *frame);
 
 #endif

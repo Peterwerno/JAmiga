@@ -277,6 +277,9 @@ struct MethodProfile *MethodProfile(struct MethodInfo *method);
 struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const jbyte *buf, jsize buflen);
 void NumberClass(JNIEnv *env, struct ClassInfo *clazz);
 int InitializeClass(JNIEnv *env, HEAPHANDLE clHdl);
+// (jnienv.c; for classes that have been numbered)
+struct MethodInfo *FindInstanceMethod(JavaVM *vm, jclass clazz, int id);
+struct MethodInfo *FindClassInitializer(JavaVM *vm, struct ClassInfo *clInfo);
 void CalcExtraArgs(struct MethodInfo *method);
 
 /*

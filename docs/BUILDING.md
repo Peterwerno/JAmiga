@@ -252,6 +252,27 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   switches inlining off. `ci/jit-test.py` tests it with random methods,
   `ci/InlineTest.java` must print the same as with the JDK, and
   `InlineTest time` measures some calls.
+- **Program start:** on an A1200 (68020, 14 MHz, FS-UAE with AROS) until the
+  window is painted: `HelloWorld` 4 s, a small AWT window 10 s, a small Swing
+  window 15 s, `Adressen` 40 s (before round 44: 4.5, 13, 22 and 64 s).
+  - Class files: AmigaDOS walks the block list of a file from its start for
+    every seek backwards (60 ms in `swing.zip`). So `ci/classpath.sh` puts the
+    classes into the ZIPs in the order in which programs load them
+    (`ci/class-order.txt`), with the data at multiples of four, and
+    `src/zipfile.c` reads each ZIP through up to three file handles with a
+    buffer of 16 KB each. The index in front (`JAMIGA.IDX`) also says where the
+    ordered part ends. When the start of programs changes a lot, make a new
+    order from the output with `JAMIGAPROF=classes`.
+  - Most code runs only once or twice at the start and is never translated.
+    `FastByteCodes` in `src/interpreter.c` runs the simple byte codes; calls,
+    exceptions and first uses go through the large `switch` as before. Fields and
+    methods are found by the number of their name and type (`EntityOf`).
+  - Swing (last part of `ci/swing.py`): default values, borders and icons,
+    table editors and renderers are made when they are needed; during one
+    `validate()` or `pack()` containers remember their sizes.
+  - To measure: `JAMIGAPROF=1` (where the time goes), `classes`, and `tree`
+    with `ci/samples.py`. FS-UAE with `warp_mode = 1` shows the same times
+    (within 5 %) in a fifth of the time, except for the network.
 - **C stack:** calls from Java to Java do not use it, C functions that call
   Java methods (`Method.invoke()`, `<clinit>`) do. `RunMethod()` throws a
   `StackOverflowError` when less than `VMTHREAD_STACK_MINIMUM` bytes are

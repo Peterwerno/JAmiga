@@ -1036,14 +1036,19 @@ s = s.replace('UIDefaults def = new UIDefaults();', 'UIDefaults def = new BasicD
 write(F, s)
 
 sections, keys, shared = {}, [], {}
+# (local variables in BasicLookAndFeel)
+COLOURS = {'highLight': '249, 247, 246', 'light': '239, 235, 231',
+           'shadow': '139, 136, 134', 'darkShadow': '16, 16, 16'}
 
 
 def share(m):
     """Values that occur often are made once"""
     v = re.sub(r'\s+', ' ', m.group(0))
+    for name, rgb in COLOURS.items():
+        v = v.replace('(%s)' % name, '(%s)' % rgb)
     if v not in shared:
-        shared[v] = 'V%d' % len(shared)
-    return shared[v]
+        shared[v] = 'v%d' % len(shared)
+    return ('(Color) ' if 'new Color' in v[:9] else '') + 'v(%s)' % shared[v][1:]
 
 
 for k, v in zip(values[::2], values[1::2]):
@@ -1060,6 +1065,13 @@ for k, v in zip(values[::2], values[1::2]):
         v = re.sub(r'new ColorUIResource\((?:new (?:Color|ColorUIResource)\([^()]*\)|[^()]*)\)', share, v)
         v = re.sub(r'new FontUIResource\([^()]*\)', share, v)
         v = re.sub(r'new Integer\([^()]*\)', share, v)
+        if 'defaultButtonWindowKeyBindings' in k:
+            for stroke in ('"ENTER"', '"released ENTER"', '"ctrl ENTER"', '"ctrl released ENTER"'):
+                assert stroke in v
+                v = v.replace(stroke, 'KeyStroke.getKeyStroke(10, %d, %s)' % (
+                    2 if 'ctrl' in stroke else 0, 'true' if 'released' in stroke else 'false'))
+    if re.search(r'([bB]order|[iI]con)"$', k):
+        v = '(own = own(%s)) != null ? own : (Object) %s' % (k, v)
     sections.setdefault(prefix, []).append((k, v))
 
 # only the look and feel has something for these
@@ -1076,17 +1088,28 @@ import javax.swing.plaf.*;
 /* Made by ci/swing.py from the table in BasicLookAndFeel */
 
 """
-types = {v: ('ColorUIResource' if 'new Color' in v[:9] else 'FontUIResource' if 'new Font' in v[:8] else 'Integer')
-         for v in shared}
+makers = ''
 code = HEAD + """public class BasicDefaults extends UIDefaults
 {
-  private static final Color highLight = new Color(249, 247, 246);
-  private static final Color light = new Color(239, 235, 231);
-  private static final Color shadow = new Color(139, 136, 134);
-  private static final Color darkShadow = new Color(16, 16, 16);
 """
 for v, n in shared.items():
-    code += '  private static final %s %s = %s;\n' % (types[v], n, v)
+    makers += '      case %s: v = %s; break;\n' % (n[1:], v)
+code += """
+  /* The values that occur more than once, made when they are needed */
+  private static final Object[] shared = new Object[%d];
+
+  private static Object v(int n)
+  {
+    Object v = shared[n];
+    if (v != null)
+      return v;
+    switch (n)
+      {
+%%s      }
+    shared[n] = v;
+    return v;
+  }
+""" % len(shared) % makers
 code += """
   /** The sections that are not made yet */
   private final HashMap open = new HashMap();
@@ -1103,6 +1126,15 @@ code += """
     for (int i = 0; i < values.length; i += 2)
       if (values[i + 1] != null && ! super.containsKey(values[i]))
         super.put(values[i], values[i + 1]);
+  }
+
+  /**
+   * The border or icon that a look and feel has instead of the basic one,
+   * or null (the basic one is not made then: each has a class of its own)
+   */
+  protected Object own(String key)
+  {
+    return null;
   }
 
   private String last;
@@ -1135,8 +1167,9 @@ code += """
 
   static void all(UIDefaults defaults)
   {
+    BasicDefaults basic = new BasicDefaults();
     for (int i = 0; i < NAMES.length; i++)
-      defaults.putDefaults(section(i));
+      defaults.putDefaults(basic.section(i));
   }
 
   public Object get(Object key, Locale loc)
@@ -1171,7 +1204,7 @@ code += """
 
   private static final String[] NAMES = { %s };
 
-  private static Object[] section(int n)
+  private Object[] section(int n)
   {
     switch (n)
       {
@@ -1181,7 +1214,7 @@ code += """
 """ % (', '.join('"%s"' % p for p in sections),
        ''.join('      case %d: return s%d();\n' % (i, i) for i in range(len(sections))))
 for i, (p, kv) in enumerate(sections.items()):
-    code += '\n  /* %s */\n  private static Object[] s%d()\n  {\n    return new Object[] {\n' % (p, i)
+    code += '\n  /* %s */\n  private Object[] s%d()\n  {\n    Object own;\n    return new Object[] {\n' % (p, i)
     code += ',\n'.join('      %s, %s' % x for x in kv) + '\n    };\n  }\n'
 write('javax/swing/plaf/basic/BasicDefaults.java', code + '}\n')
 
@@ -2779,4 +2812,372 @@ end_of('javax/swing/plaf/basic/BasicMenuItemUI.java', """
 patch('javax/swing/Popup.java', [
     ("          panel.setLayout(new FlowLayout(0, 0, 0));\n", "          panel.setLayout(new java.awt.BorderLayout());\n"),
     ("import java.awt.FlowLayout;\n", ""),
+])
+
+# ----- less work until a window opens (round 44) -----
+
+# A text field made two documents: its look asked for one before the
+# constructor made its own
+for name in ('JTextField', 'JTextArea'):
+    patch('javax/swing/%s.java' % name, [
+        ("    setDocument(doc == null ? createDefaultModel() : doc);\n",
+         "    if (doc != null)\n      setDocument(doc);\n"),
+    ])
+    end_of('javax/swing/%s.java' % name, """
+  public void updateUI()
+  {
+    // (called by the constructor of JTextComponent)
+    if (getDocument() == null)
+      setDocument(createDefaultModel());
+    super.updateUI();
+  }
+""")
+
+# The editors and renderers of a table for numbers, dates and pictures only
+# when there is a column with them. They are looked for by the name of the
+# class, so that the classes are not loaded either.
+s = read('javax/swing/JTable.java')
+
+
+def body(s, head, code):
+    """Replaces the body of a method"""
+    assert s.count(head) == 1, head
+    a = s.index(head) + len(head)
+    return s[:a] + code + s[s.index('\n  }\n', a) + 1:]
+
+
+s = body(s, '  protected void createDefaultEditors()\n  {\n', """    if (booleanInvertingEditor != null)
+      {
+        // another look and feel
+        defaultEditorsByColumnClass.remove(Boolean.class);
+        booleanInvertingEditor = null;
+      }
+""")
+s = body(s, '  protected void createDefaultRenderers()\n  {\n', """    if (defaultRenderersByColumnClass.isEmpty())
+      return;
+    // another look and feel
+    Object[] classes = defaultRenderersByColumnClass.keySet().toArray();
+    for (int i = 0; i < classes.length; i++)
+      if (rendererFor((Class) classes[i]) != null)
+        defaultRenderersByColumnClass.remove(classes[i]);
+""")
+s = body(s, '  public TableCellEditor getDefaultEditor(Class columnClass)\n  {\n', """    TableCellEditor r = (TableCellEditor) defaultEditorsByColumnClass.get(columnClass);
+    if (r == null)
+      {
+        if (columnClass == Boolean.class)
+          {
+            JCheckBox box = new BooleanCellRenderer().getCheckBox();
+            box.setBorder(BorderFactory.createLineBorder(getGridColor(), 2));
+            box.setBorderPainted(true);
+            r = booleanInvertingEditor = new DefaultCellEditor(box);
+          }
+        else
+          r = new DefaultCellEditor(new TableTextField());
+        defaultEditorsByColumnClass.put(columnClass, r);
+      }
+    return r;
+""")
+s = body(s, '  public TableCellRenderer getDefaultRenderer(Class columnClass)\n  {\n', """    TableCellRenderer r = (TableCellRenderer) defaultRenderersByColumnClass.get(columnClass);
+    if (r == null)
+      {
+        r = rendererFor(columnClass);
+        if (r == null)
+          r = new DefaultTableCellRenderer();
+        defaultRenderersByColumnClass.put(columnClass, r);
+      }
+    return r;
+""")
+i = s.rindex('}')
+s = s[:i] + """
+  /** The special renderer for a class, or null */
+  private TableCellRenderer rendererFor(Class columnClass)
+  {
+    String name = columnClass.getName();
+    if (! name.startsWith("java"))
+      return null;
+    if (name.equals("java.lang.Boolean"))
+      return new BooleanCellRenderer();
+    if (name.equals("java.lang.Number"))
+      return new NumberCellRenderer();
+    if (name.equals("java.lang.Double"))
+      return new FloatCellRenderer();
+    if (name.equals("java.util.Date"))
+      return new DateCellRenderer();
+    if (name.equals("javax.swing.Icon") || name.equals("javax.swing.ImageIcon"))
+      return new IconCellRenderer();
+    return null;
+  }
+""" + s[i:]
+write('javax/swing/JTable.java', s)
+
+# Each value of the look and feel was looked for up to eight times
+patch('javax/swing/UIDefaults.java', [
+    ("""    Object obj = null;
+
+    if (super.containsKey(key))
+      {
+        obj = super.get(key);
+      }
+    else if (key instanceof String)
+""", """    Object obj = super.get(key);
+
+    if (obj == null && bundles.size() > 0 && key instanceof String)
+"""),
+])
+patch('javax/swing/UIManager.java', [
+    ("""    public Object get(Object key)
+    {
+      Object val = super.get(key);
+      if (val == null)
+        val = fallback.get(key);
+      return val;
+    }
+
+""", ""),    # (that of UIDefaults calls the other one)
+])
+
+# A component that is in no window yet: no event for the event thread, which
+# would find nothing to do
+patch('javax/swing/JComponent.java', [
+    ("""    if (getParent() == null)
+      return;
+
+    if (! EventQueue.isDispatchThread())
+""", """    if (getParent() == null)
+      return;
+
+    if (! isDisplayable())
+      invalidate();
+    else if (! EventQueue.isDispatchThread())
+"""),
+])
+
+# While a window is laid out, each layout manager asks for the sizes of all
+# components inside again. During one validate() or pack() a container
+# remembers its sizes until something inside becomes invalid.
+patch('java/awt/Container.java', [
+    ("""        if (! isValid() && peer != null)
+          {
+            validateTree();
+          }
+""", """        if (! isValid() && peer != null)
+          {
+            int outer = beginLayout();
+            try
+              {
+                validateTree();
+              }
+            finally
+              {
+                layoutPass = outer;
+              }
+          }
+"""),
+    ("""    if (layoutMgr != null)
+      return layoutMgr.preferredLayoutSize (this);
+""", """    if (layoutMgr != null)
+      {
+        int pass = layoutPass;
+        Dimension d = prefSize;
+        if (pass != 0 && prefPass == pass && d != null)
+          return new Dimension(d);
+        d = layoutMgr.preferredLayoutSize(this);
+        if (pass != 0 && d != null)
+          {
+            prefSize = new Dimension(d);
+            prefPass = pass;
+          }
+        return d;
+      }
+"""),
+    ("""    if (layoutMgr != null)
+      return layoutMgr.minimumLayoutSize (this);
+""", """    if (layoutMgr != null)
+      {
+        int pass = layoutPass;
+        Dimension d = minSize;
+        if (pass != 0 && minPass == pass && d != null)
+          return new Dimension(d);
+        d = layoutMgr.minimumLayoutSize(this);
+        if (pass != 0 && d != null)
+          {
+            minSize = new Dimension(d);
+            minPass = pass;
+          }
+        return d;
+      }
+"""),
+])
+end_of('java/awt/Container.java', """
+  /** The number of the validate() or pack() that is running, or 0 */
+  static int layoutPass;
+  private static int lastPass;
+
+  /** The passes that prefSize and minSize were calculated in */
+  int prefPass, minPass;
+
+  /** Starts a pass, unless one is running; returns the value to restore */
+  static int beginLayout()
+  {
+    int outer = layoutPass;
+    if (outer == 0)
+      layoutPass = ++lastPass;
+    return outer;
+  }
+""")
+patch('java/awt/Component.java', [
+    ("""    if (parent != null && parent.valid)
+      parent.invalidate();
+""", """    if (parent != null)
+      {
+        if (Container.layoutPass != 0)
+          for (Container p = parent; p != null; p = p.parent)
+            p.prefPass = p.minPass = 0;
+        if (parent.valid)
+          parent.invalidate();
+      }
+"""),
+])
+patch('java/awt/Window.java', [
+    ("""    setSize(getPreferredSize());
+
+    validate();
+""", """    Dimension size;
+    int outer = beginLayout();
+    try
+      {
+        size = getPreferredSize();
+      }
+    finally
+      {
+        layoutPass = outer;
+      }
+    setSize(size);
+
+    validate();
+"""),
+])
+
+# Classes that a program needs only later, or never
+s = read('javax/swing/UIDefaults.java')
+s = s.replace('    bundles = new LinkedList();\n', '')
+s = s.replace('obj == null && bundles.size() > 0 &&', 'obj == null && bundles != null &&')
+s = s.replace('    bundles.addFirst(name);\n', '    if (bundles == null)\n      bundles = new LinkedList();\n    bundles.addFirst(name);\n')
+s = s.replace('    bundles.remove(name);\n', '    if (bundles != null)\n      bundles.remove(name);\n')
+assert s.count('bundles') == 9, s.count('bundles')
+write('javax/swing/UIDefaults.java', s)
+
+# (there is no drag and drop, and TransferHandler does not need it)
+patch('javax/swing/JComponent.java', [('    setDropTarget(new DropTarget());\n', '')])
+
+# The listener that closes the menus, with the first menu
+patch('javax/swing/plaf/basic/BasicLookAndFeel.java', [
+    ("""    Toolkit toolkit = Toolkit.getDefaultToolkit();
+    popupHelper = new PopupHelper();
+    toolkit.addAWTEventListener(popupHelper, AWTEvent.MOUSE_EVENT_MASK);
+  }
+""", """    // (see watchMouse())
+  }
+
+  /** Called when a menu opens: a click next to it closes it */
+  public void watchMouse()
+  {
+    if (popupHelper != null)
+      return;
+    popupHelper = new PopupHelper();
+    Toolkit.getDefaultToolkit().addAWTEventListener(popupHelper, AWTEvent.MOUSE_EVENT_MASK);
+  }
+"""),
+    ("    toolkit.removeAWTEventListener(popupHelper);\n",
+     "    if (popupHelper != null)\n      toolkit.removeAWTEventListener(popupHelper);\n"),
+])
+patch('javax/swing/MenuSelectionManager.java', [
+    ("""    int minSize = path.length; // size of the smaller path.
+""", """    LookAndFeel look = UIManager.getLookAndFeel();
+    if (look instanceof javax.swing.plaf.basic.BasicLookAndFeel)
+      ((javax.swing.plaf.basic.BasicLookAndFeel) look).watchMouse();
+
+    int minSize = path.length; // size of the smaller path.
+"""),
+])
+
+for name in ('SwingUtilities', 'plaf/basic/BasicLabelUI', 'plaf/basic/BasicButtonUI', 'plaf/basic/BasicToolTipUI'):
+    s = read('javax/swing/%s.java' % name)
+    assert s.count('(de.jamiga.swing.HtmlText.is(text))') == 1, name
+    write('javax/swing/%s.java' % name, s.replace(
+        '(de.jamiga.swing.HtmlText.is(text))',
+        '(text != null && text.startsWith("<") && de.jamiga.swing.HtmlText.is(text))'))
+
+# AWTEventMulticaster implements all 15 listener interfaces: only for the
+# second listener
+for name in ('java/awt/Component', 'java/awt/Container', 'java/awt/Window', 'java/awt/Button',
+             'java/awt/MenuItem', 'java/awt/TextComponent', 'java/awt/TextField', 'java/awt/List',
+             'java/awt/Checkbox', 'java/awt/CheckboxMenuItem', 'java/awt/Choice', 'java/awt/Scrollbar',
+             'java/awt/ScrollPaneAdjustable'):
+    s = read(name + '.java')
+    s, n = re.subn(r'(\w+)\s*=\s*AWTEventMulticaster\.add\s*\(\1,\s*(\w+)\);',
+                   r'\1 = \1 == null ? \2 : AWTEventMulticaster.add(\1, \2);', s)
+    assert n > 0 and s.count('AWTEventMulticaster.add') == n, name
+    write(name + '.java', s)
+
+# The default button: all key bindings of the window were registered again
+# for each of its four keys
+patch('javax/swing/LookAndFeel.java', [
+    ("""    if (keys == null)
+      return;
+    for (int i = 0; i < keys.length - 1; i += 2)
+""", """    if (keys == null)
+      return;
+    ComponentInputMap all = retMap instanceof ComponentInputMap
+                            ? (ComponentInputMap) retMap : null;
+    if (all != null)
+      all.hold(true);
+    for (int i = 0; i < keys.length - 1; i += 2)
+"""),
+    ("""        retMap.put(keyStroke, keys[i + 1]);
+      }
+""", """        retMap.put(keyStroke, keys[i + 1]);
+      }
+    if (all != null)
+      all.hold(false);
+"""),
+])
+s = read('javax/swing/ComponentInputMap.java')
+s = s.replace('    if (component != null)\n', '    if (component != null && ! held)\n')
+write('javax/swing/ComponentInputMap.java', s)
+end_of('javax/swing/ComponentInputMap.java', """
+  private boolean held;
+
+  /** While it is held, the window does not learn of changes */
+  void hold(boolean held)
+  {
+    this.held = held;
+    if (! held && component != null)
+      component.updateComponentInputMap(this);
+  }
+""")
+
+# (HashMap is there anyway, LinkedHashMap is not)
+s = read('java/awt/AWTKeyStroke.java')
+a = s.index('  private static final LinkedHashMap cache = ')
+b = s.index('  };\n', a) + len('  };\n')
+s = s[:a] + '  private static final HashMap cache = new HashMap(61);\n' + s[b:]
+s = s.replace('import java.util.LinkedHashMap;\n', '')
+assert s.count('cache.put(') == 2 and 'import java.util.HashMap;' in s
+s = s.replace('      cache.put(stroke, stroke);\n', """      {
+        if (cache.size() > 2048)
+          cache.clear();
+        cache.put(stroke, stroke);
+      }
+""")
+write('java/awt/AWTKeyStroke.java', s)
+
+patch('javax/swing/KeyboardManager.java', [
+    ("""    Hashtable keyToComponent = getHashtableForTopLevel(topLevel);
+
+    for (Iterator i""", """    Hashtable keyToComponent = getHashtableForTopLevel(topLevel);
+    if (keyToComponent.isEmpty())
+      return;
+
+    for (Iterator i"""),
 ])

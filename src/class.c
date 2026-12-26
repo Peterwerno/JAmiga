@@ -855,9 +855,9 @@ int InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 
 	// CALL <clinit>
 
-	for(i=0; i<clazz->methodCount; i++) {
-		if((clazz->methods[i].flags & METHOD_FLAG_STATIC) && !strcmp(clazz->methods[i].name, "<clinit>") && !strcmp(clazz->methods[i].type, "()V")) {
-			clInitMethod = (jmethodID)&clazz->methods[i];
+	clInitMethod = (jmethodID)FindClassInitializer(vm, clazz);
+	{
+		if(clInitMethod) {
 			// (an exception that is already pending would keep the
 			// initializer from running)
 			safeExc = (*env)->ExceptionOccurred(env);
@@ -878,7 +878,6 @@ int InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 				WrapInitializerException(env);
 			}
 			if(safeExc) (*env)->Throw(env, safeExc);
-			break;
 		}
 	}
 

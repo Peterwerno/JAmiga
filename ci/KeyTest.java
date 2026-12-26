@@ -75,6 +75,87 @@ public class KeyTest {
         frame.dispose();
     }
 
+    /** A text field with a document of its own */
+    static class OwnField extends JTextField {
+        int made;
+
+        protected javax.swing.text.Document createDefaultModel() {
+            made++;
+            return super.createDefaultModel();
+        }
+    }
+
+    /** Things that Swing makes only when they are needed */
+    static void onDemand() {
+        final StringBuffer got = new StringBuffer();
+        ActionListener l = new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                got.append(e.getActionCommand()).append(' ');
+            }
+        };
+        JFrame frame = new JFrame("KeyTest");
+        JMenuBar bar = new JMenuBar();
+        JMenu menu = new JMenu("File");
+        menu.add(new JMenuItem("Open"));
+        bar.add(menu);
+        frame.setJMenuBar(bar);
+        JTextField field = new JTextField(10);
+        JButton ok = new JButton("OK");
+        ok.addActionListener(l);
+        JLabel plain = new JLabel("a < b");
+        JLabel html = new JLabel("<html>a<br>b<br>c</html>");
+        Object[][] data = { { "a", Boolean.TRUE, new Integer(1) }, { "b", Boolean.FALSE, new Integer(2) } };
+        JTable table = new JTable(new javax.swing.table.DefaultTableModel(data, new Object[] { "S", "B", "N" }) {
+            public Class getColumnClass(int column) {
+                return column == 1 ? Boolean.class : column == 2 ? Number.class : String.class;
+            }
+        });
+        frame.getContentPane().setLayout(new FlowLayout());
+        frame.getContentPane().add(field);
+        frame.getContentPane().add(ok);
+        frame.getContentPane().add(plain);
+        frame.getContentPane().add(html);
+        frame.getContentPane().add(table);
+        frame.getRootPane().setDefaultButton(ok);
+        frame.pack();
+        frame.setVisible(true);
+
+        check("HTML in a label has its lines", html.getHeight() > 2 * plain.getHeight());
+        long when = System.currentTimeMillis();
+        ok.dispatchEvent(new FocusEvent(ok, FocusEvent.FOCUS_GAINED));
+        ok.dispatchEvent(new KeyEvent(ok, KeyEvent.KEY_PRESSED, when, 0, KeyEvent.VK_SPACE, ' '));
+        ok.dispatchEvent(new KeyEvent(ok, KeyEvent.KEY_RELEASED, when, 0, KeyEvent.VK_SPACE, ' '));
+        check("space presses a button: " + got, got.toString().equals("OK "));
+
+        OwnField own = new OwnField();
+        check("one document for each text field: " + own.made, own.made == 1 && own.getDocument() != null);
+
+        check("editor of a Boolean", table.getDefaultEditor(Boolean.class).getTableCellEditorComponent(table,
+              Boolean.TRUE, false, 0, 1) instanceof JCheckBox);
+        check("renderer of a Boolean", table.prepareRenderer(table.getCellRenderer(0, 1), 0, 1) instanceof JCheckBox);
+        Component number = table.prepareRenderer(table.getCellRenderer(0, 2), 0, 2);
+        check("renderer of a number", number instanceof JLabel
+              && ((JLabel)number).getHorizontalAlignment() == SwingConstants.RIGHT);
+        javax.swing.table.TableCellRenderer mine = new javax.swing.table.DefaultTableCellRenderer();
+        table.setDefaultRenderer(String.class, mine);
+        table.updateUI();
+        check("own renderer stays", table.getDefaultRenderer(String.class) == mine);
+
+        // The size kept while a window is laid out must not be used later
+        int width = plain.getPreferredSize().width;
+        plain.setText("a much longer text");
+        frame.validate();
+        check("new text, new size", plain.getPreferredSize().width > width && plain.getWidth() > width);
+
+        MenuSelectionManager m = MenuSelectionManager.defaultManager();
+        JPopupMenu popup = menu.getPopupMenu();
+        m.setSelectedPath(new MenuElement[] { bar, menu, popup });
+        check("menu opens", popup.isVisible());
+        m.clearSelectedPath();
+        check("menu closes", !popup.isVisible() && m.getSelectedPath().length == 0);
+        frame.dispose();
+    }
+
     static JFrame packed(Component content) {
         JFrame frame = new JFrame("KeyTest");
         frame.getContentPane().add(content);
@@ -139,6 +220,7 @@ public class KeyTest {
             public void run() {
                 try {
                     KeyTest.run();
+                    onDemand();
                     windows();
                     menus();
                 }

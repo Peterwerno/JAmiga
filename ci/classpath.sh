@@ -2223,6 +2223,52 @@ JAVA
 # ResourceBundle, gnu.regexp and the locale data find their .properties.
 # Thread.holdsLock() called notify() and caught the exception. The AWT asks
 # with each event.
+# Capital and small letters: most texts are ASCII. The tables of Character
+# take a quarter of a second to load, and each AWT program needed them for
+# the name of its font.
+python3 - "$CP/java/lang/String.java" <<'PY2'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+for name, first in (('toLowerCase', 'A'), ('toUpperCase', 'a')):
+    head = '  public String %s(Locale loc)\n  {\n' % name
+    assert s.count(head) == 1
+    s = s.replace(head, head + """    String ascii = changeAscii(loc, '%s');
+    if (ascii != null)
+      return ascii;
+
+""" % first)
+i = s.rindex('}')
+s = s[:i] + """
+  /**
+   * Changes the case of the 26 letters from a first one on. Returns null if
+   * there are other characters than ASCII, or special rules.
+   */
+  private String changeAscii(Locale loc, char first)
+  {
+    if ("tr".equals(loc.getLanguage()))
+      return null;
+    char[] text = value;
+    char last = (char) (first + 25);
+    int end = offset + count;
+    for (int i = offset; i < end; i++)
+      {
+        char c = text[i];
+        if (c >= 128)
+          return null;
+        if (c >= first && c <= last)
+          {
+            if (text == value)
+              text = (char[]) value.clone();
+            text[i] = (char) (c ^ 32);
+          }
+      }
+    return text == value ? this : new String(text, offset, count, true);
+  }
+""" + s[i:]
+open(p, 'w', encoding='latin-1').write(s)
+PY2
+
 python3 - "$CP/vm/reference/java/lang/VMThread.java" <<'PY2'
 import sys
 p = sys.argv[1]
@@ -2988,7 +3034,8 @@ rest = [n for n in names if n not in set(first)]
 order = first + rest
 
 # JAMIGA.IDX, the first entry: where the VM finds each entry, so it need
-# not seek to the central directory at the end (see src/zipfile.c).
+# not seek to the central directory at the end (see src/zipfile.c), and where
+# the part in the order of loading ends.
 def make_index(offsets, zip_size):
     entries = []
     for n in names:
@@ -2997,13 +3044,20 @@ def make_index(offsets, zip_size):
             h = (h * 31 + c) & 0xffffffff
         entries.append((h, offsets.get(n, 0), os.path.getsize(os.path.join(root, n))))
     entries.sort()
-    return b"JIDX" + struct.pack(">3I", 3, zip_size, len(names)) + b"".join(struct.pack(">3I", *e) for e in entries)
+    return b"JIDX" + struct.pack(">4I", 4, zip_size, len(names), offsets.get(rest[0], zip_size) if rest else zip_size) + b"".join(struct.pack(">3I", *e) for e in entries)
 
 def write(index):
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_STORED) as z:
         z.writestr(zipfile.ZipInfo("JAMIGA.IDX", (2026, 1, 1, 0, 0, 0)), index)
         for n in order:
-            z.write(os.path.join(root, n), n)
+            i = zipfile.ZipInfo(n, (2026, 1, 1, 0, 0, 0))
+            # The data starts at a multiple of four: copying is much slower
+            # from an odd address
+            gap = -(z.fp.tell() + 30 + len(n.encode())) % 4
+            if gap:
+                i.extra = struct.pack("<HH", 0xcafe, gap) + bytes(gap)
+            with open(os.path.join(root, n), "rb") as f:
+                z.writestr(i, f.read())
         offsets = {i.filename: i.header_offset for i in z.infolist()}
         z.filelist.sort(key=lambda i: i.filename.encode())
     return offsets

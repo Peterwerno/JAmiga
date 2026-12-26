@@ -1222,23 +1222,34 @@ static void *JitConstPool(void *ctx, int cpIndex, int type) {
 static struct FieldInfo *JitFindField(void *ctx, struct ConstPoolRefContent *ref, int isStatic) {
 	struct ConstPoolClassContent *classCP = JitConstPool(ctx, ref->classIndex, CONSTPOOL_TYPE_CLASS);
 	struct ConstPoolNameAndTypeContent *nt = JitConstPool(ctx, ref->nameAndTypeIndex, CONSTPOOL_TYPE_NAMEANDTYPE);
+	JavaVM *vm = (JavaVM *)(*jitEnv)->reserved0;
 	char *className, *name, *type;
 	struct ClassInfo *cl;
 	int i;
 
 	if(!classCP || !nt) return NULL;
-	className = JitConstPool(ctx, classCP->nameIndex, CONSTPOOL_TYPE_UTF8);
-	name = JitConstPool(ctx, nt->nameIndex, CONSTPOOL_TYPE_UTF8);
-	type = JitConstPool(ctx, nt->descriptorIndex, CONSTPOOL_TYPE_UTF8);
-	if(!className || !name || !type) return NULL;
-	cl = (struct ClassInfo *)GetHeapAddress(NULL, FindHeapClass(*(JavaVM *)(*jitEnv)->reserved0, className, NULL));
+	if(classCP->classHandle)
+		cl = (struct ClassInfo *)GetHeapAddress(NULL, classCP->classHandle);
+	else {
+		className = JitConstPool(ctx, classCP->nameIndex, CONSTPOOL_TYPE_UTF8);
+		if(!className) return NULL;
+		cl = (struct ClassInfo *)GetHeapAddress(NULL, FindHeapClass(*vm, className, NULL));
+	}
+	if(!cl) return NULL;
+	if(nt->entityID < 0) {
+		name = JitConstPool(ctx, nt->nameIndex, CONSTPOOL_TYPE_UTF8);
+		type = JitConstPool(ctx, nt->descriptorIndex, CONSTPOOL_TYPE_UTF8);
+		if(!name || !type) return NULL;
+		nt->entityID = NumberEntity(vm, name, type);
+		if(nt->entityID < 0) return NULL;
+	}
 	for(; cl; cl = (struct ClassInfo *)GetHeapAddress(NULL, cl->superClass)) {
 		struct FieldInfo *f = isStatic ? cl->classVars : cl->instanceVars;
 		int n = isStatic ? cl->classVarCount : cl->instanceVarCount;
 		if(!(cl->status & CLASS_STATUS_NUMBERED)) return NULL;
 		if(isStatic && !(cl->status & CLASS_STATUS_INITIALIZED)) return NULL;
 		for(i = 0; i < n; i++)
-			if(!strcmp(f[i].name, name) && !strcmp(f[i].type, type)) return &f[i];
+			if(f[i].entityID == nt->entityID) return &f[i];
 	}
 	return NULL;
 }
@@ -1388,6 +1399,8 @@ void JitInit(void) {
 			noOps = 1;
 		else if(*p == 'v')
 			jitVerbose = 1;
+		else if(*p == 't' && atoi(p + 1) > 0)	// translate after so many calls and loops
+			jitThreshold = atoi(p + 1);
 		else if(atoi(p) > 0)
 			jitCacheMax = (long)atoi(p) * 1024;
 		while(*p && *p != ',') p++;
@@ -1434,6 +1447,33 @@ void JitInit(void) {
 }
 
 /*
+ * The buffer that methods are translated in. It is kept for the next one,
+ * because translations come in rows and AllocVec() of so much memory took
+ * a tenth of their time; only one for a very long method is given back.
+ */
+#define JIT_BUFFER_MIN	(16 * 1024)
+#define JIT_BUFFER_KEEP	(32 * 1024)
+static unsigned char *jitBuffer = NULL;
+static long jitBufferSize = 0;
+
+static unsigned char *JitGetBuffer(long size) {
+	if(size > jitBufferSize) {
+		if(jitBuffer) FreeVec(jitBuffer);
+		if(size < JIT_BUFFER_MIN) size = JIT_BUFFER_MIN;
+		jitBuffer = AllocVec(size, MEMF_ANY);
+		jitBufferSize = jitBuffer ? size : 0;
+	}
+	return jitBuffer;
+}
+
+/* (also at the end of the VM) */
+void JitFreeBuffer(void) {
+	if(jitBuffer) FreeVec(jitBuffer);
+	jitBuffer = NULL;
+	jitBufferSize = 0;
+}
+
+/*
  * Translates a method. Called by the interpreter once the method reached
  * jitThreshold; any thread may call it, the semaphore makes it happen once.
  */
@@ -1459,10 +1499,9 @@ void JitCompile(void *env, struct MethodInfo *method) {
 
 	est = JitCodeEstimate(method->codeLength);
 	scr = JitScratchSize(method->codeLength);
-	buf = AllocVec(est + scr, MEMF_ANY);
+	buf = JitGetBuffer(est + scr);
 	entry = OSAllocMemory(method->codeLength * sizeof(unsigned short));
 	if(!buf || !entry) {
-		if(buf) FreeVec(buf);
 		if(entry) OSFreeMemory(entry);
 		ReleaseSemaphore(&jitSem);
 		return;
@@ -1528,7 +1567,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 	else
 		OSFreeMemory(entry);
 
-	FreeVec(buf);
+	if(jitBufferSize > JIT_BUFFER_KEEP) JitFreeBuffer();
 	ReleaseSemaphore(&jitSem);
 }
 
