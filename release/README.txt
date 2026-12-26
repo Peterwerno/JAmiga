@@ -24,7 +24,8 @@ New since 0.0.10
   - Fixed: Calendar was wrong after set() and at the turn of the year,
     RandomAccessFile did not create new files on some file systems,
     JTextArea drew wrapped lines over each other, JIU cut off small
-    pictures, and JAmiga could crash while ending after Ctrl-C.
+    pictures, menu commands ran twice in some programs, and JAmiga could
+    crash while ending after Ctrl-C.
 
 
 New since 0.0.9

@@ -25,8 +25,9 @@ Neu seit 0.0.10
   - Behobene Fehler: Calendar rechnete nach set() und am Jahreswechsel
     falsch, RandomAccessFile legte auf manchen Dateisystemen keine neue
     Datei an, JTextArea zeichnete umbrochene Zeilen übereinander, JIU
-    zeigte kleine Bilder abgeschnitten, und nach Ctrl-C konnte JAmiga beim
-    Beenden abstürzen.
+    zeigte kleine Bilder abgeschnitten, Menübefehle liefen in manchen
+    Programmen doppelt, und nach Ctrl-C konnte JAmiga beim Beenden
+    abstürzen.
 
 
 Neu seit 0.0.9
