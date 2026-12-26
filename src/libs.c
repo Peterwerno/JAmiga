@@ -229,7 +229,8 @@ void *FindNativeMethod(JavaVM *vm, char *className, char *methodName, char *type
 
 /**
  * Closes all open libraries when closing the virtual machine (i.e. any
- * library - once opened - will stay open until the vm dies)
+ * library - once opened - will stay open until the vm dies). A library can
+ * have a method JNI_OnUnload without a class, which is called before
  *
  * @param vm (JavaVM *) the virtual machine
  * @return a success/failure flag
@@ -238,11 +239,16 @@ int DestroyLibraries(JavaVM *vm) {
 	struct JNIInvokeInterface *invInt = (struct JNIInvokeInterface *)*vm;
 	struct VMInfo *vmInf = (struct VMInfo *)invInt->reserved2;
 	struct LibraryContainer *libs = vmInf->libs;
-	int i;
+	int i, j;
 
 	for(i=0; i<libs->openLibraries; i++) {
-		if(libs->libraries[i].osLib)
-			CloseLibrary(libs->libraries[i].osLib);
+		struct JNINativeLibrary *info = libs->libraries[i].nativeInfo;
+
+		if(!libs->libraries[i].osLib) continue;
+		for(j = 0; j < info->numberOfMethods; j++)
+			if(!strcmp(info->methods[j].methodName, "JNI_OnUnload"))
+				((void (*)(JavaVM *, void *))info->methods[j].fnPtr)(vm, NULL);
+		CloseLibrary(libs->libraries[i].osLib);
 	}
 
 	return JNI_OK;

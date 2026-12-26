@@ -169,6 +169,9 @@ Beispielprogramme
   Uhr           eine Uhr, gezeichnet mit Graphics2D
   Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
   Schlange      Cursortasten oder W A S D, Leertaste = neues Spiel
+  Klavier       zwei Oktaven für Maus und Tasten, drei Instrumente
+  Abspielen     spielt Klangdateien (WAV, AU, AIFF, 8SVX), zum Beispiel
+                Execute Abspielen Klaenge/Glocke.wav
   Rechner       Taschenrechner in der Shell, leere Zeile beendet
   Umwandeln     macht aus XML mit einem Stylesheet (XSLT) etwas anderes
   Holen         holt eine Seite oder Datei über http, zum Beispiel
@@ -218,7 +221,7 @@ Schneller geht es auf einem PC oder Mac mit JDK 8:
 
 Programme mit Fenster brauchen  -bootclasspath classes.zip:swing.zip
 (unter Windows ein Strichpunkt statt des Doppelpunkts). Für XML,
-java.util.prefs, java.beans und java.sql kommt extra.zip dazu.
+java.util.prefs, java.beans, java.sql und javax.sound kommt extra.zip dazu.
 
 Hallo.class auf den Amiga kopieren und dort in der Shell starten:
 
@@ -251,6 +254,8 @@ Bekannte Grenzen
   - Netzwerk (Sockets, http) braucht einen TCP/IP-Stack mit
     bsdsocket.library; kein https
   - XML: keine Prüfung gegen DTD oder Schema
+  - Ton: 8 Bit, höchstens 28 kHz und vier Klänge gleichzeitig hörbar;
+    keine Aufnahme, kein MP3, MIDI-Dateien nur lesen und schreiben
   - Fließkomma-Rechnung ist langsam
   - AWT: animierte GIFs zeigen nur das erste Bild
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert

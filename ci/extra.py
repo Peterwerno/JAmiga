@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Collects the sources for extra.zip: packages of Java 1.4 that only few
-programs need (XML, java.util.prefs, java.beans, java.sql, ...).
+programs need (XML, java.util.prefs, java.beans, java.sql, javax.sound, ...).
 
 They come from GNU Classpath 0.92, corrected here where they need something
 that JAmiga does not have or where they were wrong; JAmiga's own parts are in
-classpath/de/jamiga/xml, xpath, xslt and prefs. The core stays as it is: a class that
+classpath/de/jamiga/xml, xpath, xslt, prefs and sound. The core stays as it is: a class that
 is in classes.zip or swing.zip already is not taken.
 
 - The SAX parser is AElfred 2 (gnu.xml.aelfred2). The other one of 0.92,
@@ -372,6 +372,166 @@ patch('java/util/prefs/AbstractPreferences.java', [
     ('(AbstractPreferences[]) childCache.values().toArray()',
      '(AbstractPreferences[]) childCache.values().toArray(new AbstractPreferences[childCache.size()])'),
 ])
+
+# ----- javax.sound -----
+
+# AudioSystem and AudioInputStream are JAmiga's own (classpath/javax/sound)
+for d in ('javax/sound/sampled', 'javax/sound/sampled/spi', 'javax/sound/midi', 'javax/sound/midi/spi', 'gnu/javax/sound/midi/file'):
+    take(d, root=True)
+drop('javax/sound/sampled/AudioSystem.java', 'javax/sound/sampled/AudioInputStream.java')
+for f in ('javax/sound/sampled/AudioSystem.java', 'javax/sound/sampled/AudioInputStream.java'):
+    roots.append(os.path.join(OWN, f))
+# The simple sounds of java.applet
+if AWT:
+    roots.append(os.path.join(OWN, 'de/jamiga/sound/AppletClip.java'))
+S = 'javax/sound/sampled/'
+# Names and texts as in the JDK: programs compare and show them
+patch(S + 'AudioFormat.java', [('"alaw"', '"ALAW"'), ('"ulaw"', '"ULAW"'), ('"pcm_signed"', '"PCM_SIGNED"'), ('"pcm_unsigned"', '"PCM_UNSIGNED"'),
+    ('      return super.equals(o);\n', '      return o instanceof Encoding && toString().equals(o.toString());\n'),
+    ('      return super.hashCode();\n', '      return toString().hashCode();\n')])
+cut(S + 'AudioFormat.java', '    if (! encoding.equals(fmt.encoding)\n', '  }\n', '''    return encoding.equals(fmt.encoding)
+      && (fmt.channels == AudioSystem.NOT_SPECIFIED || channels == fmt.channels)
+      && (fmt.sampleRate == AudioSystem.NOT_SPECIFIED || sampleRate == fmt.sampleRate)
+      && (fmt.sampleSizeInBits == AudioSystem.NOT_SPECIFIED || sampleSizeInBits == fmt.sampleSizeInBits)
+      && (fmt.frameRate == AudioSystem.NOT_SPECIFIED || frameRate == fmt.frameRate)
+      && (fmt.frameSize == AudioSystem.NOT_SPECIFIED || frameSize == fmt.frameSize)
+      && (sampleSizeInBits <= 8 || bigEndian == fmt.bigEndian);
+''')
+cut(S + 'AudioFormat.java', '    StringBuffer result = new StringBuffer();\n', '  }\n', '''    int any = AudioSystem.NOT_SPECIFIED;
+    boolean pcm = encoding.equals(Encoding.PCM_SIGNED) || encoding.equals(Encoding.PCM_UNSIGNED);
+    StringBuffer result = new StringBuffer();
+    if (encoding != null)
+      result.append(encoding).append(' ');
+    result.append(sampleRate == any ? "unknown sample rate, " : sampleRate + " Hz, ");
+    result.append(sampleSizeInBits == any ? "unknown bits per sample, " : sampleSizeInBits + " bit, ");
+    result.append(channels == 1 ? "mono, " : channels == 2 ? "stereo, "
+                  : channels == any ? " unknown number of channels, " : channels + " channels, ");
+    result.append(frameSize == any ? "unknown frame size, " : frameSize + " bytes/frame, ");
+    if (Math.abs(sampleRate - frameRate) > 0.00001)
+      result.append(frameRate == any ? "unknown frame rate, " : frameRate + " frames/second, ");
+    if (sampleSizeInBits > 8 || sampleSizeInBits == any || ! pcm && sampleSizeInBits != 8)
+      result.append(bigEndian ? "big-endian" : "little-endian");
+    return result.toString();
+''')
+patch(S + 'AudioFileFormat.java', [('"AIFC", "aifc"', '"AIFF-C", "aifc"'), ('"AIFF", "aiff"', '"AIFF", "aif"')])
+cut(S + 'AudioFileFormat.java', '    return ("byteLength=" + byteLength', '  }\n', '''    int any = AudioSystem.NOT_SPECIFIED;
+    return (type != null ? type + " (." + type.getExtension() + ") file" : "unknown file format")
+      + (byteLength != any ? ", byte length: " + byteLength : "") + ", data format: " + format
+      + (frameLength != any ? ", frame length: " + frameLength : "");
+''')
+patch(S + 'LineEvent.java', [('"close"', '"Close"'), ('"open"', '"Open"'), ('"start"', '"Start"'), ('"stop"', '"Stop"')])
+cut(S + 'LineEvent.java', '    return ("type=" + type', '  }\n', '    return type + " event from line " + line;\n')
+patch(S + 'FloatControl.java', [('"AUX return"', '"AUX Return"'), ('"AUX send"', '"AUX Send"'), ('"Master gain"', '"Master Gain"'),
+    ('"Reverb return"', '"Reverb Return"'), ('"Reverb send"', '"Reverb Send"'), ('"Sample rate"', '"Sample Rate"'),
+    ('    if (value < minimum || value > maximum)\n      throw new IllegalArgumentException("value out of range");\n',
+     '    if (value > maximum || value < minimum)\n      throw new IllegalArgumentException("Requested value " + value + (value > maximum ? " exceeds allowable maximum value "'
+     ' + maximum : " smaller than allowable minimum value " + minimum) + ".");\n'),
+    ('    return super.toString() + ": " + value;\n',
+     '    return getType() + " with current value: " + value + " " + units + " (range: " + minimum + " - " + maximum + ")";\n')])
+patch(S + 'BooleanControl.java', [('"Apply reverb"', '"Apply Reverb"'),
+    ('super.toString() + ": " + getStateLabel(value)', 'super.toString() + " with current value: " + getStateLabel(getValue())')])
+patch(S + 'Control.java', [('    return type.toString();\n', '    return type + " Control";\n')])
+# (only one with a single value could be set)
+cut(S + 'EnumControl.java', '    for (int i = 0; i < values.length; ++i)\n', '  }\n\n', '''    for (int i = 0; i < values.length; ++i)
+      if (values[i].equals(value))
+        {
+          this.value = value;
+          return;
+        }
+    throw new IllegalArgumentException("Requested value " + value + " is not supported.");
+''')
+patch(S + 'EnumControl.java', [('super.toString() + ": " + value', 'getType() + " with current value: " + getValue()')])
+patch(S + 'Line.java', [('      return klass.equals(other.klass);\n', '      return getClass().isInstance(other) && klass.isAssignableFrom(other.klass);\n')])
+cut(S + 'Line.java', '      return klass.toString();\n', '    }\n', '''      String name = klass.toString();
+      return name.startsWith("interface javax.sound.sampled.") ? "interface " + name.substring(30) : name;
+''')
+cut(S + 'DataLine.java', '      StringBuffer result = new StringBuffer();\n', '    }\n  }\n', '''      StringBuffer result = new StringBuffer(super.toString());
+      int any = AudioSystem.NOT_SPECIFIED;
+      if (formats.length == 1 && formats[0] != null)
+        result.append(" supporting format ").append(formats[0]);
+      else if (formats.length > 1)
+        result.append(" supporting ").append(formats.length).append(" audio formats");
+      if (minBufferSize != any && maxBufferSize != any)
+        result.append(", and buffers of ").append(minBufferSize).append(" to ").append(maxBufferSize).append(" bytes");
+      else if (minBufferSize != any && minBufferSize > 0)
+        result.append(", and buffers of at least ").append(minBufferSize).append(" bytes");
+      else if (maxBufferSize != any)
+        result.append(", and buffers of up to ").append(minBufferSize).append(" bytes");
+      return result.toString();
+''')
+patch(S + 'DataLine.java', [
+    ('      if (minBufferSize < other.minBufferSize\n	  || maxBufferSize > other.maxBufferSize)\n',
+     '      if (minBufferSize >= 0 && other.minBufferSize >= 0 && minBufferSize < other.minBufferSize\n'
+     '          || maxBufferSize >= 0 && other.maxBufferSize >= 0 && maxBufferSize > other.maxBufferSize)\n')])
+# JAmiga's providers come first, without a search of the class path. There are
+# files and sequences, but no synthesizer
+s = read('javax/sound/midi/MidiSystem.java')
+s = s.replace('import gnu.classpath.ServiceFactory;\n', 'import de.jamiga.sound.Providers;\n').replace('ServiceFactory.lookupProviders(', 'Providers.of(')
+write('javax/sound/midi/MidiSystem.java', s)
+M = 'javax/sound/midi/Sequence.java'
+cut(M, '      // FIXME\n      // How can this', '    }\n    else\n', '''      // Quarter notes: the tempo events of all tracks tell their length
+      java.util.TreeMap tempos = new java.util.TreeMap();
+      for (Iterator i = tracks.iterator(); i.hasNext();)
+        {
+          Track track = (Track) i.next();
+          for (int j = 0; j < track.size(); j++)
+            {
+              byte[] m = track.get(j).getMessage().getMessage();
+              if (m.length >= 6 && m[0] == -1 && m[1] == 0x51)
+                tempos.put(new Long(track.get(j).getTick()),
+                           new Integer((m[3] & 255) << 16 | (m[4] & 255) << 8 | m[5] & 255));
+            }
+        }
+      double micros = 0;
+      long tick = 0;
+      int tempo = 500000;
+      for (Iterator i = tempos.entrySet().iterator(); i.hasNext();)
+        {
+          java.util.Map.Entry e = (java.util.Map.Entry) i.next();
+          long next = ((Long) e.getKey()).longValue();
+          micros += (double) (next - tick) * tempo / resolution;
+          tick = next;
+          tempo = ((Integer) e.getValue()).intValue();
+        }
+      return (long) (micros + (double) (tickLength - tick) * tempo / resolution);
+''')
+cut(M, '    // FIXE: not quite', '  }\n', '''    // Only for a synthesizer with instruments to load; the JDK returns none, too
+    return new Patch[0];
+''')
+# (the length was gone when the data were copied)
+patch('javax/sound/midi/MetaMessage.java', [('System.arraycopy(data, 0, this.data, index, length);', 'System.arraycopy(data, 0, this.data, index, this.length - index);')])
+# As in the JDK a track always ends with an "End of Track" event
+M = 'javax/sound/midi/Track.java'
+patch(M, [('  Track()\n  {\n', '''  Track()
+  {
+    MetaMessage message = new MetaMessage();
+    try
+      {
+        message.setMessage(0x2f, new byte[0], 0);
+      }
+    catch (InvalidMidiDataException e)
+      {
+      }
+    events.add(end = new MidiEvent(message, 0));
+'''),
+    ('  private HashSet eventSet = new HashSet();\n', '  private HashSet eventSet = new HashSet();\n  private MidiEvent end;\n'),
+    ('      eventSet.add(event);\n', '''      if (event.getTick() > end.getTick())
+        end.setTick(event.getTick());
+      if (event.getMessage() instanceof MetaMessage && ((MetaMessage) event.getMessage()).getType() == 0x2f)
+        return false;
+      eventSet.add(event);
+'''),
+    ('      int i = events.size() - 1;\n', '      int i = events.size() - 2;\n')])
+M = 'gnu/javax/sound/midi/file/MidiFileReader.java'
+s = read(M)
+# Running status: these events were lost
+s = s.replace('sm.setMessage(runningStatus, sbyte, 0);\n                            continue;', 'sm.setMessage(runningStatus, sbyte, 0);\n                            break;')
+s = s.replace('sm.setMessage(runningStatus, 0, 0);\n                            continue;', 'sm.setMessage(runningStatus, 0, 0);\n                            break;')
+s = s.replace('        division = -((division >>> 8) & 0xFF);\n', '        resolution = division & 0xff;\n        division = -(byte) (division >> 8);\n')
+s = s.replace('        resolution = division & 0xff;\n      }\n    else\n', '      }\n    else\n')
+write(M, s)
+patch('gnu/javax/sound/midi/file/MidiFileWriter.java', [('      division = resolution & 0x7fff;\n',
+    '      division = resolution & 0x7fff;\n    else\n      division = -(int) Math.ceil(divisionType) << 8 | resolution & 0xff;\n')])
 
 # ----- small gaps -----
 

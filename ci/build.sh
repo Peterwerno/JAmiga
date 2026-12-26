@@ -23,7 +23,7 @@ LOG="$ROOT/out/build-$TARGET.log"
 : > "$LOG"
 status=0
 # Parts in build order: the VM executable first, then the native libraries.
-for part in src java-lang java-io java-nio java-net java-util jamiga/jamint jamiga/jammsg; do
+for part in src java-lang java-io java-nio java-net java-sound java-util jamiga/jamint jamiga/jammsg; do
   echo "===== $part" | tee -a "$LOG"
   extra="DUMMY_UNUSED=1"
   # SRC_LFLAGS (optional) overrides the link flags of the VM, e.g. to keep symbols
@@ -52,12 +52,12 @@ case "$TARGET" in
       fi
     done ;;
 esac
-# jamint.library and javanet.library must not use libnix's 32 bit multiply and divide: they call
+# jamint.library, javanet.library and javasound.library must not use libnix's 32 bit multiply and divide: they call
 # utility.library, which they do not open, and crash. They have their
 # own for these five (math32.c).
 if [ "${TARGET#m68k-}" != "$TARGET" ] &&
-   "$TARGET-nm" "$ROOT"/jamiga/jamint/*.o "$ROOT"/java-net/*.o | grep -oE ' U ___[a-z]+[sd]i[34]$' | grep -vE '___(u?div|u?mod|mul)si3$'; then
-  echo "FAIL jamiga/jamint or java-net: arithmetic of libnix" | tee -a "$ROOT/out/summary-$TARGET.txt"
+   "$TARGET-nm" "$ROOT"/jamiga/jamint/*.o "$ROOT"/java-net/*.o "$ROOT"/java-sound/*.o | grep -oE ' U ___[a-z]+[sd]i[34]$' | grep -vE '___(u?div|u?mod|mul)si3$'; then
+  echo "FAIL jamiga/jamint, java-net or java-sound: arithmetic of libnix" | tee -a "$ROOT/out/summary-$TARGET.txt"
   status=1
 fi
 # Symbol list of the VM for ci/vamos-prof.py: link once more without -s

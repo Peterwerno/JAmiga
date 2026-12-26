@@ -253,7 +253,7 @@ jobs:
           # The same output as with the JDK. java.beans needs AWT; threads
           # (logging, events of the preferences) are tested in FS-UAE.
           mkdir awt/extratest
-          javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip:awt/extra.zip -d awt/extratest ci/XmlTest.java ci/PrefsTest.java ci/ExtraTest.java
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip:awt/extra.zip -d awt/extratest ci/XmlTest.java ci/PrefsTest.java ci/ExtraTest.java ci/SoundTest.java
           run() {
             java -Djava.util.prefs.userRoot=/tmp -cp awt/extratest $2 $3 2>/dev/null > jdk-extra.txt
             grep -q '^DONE' jdk-extra.txt
@@ -265,7 +265,11 @@ jobs:
             run $cpu XmlTest
             run $cpu PrefsTest
             run $cpu ExtraTest beans,sql,calendar,collator,charset
+            run $cpu SoundTest files
           done
+          (cd awt && timeout 600 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+            -- src/java -cp extratest/ SoundTest amiga 2>&1) | grep -v 'mem_alloc\|WARNING' | tee sound.txt
+          diff ci/soundtest-amiga.txt sound.txt
       - name: java.math.BigDecimal (ci/BigDecimalTest.java)
         run: |
           # The same output as with the JDK
@@ -324,6 +328,8 @@ jobs:
         run: ci/fetch-aros-libs.sh /tmp/aros-files
       - name: Boot an emulated A1200 and run the tests
         run: AROS_FILES=/tmp/aros-files GUI_TIMEOUT=420 ci/gui-test.sh
+      - name: Play sounds in the emulated A1200 and look at the recording
+        run: AROS_FILES=/tmp/aros-files ci/sound-test.sh
       - name: Check results
         run: |
           # The window must have been on screen: read its title from the

@@ -8,7 +8,7 @@
 # classpath-0.92.tar.gz must be next to the tarball (ci/fetch-classpath.sh
 # does that): java.net.URI and, with WITH_AWT=1, Swing come from there, see
 # ci/net.py and ci/swing.py. Swing gets a file of its own, swing.zip, and the
-# packages of ci/extra.py (XML, preferences, java.beans, java.sql) extra.zip.
+# packages of ci/extra.py (XML, preferences, java.beans, java.sql, sound) extra.zip.
 # With WITH_AWT=1 classpath-0.98.tar.gz is needed too, for HTML (ci/html.py).
 # Usage: ci/classpath.sh <classpath-0.12.tar.gz>
 # Needs a JDK 8 javac on PATH.
@@ -2696,6 +2696,21 @@ patch('gnu/java/net/protocol/file/Connection.java', '''  /**
 
   /**
    * "Connects" to the file by opening it.
+''')
+# Applet.newAudioClip(): the sounds are in extra.zip (classpath/de/jamiga/sound)
+patch('java/applet/Applet.java', '''    // This requires an implementation of AudioClip in gnu.java.applet.
+    throw new Error("Not implemented");
+''', '''    if (url == null)
+      throw new NullPointerException();
+    try
+      {
+	return (AudioClip) Class.forName("de.jamiga.sound.AppletClip")
+	  .getConstructor(new Class[] { URL.class }).newInstance(new Object[] { url });
+      }
+    catch (Exception e)
+      {
+	throw new Error(e.toString());
+      }
 ''')
 # isValid() was the wrong way round
 patch('gnu/java/nio/FileLockImpl.java', '''  private FileChannelImpl ch;

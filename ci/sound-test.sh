@@ -1,0 +1,60 @@
+#!/bin/sh
+# Runs ci/SoundTest.java in FS-UAE (like ci/gui-test.sh), records what the
+# emulated Amiga plays and looks at it with ci/soundcheck.py: pitch, volume,
+# sides, gaps. Expects src/java, build/libs and classes.zip, extra.zip.
+# Usage: AROS_FILES=<dir> ci/sound-test.sh   Results go to sound-out/.
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$(mktemp -d)
+OUT=$ROOT/sound-out
+mkdir -p "$OUT" "$WORK/dh0/Libs" "$WORK/dh0/S" "$WORK/dh0/out" "$WORK/dh0/test"
+rm -f "$OUT"/*
+cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/extra.zip" "$WORK/dh0/"
+cp "$ROOT"/build/libs/*.library "$WORK/dh0/Libs/"
+cp -r "$AROS_FILES"/. "$WORK/dh0/"
+chmod -R u+rwX,go+rX "$WORK/dh0"
+javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/extra.zip" -d "$WORK/dh0/test" "$ROOT/ci/SoundTest.java"
+cat > "$WORK/dh0/S/Startup-Sequence" <<'SEQ'
+Stack 65536
+FailAt 30
+CD DH0:
+C:Assign LIBS: DH0:Libs
+C:Assign DEVS: DH0:Devs
+java >DH0:out/play.txt -cp DH0:test/ SoundTest play
+Echo "played" >DH0:out/played.txt
+java >DH0:out/tones.txt -cp DH0:test/ SoundTest tones
+Echo "all done" >DH0:out/done.txt
+SEQ
+# OpenAL Soft writes what it plays into a file; left and right apart
+cat > "$WORK/alsoft.conf" <<CONF
+[general]
+drivers = wave
+sample-type = int16
+channels = stereo
+[wave]
+file = $WORK/sound.wav
+CONF
+sed "s|^kickstart_file = .*|kickstart_file = $AROS_FILES/../aros-rom/aros-rom.bin\nkickstart_ext_file = $AROS_FILES/../aros-rom/aros-ext.bin|" \
+  "$ROOT/ci/fs-uae/jamiga.fs-uae" | grep -v '^sound_card' > "$WORK/jamiga.fs-uae"
+echo "uae_sound_stereo_separation = 10" >> "$WORK/jamiga.fs-uae"
+
+Xvfb :98 -screen 0 1024x768x24 >/dev/null 2>&1 &
+XVFB=$!
+sleep 2
+(cd "$WORK" && DISPLAY=:98 ALSOFT_CONF="$WORK/alsoft.conf" ALSOFT_DRIVERS=wave SDL_AUDIODRIVER=dummy \
+  exec fs-uae jamiga.fs-uae >"$OUT/fs-uae.log" 2>&1) &
+UAE=$!
+t=0
+start=0
+while [ $t -lt "${SOUND_TIMEOUT:-180}" ]; do
+  sleep 1; t=$((t+1))
+  # The recording from here on has the tones (it goes on in real time)
+  if [ $start = 0 ] && [ -f "$WORK/dh0/out/played.txt" ]; then start=$(stat -c %s "$WORK/sound.wav"); fi
+  [ -f "$WORK/dh0/out/done.txt" ] && break
+done
+kill $UAE 2>/dev/null; sleep 1; kill $XVFB 2>/dev/null
+cp "$WORK"/dh0/out/*.txt "$OUT/" 2>/dev/null
+cat "$OUT/play.txt" "$OUT/tones.txt"
+python3 "$ROOT/ci/soundcheck.py" "$WORK/sound.wav" --from "$start" -v | tee "$OUT/check.txt"
+rm -rf "$WORK"
+grep -q '^DONE' "$OUT/play.txt" && grep -q '^DONE' "$OUT/tones.txt" && grep -q '^DONE' "$OUT/check.txt"
