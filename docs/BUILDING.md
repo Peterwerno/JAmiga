@@ -115,8 +115,8 @@ without a screen and without Amiga Forever files:
   (`aros-rom.bin`, `aros-ext.bin`), the IEEE math and diskfont libraries,
   fonts and a few C: commands from the newest AROS nightly boot ISO.
 - `ci/classpath.sh` with `WITH_AWT=1` also builds `java.awt` and the
-  Intuition peers, and Swing (about 2600 classes, 5.6 MB as ZIPs). It
-  needs the source of GNU Classpath 0.92 for that, which
+  Intuition peers, and Swing (about 2700 classes, 5.9 MB as ZIPs). It
+  needs the sources of GNU Classpath 0.92 and 0.98 for that, which
   `ci/fetch-classpath.sh` puts next to that of 0.12.
 - `ci/gui-test.sh` builds a DH0: folder (VM, libraries, classes,
   `ci/fs-uae/Startup-Sequence`), boots an emulated A1200 with 8 MB fast
@@ -168,8 +168,9 @@ from the same script, the sources of the GPL and LGPL programs.
 
 Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 (4 MB with AWT). The GitHub release should also carry
-`classpath-0.12.tar.gz` and `classpath-0.92.tar.gz`, the sources of most
-of `classes.zip`, `swing.zip` and `extra.zip`.
+`classpath-0.12.tar.gz`, `classpath-0.92.tar.gz` and (from the release after
+0.0.10 on) `classpath-0.98.tar.gz`, the sources of most of `classes.zip`,
+`swing.zip` and `extra.zip`.
 
 ## Known state (December 2026)
 
@@ -326,8 +327,7 @@ of `classes.zip`, `swing.zip` and `extra.zip`.
   borders of the Workbench. All drawing of one repaint is collected
   (`Recorder`, `DrawList`) and done by `jamiga/jamint/drawlist.c` in one
   go, so there is no second buffer. Its classes are in `swing.zip`: a
-  program without Swing does not open that file. `JEditorPane` does not show
-  HTML; labels, buttons and tooltips know the simple tags (`HtmlText`).
+  program without Swing does not open that file. Labels, buttons and tooltips know the simple tags (`HtmlText`).
   The section "speed" at the end of `ci/swing.py` takes out work that costs
   too much on a 68020 (key bindings, repaint regions, sizes).
   Needs about 4 MB of fast RAM, better 6. Try it with
@@ -362,6 +362,16 @@ of `classes.zip`, `swing.zip` and `extra.zip`.
   showed what was wrong with the calendar of 0.12, now that of 0.92, and with
   `RandomAccessFile` on new files).
   Not included: RMI, CORBA, `javax.naming`, `javax.print`, `javax.sound`.
+- **HTML in Swing** (`ci/html.py`): `javax.swing.text.html` and the views for
+  styled text come from GNU Classpath 0.98, where they are nearly complete;
+  the script makes Java 1.4 of them again and repairs what was missing
+  (images, links, anchors, titles, the old attributes for colours and
+  fonts, list numbers). `JEditorPane.setPage()` loads in a thread and shows
+  the page when it is complete. The parser is JAmiga's own (`HtmlParser`),
+  because the one of Classpath sets up a whole DTD first; `HtmlFonts` keeps
+  the fonts and their metrics. Not there: JavaScript, image maps, answers
+  to POST forms, floating images; `a:hover` and `a:visited` have no effect.
+  Try it with `examples/Browser.java`; `ci/HtmlTest.java` checks it in FS-UAE.
 - **Clipboard** (`IntuiClipboard`, `Clip`): text goes to unit 0 of
   clipboard.device as IFF FTXT, everything else stays inside of the
   program. Text fields know right Amiga or Ctrl with X, C, V and A.

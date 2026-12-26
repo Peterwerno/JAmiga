@@ -42,6 +42,8 @@ if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$ROOT/examples/buecher.xml" "$ROOT"/examples/*.xsl "$D/Programs/"
   mkdir -p "$D/Programs/Galerie"
   cp "$ROOT"/examples/bilder/* "$D/Programs/Galerie/"
+  mkdir -p "$D/Programs/Seiten"
+  cp "$ROOT"/examples/seiten/* "$D/Programs/Seiten/"
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/LIESMICH.txt" > "$D/Programs/LIESMICH"
   cp "$ROOT/LICENSE" "$D/Programs/lizenz.txt"
   # Runs a program on a screen with more colours (tools/Farben.c)
@@ -56,6 +58,7 @@ Bedienelemente -cp $P/examples.jar Bedienelemente
 Zeichenbrett -cp $P/examples.jar Zeichenbrett|$P/Haus.bild
 Bilder -cp $P/examples.jar Bilder|$P/Galerie/Landschaft.jpg
 Adressen -cp $P/examples.jar Adressen|$P/freunde.txt
+Browser -cp $P/examples.jar Browser|$P/Seiten/index.html
 Uhr -cp $P/examples.jar Uhr
 Mandelbrot -cp $P/examples.jar Mandelbrot
 Schlange -cp $P/examples.jar Schlange

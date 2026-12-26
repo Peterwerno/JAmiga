@@ -140,6 +140,7 @@ Example programs (in German)
   Bedienelemente  menus, dialogs and all controls in one window
   Zeichenbrett  draw, load and save; the right button opens a popup menu
   Bilder        shows pictures (GIF, PNG, JPEG, IFF) and uses the clipboard
+  Browser       shows HTML pages (Swing), from a disk or over http
   Adressen      address book with Swing: table, form, search, load and save
   Uhr           a clock, drawn with Graphics2D
   Mandelbrot    click to zoom in, any key zooms out
@@ -219,7 +220,7 @@ Known limits
   - floating point is slow
   - AWT: animated GIFs show only their first picture
   - AWT uses the colours of the Workbench screen; pictures are dithered
-  - Swing: JEditorPane does not show HTML
+  - Swing: HTML without JavaScript and without https
   - Graphics2D: no smooth edges, no partial transparency
 
 
@@ -227,9 +228,10 @@ Source code and license
 -----------------------
 JAmiga: Peter Werno <pwerno@gmx.de>, GNU LGPL 2.1 or later
   https://github.com/Peterwerno/JAmiga
-classes.zip contains parts of GNU Classpath 0.12, swing.zip and extra.zip
-those of GNU Classpath 0.92 (GNU GPL with a linking exception), adapted for
-JAmiga by ci/classpath.sh, ci/swing.py and ci/extra.py in the source code.
+classes.zip contains parts of GNU Classpath 0.12, swing.zip those of GNU
+Classpath 0.92 and 0.98, extra.zip those of 0.92 (GNU GPL with a linking
+exception), adapted for JAmiga by ci/classpath.sh, swing.py, html.py and
+extra.py in the source code.
 The interfaces org.xml.sax are in the public domain, org.w3c.dom comes from
 the W3C (W3C Software Notice, see Licenses/W3C-SAX). The
 license texts are in the drawer Licenses, the sources of all parts are

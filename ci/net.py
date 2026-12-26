@@ -222,3 +222,60 @@ for name in ("Socket", "ServerSocket", "DatagramSocket", "MulticastSocket"):
     s = s.replace('new IOException("not connected")', 'new SocketException("Socket is not connected")')
     with open(path, "w", encoding="latin-1") as f:
         f.write(s)
+
+# File URLs with the names of the Amiga: "SYS:a/b.html" is absolute without a
+# "/" in front, and what is relative to "SYS:a.html" begins with "SYS:"
+patch("java/net/URLStreamHandler.java", [
+    ("""    if (file == null || file.length() == 0
+        || (start < end && spec.charAt(start) == '/'))
+""", """    boolean amiga = url.getProtocol().equals("file");
+    int volume = amiga && start < end ? spec.substring(start, end).indexOf(':') : -1;
+    if (volume >= 0 && (spec.substring(start, start + volume).indexOf('/') >= 0
+                        || spec.substring(start, start + volume).indexOf('?') >= 0))
+      volume = -1;
+    if (file == null || file.length() == 0 || volume > 0
+        || (start < end && spec.charAt(start) == '/'))
+"""),
+    ("""	if (lastSlash < 0)
+	  file = spec.substring(start, end);
+""", """	if (lastSlash < 0)
+	  file = (amiga ? file.substring(0, file.indexOf(':') + 1) : "")
+		 + spec.substring(start, end);
+"""),
+])
+
+# "page?a=b:c" has no protocol: that begins with a letter and has only a few
+# other characters
+patch("java/net/URL.java", [
+    ("""        && (colon < (slash = spec.indexOf('/')) || slash < 0))
+""", """        && (colon < (slash = spec.indexOf('/')) || slash < 0)
+        && isProtocol(spec, colon))
+"""),
+    ("""  public URL(URL context, String spec, URLStreamHandler ph)
+    throws MalformedURLException
+  {
+""", """  public URL(URL context, String spec, URLStreamHandler ph)
+    throws MalformedURLException
+  {
+    if (spec == null)
+      throw new MalformedURLException("no address");
+"""),
+])
+path = os.path.join(CP, "java/net/URL.java")
+with open(path, encoding="latin-1") as f:
+    s = f.read()
+with open(path, "w", encoding="latin-1") as f:
+    f.write(s[:s.rindex("}")] + """
+  private static boolean isProtocol(String spec, int end)
+  {
+    for (int i = 0; i < end; i++)
+      {
+        char c = spec.charAt(i);
+        if (! Character.isLetter(c)
+            && (i == 0 || ! Character.isDigit(c) && "+-. ".indexOf(c) < 0))
+          return false;
+      }
+    return true;
+  }
+}
+""")

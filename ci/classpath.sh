@@ -9,11 +9,13 @@
 # does that): java.net.URI and, with WITH_AWT=1, Swing come from there, see
 # ci/net.py and ci/swing.py. Swing gets a file of its own, swing.zip, and the
 # packages of ci/extra.py (XML, preferences, java.beans, java.sql) extra.zip.
+# With WITH_AWT=1 classpath-0.98.tar.gz is needed too, for HTML (ci/html.py).
 # Usage: ci/classpath.sh <classpath-0.12.tar.gz>
 # Needs a JDK 8 javac on PATH.
 set -eu
 TARBALL=$1
 SWING=$(dirname "$1")/classpath-0.92.tar.gz
+HTML=$(dirname "$1")/classpath-0.98.tar.gz
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 tar xzf "$TARBALL" -C "$WORK"
@@ -1188,6 +1190,55 @@ for name, listeners in (('Button.java', ('action',)), ('Checkbox.java', ('item',
     patch(name, [("  %s_listeners = AWTEventMulticaster.add(%s_listeners, listener);\n" % (l, l),
                   "  %s_listeners = AWTEventMulticaster.add(%s_listeners, listener);\n  newEventsOnly = true;\n" % (l, l))
                  for l in listeners])
+PY
+
+# java.awt.Frame.getFrames() threw an UnsupportedOperationException. The VM
+# has no weak references, so it knows the frames from addNotify() (pack(),
+# show()) to dispose() only, and no program loses memory to it.
+python3 - "$CP/java/awt" <<'PY'
+import sys
+p = sys.argv[1] + '/Frame.java'
+s = open(p, encoding='latin-1').read()
+def rep(old, new):
+    global s
+    assert s.count(old) == 1, (s.count(old), old)
+    s = s.replace(old, new)
+rep("""  //Frame[] array = new Frames[frames.size()];
+  //return frames.toArray(array);
+  String msg = "FIXME: can't be implemented without weak references";
+  throw new UnsupportedOperationException(msg);
+}
+""", """  synchronized (frames)
+    {
+      Frame[] array = new Frame[frames.size()];
+      frames.copyInto(array);
+      return array;
+    }
+}
+
+/** The frames that have a peer */
+private static final java.util.Vector frames = new java.util.Vector();
+""")
+rep("""  if (peer == null)
+    peer = getToolkit ().createFrame (this);
+""", """  if (peer == null)
+    peer = getToolkit ().createFrame (this);
+  synchronized (frames)
+    {
+      if (!frames.contains(this))
+        frames.addElement(this);
+    }
+""")
+rep("""    menuBar.removeNotify();
+  super.removeNotify();
+""", """    menuBar.removeNotify();
+  synchronized (frames)
+    {
+      frames.removeElement(this);
+    }
+  super.removeNotify();
+""")
+open(p, 'w', encoding='latin-1').write(s)
 PY
 
 # java.awt images. Classpath 0.12 was in the middle of this:
@@ -2440,6 +2491,10 @@ mkdir "$WORK/swing"
 tar xzf "$SWING" -C "$WORK/swing"
 if [ "${WITH_AWT:-0}" = 1 ]; then
   python3 "$ROOT/ci/swing.py" "$CP" "$WORK"/swing/classpath-*
+  # HTML and styled text, from the last Classpath
+  mkdir "$WORK/html"
+  tar xzf "$HTML" -C "$WORK/html"
+  python3 "$ROOT/ci/html.py" "$CP" "$WORK"/html/classpath-*
 fi
 
 # java.net on top of java-net/ (javanet.library)
@@ -2665,13 +2720,16 @@ ROOTS="$ROOTS $(ls "$CP"/java/util/zip/*.java "$CP"/java/util/jar/*.java "$CP"/g
 # Sockets, and http: URLs (by name, too)
 ROOTS="$ROOTS $(ls "$CP"/java/net/*.java "$CP"/gnu/java/net/protocol/http/*.java "$ROOT"/classpath/gnu/java/net/protocol/http/*.java)"
 javac -nowarn -g:none -source 1.4 -target 1.4 -encoding ISO-8859-1 \
-  -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS >"$WORK/javac.log" 2>&1 || { grep -v '^Note:' "$WORK/javac.log" | tail -40; exit 1; }
+  -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS >"$WORK/javac.log" 2>&1 || { grep -v '^Note:' "$WORK/javac.log" | tail -${ERRS:-40}; exit 1; }
 # Resources read through ClassLoader.getResource()
 for r in gnu/regexp/MessagesBundle.properties java/util/iso3166.properties java/util/iso639.properties \
          java/util/iso3166_de.properties java/util/iso639_de.properties; do
   mkdir -p "$OUT/$(dirname "$r")"
   cp "$CP/resource/$r" "$OUT/$r"
 done
+if [ "${WITH_AWT:-0}" = 1 ]; then
+  cp "$CP/resource/javax/swing/text/html/default.css" "$OUT/javax/swing/text/html/"
+fi
 # The packages for extra.zip (ci/extra.py), compiled on their own: so nothing
 # in classes.zip depends on them
 OUT2=$WORK/extra-classes

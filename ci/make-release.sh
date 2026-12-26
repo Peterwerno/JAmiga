@@ -28,13 +28,16 @@ cp "$ROOT/examples/jars/examples.jar" "$ROOT"/examples/*.bild "$ROOT/examples/fr
 cp "$ROOT/build/Farben" "$D/Programs/"
 mkdir "$D/Programs/Galerie"
 cp "$ROOT"/examples/bilder/* "$D/Programs/Galerie/"
+mkdir "$D/Programs/Seiten"
+cp "$ROOT"/examples/seiten/* "$D/Programs/Seiten/"
 # Start scripts, to be run in the drawer Programs ("/" is the parent drawer).
 # What follows the name goes to the program
-for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Adressen Uhr Mandelbrot Schlange Rechner Umwandeln; do
+for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Adressen Browser Uhr Mandelbrot Schlange Rechner Umwandeln; do
   args='{args}'
   [ $p != Zeichenbrett ] || args='{args$Haus.bild}'
   [ $p != Adressen ] || args='{args$freunde.txt}'
   [ $p != Umwandeln ] || args='{args$buecher.xml liste.xsl}'
+  [ $p != Browser ] || args='{args$Seiten/index.html}'
   [ $p != Bilder ] || args='{args$Galerie/Landschaft.jpg}'
   printf '.KEY args/F\n.BRA {\n.KET }\n%s\n' "/java -cp examples.jar $p $args" > "$D/Programs/$p"
 done
@@ -54,7 +57,7 @@ cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"
 # Header level 0 for old LhA versions, script bit for the start scripts
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" JAmiga/Testlauf \
   JAmiga/Programs/TicTacToe JAmiga/Programs/MineSweeper JAmiga/Programs/Bedienelemente \
-  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Adressen JAmiga/Programs/Uhr JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange \
+  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Adressen JAmiga/Programs/Browser JAmiga/Programs/Uhr JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange \
   JAmiga/Programs/Rechner JAmiga/Programs/Umwandeln
 rm -rf "${WORK:?}"
 ls -l "$OUT/$ARCHIVE"

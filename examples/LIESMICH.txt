@@ -34,6 +34,10 @@ Swing und Graphics2D:
                 "Ändern" übernimmt es. "Weiter" sucht in allen Feldern.
                 Im Menü "Projekt" stehen Öffnen und Speichern. Braucht
                 etwa 6 MB freien Speicher und beim Start etwas Geduld.
+  Browser       zeigt HTML-Seiten an, zuerst Seiten/index.html. Oben steht
+                die Adresse: eine Datei oder http://... . Kann Text,
+                Bilder, Listen, Tabellen und einfache Stylesheets, aber
+                kein JavaScript und kein https. Braucht etwa 6 MB.
   Uhr           eine Uhr mit Verlauf und gedrehten Zeigern; sie passt
                 sich der Größe des Fensters an
 
