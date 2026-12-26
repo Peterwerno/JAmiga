@@ -935,6 +935,50 @@ patch('javax/swing/RepaintManager.java', [
 """),
 ])
 
+# invalidate() stops at a parent that is invalid already. Called while the
+# parent is laid out it got lost: the parent became valid, its child stayed
+# invalid, and no later revalidate() got past the child (a page without scroll
+# bars after its picture had come).
+patch('javax/swing/RepaintManager.java', [
+    ("""    if (invalidComponents.contains(validateRoot))
+      return;
+""", """    for (c = component; c != validateRoot; c = c.getParent())
+      if (c.getParent().isValid())
+        c.getParent().invalidate();
+
+    if (invalidComponents.contains(validateRoot))
+      return;
+"""),
+    ("""        comp.validate();
+""", """        if (! comp.isValid())
+          again = 0;
+        else if (again < 3 && hasInvalidChild((java.awt.Container) comp))
+          {
+            // The limit is for a layout that always calls revalidate()
+            again++;
+            comp.invalidate();
+          }
+        comp.validate();
+"""),
+])
+end_of('javax/swing/RepaintManager.java', """
+  /** How often a component was laid out again for the sake of its children */
+  private int again;
+
+  private static boolean hasInvalidChild(java.awt.Container c)
+  {
+    for (int i = c.getComponentCount() - 1; i >= 0; i--)
+      {
+        Component child = c.getComponent(i);
+        if (child.isVisible() && (! child.isValid()
+            || child instanceof java.awt.Container
+               && hasInvalidChild((java.awt.Container) child)))
+          return true;
+      }
+    return false;
+  }
+""")
+
 # BasicLookAndFeel puts more than 400 values into its table before the first
 # window can open, among them 550 key strokes that are parsed from texts. On
 # a 68000 that takes ages, and a program uses a tenth of it. The table is

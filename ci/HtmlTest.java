@@ -140,6 +140,17 @@ public class HtmlTest {
             height = Toolkit.getDefaultToolkit().getImage(new URL(picture)).getHeight(null);
         }
         Thread.sleep(2000);
+        // The window gets its new layout in a later event
+        final boolean[] ready = new boolean[1];
+        for(i = 0; i < 100 && !ready[0]; i++) {
+            SwingUtilities.invokeAndWait(new Runnable() {
+                public void run() {
+                    ready[0] = pane.isValid() && pane.getHeight() >= pane.getPreferredSize().height;
+                }
+            });
+            if(!ready[0]) Thread.sleep(100);
+        }
+        check("layout is up to date" + (i > 1 ? ": waited" : ""), ready[0]);
         final Exception[] failed = new Exception[1];
         final int imageHeight = height;
         SwingUtilities.invokeAndWait(new Runnable() {
