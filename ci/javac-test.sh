@@ -1,12 +1,12 @@
 #!/bin/sh
 # Runs the javac command (tools/javac.c, ecj.jar) under vamos.
-# Expects src/java, build/libs, build/javac, classes.zip and ecj.jar (ci/ecj.sh).
+# Expects src/java, build/libs, build/javac, classes.zip, extra.zip and ecj.jar (ci/ecj.sh).
 # Usage: ci/javac-test.sh [68000|68020]
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CPU=${1:-68020}
 WORK=$(mktemp -d)
-cp "$ROOT/src/java" "$ROOT/build/javac" "$ROOT/classes.zip" "$ROOT/ecj.jar" "$ROOT/examples/Hallo.java" "$WORK/"
+cp "$ROOT/src/java" "$ROOT/build/javac" "$ROOT/classes.zip" "$ROOT/extra.zip" "$ROOT/ecj.jar" "$ROOT/examples/Hallo.java" "$WORK/"
 cd "$WORK"
 mkdir -p src/p out
 cat > src/A.java <<'JAVA'
@@ -26,6 +26,7 @@ public class A {
 }
 JAVA
 echo 'package p; public class B { public static int twice(int x) { return 2 * x; } }' > src/p/B.java
+echo 'import org.w3c.dom.*; public class X { public static void main(String[] a) throws Exception { Document d = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument(); d.appendChild(d.createElement("x1")); System.out.println(d.getDocumentElement().getTagName()); } }' > X.java
 echo 'public class Wrong { int x = "text"; Missing m; }' > Wrong.java
 printf -- '-d out -nowarn\n"src/A.java"\n' > args
 
@@ -51,6 +52,8 @@ run java -cp out/ A;                          check "run it" 0 '^A \[2, 4, 6\] 7
 rm -r out/*
 run javac -cp src @args;                      check "@file" 0 ""
 [ -f out/A.class ]
+run javac X.java;                             check "classes in extra.zip" 0 ""
+run java X;                                   check "run it" 0 "^x1"
 run javac -target 1.1 -d out '*.jav' ;        check "pattern without files" 10 "no files match"
 run javac -target 1.1 -d out 'H*.java';       check "pattern, -target 1.1" 0 ""
 [ "$(version out/Hallo.class)" = 45 ]

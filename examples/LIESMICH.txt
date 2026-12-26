@@ -82,6 +82,17 @@ Mehr Farben:
                        höchstens 16 Farben, dort nimmt Farben 16.
   Farben 16 Uhr        geht mit jedem Programm und mit 4 bis 256 Farben
 
+XML und Einstellungen:
+  Umwandeln     macht mit einem Stylesheet (XSLT) aus einer XML-Datei etwas
+                anderes. Ohne Angaben: eine Bücherliste aus buecher.xml
+                mit liste.xsl. Eine Webseite daraus:
+                  Umwandeln buecher.xml seite.xsl RAM:Seite.html
+                Es findet auch Teile einer XML-Datei (XPath):
+                  Umwandeln suche buecher.xml //buch[jahr<1850]/titel
+                Welche Dateien zuletzt dran waren, merkt es sich in
+                SYS:Prefs/JAmiga (java.util.prefs).
+                Dauert auf einem A1200 gut 20 Sekunden.
+
 Java-Programme übersetzen (Java bis 1.4):
   javac Hallo.java     übersetzt Hallo.java, danach startet es  java Hallo
                        Ein kleines Programm dauert auf einem A1200 knapp
@@ -110,6 +121,9 @@ Programme in der Shell:
                 InitTest main endet mit einer solchen Meldung
   FieldTest     prüft den Zugriff auf Felder über Reflection
   PathTest      prüft "." und ".." in Pfaden
+  XmlTest       prüft XML (SAX, DOM, XPath, XSLT)
+  PrefsTest     prüft die Einstellungen (java.util.prefs)
+  ExtraTest     prüft java.beans, java.sql, Logging und Zeichensätze
   JUnitTest     JUnit 3.8.1 testet den Rechner
   BeanShell     startet das BeanShell-Skript hallo.bsh
   Rhino         startet das JavaScript hallo.js

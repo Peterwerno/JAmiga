@@ -26,8 +26,8 @@
  * Reading classes from ZIP/JAR files.
  *
  * Entries can be stored or deflated, as the jar tool makes them. JAmiga's
- * own classes.zip and swing.zip are stored: they load faster on a 68000
- * that way. A ZIP file also gets around the 30 character file name limit
+ * own classes.zip, swing.zip and extra.zip are stored: that way they
+ * load faster on a 68000. A ZIP file also gets around the 30 character file name limit
  * of the classic Amiga FFS, which many class files exceed (e.g.
  * ArrayIndexOutOfBoundsException.class).
  */

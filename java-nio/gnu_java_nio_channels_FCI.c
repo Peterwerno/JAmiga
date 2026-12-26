@@ -263,6 +263,17 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.5\n");
     (*env)->ReleaseByteArrayElements(env, buffer, content, 0);
 }
 
+/*
+ * Opens an existing file for reading and writing, or creates a new one.
+ * MODE_READWRITE should do both, but not every file system does (that of AROS
+ * only opens).
+ */
+static BPTR OpenOrCreate(char *fileName) {
+    BPTR file = Open(fileName, MODE_READWRITE);
+    if(!file && IoErr() == ERROR_OBJECT_NOT_FOUND) file = Open(fileName, MODE_NEWFILE);
+    return file;
+}
+
 /**
  * This method opens a file and returns the file object pointer
  *
@@ -287,23 +298,22 @@ JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_open(JNIEnv *e
     // mode is a set of flags: FileOutputStream(name, true) gives
     // WRITE|APPEND, RandomAccessFile "rw" READ|WRITE
     if(mode & FILECHANNELIMPL_FILEOPEN_FLAG_APPEND) {
-        // MODE_READWRITE opens an existing file or creates a new one
-        file = Open(fileName, MODE_READWRITE);
+        file = OpenOrCreate(fileName);
         if(file) Seek(file, 0, OFFSET_END);
     }
     else if((mode & FILECHANNELIMPL_FILEOPEN_FLAG_WRITE) && (mode & FILECHANNELIMPL_FILEOPEN_FLAG_READ))
-        file = Open(fileName, MODE_READWRITE);
+        file = OpenOrCreate(fileName);
     else if(mode & FILECHANNELIMPL_FILEOPEN_FLAG_WRITE)
         file = Open(fileName, MODE_NEWFILE);
     else
         file = Open(fileName, MODE_OLDFILE);
 
-    (*env)->ReleaseStringUTFChars(env, name, fileName);
-
     if(!file) {
 JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.6\n");
-        ThrowException(env, "java/io/FileNotFoundException", NULL);
+        ThrowException(env, "java/io/FileNotFoundException", fileName);
     }
+
+    (*env)->ReleaseStringUTFChars(env, name, fileName);
 
     return (jint)file;
 }

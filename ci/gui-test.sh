@@ -1,8 +1,8 @@
 #!/bin/sh
 # Runs HelloWorld, TestThreads, ci/SyncTest, ci/ObjectTest, ci/InitTest, ci/BreakTest (Ctrl-C),
-# ci/ImageTest, ci/KeyTest, ci/HtmlTest, ci/NetTest and TestFrame in FS-UAE (built-in AROS ROM) under Xvfb
+# ci/ImageTest, ci/KeyTest, ci/HtmlTest, ci/NetTest, ci/PrefsTest, ci/ExtraTest and TestFrame in FS-UAE (built-in AROS ROM) under Xvfb
 # and takes screenshots. Expects src/java, build/libs
-# and classes.zip, swing.zip (from ci/classpath.sh with WITH_AWT=1). Results go to gui-out/.
+# and classes.zip, swing.zip, extra.zip (from ci/classpath.sh with WITH_AWT=1). Results go to gui-out/.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
@@ -12,7 +12,7 @@ cp "$ROOT/src/java" "$WORK/dh0/java"
 cp "$ROOT/build/BreakRun" "$WORK/dh0/"
 cp "$ROOT"/build/libs/*.library "$WORK/dh0/Libs/"
 # Classes from the stored ZIP (the VM default classpath, see src/zipfile.h)
-cp "$ROOT/classes.zip" "$ROOT/swing.zip" "$WORK/dh0/"
+cp "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$WORK/dh0/"
 cp "$ROOT/ci/fs-uae/Startup-Sequence" "$WORK/dh0/S/"
 # Disk libraries and fonts from AROS (see ci/fetch-aros-libs.sh)
 [ -n "${AROS_FILES:-}" ] && cp -r "$AROS_FILES"/. "$WORK/dh0/"
@@ -20,10 +20,12 @@ chmod -R u+rwX,go+rX "$WORK/dh0"
 echo "Peter" > "$WORK/dh0/in.txt"
 # Several threads on the same locks: only possible here, vamos has no processes
 mkdir -p "$WORK/dh0/test"
-javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/swing.zip" -d "$WORK/dh0/test" "$ROOT/ci/SyncTest.java" "$ROOT/ci/ObjectTest.java" "$ROOT/ci/ImageTest.java" \
-  "$ROOT/ci/InitTest.java" "$ROOT/ci/BreakTest.java" "$ROOT/ci/KeyTest.java" "$ROOT/ci/HtmlTest.java" "$ROOT/ci/NetTest.java"
+javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/swing.zip:$ROOT/extra.zip" -d "$WORK/dh0/test" "$ROOT/ci/SyncTest.java" "$ROOT/ci/ObjectTest.java" "$ROOT/ci/ImageTest.java" \
+  "$ROOT/ci/InitTest.java" "$ROOT/ci/BreakTest.java" "$ROOT/ci/KeyTest.java" "$ROOT/ci/HtmlTest.java" "$ROOT/ci/NetTest.java" "$ROOT/ci/PrefsTest.java" "$ROOT/ci/ExtraTest.java"
 # Must print the same as with the JDK (the emulator lends its bsdsocket.library)
 java -cp "$WORK/dh0/test" NetTest > "$OUT/net-jdk.txt"
+java -cp "$WORK/dh0/test" ExtraTest > "$OUT/extra-jdk.txt"
+(java -Djava.util.prefs.userRoot="$WORK" -cp "$WORK/dh0/test" PrefsTest; java -Djava.util.prefs.userRoot="$WORK" -cp "$WORK/dh0/test" PrefsTest events) > "$OUT/prefs-jdk.txt" 2>/dev/null
 mkdir -p "$WORK/dh0/bilder"
 cp "$ROOT"/examples/bilder/* "$WORK/dh0/bilder/"
 cp "$ROOT/ci/fs-uae/jamiga.fs-uae" "$WORK/"
@@ -46,7 +48,7 @@ while [ $t -lt "${GUI_TIMEOUT:-600}" ]; do
 done
 kill $UAE 2>/dev/null; sleep 1; kill $XVFB 2>/dev/null
 cp "$WORK"/dh0/out/* "$OUT/" 2>/dev/null
-for f in boot version hello threads sync objects init break net image keys html frame avail status done; do
+for f in boot version hello threads sync objects init break net extra prefs image keys html frame avail status done; do
   echo "----- $f.txt"; cat "$OUT/$f.txt" 2>/dev/null || echo "(missing)"
 done
 echo "----- fs-uae.log (tail)"; tail -15 "$OUT/fs-uae.log"

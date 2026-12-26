@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!DOCTYPE regal [
+  <!ELEMENT regal (buch*)>
+  <!ELEMENT buch (titel, autor+, jahr, preis?)>
+  <!ATTLIST buch sprache CDATA "de">
+  <!ELEMENT titel (#PCDATA)>
+  <!ELEMENT autor (#PCDATA)>
+  <!ELEMENT jahr (#PCDATA)>
+  <!ELEMENT preis (#PCDATA)>
+]>
+<regal>
+  <buch>
+    <titel>Der Prozess</titel>
+    <autor>Franz Kafka</autor>
+    <jahr>1925</jahr>
+    <preis>4.80</preis>
+  </buch>
+  <buch>
+    <titel>Die Räuber</titel>
+    <autor>Friedrich Schiller</autor>
+    <jahr>1781</jahr>
+    <preis>3.60</preis>
+  </buch>
+  <buch>
+    <titel>Kinder- und Hausmärchen</titel>
+    <autor>Jacob Grimm</autor>
+    <autor>Wilhelm Grimm</autor>
+    <jahr>1812</jahr>
+    <preis>12.00</preis>
+  </buch>
+  <buch sprache="en">
+    <titel>The Time Machine</titel>
+    <autor>H. G. Wells</autor>
+    <jahr>1895</jahr>
+  </buch>
+  <buch>
+    <titel>Also sprach Zarathustra</titel>
+    <autor>Friedrich Nietzsche</autor>
+    <jahr>1883</jahr>
+    <preis>7.50</preis>
+  </buch>
+</regal>

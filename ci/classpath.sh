@@ -7,8 +7,9 @@
 # plus the charset coders that are loaded by name, and AWT with WITH_AWT=1.
 # classpath-0.92.tar.gz must be next to the tarball (ci/fetch-classpath.sh
 # does that): java.net.URI and, with WITH_AWT=1, Swing come from there, see
-# ci/net.py and ci/swing.py. Swing gets a file of its own, swing.zip. With
-# WITH_AWT=1 classpath-0.98.tar.gz is needed too, for HTML (ci/html.py).
+# ci/net.py and ci/swing.py. Swing gets a file of its own, swing.zip, and the
+# packages of ci/extra.py (XML, preferences, java.beans, java.sql) extra.zip.
+# With WITH_AWT=1 classpath-0.98.tar.gz is needed too, for HTML (ci/html.py).
 # Usage: ci/classpath.sh <classpath-0.12.tar.gz>
 # Needs a JDK 8 javac on PATH.
 set -eu
@@ -2499,6 +2500,190 @@ fi
 # java.net on top of java-net/ (javanet.library)
 python3 "$ROOT/ci/net.py" "$CP" "$WORK"/swing/classpath-*
 
+# Corrections that programs in need of extra.zip showed.
+# java.util.logging: there is no logging.properties, and looking for it ended
+# in an endless loop of the file: handler, which turned a URL with a host into
+# an ftp: one that it got back. Without a file of the program's own, messages
+# from INFO on go to the console, as with the JDK. The handlers are in extra.zip.
+python3 - "$CP" "$WORK"/swing/classpath-* <<'PY'
+import sys
+def patch(name, old, new):
+    p = sys.argv[1] + '/' + name
+    s = open(p, encoding='latin-1').read()
+    assert s.count(old) == 1, old
+    open(p, 'w', encoding='latin-1').write(s.replace(old, new))
+patch('java/util/logging/LogManager.java', '''      String url = (System.getProperty("gnu.classpath.home.url")
+		    + "/logging.properties");
+      inputStream = new URL(url).openStream();
+''', '''      inputStream = new java.io.StringBufferInputStream(
+        "handlers=java.util.logging.ConsoleHandler\\n.level=INFO\\n");
+''')
+patch('gnu/java/net/protocol/file/Handler.java', '''	setURL (url, "ftp", url.getHost(), url.getPort(), url.getFile(),
+	        url.getRef());
+	return url.openConnection();
+''', '''	throw new IOException("ftp is not supported: " + url);
+''')
+# The calendar of 0.12 got the month wrong after set(), mixed up 0 and 12 and
+# ignored set() after setTimeInMillis(): the one of 0.92 is right more often
+for name in ('Calendar', 'GregorianCalendar'):
+    s = open(sys.argv[2] + '/java/util/' + name + '.java', encoding='utf-8').read()
+    open(sys.argv[1] + '/java/util/' + name + '.java', 'w', encoding='latin-1').write(s)
+patch('java/util/Calendar.java', '"gnu.java.locale.LocaleInformation"', '"gnu.java.locale.Calendar"')
+p = sys.argv[1] + '/java/util/Calendar.java'
+s = open(p, encoding='latin-1').read()
+i = s.index('    String[] days = { "", "sun"')
+j = s.index('    clear();', i)
+s = s[:i] + '''    ResourceBundle rb = getBundle(locale);
+    firstDayOfWeek = ((Integer) rb.getObject("firstDayOfWeek")).intValue();
+    minimalDaysInFirstWeek = ((Integer) rb.getObject("minimalDaysInFirstWeek")).intValue();
+''' + s[j:]
+open(p, 'w', encoding='latin-1').write(s)
+# set(DAY_OF_MONTH, 35), then get(): the fields as they were set
+patch('java/util/Calendar.java', '''    if (! isTimeSet)
+      computeTime();
+    if (! areFieldsSet)
+      computeFields();
+''', '''    if (! isTimeSet)
+      {
+        computeTime();
+        areFieldsSet = false;
+      }
+    if (! areFieldsSet)
+      computeFields();
+    cleared = false;
+''')
+# set(WEEK_OF_YEAR) keeps the day of the week, except after clear()
+p = sys.argv[1] + '/java/util/Calendar.java'
+s = open(p, encoding='latin-1').read()
+assert s.count('if (! isSet[DAY_OF_WEEK])') == 3
+s = s.replace('if (! isSet[DAY_OF_WEEK])', 'if (! isSet[DAY_OF_WEEK] && cleared)')
+open(p, 'w', encoding='latin-1').write(s)
+patch('java/util/Calendar.java', '  private static final String calendarClassName', '''  /** The fields come from clear() */
+  private transient boolean cleared;
+
+  private static final String calendarClassName''')
+patch('java/util/Calendar.java', '''    fields = tempFields;
+''', '''    fields = tempFields;
+    cleared = true;
+''')
+patch('java/util/Calendar.java', '''    isTimeSet = true;
+    computeFields();
+''', '''    isTimeSet = true;
+    computeFields();
+    cleared = false;
+''')
+G = 'java/util/GregorianCalendar.java'
+# Without anything else it is the day of the month that counts
+patch(G, 'if (! isSet[MONTH] && (! isSet[DAY_OF_WEEK] || isSet[WEEK_OF_YEAR]))', 'if (! isSet[MONTH] && (isSet[DAY_OF_YEAR] || isSet[WEEK_OF_YEAR]))')
+patch(G, '    if (isSet[HOUR])\n', '    if (isSet[HOUR] && ! isSet[HOUR_OF_DAY])\n')
+patch(G, '''	fields[YEAR] += amount;
+	isTimeSet = false;
+	break;
+''', '''	fields[YEAR] += amount;
+	int lastDay = getActualMaximum(DAY_OF_MONTH);
+	if (fields[DAY_OF_MONTH] > lastDay)
+	  fields[DAY_OF_MONTH] = lastDay;
+	set(YEAR, fields[YEAR]);
+	set(MONTH, fields[MONTH]);
+	break;
+''')
+# The same time of day after a change to summer time
+p = sys.argv[1] + '/' + G
+s = open(p, encoding='latin-1').read()
+for days in ('', '7 * '):
+    old = '''	if (! isTimeSet)
+	  computeTime();
+	time += amount * (%s24 * 60 * 60 * 1000L);
+	areFieldsSet = false;
+''' % days
+    assert s.count(old) == 1, old
+    s = s.replace(old, '''	addDays(%samount);
+''' % days)
+j = s.rindex('}')
+s = s[:j] + '''
+  private void addDays(int days)
+  {
+    complete();
+    int offset = fields[ZONE_OFFSET] + fields[DST_OFFSET];
+    time += days * (24 * 60 * 60 * 1000L);
+    computeFields();
+    offset -= fields[ZONE_OFFSET] + fields[DST_OFFSET];
+    if (offset != 0)
+      {
+	time += offset;
+	computeFields();
+      }
+  }
+''' + s[j:]
+open(p, 'w', encoding='latin-1').write(s)
+# Weeks at the turn of the year, and with minimalDaysInFirstWeek
+p = sys.argv[1] + '/' + G
+s = open(p, encoding='latin-1').read()
+i = s.index('    fields[WEEK_OF_MONTH] = (fields[DAY_OF_MONTH] - relativeWeekday')
+j = s.index('    int hourOfDay = millisInDay', i)
+s = s[:i] + '''    int minDays = getMinimalDaysInFirstWeek();
+    fields[WEEK_OF_MONTH] = week(fields[DAY_OF_MONTH], relativeWeekday, minDays);
+
+    int dayOfYear = fields[DAY_OF_YEAR];
+    int weekOfYear = week(dayOfYear, relativeWeekday, minDays);
+    if (weekOfYear == 0)
+      // The last week of the year before
+      weekOfYear = week(dayOfYear + (isLeapYear(fields[YEAR] - 1) ? 366 : 365), relativeWeekday, minDays);
+    else if (dayOfYear - relativeWeekday + 6 - (isLeapYear(fields[YEAR]) ? 366 : 365) >= minDays)
+      weekOfYear = 1;
+    fields[WEEK_OF_YEAR] = weekOfYear;
+
+''' + s[j:]
+j = s.rindex('}')
+s = s[:j] + '''
+  /**
+   * The week of a day (from 1) of the month or year
+   * @param weekday from 0, the first day of the week
+   */
+  private static int week(int day, int weekday, int minDays)
+  {
+    int first = ((weekday - day + 1) % 7 + 7) % 7;
+    return (day - 1 + first) / 7 + (7 - first >= minDays ? 1 : 0);
+  }
+''' + s[j:]
+open(p, 'w', encoding='latin-1').write(s)
+# File.toURL() leaves a space as it is, File.toURI() and links make it %20
+patch('gnu/java/net/protocol/file/Connection.java', '    file = new File (getURL().getFile());\n', '    file = file(getURL());\n')
+patch('gnu/java/net/protocol/file/Connection.java', '''  /**
+   * "Connects" to the file by opening it.
+''', '''  /** The file that a URL means */
+  public static File file(URL url)
+  {
+    String path = url.getFile();
+    File file = new File(path);
+    if (path.indexOf('%') < 0 || file.exists())
+      return file;
+    try
+      {
+        return new File(java.net.URLDecoder.decode(path.replaceAll("[+]", "%2B"), "UTF-8"));
+      }
+    catch (Exception e)
+      {
+        return file;
+      }
+  }
+
+  /**
+   * "Connects" to the file by opening it.
+''')
+# isValid() was the wrong way round
+patch('gnu/java/nio/FileLockImpl.java', '''  private FileChannelImpl ch;
+''', '''  private FileChannelImpl ch;
+  private boolean released;
+''')
+patch('gnu/java/nio/FileLockImpl.java', 'return !channel().isOpen();', 'return !released && channel().isOpen();')
+patch('gnu/java/nio/FileLockImpl.java', '''    ch.unlock(position(), size());
+''', '''    if (!released && ch.isOpen())
+      ch.unlock(position(), size());
+    released = true;
+''')
+PY
+
 # Source roots: Classpath library, reference VM classes, JAmiga classes.
 SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
 OUT=$ROOT/classpath-build
@@ -2545,31 +2730,43 @@ done
 if [ "${WITH_AWT:-0}" = 1 ]; then
   cp "$CP/resource/javax/swing/text/html/default.css" "$OUT/javax/swing/text/html/"
 fi
+# The packages for extra.zip (ci/extra.py), compiled on their own: so nothing
+# in classes.zip depends on them
+OUT2=$WORK/extra-classes
+mkdir -p "$OUT2" "$WORK/extra-src"
+python3 "$ROOT/ci/extra.py" "$CP" "$WORK/swing/classpath-0.92" "$OUT" "$WORK/extra-src" > "$WORK/extra-roots"
+javac -nowarn -g:none -source 1.4 -target 1.4 -encoding ISO-8859-1 \
+  -bootclasspath "$OUT" -sourcepath "$WORK/extra-src:$ROOT/classpath" -d "$OUT2" @"$WORK/extra-roots" >"$WORK/javac.log" 2>&1 || { grep -v '^Note:' "$WORK/javac.log" | tail -40; exit 1; }
 echo "classes: $(find "$OUT" -name '*.class' | wc -l), size: $(du -sh "$OUT" | cut -f1)"
 # The same classes in one uncompressed ZIP for the VM's default classpath
 # (classes.zip): needs no inflater, and the classic FFS allows only 30
 # characters per file name, which many class files exceed.
-# JAMIGA.PKG: the packages in both files, for javac (tools/ecj)
-(cd "$OUT" && find . -name '*.class' | sed -n 's|^\./\(.*\)/[^/]*$|\1|p' |
+# JAMIGA.PKG: the packages in all files, for javac (tools/ecj)
+({ cd "$OUT" && find . -name '*.class'; cd "$OUT2" && find . -name '*.class'; } | sed -n 's|^\./\(.*\)/[^/]*$|\1|p' |
   awk -F/ '{ p = ""; for (i = 1; i <= NF; i++) { p = p (i > 1 ? "/" : "") $i; if (!(p in seen)) { seen[p] = 1; print p } } }' |
-  LC_ALL=C sort > JAMIGA.PKG)
-rm -f "$ROOT/classes.zip" "$ROOT/swing.zip"
+  LC_ALL=C sort > "$OUT/JAMIGA.PKG")
+rm -f "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip"
 # Data in start-up load order (ci/class-order.txt) so the VM reads the ZIP
 # front to back; central directory sorted by name (byte order). The first
 # entry, JAMIGA.IDX, lists where they are for the VM.
 # Swing goes to swing.zip, so that programs without it need not read and
-# keep the names of its classes.
+# keep the names of its classes. The VM opens swing.zip and extra.zip only for
+# names that begin as listed in src/jnienv.c.
 cat > "$WORK/mkzip.py" <<'PY'
-import os, struct, sys, zipfile
-root, dest, order_file = sys.argv[1], sys.argv[2], sys.argv[3]
-SWING = ("javax/swing/", "javax/accessibility/", "gnu/javax/swing/", "de/jamiga/swing/")
-swing = os.path.basename(dest) == "swing.zip"
+import os, re, struct, sys, zipfile
+root, dest, order_file, vm = sys.argv[1:5]
+starts = {n: tuple(re.findall('"([^"]*)"', re.search(n + r"Names\[\] = \{(.*?)\};", open(vm).read(), re.S).group(1)))
+          for n in ("swing", "extra")}
+kind = os.path.basename(dest)[:-4]
 names = []
 for d, _, files in os.walk(root):
     for f in files:
         n = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
-        if n.startswith(SWING) == swing:
-            names.append(n)
+        if kind == "extra":
+            assert n.startswith(starts["extra"]), "not in extraNames of src/jnienv.c: " + n
+        elif n.startswith(starts["swing"]) != (kind == "swing"):
+            continue
+        names.append(n)
 names.sort(key=lambda s: s.encode())
 first = []
 if os.path.exists(order_file):
@@ -2608,8 +2805,11 @@ offsets = write(make_index({}, 0))
 offsets = write(make_index(offsets, os.path.getsize(dest)))
 assert offsets == write(make_index(offsets, os.path.getsize(dest)))
 PY
-for z in classes swing; do
+for z in classes swing extra; do
   [ $z = swing ] && [ "${WITH_AWT:-0}" != 1 ] && continue
-  python3 "$WORK/mkzip.py" "$OUT" "$ROOT/$z.zip" "$ROOT/ci/class-order.txt"
+  [ $z = extra ] && FROM=$OUT2 || FROM=$OUT
+  python3 "$WORK/mkzip.py" "$FROM" "$ROOT/$z.zip" "$ROOT/ci/class-order.txt" "$ROOT/src/jnienv.c"
   echo "$z.zip: $(du -h "$ROOT/$z.zip" | cut -f1)"
 done
+# classpath-build has everything
+cp -r "$OUT2/." "$OUT/"

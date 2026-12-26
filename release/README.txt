@@ -97,8 +97,8 @@ does not change your system. To remove it, delete the drawer. (It has no
 icon. To see it on the Workbench, choose to show all files in the Window
 menu.)
 
-"java", "classes.zip", "swing.zip" and "Libs" must stay together in one
-drawer.
+"java", "classes.zip", "swing.zip", "extra.zip" and "Libs" must stay together
+in one drawer.
 
 
 First start
@@ -146,6 +146,7 @@ Example programs (in German)
   Mandelbrot    click to zoom in, any key zooms out
   Schlange      snake: cursor keys or W A S D, space = new game
   Rechner       calculator in the Shell, an empty line ends it
+  Umwandeln     turns XML into something else with a stylesheet (XSLT)
 
 Close the window to end a program with a window.
 
@@ -183,7 +184,8 @@ A PC or Mac with JDK 8 is faster:
   javac -source 1.4 -target 1.4 -bootclasspath classes.zip Hello.java
 
 Programs with windows need  -bootclasspath classes.zip:swing.zip  (on
-Windows a semicolon instead of the colon).
+Windows a semicolon instead of the colon). Add extra.zip for XML,
+java.util.prefs, java.beans and java.sql.
 
 Copy Hello.class to the Amiga and start it in the Shell:
 
@@ -214,6 +216,7 @@ Known limits
   - Java 1.4, only a part of the class library
   - Network (sockets, http) needs a TCP/IP stack with bsdsocket.library;
     no https
+  - XML: no validation, no schemas
   - floating point is slow
   - AWT: animated GIFs show only their first picture
   - AWT uses the colours of the Workbench screen; pictures are dithered
@@ -225,8 +228,11 @@ Source code and license
 -----------------------
 JAmiga: Peter Werno <pwerno@gmx.de>, GNU LGPL 2.1 or later
   https://github.com/Peterwerno/JAmiga
-classes.zip contains parts of GNU Classpath 0.12 and swing.zip those of
-GNU Classpath 0.92 and 0.98 (GNU GPL with a linking exception), adapted for
-JAmiga by ci/classpath.sh, swing.py and html.py in the source code. The
+classes.zip contains parts of GNU Classpath 0.12, swing.zip those of GNU
+Classpath 0.92 and 0.98, extra.zip those of 0.92 (GNU GPL with a linking
+exception), adapted for JAmiga by ci/classpath.sh, swing.py, html.py and
+extra.py in the source code.
+The interfaces org.xml.sax are in the public domain, org.w3c.dom comes from
+the W3C (W3C Software Notice, see Licenses/W3C-SAX). The
 license texts are in the drawer Licenses, the sources of all parts are
 with the release on GitHub.

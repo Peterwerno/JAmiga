@@ -43,11 +43,11 @@ import de.jamiga.io.Resources;
 /**
  * Usage: Main &lt;library&gt; &lt;arguments of ECJ&gt;
  *
- * The library is the drawer with classes.zip and swing.zip, "" for the
- * current one, or "-" if the arguments have a -bootclasspath of their own.
+ * The library is the drawer with classes.zip, swing.zip and extra.zip, ""
+ * for the current one, or "-" if the arguments have a -bootclasspath of their own.
  * The VM has opened classes.zip already and finds an entry at once, so its
  * classes are taken from there. ECJ would read the whole directories of
- * both files first, which takes about 20 seconds on an A1200.
+ * all files first, which takes about 20 seconds on an A1200.
  */
 public final class Main extends org.eclipse.jdt.internal.compiler.batch.Main
 {
@@ -163,7 +163,7 @@ public final class Main extends org.eclipse.jdt.internal.compiler.batch.Main
     }
   }
 
-  /** The class library of the running VM: classes.zip with swing.zip */
+  /** The class library of the running VM: classes.zip with swing.zip and extra.zip */
   private static final class Library extends ClasspathJar
   {
     /** The entry of classes.zip with the names of all packages */

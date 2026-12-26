@@ -212,6 +212,9 @@ public class FieldTest {
             System.out.println("long as int: " + name(e));
         }
 
+        // an interface has no superclass, and not the methods of Object
+        System.out.println("interface: " + Runnable.class.getSuperclass() + ", methods: " + Runnable.class.getMethods().length);
+
         // many objects: the garbage collection must not hurt
         f = cl.getField("i");
         int sum = 0;

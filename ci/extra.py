@@ -1,0 +1,534 @@
+#!/usr/bin/env python3
+"""Collects the sources for extra.zip: packages of Java 1.4 that only few
+programs need (XML, java.util.prefs, java.beans, java.sql, ...).
+
+They come from GNU Classpath 0.92, corrected here where they need something
+that JAmiga does not have or where they were wrong; JAmiga's own parts are in
+classpath/de/jamiga/xml, xpath, xslt and prefs. The core stays as it is: a class that
+is in classes.zip or swing.zip already is not taken.
+
+- The SAX parser is AElfred 2 (gnu.xml.aelfred2). The other one of 0.92,
+  gnu.xml.stream, needs several times as much work for each character, and
+  javax.xml.stream is not part of Java 1.4.
+- DOM trees are those of gnu.xml.dom, made by de.jamiga.xml.DocBuilderFactory;
+  "load and save" and XPath of DOM Level 3 are left out.
+- XPath and XSLT are JAmiga's own (de.jamiga.xpath, de.jamiga.xslt): those of
+  0.92 give wrong results for many stylesheets.
+
+Usage: ci/extra.py <classpath-0.12 dir> <classpath-0.92 dir> <built classes> <dir for the sources>
+Called by ci/classpath.sh. Prints the files to compile; javac finds the rest.
+"""
+import os
+import re
+import shutil
+import sys
+
+OLD, NEW, HAVE, SRC = sys.argv[1:5]
+AWT = os.path.exists(os.path.join(HAVE, 'java/awt/Component.class'))
+roots = []
+
+
+def take(name, base='', src=NEW, root=False):
+    """Copies a file or a directory (without those below it)"""
+    a = os.path.join(src, base, name)
+    if os.path.isdir(a):
+        for f in sorted(os.listdir(a)):
+            if f.endswith('.java'):
+                take(name + '/' + f, base, src, root)
+        return
+    if os.path.exists(os.path.join(HAVE, name[:-5] + '.class')):
+        return
+    b = os.path.join(SRC, name)
+    os.makedirs(os.path.dirname(b), exist_ok=True)
+    s = open(a, encoding='utf-8', errors='replace').read()
+    s = s.replace('StringBuilder', 'StringBuffer')
+    s = s.replace('import gnu.classpath.SystemProperties;\n', '')
+    s = s.replace('SystemProperties.getProperty', 'System.getProperty')
+    open(b, 'w', encoding='latin-1', errors='replace', newline='').write(s)
+    if root:
+        roots.append(b)
+
+
+def drop(*names):
+    for n in names:
+        n = os.path.join(SRC, n)
+        os.remove(n)
+        if n in roots:
+            roots.remove(n)
+
+
+def read(name):
+    return open(os.path.join(SRC, name), encoding='latin-1', newline='').read()
+
+
+def write(name, s):
+    open(os.path.join(SRC, name), 'w', encoding='latin-1', newline='').write(s)
+
+
+def patch(name, reps):
+    """Replaces texts that must occur exactly once (or n times: third item)"""
+    s = read(name)
+    for r in reps:
+        n = r[2] if len(r) > 2 else 1
+        assert s.count(r[0]) == n, (name, s.count(r[0]), r[0])
+        s = s.replace(r[0], r[1])
+    write(name, s)
+
+
+def cut(name, start, end, new=''):
+    """Replaces everything from start up to (not including) end, None: the last brace"""
+    s = read(name)
+    assert s.count(start) == 1, (name, start)
+    a = s.index(start)
+    b = s.rindex('}') if end is None else s.index(end, a)
+    write(name, s[:a] + new + s[b:])
+
+
+# ----- XML -----
+
+for d in ('org/xml/sax', 'org/xml/sax/ext', 'org/xml/sax/helpers'):
+    take(d, 'external/sax', root=True)
+for d in ('org/w3c/dom', 'org/w3c/dom/events', 'org/w3c/dom/traversal', 'org/w3c/dom/ranges'):
+    take(d, 'external/w3c_dom', root=True)
+for d in ('views', 'stylesheets'):
+    take('org/w3c/dom/' + d, 'external/w3c_dom')
+for d in ('parsers', 'transform', 'transform/dom', 'transform/sax', 'transform/stream', 'xpath', 'namespace'):
+    take('javax/xml/' + d, root=True)
+take('javax/xml/XMLConstants.java', root=True)
+for d in ('dom', 'aelfred2'):
+    take('gnu/xml/' + d)
+for f in ('EventFilter', 'EventConsumer', 'NSFilter', 'ValidationConsumer', 'WellFormednessFilter'):
+    take('gnu/xml/pipeline/%s.java' % f)
+take('gnu/xml/util/Resolver.java')
+# "Load and save"; what de.jamiga.xml and classpath/gnu/xml do instead
+drop('gnu/xml/dom/DomDocumentBuilder.java', 'gnu/xml/dom/DomDocumentBuilderFactory.java',
+     'gnu/xml/dom/Consumer.java', 'gnu/xml/dom/JAXPFactory.java',
+     'gnu/xml/dom/DomXPathExpression.java', 'gnu/xml/dom/DomXPathNSResolver.java',
+     'gnu/xml/dom/DomXPathResult.java', 'gnu/xml/dom/DomNSResolverContext.java')
+
+# Loaded by name
+for f in ('gnu/xml/aelfred2/JAXPFactory.java', 'gnu/xml/dom/ImplementationList.java'):
+    roots.append(os.path.join(SRC, f))
+OWN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'classpath')
+for f in ('de/jamiga/xpath/XPathFactoryImpl.java', 'de/jamiga/xslt/TransformerFactoryImpl.java'):
+    roots.append(os.path.join(OWN, f))
+
+# No javax.xml.validation (JAXP 1.3)
+for f in ('DocumentBuilderFactory', 'SAXParserFactory', 'DocumentBuilder', 'SAXParser'):
+    name = 'javax/xml/parsers/%s.java' % f
+    s = read(name)
+    s = s.replace('import javax.xml.validation.Schema;\n', '').replace('  private Schema schema;\n', '')
+    s = re.sub(r'  /\*\*(?:(?!\*/).)*?\*/\n  public (?:Schema getSchema\(\)|void setSchema\(Schema schema\))\n  \{.*?\n  \}\n', '', s, flags=re.S)
+    assert 'Schema' not in s, name
+    write(name, s)
+patch('javax/xml/parsers/SAXParserFactory.java', [('gnu.xml.stream.SAXParserFactory()', 'gnu.xml.aelfred2.JAXPFactory()')])
+patch('javax/xml/parsers/DocumentBuilderFactory.java', [('gnu.xml.dom.DomDocumentBuilderFactory()', 'de.jamiga.xml.DocBuilderFactory()')])
+
+patch('javax/xml/xpath/XPathFactory.java', [('"gnu.xml.xpath.XPathFactoryImpl"', '"de.jamiga.xpath.XPathFactoryImpl"')])
+
+patch('javax/xml/transform/TransformerFactory.java', [('"gnu.xml.transform.TransformerFactoryImpl"', '"de.jamiga.xslt.TransformerFactoryImpl"')])
+
+# The driver without a property
+patch('org/xml/sax/helpers/XMLReaderFactory.java', [
+    ('	    // EXAMPLE:\n', '	    className = "gnu.xml.aelfred2.XmlReader";\n\n	    // EXAMPLE:\n'),
+])
+# (by reflection, for Java 1.1)
+cut('org/xml/sax/helpers/NewInstance.java', '        Method m = null;\n', '    }\n}\n',
+    '        return Thread.currentThread().getContextClassLoader();\n')
+
+s = read('gnu/xml/dom/DomImpl.java')
+s = re.sub(r'import (org\.w3c\.dom\.ls|gnu\.xml\.dom\.(ls|html2))\.\w+;\n', '', s)
+s = s.replace('DOMImplementation, DOMImplementationLS', 'DOMImplementation')
+write('gnu/xml/dom/DomImpl.java', s)
+cut('gnu/xml/dom/DomImpl.java', '  // -- DOMImplementationLS --', None)
+cut('gnu/xml/dom/DomImpl.java', '    else if ("xpath".equals(name))', '    // views')
+cut('gnu/xml/dom/DomImpl.java', '    else if ("ls".equals(name)', '    else if ("events".equals(name)')
+cut('gnu/xml/dom/DomImpl.java', '        if ("html".equalsIgnoreCase(feature) ||', '        return this;')
+
+# Programs use protocols of their own (log4j: "dummy:") with an EntityResolver
+patch('gnu/xml/aelfred2/SAXDriver.java', [('''        // Let unknown URI schemes pass through unless we need
+        // the JVM to map them to i/o streams for us...
+''', '''        // Let unknown URI schemes pass through
+        try
+          {
+            java.net.URI uri = new java.net.URI(systemId);
+            if (!uri.isAbsolute() && baseURI != null)
+              uri = new java.net.URI(baseURI).resolve(uri);
+            if (uri.isAbsolute())
+              return uri.toString();
+          }
+        catch (java.net.URISyntaxException x)
+          {
+          }
+''')])
+patch('gnu/xml/aelfred2/XmlParser.java', [
+    # URLConnection prepares dates for the header first: 6 s on an A1200
+    ('''        externalEntity = url.openConnection();
+        externalEntity.connect();
+        is = externalEntity.getInputStream();
+''', '''        if (url.getProtocol().equals("file") && url.getHost().length() == 0)
+          is = new java.io.FileInputStream(gnu.java.net.protocol.file.Connection.file(url));
+        else
+          {
+            externalEntity = url.openConnection();
+            externalEntity.connect();
+            is = externalEntity.getInputStream();
+          }
+'''),
+    ('import gnu.java.security.action.GetPropertyAction;\n', ''),
+    ('    GetPropertyAction a = new GetPropertyAction(key);\n', ''),
+    ('AccessController.doPrivileged(a)', 'System.getProperty(key)'),
+    # "#FIXED %value;"
+    ('            requireWhitespace();\n            value = readLiteral(flags);\n          }\n        else if (tryRead("REQUIRED"))',
+     '            expandPE = saved;\n            requireWhitespace();\n            expandPE = false;\n            value = readLiteral(flags);\n          }\n        else if (tryRead("REQUIRED"))'),
+    # Unknown entities are no error if there is an external DTD, even an empty
+    # one that an EntityResolver gave
+    ('  private boolean skippedPE;\n', '  private boolean skippedPE;\n  private boolean externalDTD;\n'),
+    ('    skippedPE = false;\n', '    skippedPE = false;\n    externalDTD = false;\n'),
+    ('    if (ids.systemId != null || subset != null)\n      {\n', '    if (ids.systemId != null || subset != null)\n      {\n        externalDTD = true;\n'),
+    ('        if (skippedPE && !docIsStandalone)\n', '        if ((skippedPE || externalDTD) && !docIsStandalone)\n'),
+])
+
+# Attributes have a local name also without namespaces, as with Xerces
+patch('gnu/xml/aelfred2/SAXDriver.java', [
+    ('      this.nameSpace = "";\n', '      this.nameSpace = "";\n      this.localName = name;\n'),
+])
+
+# Events for each change of a tree cost more than the change: they are made
+# once a program has asked for them. And no NullPointerException for the
+# changes of an element that is not in a tree.
+D = 'gnu/xml/dom/DomNode.java'
+patch(D, [
+    ('  static final boolean reportMutations = true;', '  static boolean reportMutations;'),
+    # For the order of nodes in de.jamiga.xpath
+    ('  int index; //', '  public int index; //'),
+    ('  int depth; //', '  public int depth; //'),
+    ('        if (current.depth >= ANCESTORS_INIT)', '        if (current != null && current.depth >= ANCESTORS_INIT)'),
+    ('        if (current.depth > 0)\n', '        if (current != null && current.depth > 0)\n'),
+    # A HashSet for each node only if it is needed
+    ('    this.listeners = new HashSet();\n', ''),
+    ('        node.listeners = new HashSet();\n', '        node.listeners = null;\n'),
+    ('    listeners.add(record);\n', '''    reportMutations = true;
+    if (listeners == null)
+      listeners = new HashSet();
+    listeners.add(record);
+'''),
+    ('    listeners.remove(new ', '    if (listeners == null)\n      return;\n    listeners.remove(new '),
+    # getElementsByTagName(): see classpath/gnu/xml/dom/TagList.java
+    ('    return new ShadowList(null, tag);\n', '    return new TagList(this, null, tag);\n'),
+    ('    return new ShadowList(namespace, local);\n', '    return new TagList(this, namespace == null ? "" : namespace, local);\n'),
+    ('            child.index = length++;\n', '            child.index = length++;\n            changed(child);\n'),
+    # (the length was not counted)
+    ('            int i = ref.index;\n            child.setDepth', '            length++;\n            changed(child);\n            int i = ref.index;\n            child.setDepth'),
+])
+cut(D, '  //\n  // This shadow class is GC-able', '  //\n  // EventTarget support', '''  /** Tells the lists of elements (TagList) that they have to search again */
+  private void changed(DomNode child)
+  {
+    if (child.nodeType != ELEMENT_NODE && child.nodeType != ENTITY_REFERENCE_NODE)
+      return;
+    DomDocument document = nodeType == DOCUMENT_NODE ? (DomDocument) this : owner;
+    if (document != null)
+      document.changes++;
+  }
+
+''')
+# With a fragment, the links between the nodes were wrong
+cut(D, '        DomEvent.DomMutationEvent event = getMutationEvent();\n        boolean doFree = (event != null);\n            \n        if (child', '        return ref;\n      }\n    catch (ClassCastException e)\n      {\n        throw new DomDOMException(DOMException.WRONG_DOCUMENT_ERR,\n                                  null, newChild, 0);', '''        if (child == ref)
+          return ref;
+        if (child.nodeType == DOCUMENT_FRAGMENT_NODE)
+          for (DomNode ctx = child.first; ctx != null; ctx = ctx.next)
+            checkMisc(ctx);
+        else
+          checkMisc(child);
+        if (ref == null || ref.parent != this)
+          throw new DomDOMException(DOMException.NOT_FOUND_ERR, null, ref, 0);
+        DomNode behind = ref.next == child ? child.next : ref.next;
+        removeChild(ref);
+        insertBefore(child, behind);
+''')
+# The search for the child is not needed: it is known to be one
+cut(D, '        for (DomNode child = first; child != null; child = child.next)\n          {\n            if (child == ref)', "    catch (ClassCastException e)\n      {\n        throw new DomDOMException(DOMException.WRONG_DOCUMENT_ERR,\n                                  null, refChild, 0);", '''        if (reportMutations)
+          removalEvent(null, ref);
+        length--;
+        changed(ref);
+        if (ref.previous != null)
+          ref.previous.next = ref.next;
+        if (ref.next != null)
+          ref.next.previous = ref.previous;
+        if (first == ref)
+          first = ref.next;
+        if (last == ref)
+          last = ref.previous;
+        for (DomNode ctx = ref.next; ctx != null; ctx = ctx.next)
+          ctx.index--;
+        ref.parent = null;
+        ref.setDepth(0);
+        ref.index = 0;
+        ref.previous = null;
+        ref.next = null;
+        return ref;
+      }
+''')
+# Loops over getChildNodes() counted from the first child each time
+cut(D, '    DomNode child = first;\n    int count = 0;\n    while (child != null && count < index)', '  }\n\n  /**\n   * <b>DOM L1 (NodeList)</b>\n   * Returns the number', '''    if (index < 0 || index >= length)
+      return null;
+    DomDocument document = nodeType == DOCUMENT_NODE ? (DomDocument) this : owner;
+    DomNode child = document == null ? null : document.lastItem;
+    if (child == null || child.parent != this || child.index > 2 * index)
+      child = first;
+    while (child != null && child.index < index)
+      child = child.next;
+    while (child != null && child.index > index)
+      child = child.previous;
+    if (document != null)
+      document.lastItem = child;
+    return child;
+''')
+patch('gnu/xml/dom/DomDocument.java', [
+    ('  boolean building; //', '''  /** Counts the elements that came and went, for TagList */
+  int changes;
+  /** The child found by item() last */
+  DomNode lastItem;
+  boolean building; //'''),
+])
+patch('gnu/xml/dom/DomNsNode.java', [
+    ('  private String prefix;', '  String prefix;'),
+    ('    this.prefix = prefix.intern();\n', '    this.prefix = prefix.intern();\n    name = (prefix + ":" + localName).intern();\n'),
+])
+patch('gnu/xml/dom/DomImpl.java', [('DomNode.reportMutations\n             && ', '')])
+# Names made without namespaces have no prefix, local name and URI. The
+# parser gives default values itself, and #IMPLIED ones have none.
+D = 'gnu/xml/dom/DomDocument.java'
+cut(D, '    if (name.startsWith("xml:"))\n      {\n        element = createElementNS(null, name);', '    defaultAttributes(element, name);\n    return element;\n  }\n\n  /**\n   * <b>DOM L2</b>', '''    DomElement domElement = new DomElement(this, null, name);
+    domElement.localName = null;
+    domElement.prefix = null;
+    element = domElement;
+''')
+cut(D, '    if (name.startsWith("xml:"))\n      {\n        return createAttributeNS(XMLConstants.XML_NS_URI, name);', '  }\n\n  /**\n   * <b>DOM L2</b>\n   * Returns a newly created attribute', '''    DomAttr ret = new DomAttr(this, null, name);
+    ret.localName = null;
+    ret.prefix = null;
+    return ret;
+''')
+patch('gnu/xml/dom/DomExtern.java', [('  public final String getLocalName()\n  {\n    return name;', '  public final String getLocalName()\n  {\n    return null;')])
+patch(D, [
+    # Halves of characters beyond 0xffff
+    ('            (c >= 0xe000 && c <= 0xfffd) ||\n', '            (c >= 0xd800 && c <= 0xfffd) ||\n'),
+    ('            String value = attr.value;\n', '            String value = attr.value;\n            if (value == null || building)\n              continue;\n'),
+])
+
+s = read(D)
+s = re.sub(r'import org\.w3c\.dom\.xpath\.\w+;\n', '', s).replace('DocumentTraversal, XPathEvaluator', 'DocumentTraversal')
+write(D, s)
+cut(D, '  // -- XPathEvaluator --', None)
+# importNode(): nodes with a local name keep it, and default attributes stay
+patch(D, [
+    ('        if (attr_nsuri != null)\n', '        if (src.getLocalName() != null)\n'),
+    ('        if (elem_nsuri != null)\n', '        if (src.getLocalName() != null)\n'),
+    ('            Attr a = (Attr) srcAttrs.item(i);\n            Attr dflt;\n',
+     '            Attr a = (Attr) srcAttrs.item(i);\n            Attr dflt;\n            if (!a.getSpecified())\n              continue;\n'),
+])
+# (all attributes had the index 0)
+patch('gnu/xml/dom/DomNamedNodeMap.java', [('reparent(node, nodeName, 0);', 'reparent(node, nodeName, length - 1);')])
+
+# EventFilter knew the filters by reflection; XInclude is left out
+patch('gnu/xml/pipeline/EventFilter.java', [
+    ('	    ((XIncludeFilter)consumer).setSavingPrefixes (prefixes);\n', '	    ;\n'),
+    ('	xincClass = loadClass (loader, "gnu.xml.pipeline.XIncludeFilter");\n', ''),
+])
+
+# ----- java.util.prefs -----
+
+take('java/util/prefs', root=True)
+take('gnu/java/util/prefs/EventDispatcher.java')
+# childRemoved() is for the listeners of the parent, not of the removed node
+patch('java/util/prefs/AbstractPreferences.java', [('''        if (nodeListeners != null)
+          fire(new NodeChangeEvent(parent, this), false);
+''', '''        if (parent.nodeListeners != null)
+          parent.fire(new NodeChangeEvent(parent, this), false);
+''')])
+cut('java/util/prefs/Preferences.java', '            // Still no factory? Try to see if we have one defined', '        }\n	\n        return factory;',
+    '''            // The own one keeps each tree in a file
+            if (factory == null)
+              factory = new de.jamiga.prefs.FileFactory();
+''')
+patch('java/util/prefs/Preferences.java', [
+    ('''        PreferencesFactory factory = getFactory();
+        NodeReader reader = new NodeReader(is, factory);
+        reader.importPreferences();
+''', '''        getFactory();
+        de.jamiga.prefs.PreferencesXML.read(is);
+'''),
+    ('import gnu.java.util.prefs.NodeReader;\n', ''),
+    ('import gnu.classpath.ServiceFactory;\n', ''),
+])
+patch('java/util/prefs/AbstractPreferences.java', [
+    ('import gnu.java.util.prefs.NodeWriter;\n', ''),
+    ('''        NodeWriter nodeWriter = new NodeWriter(this, os);
+        nodeWriter.writePrefs();
+''', '        de.jamiga.prefs.PreferencesXML.write(this, os, false);\n'),
+    ('''        NodeWriter nodeWriter = new NodeWriter(this, os);
+        nodeWriter.writePrefsTree();
+''', '        de.jamiga.prefs.PreferencesXML.write(this, os, true);\n'),
+    ('(AbstractPreferences[]) childCache.values().toArray()',
+     '(AbstractPreferences[]) childCache.values().toArray(new AbstractPreferences[childCache.size()])'),
+])
+
+# ----- small gaps -----
+
+# Handlers of java.util.logging, for the Logger of 0.12: without them nothing
+# was ever printed
+take('java/util/logging', src=OLD, root=True)
+patch('java/util/logging/SimpleFormatter.java', [
+    # The class is not known here, and exceptions were left out
+    ("""    buf.append(record.getSourceClassName());
+    buf.append(' ');
+    buf.append(record.getSourceMethodName());
+""", """    if (record.getSourceClassName() == null)
+      buf.append(record.getLoggerName());
+    else
+      {
+        buf.append(record.getSourceClassName());
+        if (record.getSourceMethodName() != null)
+          buf.append(' ').append(record.getSourceMethodName());
+      }
+"""),
+    ("""    return buf.toString();
+""", """    if (record.getThrown() != null)
+      {
+        java.io.StringWriter w = new java.io.StringWriter();
+        record.getThrown().printStackTrace(new java.io.PrintWriter(w, true));
+        buf.append(w.toString());
+      }
+    return buf.toString();
+"""),
+])
+take('java/text/Collator.java', root=True)
+for f in ('CollationKey', 'RuleBasedCollator', 'CollationElementIterator'):
+    take('java/text/%s.java' % f, root=True)
+# GNU's rules put all of A-Z before a letter with an accent and say that a and
+# \u00e4 are different letters: see classpath/java/text/DictionaryCollator.java
+cut('java/text/Collator.java', '    ResourceBundle res;', '  /**\n   * This method returns the current strength', '''    if (loc == null)
+      throw new NullPointerException();
+    return new DictionaryCollator();
+  }
+
+''')
+patch('java/text/RuleBasedCollator.java', [
+    ('import gnu.classpath.NotImplementedException;\n', ''),
+    ('    throws NotImplementedException  // Because', '    // Because')])
+patch('java/text/CollationKey.java', [('return key[i] - ck.key[i];', 'return (key[i] & 255) - (ck.key[i] & 255);')])
+patch('java/text/Collator.java', [
+    ('import gnu.java.locale.LocaleHelper;\n', ''),
+    ('LocaleHelper.getCollatorLocales()', 'new Locale[] { Locale.US }'),
+])
+take('java/nio/charset', root=True)
+take('java/nio/charset/spi', root=True)
+take('gnu/java/nio/charset', root=True)
+# Only our own provider: no iconv, no search for others in the class path
+patch('java/nio/charset/Charset.java', [
+    ('import gnu.classpath.ServiceFactory;\n', ''),
+    ('import gnu.java.nio.charset.iconv.IconvProvider;\n', ''),
+    ('import java.util.LinkedHashSet;\n', ''),
+])
+cut('java/nio/charset/Charset.java', '    String useIconv', '    return Provider.provider();')
+cut('java/nio/charset/Charset.java', '    if (providers == null)', '    return providers;', '    if (providers == null)\n      providers = new CharsetProvider[0];\n')
+# A character set outside Unicode costs one class, not all fifty
+P = 'gnu/java/nio/charset/Provider.java'
+s = read(P)
+a = s.index('    // UTF-16LE (marked)\n')
+b = s.index('  }\n', a)
+more = s[a:b]
+s = s[:a] + s[b:]
+write(P, s)
+patch(P, [
+    ('    if (cs == null)\n     {\n', '''    if (cs == null)
+      cs = single(charsetName);
+    if (cs == null)
+     {
+'''),
+    ('    addCharset (new ISO_8859_3 ());', more + '    addCharset (new ISO_8859_3 ());'),
+])
+cut(P, '  public Iterator charsets ()', '  public Iterator charsets ()', '''  /** Loads one of the others by the usual forms of its name */
+  private synchronized Charset single (String name)
+  {
+    StringBuffer b = new StringBuffer();
+    String s = name.toLowerCase();
+    for (int i = 0; i < s.length(); i++)
+      if (s.charAt(i) >= '0' && s.charAt(i) <= '9' || s.charAt(i) >= 'a' && s.charAt(i) <= 'z')
+        b.append(s.charAt(i));
+    s = b.toString();
+    if (s.startsWith("windows125"))
+      s = "Windows" + s.substring(7);
+    else if (s.startsWith("cp125"))
+      s = "Windows" + s.substring(2);
+    else if (s.startsWith("iso8859") && s.length() > 7)
+      s = "ISO_8859_" + s.substring(7);
+    else if (s.startsWith("ibm"))
+      s = "Cp" + s.substring(3);
+    else if (s.startsWith("cp"))
+      s = "Cp" + s.substring(2);
+    else if (s.equals("koi8r"))
+      s = "KOI_8";
+    else
+      return null;
+    try
+      {
+        Charset cs = (Charset) Class.forName("gnu.java.nio.charset." + s).newInstance();
+        addCharset (cs);
+        return cs;
+      }
+    catch (Exception e)
+      {
+        return null;
+      }
+  }
+
+''')
+# canEncode() never tried it
+patch('java/nio/charset/CharsetEncoder.java', [('''          onUnmappableCharacter (CodingErrorAction.REPORT);
+''', '''          onUnmappableCharacter (CodingErrorAction.REPORT);
+        encode (cb);
+'''), ('''    finally
+      {
+''', '''    finally
+      {
+        reset ();
+'''),
+])
+drop('gnu/java/nio/charset/EncodingHelper.java')
+patch('java/nio/charset/spi/CharsetProvider.java', [('\n        || this instanceof gnu.java.nio.charset.iconv.IconvProvider', '')])
+# The interfaces for databases (drivers come with the programs)
+take('java/sql', root=True)
+patch('java/sql/DriverManager.java', [('"No driver found for " + url)', '"No suitable driver found for " + url, "08001")')])
+take('javax/sql', root=True)
+if os.path.exists(os.path.join(SRC, 'javax/sql/XAConnection.java')):
+    drop('javax/sql/XAConnection.java', 'javax/sql/XADataSource.java')
+
+if AWT:
+    for d in ('java/beans', 'java/beans/beancontext', 'gnu/java/beans', 'gnu/java/beans/editors', 'gnu/java/beans/decoder',
+              'gnu/java/beans/encoder', 'gnu/java/beans/encoder/elements'):
+        take(d, root=True)
+    drop('gnu/java/beans/encoder/StAXWriter.java')
+    for f in ('ArrayHelper', 'ClassHelper'):
+        take('gnu/java/lang/%s.java' % f)
+    take('gnu/java/io/ClassLoaderObjectInputStream.java')
+    for d in ('gnu/java/beans/encoder', 'gnu/java/beans/encoder/elements'):
+        for f in os.listdir(os.path.join(SRC, d)):
+            name = d + '/' + f
+            if f.endswith('.java'):
+                write(name, re.sub(r'\b(Byte|Short|Integer|Long|Float|Double)\.valueOf\(', r'new \1(', read(name)))
+    patch('gnu/java/beans/encoder/ScanEngine.java', [('new StAXWriter(', 'new PlainWriter(')])
+    # Properties are bound if there are events for their changes
+    patch('gnu/java/beans/BeanInfoEmbryo.java', [
+        ('			i++;\n		}\n\n		EventSetDescriptor[]',
+         '			if (events.containsKey("propertyChange"))\n				Aproperties[i].setBound(true);\n'
+         '			i++;\n		}\n\n		EventSetDescriptor[]'),
+    ])
+    # No such constructor in 1.4
+    name = 'java/beans/beancontext/BeanContextSupport.java'
+    s, n = re.subn(r'throw new IllegalStateException\(("[^;]*?), (\w+)\);',
+                   r'throw (IllegalStateException) new IllegalStateException(\1).initCause(\2);', read(name))
+    assert n == 2
+    write(name, s)
+
+print('\n'.join(roots))

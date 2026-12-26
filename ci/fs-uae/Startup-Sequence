@@ -37,6 +37,9 @@ BreakRun >>DH0:out/break.txt socket DH0:out/ready DH0:out/break-socket.txt 1 jav
 BreakRun >>DH0:out/break.txt acceptthread DH0:out/ready DH0:out/break-acceptthread.txt 1 java -cp DH0:test/ BreakTest acceptthread DH0:out/ready
 BreakRun >>DH0:out/break.txt acceptexit DH0:out/ready DH0:out/break-acceptexit.txt 0 java -cp DH0:test/ BreakTest acceptexit DH0:out/ready
 java >DH0:out/net.txt -cp DH0:test/ NetTest
+java >DH0:out/extra.txt -cp DH0:test/ ExtraTest
+java >DH0:out/prefs.txt -cp DH0:test/ PrefsTest
+java >>DH0:out/prefs.txt -cp DH0:test/ PrefsTest events
 java >DH0:out/image.txt -cp DH0:test/ ImageTest DH0:bilder/
 java >DH0:out/keys.txt -cp DH0:test/ KeyTest
 java >DH0:out/html.txt -cp DH0:test/ HtmlTest DH0:bilder/Haus.gif

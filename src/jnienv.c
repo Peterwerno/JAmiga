@@ -310,17 +310,43 @@ void InitializeNativeInterface(JavaVM *vm, struct JNINativeInterface *env) {
 #define CLASSES_ZIP	"classes.zip"
 #define SWING_ZIP	"swing.zip"
 
+#define EXTRA_ZIP	"extra.zip"
+
 /*
- * Swing's classes are in swing.zip, next to classes.zip. Only a program
- * that uses Swing opens it: its index takes time to read and memory.
- * Tells if a name (of a class or a resource) cannot be in a ZIP because of
- * that.
+ * Swing's classes are in swing.zip, next to classes.zip, and packages that
+ * only few programs use (XML, preferences, ...) in extra.zip. Only a
+ * program that needs them opens these files: the index takes time to read,
+ * and memory. How the names in them begin; ci/classpath.sh reads this
+ * list, too, and checks that it is complete.
+ */
+static const char *const swingNames[] = {
+	"javax/swing/", "javax/accessibility/", "gnu/javax/swing/", "de/jamiga/swing/", NULL
+};
+static const char *const extraNames[] = {
+	"java/beans/", "java/nio/charset/", "java/sql/", "java/text/Coll", "java/text/DictionaryC", "java/text/RuleB",
+	"java/util/logging/", "java/util/prefs/", "javax/sql/", "javax/xml/", "org/w3c/", "org/xml/",
+	"gnu/java/beans/", "gnu/java/io/ClassLoaderO", "gnu/java/lang/ArrayH", "gnu/java/lang/ClassH",
+	"gnu/java/nio/charset/", "gnu/java/util/prefs/", "gnu/xml/",
+	"de/jamiga/prefs/", "de/jamiga/xml/", "de/jamiga/xpath/", "de/jamiga/xslt/", NULL
+};
+
+/* Tells if a path ends with the name of one of our files */
+static int IsZip(const char *path, const char *name) {
+	int len = strlen(path) - strlen(name);
+	return len >= 0 && !strcmp(path + len, name) && (!len || path[len-1] == '/' || path[len-1] == ':');
+}
+
+/*
+ * Tells if a name (of a class or a resource) cannot be in a ZIP, so that
+ * it need not be opened.
  */
 static int NotInZip(const char *zipName, const char *name) {
-	int len = strlen(zipName);
-	if(len < 9 || strcmp(zipName + len - 9, SWING_ZIP)) return 0;
-	return strncmp(name, "javax/swing/", 12) && strncmp(name, "javax/accessibility/", 20) &&
-	       strncmp(name, "gnu/javax/swing/", 16) && strncmp(name, "de/jamiga/swing/", 16);
+	const char *const *names = IsZip(zipName, SWING_ZIP) ? swingNames : IsZip(zipName, EXTRA_ZIP) ? extraNames : NULL;
+	if(!names) return 0;
+	for(; *names; names++) {
+		if(**names == *name && !strncmp(name, *names, strlen(*names))) return 0;
+	}
+	return 1;
 }
 
 /**
@@ -346,23 +372,28 @@ void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs) {
 		const char *sys = strstr(vmArgs->classpath, "classes.zip") ? ""
 			: FileExists("PROGDIR:classes.zip") ? "PROGDIR:classes.zip," : "classes.zip,";
 		char *entry, *zip;
-		// Room for one more classes.zip entry, which becomes swing.zip
-		h = RequestHeapMem(*vm, 2 * (strlen(sys) + strlen(vmArgs->classpath)) + 2, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+		// Room for two more classes.zip entries, which become swing.zip and extra.zip
+		h = RequestHeapMem(*vm, 3 * (strlen(sys) + strlen(vmArgs->classpath)) + 3, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
 		if(!h) return;
 		fullPath = GetHeapAddress(*vm, h);
 		if(!fullPath) return;
 		strcpy(fullPath, sys);
 		strcat(fullPath, vmArgs->classpath);
-		// Swing is in a file of its own next to classes.zip
+		// swing.zip and extra.zip are next to classes.zip
 		zip = strstr(fullPath, CLASSES_ZIP);
 		if(zip && (zip[11] == ',' || zip[11] == 0)) {
 			int len;
 			for(entry = zip; entry > fullPath && entry[-1] != ','; entry--) ;
 			len = (int)(zip - entry);	// the directory
-			memmove(zip + 11 + 1 + len + 9, zip + 11, strlen(zip + 11) + 1);
-			zip[11] = ',';
-			memcpy(zip + 12, entry, len);
-			memcpy(zip + 12 + len, SWING_ZIP, 9);
+			memmove(zip + 11 + 2 * (1 + len + 9), zip + 11, strlen(zip + 11) + 1);
+			zip += 11;
+			*zip++ = ',';
+			memcpy(zip, entry, len);
+			memcpy(zip + len, SWING_ZIP, 9);
+			zip += len + 9;
+			*zip++ = ',';
+			memcpy(zip, entry, len);
+			memcpy(zip + len, EXTRA_ZIP, 9);
 		}
 	}
 	// Count the number of classpathes first:
@@ -598,7 +629,7 @@ static void MarkAppClass(JNIEnv *env, jclass cls, const char *pathEntry) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo;
 
-	if(!cls || strstr(pathEntry, CLASSES_ZIP) || strstr(pathEntry, SWING_ZIP)) return;
+	if(!cls || strstr(pathEntry, CLASSES_ZIP) || strstr(pathEntry, SWING_ZIP) || IsZip(pathEntry, EXTRA_ZIP)) return;
 	clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls);
 	if(clInfo) clInfo->status |= CLASS_STATUS_APPCLASS;
 }

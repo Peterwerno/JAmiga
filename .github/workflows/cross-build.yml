@@ -77,7 +77,7 @@ jobs:
           ci/fetch-classpath.sh /tmp/classpath-0.12.tar.gz
           # Once with AWT for the test of java.awt.image
           WITH_AWT=1 ci/classpath.sh /tmp/classpath-0.12.tar.gz
-          mkdir awt && mv classes.zip awt/
+          mkdir awt && mv classes.zip extra.zip awt/
           ci/classpath.sh /tmp/classpath-0.12.tar.gz
       - name: Start the VM
         run: |
@@ -248,6 +248,24 @@ jobs:
               -- src/java -Dnettest=a=b -cp jittest/ NetTest address url 2>&1 | grep -v 'mem_alloc\|WARNING' > net.txt
             diff jdk-net.txt net.txt
           done
+      - name: XML, preferences and the other packages in extra.zip (ci/XmlTest.java, ...)
+        run: |
+          # The same output as with the JDK. java.beans needs AWT; threads
+          # (logging, events of the preferences) are tested in FS-UAE.
+          mkdir awt/extratest
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip:awt/extra.zip -d awt/extratest ci/XmlTest.java ci/PrefsTest.java ci/ExtraTest.java
+          run() {
+            java -Djava.util.prefs.userRoot=/tmp -cp awt/extratest $2 $3 2>/dev/null > jdk-extra.txt
+            grep -q '^DONE' jdk-extra.txt
+            (cd awt && timeout 600 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              -- src/java -cp extratest/ $2 $3 2>&1) | grep -v 'mem_alloc\|WARNING' > extra.txt
+            echo "== $1 $2"; diff jdk-extra.txt extra.txt
+          }
+          for cpu in 68000 68020; do
+            run $cpu XmlTest
+            run $cpu PrefsTest
+            run $cpu ExtraTest beans,sql,calendar,collator,charset
+          done
       - name: java.math.BigDecimal (ci/BigDecimalTest.java)
         run: |
           # The same output as with the JDK
@@ -328,6 +346,8 @@ jobs:
           if grep '^ERROR: [nh]' gui-out/break-*.txt; then exit 1; fi
           grep -q '^hook ends' gui-out/break-hookmain.txt
           diff gui-out/net-jdk.txt gui-out/net.txt
+          diff gui-out/extra-jdk.txt gui-out/extra.txt
+          diff gui-out/prefs-jdk.txt gui-out/prefs.txt
           grep -q '^ALL OK' gui-out/image.txt
           grep -q '^ALL OK' gui-out/keys.txt
           grep -q '^ALL OK' gui-out/html.txt
