@@ -39,6 +39,7 @@ BreakRun >>DH0:out/break.txt acceptexit DH0:out/ready DH0:out/break-acceptexit.t
 java >DH0:out/net.txt -cp DH0:test/ NetTest
 java >DH0:out/image.txt -cp DH0:test/ ImageTest DH0:bilder/
 java >DH0:out/keys.txt -cp DH0:test/ KeyTest
+java >DH0:out/html.txt -cp DH0:test/ HtmlTest DH0:bilder/Haus.gif
 java >DH0:out/frame.txt TestFrame
 C:Avail >DH0:out/avail.txt
 C:Status FULL >DH0:out/status.txt
