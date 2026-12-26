@@ -20,8 +20,10 @@ import de.jamiga.intuition.BitMap;
  * ImageObserver learns about it. An ImageProducer is asked for its pixels
  * by the thread that needs the image first.
  *
- * Only the bitplanes for the screen stay in memory. When a program asks for
- * the pixels (getSource()), a file is read again.
+ * Only the bitplanes for the screen stay in memory, and for a while the
+ * pixels of a file, if they take less than 1/8 of the free memory: programs that work with
+ * pictures load them, then ask for the pixels (getSource()) and never draw
+ * the image. After it was drawn, a file is read again for that.
  */
 public class IntuiImage extends Image implements ImageConsumer {
     /** Where the image comes from: one of these, none when offscreen */
@@ -37,6 +39,10 @@ public class IntuiImage extends Image implements ImageConsumer {
 
     /** The picture, null while there is none */
     private BitMap bitMap;
+
+    /** The pixels of a file, until they were asked for or it was drawn */
+    private int[] pixels;
+
     private int width = -1, height = -1;
     private Hashtable properties;
 
@@ -161,6 +167,7 @@ public class IntuiImage extends Image implements ImageConsumer {
             if(offscreen || loading) return;
             old = bitMap;
             bitMap = null;
+            pixels = null;
             state = 0;
             width = height = -1;
         }
@@ -215,6 +222,7 @@ public class IntuiImage extends Image implements ImageConsumer {
 
     /** The picture to draw, null when there is none yet */
     BitMap picture() {
+        pixels = null;
         return bitMap;
     }
 
@@ -323,13 +331,30 @@ public class IntuiImage extends Image implements ImageConsumer {
         }
         setSize(size[0], size[1]);
         BitMap m = new BitMap(width, height, false);
-        if(m.decode(b, n, smooth) != BitMap.OK) {
+        int[] p = null;
+        if(wantWidth == 0 && (long)size[0] * size[1] * 4 <= Runtime.getRuntime().freeMemory() / 8) {
+            try {
+                p = new int[size[0] * size[1]];
+            }
+            catch(OutOfMemoryError e) {}
+        }
+        if(m.decode(b, n, smooth, p) != BitMap.OK) {
             m.close();
             done(ImageObserver.ERROR | ImageObserver.ABORT);
             return;
         }
         bitMap = m;
+        pixels = p;
         done(ImageObserver.ALLBITS);
+    }
+
+    /** The pixels of the file if they are still there; only once */
+    private int[] takePixels() {
+        synchronized(this) {
+            int[] p = pixels;
+            pixels = null;
+            return p;
+        }
     }
 
     /** The size of the source is known */
@@ -492,6 +517,10 @@ public class IntuiImage extends Image implements ImageConsumer {
                     w = width;
                     h = height;
                     pixels = bitMap.getPixels();
+                }
+                else if((pixels = takePixels()) != null) {
+                    w = width;
+                    h = height;
                 }
                 else {
                     byte[] b = read();

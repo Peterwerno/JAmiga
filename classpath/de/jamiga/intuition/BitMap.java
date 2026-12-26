@@ -143,10 +143,12 @@ public class BitMap implements Drawable {
      * Loads a file, scaled to the size of this picture
      *
      * @param smooth (boolean) take mean values when it gets smaller
+     * @param pixels (int[]) receives the colours of the file as well
+     *        (0xAARRGGBB, one for each of its pixels), null: not needed
      * @return OK, ERROR or NO_MEMORY
      */
-    public synchronized int decode(byte[] data, int length, boolean smooth) {
-        return ptr == 0 ? ERROR : nativeDecode(ptr, data, length, smooth);
+    public synchronized int decode(byte[] data, int length, boolean smooth, int[] pixels) {
+        return ptr == 0 ? ERROR : nativeDecode(ptr, data, length, smooth, pixels);
     }
 
     /** The colours of a file (0xAARRGGBB), null when it is damaged */
@@ -220,7 +222,7 @@ public class BitMap implements Drawable {
     private static native void nativeFree(int ptr);
     private static native int nativeRastPort(int ptr, boolean mask);
     private static native boolean nativeSize(byte[] data, int length, int[] size);
-    private static native int nativeDecode(int ptr, byte[] data, int length, boolean smooth);
+    private static native int nativeDecode(int ptr, byte[] data, int length, boolean smooth, int[] pixels);
     private static native boolean nativeDecodePixels(byte[] data, int length, int[] pixels, int width, int height);
     private static native boolean nativeStart(int ptr, int width, int height, boolean smooth);
     private static native void nativeFinish(int ptr);

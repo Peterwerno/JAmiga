@@ -891,16 +891,25 @@ struct PictureSink {
     struct JavaBitMap *m;
     BOOL smooth;
     ULONG *pixels;
+    ULONG size;				// of pixels
     int width, height;
 };
 
 static BOOL PictureSize(struct ImageSink *sink, int width, int height) {
     struct PictureSink *s = (struct PictureSink *)sink;
+    if(s->pixels && (width > 0x7FFF || height > 0x7FFF || UMUL16(width, height) != s->size)) s->pixels = NULL;
+    s->width = width;
     return StartLoading(s->m, width, height, s->smooth);
+}
+
+static void PixelsRow(struct ImageSink *sink, int y, ULONG *argb) {
+    struct PictureSink *s = (struct PictureSink *)sink;
+    CopyMemQuick(argb, s->pixels + UMUL16(y, s->width), s->width << 2);
 }
 
 static void PictureRow(struct ImageSink *sink, int y, ULONG *argb) {
     struct PictureSink *s = (struct PictureSink *)sink;
+    if(s->pixels) PixelsRow(sink, y, argb);
     LoadRow(s->m, 0, y, s->m->loader->srcWidth, argb);
 }
 
@@ -909,7 +918,7 @@ static void PictureRow(struct ImageSink *sink, int y, ULONG *argb) {
  *
  * Class:   de_jamiga_int_BitMap
  * Method:  nativeDecode
- * Type:    (I[BIZ)I
+ * Type:    (I[BIZ[I)I
  *
  * @param env (JNIEnv *) the environment
  * @param clazz (jclass) the BitMap class
@@ -917,11 +926,14 @@ static void PictureRow(struct ImageSink *sink, int y, ULONG *argb) {
  * @param data (jbyteArray) the file
  * @param length (jint) its length
  * @param smooth (jboolean) mean values when it gets smaller
+ * @param pixels (jintArray) receives the colours as well if it has the
+ *        size of the file, may be NULL
  * @return IMG_OK, IMG_ERROR, IMG_NO_MEMORY
  */
-JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeDecode(JNIEnv *env, jclass clazz, jint ptr, jbyteArray data, jint length, jboolean smooth) {
+JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeDecode(JNIEnv *env, jclass clazz, jint ptr, jbyteArray data, jint length, jboolean smooth, jintArray pixels) {
     struct PictureSink s;
     jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
+    jint *array;
     int result;
 
     if(!bytes) return IMG_ERROR;
@@ -929,7 +941,11 @@ JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeDecode(JNIEnv *env,
     s.sink.row = PictureRow;
     s.m = (struct JavaBitMap *)ptr;
     s.smooth = smooth;
+    array = pixels ? (*env)->GetIntArrayElements(env, pixels, NULL) : NULL;
+    s.pixels = (ULONG *)array;
+    if(array) s.size = (*env)->GetArrayLength(env, pixels);
     result = ImgDecode((const UBYTE *)bytes, length, &s.sink);
+    if(array) (*env)->ReleaseIntArrayElements(env, pixels, array, 0);
     (*env)->ReleaseByteArrayElements(env, data, bytes, 0);
     FreeLoader(s.m);
     return result == IMG_STOPPED ? IMG_NO_MEMORY : result;
@@ -938,13 +954,6 @@ JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeDecode(JNIEnv *env,
 static BOOL PixelsSize(struct ImageSink *sink, int width, int height) {
     struct PictureSink *s = (struct PictureSink *)sink;
     return width == s->width && height == s->height;
-}
-
-static void PixelsRow(struct ImageSink *sink, int y, ULONG *argb) {
-    struct PictureSink *s = (struct PictureSink *)sink;
-    ULONG *d = s->pixels + UMUL16(y, s->width);
-    int x;
-    for(x = s->width; x > 0; x--) *d++ = *argb++;
 }
 
 /**

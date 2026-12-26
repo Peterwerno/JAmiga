@@ -238,6 +238,16 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   interpreter and synchronized native methods go through `RunMethod()`.
   With `JAMIGAPROF=methods` or `natives` all of them do, as the profiler
   counts there. `ci/NativeTest.java` measures and tests this.
+- **Short methods:** translated code does not call them, it contains them
+  ("inlining" in `src/jitemit.c`): methods without loops, up to five calls
+  deep. Such code has no frame. Whatever would need one (an exception, a
+  new object, an object of another class than so far) branches to a stub
+  that makes the ordinary call from its start, so the method must not have
+  written a field or an array before that. Methods that cannot be inlined
+  are found by a quick scan (`ScanMethod`) and remembered. `JAMIGAJIT=noinl`
+  switches inlining off. `ci/jit-test.py` tests it with random methods,
+  `ci/InlineTest.java` must print the same as with the JDK, and
+  `InlineTest time` measures some calls.
 - **C stack:** calls from Java to Java do not use it, C functions that call
   Java methods (`Method.invoke()`, `<clinit>`) do. `RunMethod()` throws a
   `StackOverflowError` when less than `VMTHREAD_STACK_MINIMUM` bytes are
@@ -271,7 +281,9 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   are the pens of the Workbench; deeper screens get up to 125 shared pens.
   `createImage(w, h)` is a bitmap with its own layer. Files are loaded by
   a thread that ends after three idle seconds; `getSource()` reads the file
-  again. `java.awt.image` of Classpath 0.12 needed many corrections
+  again, except the first time if the image was not drawn yet and the
+  pixels take less than an eighth of the free memory: then they are kept
+  from loading, as programs such as JIU only want these. `java.awt.image` of Classpath 0.12 needed many corrections
   (`ci/classpath.sh`). Missing: further frames of animated GIFs, CMYK
   JPEGs. Screens of graphics
   cards are untested.

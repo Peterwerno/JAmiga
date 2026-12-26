@@ -45,7 +45,7 @@ JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeCreateOffscreen(JNI
 JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeFree(JNIEnv *env, jclass clazz, jint ptr);
 JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeRastPort(JNIEnv *env, jclass clazz, jint ptr, jboolean mask);
 JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeSize(JNIEnv *env, jclass clazz, jbyteArray data, jint length, jintArray size);
-JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeDecode(JNIEnv *env, jclass clazz, jint ptr, jbyteArray data, jint length, jboolean smooth);
+JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeDecode(JNIEnv *env, jclass clazz, jint ptr, jbyteArray data, jint length, jboolean smooth, jintArray pixels);
 JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeDecodePixels(JNIEnv *env, jclass clazz, jbyteArray data, jint length, jintArray pixels, jint width, jint height);
 JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeStart(JNIEnv *env, jclass clazz, jint ptr, jint width, jint height, jboolean smooth);
 JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeFinish(JNIEnv *env, jclass clazz, jint ptr);

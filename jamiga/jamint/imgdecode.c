@@ -722,6 +722,7 @@ struct Jpeg {
     struct Component c[3];
     WORD block[64];
     LONG red[256], green1[256], green2[256], blue[256];
+    UBYTE clamp[768];			// numbers from -256 to 511 as 0 to 255
 };
 
 static const UBYTE zigzag[64 + 16] = {
@@ -903,79 +904,131 @@ static void JpegRefine(struct Jpeg *j, struct Component *c, WORD *b) {
 }
 
 /* The inverse cosine transform (Loeffler, Ligtenberg, Moschytz) with
- * 16 x 16 bit multiplications; constants are times 8192 */
+ * 16 x 16 bit multiplications; constants are times 8192. TRANSFORM works
+ * out the parts of the 8 results from the numbers s0 to s7; most often
+ * there are only low frequencies, which takes fewer multiplications.
+ */
 #define C(x) ((WORD)((x) * 8192 + ((x) < 0 ? -0.5 : 0.5)))
 
-static void Transform(const LONG *s, LONG *d, LONG round, int shift) {
-    WORD s1 = s[1], s2 = s[2], s3 = s[3], s5 = s[5], s6 = s[6], s7 = s[7];
-    LONG z1, z2, z3, z4, z5, e0, e1, e2, e3, o0, o1, o2, o3;
+#define TRANSFORM(round) \
+    if(!(s4 | s5 | s6 | s7)) { \
+        e0 = (s0 << 13) + round; \
+        z1 = MUL(s2, C(0.541196100)); \
+        z2 = MUL(s2, C(0.541196100) + C(0.765366865)); \
+        e3 = e0 - z2; \
+        e2 = e0 - z1; \
+        e1 = e0 + z1; \
+        e0 += z2; \
+        if(s3) { \
+            z5 = MUL(s3 + s1, C(1.175875602)); \
+            o0 = z5 + MUL(s1, C(-0.899976223)) + MUL(s3, C(-1.961570560)); \
+            o1 = z5 + MUL(s3, C(-2.562915447)) + MUL(s1, C(-0.390180644)); \
+            o2 = z5 + MUL(s3, C(3.072711026) + C(-2.562915447) + C(-1.961570560)); \
+            o3 = z5 + MUL(s1, C(1.501321110) + C(-0.899976223) + C(-0.390180644)); \
+        } \
+        else { \
+            o0 = MUL(s1, C(1.175875602) + C(-0.899976223)); \
+            o1 = MUL(s1, C(1.175875602) + C(-0.390180644)); \
+            o2 = MUL(s1, C(1.175875602)); \
+            o3 = MUL(s1, C(1.175875602) + C(1.501321110) + C(-0.899976223) + C(-0.390180644)); \
+        } \
+    } \
+    else { \
+        z1 = MUL(s2 + s6, C(0.541196100)); \
+        z2 = z1 + MUL(s6, C(-1.847759065)); \
+        z1 += MUL(s2, C(0.765366865)); \
+        e2 = ((s0 - s4) << 13) + round; \
+        e3 = ((s0 + s4) << 13) + round; \
+        e0 = e3 + z1; \
+        e3 -= z1; \
+        e1 = e2 + z2; \
+        e2 -= z2; \
+        z1 = MUL(s7 + s1, C(-0.899976223)); \
+        z2 = MUL(s5 + s3, C(-2.562915447)); \
+        z3 = s7 + s3; \
+        z4 = s5 + s1; \
+        z5 = MUL(z3 + z4, C(1.175875602)); \
+        z3 = MUL(z3, C(-1.961570560)) + z5; \
+        z4 = MUL(z4, C(-0.390180644)) + z5; \
+        o0 = MUL(s7, C(0.298631336)) + z1 + z3; \
+        o1 = MUL(s5, C(2.053119869)) + z2 + z4; \
+        o2 = MUL(s3, C(3.072711026)) + z2 + z3; \
+        o3 = MUL(s1, C(1.501321110)) + z1 + z4; \
+    }
 
-    z1 = MUL(s2 + s6, C(0.541196100));
-    e2 = z1 + MUL(s6, C(-1.847759065));
-    e3 = z1 + MUL(s2, C(0.765366865));
-    e0 = (s[0] + s[4]) << 13;
-    e1 = (s[0] - s[4]) << 13;
-    z1 = e0 + e3 + round;
-    z2 = e0 - e3 + round;
-    z3 = e1 + e2 + round;
-    z4 = e1 - e2 + round;
-    e0 = z1;
-    e3 = z2;
-    e1 = z3;
-    e2 = z4;
+/* A row of a block; the results become a column of d */
+static void TransformRow(const WORD *b, const UWORD *quant, LONG *d) {
+    LONG s0, z1, z2, z3, z4, z5, e0, e1, e2, e3, o0, o1, o2, o3;
+    WORD s1 = b[1], s2 = b[2], s3 = b[3], s4 = b[4], s5 = b[5], s6 = b[6], s7 = b[7];
 
-    z1 = MUL(s7 + s1, C(-0.899976223));
-    z2 = MUL(s5 + s3, C(-2.562915447));
-    z3 = s7 + s3;
-    z4 = s5 + s1;
-    z5 = MUL(z3 + z4, C(1.175875602));
-    z3 = MUL(z3, C(-1.961570560)) + z5;
-    z4 = MUL(z4, C(-0.390180644)) + z5;
-    o0 = MUL(s7, C(0.298631336)) + z1 + z3;
-    o1 = MUL(s5, C(2.053119869)) + z2 + z4;
-    o2 = MUL(s3, C(3.072711026)) + z2 + z3;
-    o3 = MUL(s1, C(1.501321110)) + z1 + z4;
+    s0 = MUL(b[0], quant[0]);
+    if(!(s1 | s2 | s3 | s4 | s5 | s6 | s7)) {
+        d[0] = d[8] = d[16] = d[24] = d[32] = d[40] = d[48] = d[56] = s0 << 2;
+        return;
+    }
+    if(s1) s1 = MUL(s1, quant[1]);
+    if(s2) s2 = MUL(s2, quant[2]);
+    if(s3) s3 = MUL(s3, quant[3]);
+    if(s4) s4 = MUL(s4, quant[4]);
+    if(s5) s5 = MUL(s5, quant[5]);
+    if(s6) s6 = MUL(s6, quant[6]);
+    if(s7) s7 = MUL(s7, quant[7]);
+    TRANSFORM((1 << 10))
+    d[0] = (e0 + o3) >> 11;
+    d[56] = (e0 - o3) >> 11;
+    d[8] = (e1 + o2) >> 11;
+    d[48] = (e1 - o2) >> 11;
+    d[16] = (e2 + o1) >> 11;
+    d[40] = (e2 - o1) >> 11;
+    d[24] = (e3 + o0) >> 11;
+    d[32] = (e3 - o0) >> 11;
+}
 
-    d[0] = (e0 + o3) >> shift;
-    d[56] = (e0 - o3) >> shift;
-    d[8] = (e1 + o2) >> shift;
-    d[48] = (e1 - o2) >> shift;
-    d[16] = (e2 + o1) >> shift;
-    d[40] = (e2 - o1) >> shift;
-    d[24] = (e3 + o0) >> shift;
-    d[32] = (e3 - o0) >> shift;
+/* A line of pixels from what TransformRow() has left: the rows of that
+ * are the columns of the picture, so out goes down */
+#define PIXEL(x) v = (x) >> 18; if(v & ~255) v = v < 0 ? 0 : 255; *out = v; out += stripBytes
+
+static void TransformColumn(const LONG *s, UBYTE *out, int stripBytes) {
+    LONG s0 = s[0], z1, z2, z3, z4, z5, e0, e1, e2, e3, o0, o1, o2, o3, v;
+    WORD s1 = s[1], s2 = s[2], s3 = s[3], s4 = s[4], s5 = s[5], s6 = s[6], s7 = s[7];
+
+    if(!(s1 | s2 | s3 | s4 | s5 | s6 | s7)) {
+        int i;
+        v = (s0 + (128 << 5) + 16) >> 5;
+        if(v & ~255) v = v < 0 ? 0 : 255;
+        for(i = 0; i < 8; i++, out += stripBytes) *out = v;
+        return;
+    }
+    TRANSFORM(((LONG)128 << 18) + ((LONG)1 << 17))
+    PIXEL(e0 + o3);
+    PIXEL(e1 + o2);
+    PIXEL(e2 + o1);
+    PIXEL(e3 + o0);
+    PIXEL(e3 - o0);
+    PIXEL(e2 - o1);
+    PIXEL(e1 - o2);
+    PIXEL(e0 - o3);
 }
 
 static void JpegPixels(const WORD *b, const UWORD *quant, UBYTE *out, int stripBytes) {
-    LONG in[8], half[64], full[64];
+    LONG half[64];
     int i, k;
 
     for(i = 1; i < 64 && !b[i]; i++);
     if(i == 64) {
         // One colour
         int v = ((MUL(b[0], quant[0]) + 4) >> 3) + 128;
-        UBYTE c = v < 0 ? 0 : v > 255 ? 255 : v;
-        for(i = 0; i < 8; i++, out += stripBytes) for(k = 0; k < 8; k++) out[k] = c;
+        ULONG c = v < 0 ? 0 : v > 255 ? 255 : v;
+        c |= c << 8;
+        c |= c << 16;
+        for(i = 0; i < 8; i++, out += stripBytes) ((ULONG *)out)[0] = ((ULONG *)out)[1] = c;
         return;
     }
-    // Rows; the results come out as columns, so the second time these are
-    // the columns
     for(i = 0; i < 8; i++, b += 8, quant += 8) {
-        if(!(b[0] | b[1] | b[2] | b[3] | b[4] | b[5] | b[6] | b[7])) {
-            for(k = 0; k < 64; k += 8) half[i + k] = 0;
-            continue;
-        }
-        for(k = 0; k < 8; k++) in[k] = MUL(b[k], quant[k]);
-        Transform(in, half + i, 1 << 10, 11);
+        if(b[0] | b[1] | b[2] | b[3] | b[4] | b[5] | b[6] | b[7]) TransformRow(b, quant, half + i);
+        else for(k = 0; k < 64; k += 8) half[i + k] = 0;
     }
-    for(i = 0; i < 8; i++) Transform(half + (i << 3), full + i, ((LONG)128 << 18) + ((LONG)1 << 17), 18);
-    // full[k * 8 + i]: line k of column i
-    for(i = 0; i < 64; i += 8, out += stripBytes) {
-        for(k = 0; k < 8; k++) {
-            LONG v = full[i + k];
-            out[k] = v < 0 ? 0 : v > 255 ? 255 : v;
-        }
-    }
+    for(i = 0; i < 64; i += 8) TransformColumn(half + i, out++, stripBytes);
 }
 
 /* Passes on the lines of a row of MCUs */
@@ -1000,6 +1053,32 @@ static void JpegRows(struct Jpeg *j, struct ImageSink *sink, int mcuY, ULONG *ar
         }
         else if(j->adobe == 0) for(x = 0; x < j->width; x++)
             argb[x] = OPAQUE | ((ULONG)s[0][x >> shift[0]] << 16) | (s[1][x >> shift[1]] << 8) | s[2][x >> shift[2]];
+        else if(shift[0] == 0 && shift[1] == shift[2]) {
+            // As in most files: 1, 2 or 4 pixels have the same colour
+            const UBYTE *lum = s[0], *cb = s[1], *cr = s[2], *stop;
+            ULONG *p = argb;
+            int left = j->width, count = 1 << shift[1];
+            while(left > 0) {
+                int blue = *cb++, red = *cr++;
+                const UBYTE *r = j->clamp + 256 + j->red[red], *b = j->clamp + 256 + j->blue[blue],
+                            *g = j->clamp + 256 + ((j->green1[blue] + j->green2[red]) >> 16);
+                stop = lum + (count < left ? count : left);
+                left -= count;
+                while(lum != stop) {
+                    ULONG l = *lum++;
+#ifdef IMGTEST
+                    *p++ = OPAQUE | ((ULONG)r[l] << 16) | (g[l] << 8) | b[l];
+#else
+                    // Quicker on the 68000 than shifting
+                    UBYTE *c = (UBYTE *)p++;
+                    *c++ = 0xFF;
+                    *c++ = r[l];
+                    *c++ = g[l];
+                    *c = b[l];
+#endif
+                }
+            }
+        }
         else for(x = 0; x < j->width; x++) {
             int l = s[0][x >> shift[0]], cb = s[1][x >> shift[1]], cr = s[2][x >> shift[2]];
             int r = l + j->red[cr], g = l + ((j->green1[cb] + j->green2[cr]) >> 16), b = l + j->blue[cb];
@@ -1207,6 +1286,8 @@ static int DecodeJpeg(struct Input *in, struct ImageSink *sink) {
             result = IMG_ERROR;
             for(i = 0; i < 256; i++) {
                 int d = i - 128;
+                j->clamp[256 + i] = i;		// the ones before it stay 0
+                j->clamp[512 + i] = 255;
                 j->red[i] = (((MUL(d, 22970) << 2) + 32768) >> 16);	// 1.402
                 j->blue[i] = (((MUL(d, 29032) << 2) + 32768) >> 16);	// 1.772
                 j->green1[i] = -MUL(d, 22554);			// 0.344136

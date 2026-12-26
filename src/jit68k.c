@@ -1312,9 +1312,67 @@ static int JitResolveCall(void *ctx, int cpIndex, struct JitCall *call) {
 	return 1;
 }
 
+/* Is every object that the call can have one of the class of the method or
+   of a subclass that cannot have its own? */
+static int JitOnlyMethod(void *ctx, struct ConstPoolRefContent *ref, struct MethodInfo *m) {
+	struct ConstPoolClassContent *classCP = JitConstPool(ctx, ref->classIndex, CONSTPOOL_TYPE_CLASS);
+	struct ClassInfo *cl;
+	HEAPHANDLE h = classCP ? (HEAPHANDLE)classCP->classHandle : NULL;
+	char *name;
+
+	if(!classCP) return 0;
+	if(!h) {
+		name = JitConstPool(ctx, classCP->nameIndex, CONSTPOOL_TYPE_UTF8);
+		if(name) h = FindHeapClass(*(JavaVM *)(*jitEnv)->reserved0, name, NULL);
+	}
+	if(!h) return 0;
+	cl = (struct ClassInfo *)GetHeapAddress(NULL, h);
+	if(cl->accessFlags & CLASS_FLAG_FINAL) return 1;
+	if(!(m->flags & (METHOD_FLAG_FINAL | METHOD_FLAG_PRIVATE))) return 0;
+	// the class named in the call has or inherits this method
+	while(h && h != m->clazz) h = ((struct ClassInfo *)GetHeapAddress(NULL, h))->superClass;
+	return h != NULL;
+}
+
+/*
+ * The method a call runs, for inlining. Like the call stubs it relies on
+ * what the VM remembered in the constant pool when it made the call.
+ */
+static int JitResolveInline(void *ctx, int op, int cpIndex, struct JitInline *in) {
+	struct ConstPoolRefContent *ref = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_METHODREF);
+	struct MethodInfo *m;
+	struct ClassInfo *cl;
+
+	if(!ref) ref = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_INTERFACEMETHODREF);
+	if(!ref) return 0;
+	in->guard = 0;
+	if(op == 0xB8) m = (struct MethodInfo *)ref->reference;
+	else if(op == 0xB7) m = (struct MethodInfo *)ref->specialMethod;
+	else {
+		in->guard = (unsigned long)ref->cacheClass;
+		m = in->guard ? (struct MethodInfo *)ref->cacheMethod : NULL;
+	}
+	if(!m) return -1;
+	if((m->flags & (METHOD_FLAG_NATIVE | METHOD_FLAG_ABSTRACT | METHOD_FLAG_SYNCHRONIZED)) || !m->code || m->jitNeverInline >= JIT_INLINE_NEVER) return 0;
+	// not worth the time where the caller seldom gets
+	if(!m->jitState && m->jitCount < JIT_THRESHOLD / 2) return -1;
+	cl = (struct ClassInfo *)GetHeapAddress(NULL, m->clazz);
+	if(!cl || !(cl->status & CLASS_STATUS_NUMBERED)) return -1;
+	if(op == 0xB8 && !(cl->status & CLASS_STATUS_INITIALIZED)) return -1;
+	if(op == 0xB6 && JitOnlyMethod(ctx, ref, m)) in->guard = 0;
+	in->code = m->code;
+	in->codeLength = m->codeLength;
+	in->maxLocals = m->maxLocals;
+	in->args = m->parameterCount + (op == 0xB8 ? 0 : 1);
+	in->result = m->returnType;
+	in->ctx = m;
+	in->never = &m->jitNeverInline;
+	return 1;
+}
+
 void JitInit(void) {
 	char *var = getenv("JAMIGAJIT");
-	int force000 = 0, noInvoke = 0, noOps = 0;
+	int force000 = 0, noInvoke = 0, noOps = 0, noInline = 0;
 	char *p;
 
 	// comma separated options, e.g. JAMIGAJIT=68000,64,v
@@ -1324,6 +1382,8 @@ void JitInit(void) {
 			force000 = 1;
 		else if(!strncmp(p, "noinv", 5))	// no calls (and helper ops) in native code
 			noInvoke = 1;
+		else if(!strncmp(p, "noinl", 5))	// every call with a frame of its own
+			noInline = 1;
 		else if(!strncmp(p, "noop", 4))		// no helper ops in native code
 			noOps = 1;
 		else if(*p == 'v')
@@ -1351,6 +1411,7 @@ void JitInit(void) {
 		jitTarget.callStub[0] = jitTarget.callStub[3] = (unsigned long)JitCallVirtual;
 		jitTarget.callStub[1] = (unsigned long)JitCallSpecial;
 		jitTarget.callStub[2] = (unsigned long)JitCallStatic;
+		if(!noInline) jitTarget.resolveInline = JitResolveInline;
 		if(!noOps) {
 			jitTarget.opStub = (unsigned long)JitOpStub;
 			jitTarget.castStub[0] = (unsigned long)JitCastStub;
@@ -1409,8 +1470,9 @@ void JitCompile(void *env, struct MethodInfo *method) {
 
 	jitEnv = (JNIEnv *)env;
 	jitTarget.ctx = method;
-	// No direct entry when the profiler counts the calls
+	// No direct entry and no inlining when the profiler counts the calls
 	jitTarget.method = vmProfMethods ? 0 : (unsigned long)method;
+	if(vmProfMethods) jitTarget.resolveInline = NULL;
 	jitTarget.syncStub = (method->flags & METHOD_FLAG_SYNCHRONIZED) ? (unsigned long)JitSyncStub : 0;
 	jitTarget.syncClass = isStatic ? (unsigned long)method->clazz : 0;
 	jitTarget.argSlots = method->parameterCount + (isStatic ? 0 : 1);
@@ -1422,7 +1484,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 	// Only keep code that can be entered somewhere
 	enter = 0;
 	if(size > 0)
-		for(i = 0; i < method->codeLength; i++)
+		for(i = 0; i < method->codeLength && !enter; i++)
 			if(!(entry[i] & JIT_NOENTER)) enter++;
 
 	code = NULL;
