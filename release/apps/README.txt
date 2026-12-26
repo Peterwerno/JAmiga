@@ -26,7 +26,6 @@ With a window (6 MB of free memory and some patience):
 
   JIU           picture viewer; reads IFF, BMP, PNG, GIF and more.
                 Execute JIU Work:Pictures/Test.iff  shows your own picture
-                (small pictures are not centred)
   HSolitaire    peg solitaire (Swing)
   Jeppers       small spreadsheet (Swing). Formulas start with =, for
                 example  =A0+B0*2  (rows count from 0)
