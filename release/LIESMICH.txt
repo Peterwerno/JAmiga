@@ -99,7 +99,7 @@ Was du brauchst
     mit Fenster, 6 MB für Swing (Beispiel Adressen), mehr ist besser. Mit
     zu wenig Speicher öffnet sich das Fenster nicht oder bleibt leer. Ein
     A1200 ohne Speichererweiterung reicht nicht.
-  - etwa 7 MB Platz auf der Festplatte
+  - etwa 10 MB Platz auf der Festplatte
 
 Ein A1200 mit 14 MHz braucht für HelloWorld etwa 6 Sekunden, für ein
 Programm mit Fenster etwa 15 Sekunden (im Emulator gemessen). Ein 68000
