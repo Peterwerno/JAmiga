@@ -45,28 +45,43 @@ public class Klavier extends Frame implements ItemListener, AdjustmentListener, 
         }
 
         public Dimension getPreferredSize() { return new Dimension(WHITE * KEY_WIDTH + 1, KEY_HEIGHT + 1); }
-        public void update(Graphics g) { paint(g); }
-
         int x(int key) {
             int x = key / 12 * 7 * KEY_WIDTH;
             for (int i = 0; i < key % 12; i++) if (!BLACK[i]) x += KEY_WIDTH;
             return BLACK[key % 12] ? x - BLACK_WIDTH / 2 : x;
         }
 
+        final boolean[] shown = new boolean[KEYS];      // how the keys look in the window
+
+        /** The inside of a key. A white one leaves out the black ones beside it, so that nothing flickers */
+        void fill(Graphics g, int k) {
+            boolean on = shown[k] = down[k];
+            int left = x(k) + 1;
+            if (BLACK[k % 12]) {
+                g.setColor(on ? Color.blue : Color.black);
+                g.fillRect(left, 1, BLACK_WIDTH - 1, BLACK_HEIGHT - 1);
+                return;
+            }
+            g.setColor(on ? Color.blue : Color.white);
+            g.fillRect(left, BLACK_HEIGHT + 1, KEY_WIDTH - 1, KEY_HEIGHT - BLACK_HEIGHT - 1);
+            int right = left + KEY_WIDTH - 1;
+            if (k > 0 && BLACK[(k - 1) % 12]) left = x(k - 1) + BLACK_WIDTH + 1;
+            if (k + 1 < KEYS && BLACK[(k + 1) % 12]) right = x(k + 1);
+            g.fillRect(left, 1, right - left, BLACK_HEIGHT);
+        }
+
+        /** After repaint(): only the keys that have changed */
+        public void update(Graphics g) {
+            for (int k = 0; k < KEYS; k++) if (down[k] != shown[k]) fill(g, k);
+        }
+
+        /** Everything */
         public void paint(Graphics g) {
-            Rectangle part = g.getClipBounds();
-            for (int pass = 0; pass < 2; pass++)
-                for (int k = 0; k < KEYS; k++) {
-                    boolean black = BLACK[k % 12];
-                    if (black != (pass == 1)) continue;
-                    int w = black ? BLACK_WIDTH : KEY_WIDTH, h = black ? BLACK_HEIGHT : KEY_HEIGHT;
-                    // only what has changed
-                    if (part != null && (x(k) + w < part.x || x(k) >= part.x + part.width)) continue;
-                    g.setColor(down[k] ? Color.blue : black ? Color.black : Color.white);
-                    g.fillRect(x(k), 0, w, h);
-                    g.setColor(Color.black);
-                    g.drawRect(x(k), 0, w, h);
-                }
+            g.setColor(Color.black);
+            for (int k = 0; k < KEYS; k++)
+                if (BLACK[k % 12]) g.drawRect(x(k), 0, BLACK_WIDTH, BLACK_HEIGHT);
+                else g.drawRect(x(k), 0, KEY_WIDTH, KEY_HEIGHT);
+            for (int k = 0; k < KEYS; k++) fill(g, k);
         }
 
         /** The key at a point or -1 */
@@ -206,18 +221,14 @@ public class Klavier extends Frame implements ItemListener, AdjustmentListener, 
             else c.start();
         }
         down[key] = true;
-        show(key);
+        keyboard.repaint();
     }
 
     synchronized void release(int key) {
         if (clips[ORGAN][key] != null) clips[ORGAN][key].stop();
         if (!down[key]) return;
         down[key] = false;
-        show(key);
-    }
-
-    void show(int key) {
-        keyboard.repaint(keyboard.x(key), 0, (BLACK[key % 12] ? BLACK_WIDTH : KEY_WIDTH) + 1, KEY_HEIGHT + 1);
+        keyboard.repaint();
     }
 
     public void itemStateChanged(ItemEvent e) {
