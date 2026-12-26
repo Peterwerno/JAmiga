@@ -1192,6 +1192,32 @@ for name, listeners in (('Button.java', ('action',)), ('Checkbox.java', ('item',
                  for l in listeners])
 PY
 
+# java.awt.MenuItem: the menu above got each ActionEvent of its items too. A
+# program that listens to both ran every command twice (JIU opened its file
+# dialog again after the picture). As in the JDK the menu only gets those
+# that the item has no listener for, and is their source then.
+python3 - "$CP/java/awt" <<'PY'
+import sys
+p = sys.argv[1] + '/MenuItem.java'
+s = open(p, encoding='latin-1').read()
+old = """    processEvent(e);
+
+  // Send the event to the parent menu if it has not yet been
+  // consumed.
+  if (!e.isConsumed ())
+    ((Menu) getParent ()).processEvent (e);
+"""
+assert s.count(old) == 1
+s = s.replace(old, """    processEvent(e);
+  else if (e instanceof ActionEvent && getParent() instanceof Menu)
+    {
+      e.setSource(getParent());
+      ((Menu) getParent()).dispatchEvent(e);
+    }
+""")
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 # java.awt.Frame.getFrames() threw an UnsupportedOperationException. The VM
 # has no weak references, so it knows the frames from addNotify() (pack(),
 # show()) to dispose() only, and no program loses memory to it.
