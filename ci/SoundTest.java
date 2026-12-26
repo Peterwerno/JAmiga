@@ -745,18 +745,24 @@ public class SoundTest
     s.drain();
     s.close();
     Thread.sleep(300);
-    // Six at once: four are heard, all of them end
+    // Six at once: four are heard, all of them end in time. Several times,
+    // because the newer sounds take channels that were stopped just before
     Clip[] six = new Clip[6];
     for (int i = 0; i < 6; i++)
       six[i] = clip(8000, 500 + 200 * i, -1, 1000);
-    for (int i = 0; i < 6; i++)
-      six[i].start();
-    for (int i = 0; i < 6; i++)
+    for (int round = 0; round < 8; round++)
       {
-        six[i].drain();
-        six[i].close();
+        for (int i = 0; i < 6; i++)
+          {
+            six[i].setFramePosition(0);
+            six[i].start();
+          }
+        for (int i = 0; i < 6; i++)
+          six[i].drain();
+        Thread.sleep(300 + 7 * round);
       }
-    Thread.sleep(300);
+    for (int i = 0; i < 6; i++)
+      six[i].close();
     System.out.println("DONE");
   }
 }

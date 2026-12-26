@@ -20,6 +20,7 @@ EXPECTED = [
     ('right only', 1, [], [650]),
     ('8 loops', 2, [400], [400]),
     ('stream', 4, [900], [900]),
+] + 8 * [
     ('six at once', 1, A, A),
 ]
 
@@ -87,7 +88,7 @@ reference = None
 for (name, seconds, left, right), (start, end) in zip(EXPECTED, parts):
     length = (end - start + 1) * BLOCK / rate
     print('%-12s at %6.2f s, %.2f s long' % (name, start * BLOCK / rate, length))
-    check(abs(length - seconds) < 0.1, 'length %.3f s' % length)
+    check(abs(length - seconds) < 0.07, 'length %.3f s' % length)
     for side, tones, label in ((0, left, 'left'), (1, right, 'right')):
         middle = (start + end) // 2 * BLOCK
         piece = sides[side][middle - rate // 10:middle + rate // 10]

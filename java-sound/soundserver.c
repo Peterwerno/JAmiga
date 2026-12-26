@@ -64,6 +64,8 @@ struct Server {
 	struct MinList	waiting;	/* requests */
 	LONG		lastNumber;
 	ULONG		lastOrder;
+	ULONG		freed[4];	/* for each channel: E clock when it stopped ... */
+	ULONG		freedPeriod[4];	/* ... and how it was playing, 0: long ago */
 };
 
 static struct SignalSemaphore startLock;	/* for the three below */
@@ -270,11 +272,38 @@ static void Report(struct Server *s) {
 	}
 }
 
+/* Channels that were just stopped */
+static void Stopped(struct Server *s, ULONG mask, ULONG period) {
+	LONG i;
+
+	for(i = 0; i < 4; i++) if(mask & (1 << i)) {
+		s->freed[i] = Clock(s);
+		s->freedPeriod[i] = period;
+	}
+}
+
+/* A channel looks at its DMA bit only between two words (two samples). When
+   it is switched on again before that, it plays the old buffer to the end
+   first. At 8000 Hz this waits for half a millisecond */
+static void WaitStopped(struct Server *s, ULONG mask) {
+	LONG i;
+
+	for(i = 0; i < 4; i++) if((mask & (1 << i)) && s->freedPeriod[i]) {
+		// two words, and some lines of the screen; an E clock is five periods
+		ULONG ticks = s->freedPeriod[i] * 4 / 5 + 100;
+		while(Clock(s) - s->freed[i] < ticks) ;
+		s->freedPeriod[i] = 0;
+	}
+}
+
 /* Gives the channels back and the chip RAM. Nothing may be out */
 static void FreeChannels(struct Server *s, struct Voice *v) {
 	ULONG mask = v->mask[0] | v->mask[1];
 
-	if(mask) Control(s, v, ADCMD_FREE, mask, 0);
+	if(mask) {
+		Stopped(s, mask, v->period);
+		Control(s, v, ADCMD_FREE, mask, 0);
+	}
 	v->mask[0] = v->mask[1] = 0;
 	if(v->chip) FreeMem(v->chip, v->chipSize);
 	v->chip = NULL;
@@ -414,6 +443,7 @@ static LONG Launch(struct Server *s, struct Voice *v) {
 			v->slots[slot].data[side] = v->chip + v->chunk * (slot + (apart ? 2 * side : 0));
 	v->current = 0;
 	v->slots[0].busy = v->slots[1].busy = 0;
+	WaitStopped(s, both);
 	if(two) Control(s, v, CMD_STOP, both, 0);
 	if(Fill(v, 0)) Queue(v, s->audioPort, 0, 1);
 	if(Fill(v, 1)) Queue(v, s->audioPort, 1, 0);
@@ -458,6 +488,7 @@ static LONG MakeRoom(struct Server *s, struct Voice *me) {
 	if(victim) {
 		side = victim->volume[0] >= victim->volume[1];	// the one to lose
 		Abort(victim, 1 << side);
+		Stopped(s, victim->mask[side], victim->period);
 		Control(s, victim, ADCMD_FREE, victim->mask[side], 0);
 		victim->mask[side] = 0;
 		SetVolume(s, victim);
