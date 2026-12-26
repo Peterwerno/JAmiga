@@ -11,3 +11,4 @@ build/
 src/java
 examples/jars/
 ecj.jar
+ssl-out/

@@ -23,7 +23,7 @@ LOG="$ROOT/out/build-$TARGET.log"
 : > "$LOG"
 status=0
 # Parts in build order: the VM executable first, then the native libraries.
-for part in src java-lang java-io java-nio java-net java-sound java-util jamiga/jamint jamiga/jammsg; do
+for part in src java-lang java-io java-nio java-net java-ssl java-sound java-util jamiga/jamint jamiga/jammsg; do
   echo "===== $part" | tee -a "$LOG"
   extra="DUMMY_UNUSED=1"
   # SRC_LFLAGS (optional) overrides the link flags of the VM, e.g. to keep symbols
@@ -50,14 +50,22 @@ case "$TARGET" in
         echo "FAIL tools/$tool" | tee -a "$ROOT/out/summary-$TARGET.txt"
         status=1
       fi
-    done ;;
+    done
+    # Tests the assembler routines for https (ci/tls-test.sh math)
+    if (cd "$ROOT/java-ssl" && gcc -O2 -Wall -noixemul -s -I. -Ibearssl/inc -Ibearssl/src -o ../build/tlsmath ../ci/tlsmath.c \
+        tls.o curves.o cipher.o bignum.o bignum68k.o cipher68k.o bearssl/src/*.o) >> "$LOG" 2>&1; then
+      echo "OK   ci/tlsmath" | tee -a "$ROOT/out/summary-$TARGET.txt"
+    else
+      echo "FAIL ci/tlsmath" | tee -a "$ROOT/out/summary-$TARGET.txt"
+      status=1
+    fi ;;
 esac
-# jamint.library, javanet.library and javasound.library must not use libnix's 32 bit multiply and divide: they call
+# jamint.library, javanet.library, javassl.library and javasound.library must not use libnix's 32 bit multiply and divide: they call
 # utility.library, which they do not open, and crash. They have their
 # own for these five (math32.c).
 if [ "${TARGET#m68k-}" != "$TARGET" ] &&
-   "$TARGET-nm" "$ROOT"/jamiga/jamint/*.o "$ROOT"/java-net/*.o "$ROOT"/java-sound/*.o | grep -oE ' U ___[a-z]+[sd]i[34]$' | grep -vE '___(u?div|u?mod|mul)si3$'; then
-  echo "FAIL jamiga/jamint, java-net or java-sound: arithmetic of libnix" | tee -a "$ROOT/out/summary-$TARGET.txt"
+   "$TARGET-nm" "$ROOT"/jamiga/jamint/*.o "$ROOT"/java-net/*.o "$ROOT"/java-ssl/*.o "$ROOT"/java-ssl/bearssl/src/*.o "$ROOT"/java-sound/*.o | grep -oE ' U ___[a-z]+[sd]i[34]$' | grep -vE '___((u?div|u?mod|mul)si|(mul|ashl|lshr|ashr)di)3$'; then
+  echo "FAIL jamiga/jamint, java-net, java-ssl or java-sound: arithmetic of libnix" | tee -a "$ROOT/out/summary-$TARGET.txt"
   status=1
 fi
 # Symbol list of the VM for ci/vamos-prof.py: link once more without -s

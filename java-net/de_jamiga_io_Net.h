@@ -52,4 +52,7 @@ JNIEXPORT jstring JNICALL Java_de_jamiga_io_Net_lookupName(JNIEnv *env, jclass c
 JNIEXPORT jstring JNICALL Java_de_jamiga_io_Net_hostName(JNIEnv *env, jclass clazz);
 JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_hostAddress(JNIEnv *env, jclass clazz);
 
+/* before the VM closes the library */
+JNIEXPORT void JNICALL Java_de_jamiga_io_Net_unload(JavaVM *vm, void *reserved);
+
 #endif /* JAMIGA_DE_JAMIGA_IO_NET_H */

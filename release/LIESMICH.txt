@@ -194,7 +194,7 @@ Beispielprogramme
                 A500 kann das eine Viertelminute dauern
   Rechner       Taschenrechner in der Shell, leere Zeile beendet
   Umwandeln     macht aus XML mit einem Stylesheet (XSLT) etwas anderes
-  Holen         holt eine Seite oder Datei über http, zum Beispiel
+  Holen         holt eine Seite oder Datei über http oder https, z. B.
                 Execute Holen http://aminet.net/ RAM:Seite.html
   WebServer     zeigt eine Schublade als Webseite an, zum Beispiel
                 Execute WebServer RAM: 8080  . Er liest nur, aber jeder im
@@ -241,7 +241,8 @@ Schneller geht es auf einem PC oder Mac mit JDK 8:
 
 Programme mit Fenster brauchen  -bootclasspath classes.zip:swing.zip
 (unter Windows ein Strichpunkt statt des Doppelpunkts). Für XML,
-java.util.prefs, java.beans, java.sql und javax.sound kommt extra.zip dazu.
+java.util.prefs, java.beans, java.sql, javax.sound und javax.net.ssl
+kommt extra.zip dazu.
 
 Hallo.class auf den Amiga kopieren und dort in der Shell starten:
 
@@ -271,8 +272,11 @@ Wenn etwas nicht geht
 Bekannte Grenzen
 ----------------
   - Java 1.4, nur ein Teil der Klassenbibliothek
-  - Netzwerk (Sockets, http) braucht einen TCP/IP-Stack mit
-    bsdsocket.library; kein https
+  - Netzwerk (Sockets, http, https) braucht einen TCP/IP-Stack mit
+    bsdsocket.library. https: nur TLS 1.2, kein SSLServerSocket, keine
+    Zertifikate des Clients; die Uhr des Amigas muss stimmen. Die erste
+    Verbindung zu einem Server dauert auf einem A1200 etwa 10 bis 25
+    Sekunden, auf einem A500 zwei bis drei Minuten
   - XML: keine Prüfung gegen DTD oder Schema
   - Ton: 8 Bit, höchstens 28 kHz und vier Klänge gleichzeitig hörbar;
     keine Aufnahme, kein MP3, kein MIDI-Interface (MIDI-Dateien spielt
@@ -280,7 +284,7 @@ Bekannte Grenzen
   - Fließkomma-Rechnung ist langsam
   - AWT: animierte GIFs zeigen nur das erste Bild
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert
-  - Swing: HTML ohne JavaScript und ohne https
+  - Swing: HTML ohne JavaScript
   - Graphics2D: keine geglätteten Kanten, keine halbe Transparenz
 
 
@@ -293,6 +297,9 @@ Classpath 0.92 und 0.98, extra.zip Teile von 0.92 (GNU GPL mit Ausnahme für
 das Linken), angepasst für JAmiga durch ci/classpath.sh, swing.py, html.py
 und extra.py im Quelltext.
 Die Schnittstellen org.xml.sax sind gemeinfrei, org.w3c.dom stammt vom W3C
-(W3C Software Notice, siehe Licenses/W3C-SAX). Die Lizenztexte liegen
+(W3C Software Notice, siehe Licenses/W3C-SAX). https benutzt BearSSL von
+Thomas Pornin (MIT-Lizenz, siehe Licenses/BearSSL) und die Liste der
+Stammzertifikate von Mozilla (Mozilla Public License 2.0, aus
+https://pypi.org/project/certifi/2026.11.20/ ). Die Lizenztexte liegen
 in der Schublade Licenses, die Quellen aller Teile findest du beim Release
 auf GitHub.

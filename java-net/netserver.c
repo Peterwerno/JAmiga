@@ -69,6 +69,7 @@ extern struct DOSBase *DOSBase;
 struct Entry {
 	LONG	descriptor;	/* -1: free */
 	LONG	uses;
+	APTR	owner;		/* the program */
 };
 
 /* What the process works with, in its stack */
@@ -111,7 +112,7 @@ static struct Entry *FindEntry(struct Server *server, LONG socket) {
 }
 
 /* A new descriptor gets an entry. Nothing may ever wait in the stack */
-static LONG AddEntry(struct Server *server, LONG descriptor) {
+static LONG AddEntry(struct Server *server, LONG descriptor, APTR owner) {
 	LONG i, on = 1;
 
 	for(i = 0; i < MAX_SOCKETS && server->entries[i].descriptor >= 0; i++);
@@ -122,6 +123,7 @@ static LONG AddEntry(struct Server *server, LONG descriptor) {
 	}
 	IoctlSocket(descriptor, FIONBIO, (APTR)&on);
 	server->entries[i].descriptor = descriptor;
+	server->entries[i].owner = owner;
 	server->entries[i].uses = (server->entries[i].uses & 0xFFFFFF) + 1;
 	return server->entries[i].uses * MAX_SOCKETS + i;
 }
@@ -221,7 +223,7 @@ static int Try(struct Server *server, struct NetRequest *r, int ready) {
 		case NET_SOCKET:
 			rc = socket(AF_INET, r->value ? SOCK_STREAM : SOCK_DGRAM, 0);
 			if(rc >= 0) {
-				r->result = AddEntry(server, rc);
+				r->result = AddEntry(server, rc, r->owner);
 				return 1;
 			}
 			break;
@@ -268,7 +270,7 @@ static int Try(struct Server *server, struct NetRequest *r, int ready) {
 			rc = accept(s, (struct sockaddr *)&name, &size);
 			if(rc >= 0) {
 				GetAddress(&name, r);
-				r->result = AddEntry(server, rc);
+				r->result = AddEntry(server, rc, r->owner);
 				return 1;
 			}
 			break;
@@ -348,6 +350,21 @@ static int Take(struct Server *server, struct NetRequest *r) {
 	struct NetRequest *w, *next;
 
 	if(r->command == NET_QUIT) return 1;
+	if(r->command == NET_FORGET) {
+		// (its threads have ended, so nothing waits for these)
+		LONG i;
+
+		for(i = 0; i < MAX_SOCKETS; i++) {
+			struct Entry *entry = &server->entries[i];
+
+			if(entry->descriptor < 0 || entry->owner != r->owner) continue;
+			CloseSocket(entry->descriptor);
+			entry->descriptor = -1;
+		}
+		r->result = 0;
+		Answer(r);
+		return 0;
+	}
 	if(r->command == NET_CANCEL || r->command == NET_CLOSE) {
 		// (if the cancelled one is no longer here, it was answered before)
 		for(w = (struct NetRequest *)server->waiting.mlh_Head; (next = (struct NetRequest *)w->message.mn_Node.ln_Succ) != NULL; w = next) {
@@ -567,6 +584,17 @@ LONG NetCall(struct NetRequest *r, void (*poll)(void *), void *data) {
 		if((signals & SIGBREAKF_CTRL_E) && poll) poll(data);
 		if(r->result != NET_ERROR_CANCELLED) return r->result;
 	}
+}
+
+void NetForget(APTR owner) {
+	struct NetRequest request;
+
+	// Without the process there are no sockets
+	if(!serverPort) return;
+	request.command = NET_FORGET;
+	request.owner = owner;
+	request.timeout = 0;
+	NetCall(&request, NULL, NULL);
 }
 
 void NetStop(void) {

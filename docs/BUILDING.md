@@ -177,7 +177,7 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 
 ## Known state (December 2026)
 
-- **AmigaOS 3.x (68k):** the VM (`src/java`) and all seven native libraries
+- **AmigaOS 3.x (68k):** the VM (`src/java`) and all native libraries
   build with bebbo's gcc. Under vamos on an 8 MB machine the VM runs
   `classpath/HelloWorld.java` (reads a name from stdin, prints it).
 - **Class library:** `ci/classpath.sh` builds a reduced GNU Classpath 0.12
@@ -327,13 +327,56 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   therefore end a waiting `accept()` or `read()`. Names are looked up by the
   thread that asks. Without a TCP/IP stack there is a `SocketException`; a
   program that does not use the network does not load any of this.
-  Missing: `https:` (no TLS), IPv6, socket channels of `java.nio`.
+  When a program ends, the process closes what the program has left open.
+  Missing: IPv6, socket channels of `java.nio`.
   `ci/NetTest.java` needs no connection to the outside and prints the same as
   the JDK. In FS-UAE set `bsdsocket_library = 1`: programs then use the
   network of the host, with Internet. vAmiga has no network, but the hard disk
   image contains AROSTCP (`Programs/Netzwerk`), with which NetTest,
   `examples/WebServer.java` and `examples/Holen.java` talk to each other over
   127.0.0.1.
+- **https** (`java-ssl`, `de.jamiga.ssl`, `gnu.java.net.protocol.https`):
+  `https:` URLs with `HttpsURLConnection`, `SSLSocket`, `SSLSocketFactory`,
+  `SSLContext` and own `X509TrustManager`s. `javassl.library` contains a part
+  of BearSSL 0.6 (`java-ssl/bearssl`), a TLS 1.2 client with ECDHE or RSA and
+  ChaCha20-Poly1305 or AES, and knows nothing about sockets: bytes go in and
+  out (`tls.h`). Java does the rest, and none of it is loaded without https.
+  - *Speed:* the arithmetic for curves and RSA (`bignum68k.S`, `curves.c`)
+    and the checksums Poly1305 and GHASH (`cipher68k.S`) are JAmiga's own,
+    in assembler for the 68000 and the 68020, chosen at run time. An A1200
+    (14 MHz) needs 0.9 s for X25519, 0.45 s to check a signature with RSA
+    2048, 1.7 s with RSA 4096, 1.3 s with P-256 and 3.2 s with P-384; an A500
+    10, 7, 26, 13 and 37 s. 16 KB with ChaCha20-Poly1305 take 0.25 and
+    2.9 s. What a connection costs therefore depends on the certificates of
+    the server: 6 to 13 s on an A1200, plus 3 s for the first one of a
+    program. To save time the own key is made before the connection is
+    opened, the certificates are checked after the handshake (but before a
+    single byte of the program goes in or out), authorities that were
+    checked once are remembered as long as the library is in memory,
+    a further connection to the same server goes on with the old session,
+    and `HttpsURLConnection` keeps up to three connections open for the next
+    request (30 s; property `http.keepAlive`).
+  - *Certificates:* signatures, dates, `CA` flags, key usage, RSA from 2048
+    bits on, no SHA-1. `HttpsURLConnection` also checks the name (only
+    `subjectAltName`), `SSLSocket` does not, as in the JDK. The roots are
+    the list of Mozilla: `ci/cacerts.py` takes only names and keys from the
+    package `certifi` (`ci/fetch-classpath.sh`) into 16 small files in
+    `extra.zip`. The property `de.jamiga.ssl.roots` names a file (PEM or DER)
+    with more of them. If the clock of the Amiga is not set, there is a clear
+    message.
+  - *Random numbers:* `random.c` collects the time of events (E-clock), the
+    state of the system and of memory, and keeps a seed in
+    `SYS:Prefs/JAmiga/random.seed` for the next time.
+  - *Different from the JDK:* a redirection from `http:` to `https:` is
+    followed, since most servers today have no other answer.
+    `https.proxyHost` and `https.proxyPort` work as usual (`CONNECT`).
+  - *Missing:* TLS 1.3 (a server that knows nothing else refuses the
+    connection), `SSLServerSocket`, certificates of the client, revocation
+    lists, `KeyStore` files.
+  - *Tests:* `ci/tls-test.sh` (this computer) and `ci/ssl-test.sh` (FS-UAE,
+    `ci/SslTest.java`) talk to the good and bad servers of
+    `ci/tlsserver.py`; `ci/tls-test.sh math` compares the assembler routines
+    in vamos.
 - **Sound** (`java-sound`, `de.jamiga.sound`, `ci/extra.py`):
   `javax.sound.sampled` with `Clip` and `SourceDataLine`, their events and the
   controls Master Gain, Volume, Mute, Pan and Balance, and

@@ -43,9 +43,14 @@ import java.util.Map;
  * URLs with "http:". One connection per request (HTTP/1.1 with
  * "Connection: close"), redirections, chunked replies, POST and a proxy
  * (system properties http.proxyHost, http.proxyPort, http.nonProxyHosts).
- * There is no "https:".
+ *
+ * It also does the work for "https:" (gnu.java.net.protocol.https, in
+ * extra.zip; https.proxyHost, https.proxyPort). A connection with TLS takes
+ * seconds to open, so it is kept for the next request to the same server.
+ * A redirection from http to https is followed, unlike in the JDK: many
+ * servers only have this one answer for http.
  */
-public final class Connection extends HttpURLConnection
+public class Connection extends HttpURLConnection
 {
   private static final int MAX_REDIRECTS = 20;
   /** Longest line of a reply */
@@ -58,6 +63,14 @@ public final class Connection extends HttpURLConnection
   private ByteArrayOutputStream content;
   private boolean contentStarted;
   private boolean proxy;
+  /** Makes the sockets for https, null: not needed so far */
+  private Secure secure;
+  /** The socket was used before, so the server may have ended it already */
+  private boolean reused;
+  /** Whether it can be used once more */
+  private boolean keep;
+  /** Of the socket, with what was read ahead */
+  private InputStream replies;
   /** Why connect() failed, for later calls */
   private IOException failure;
 
@@ -70,6 +83,13 @@ public final class Connection extends HttpURLConnection
   protected Connection(URL url)
   {
     super(url);
+  }
+
+  /** For https */
+  public Connection(URL url, Secure secure)
+  {
+    super(url);
+    this.secure = secure;
   }
 
   private static String property(String name)
@@ -180,7 +200,7 @@ public final class Connection extends HttpURLConnection
   {
     if (connected)
       return;
-    open();
+    open(true);
     connected = true;
   }
 
@@ -201,31 +221,87 @@ public final class Connection extends HttpURLConnection
     return true;
   }
 
-  private void open() throws IOException
+  private boolean isSecure()
+  {
+    return url.getProtocol().equals("https");
+  }
+
+  /** again: with a connection that is still open, if there is one */
+  private void open(boolean again) throws IOException
   {
     String host = url.getHost();
     if (host == null || host.length() == 0)
       throw new java.net.UnknownHostException("no host in " + url);
-    int port = url.getPort() < 0 ? 80 : url.getPort();
-    String proxyHost = property("http.proxyHost");
+    boolean tls = isSecure();
+    int usual = tls ? 443 : 80;
+    int port = url.getPort() < 0 ? usual : url.getPort();
+    String kind = tls ? "https" : "http";
+    String proxyHost = property(kind + ".proxyHost");
     proxy = proxyHost != null && useProxy(host);
+    int proxyPort = usual;
     if (proxy)
       {
-        host = proxyHost;
-        String s = property("http.proxyPort");
-        port = 80;
+        String s = property(kind + ".proxyPort");
         try
           {
             if (s != null)
-              port = Integer.parseInt(s.trim());
+              proxyPort = Integer.parseInt(s.trim());
           }
         catch (NumberFormatException e)
           {
-            // 80
+            // the usual one
           }
       }
-    socket = new Socket(host, port);
+    reused = false;
+    replies = null;
+    if (! tls)
+      socket = proxy ? new Socket(proxyHost, proxyPort) : new Socket(host, port);
+    else
+      {
+        if (secure == null)
+          secure = Secure.getDefault();
+        Idle idle = again && canRepeat() ? Idle.take(host, port, secure) : null;
+        if (idle != null)
+          {
+            reused = true;
+            socket = idle.socket;
+            replies = idle.in;
+            secure.use(socket);
+          }
+        else
+          socket = secure.open(host, port, proxy ? proxyHost : null, proxyPort);
+      }
     socketOut = socket.getOutputStream();
+  }
+
+  private boolean canRepeat()
+  {
+    return method.equals("GET") || method.equals("HEAD");
+  }
+
+  /** The reply is complete */
+  private void release()
+  {
+    Socket s = socket;
+    if (s == null || ! keep)
+      {
+        disconnect();
+        return;
+      }
+    socket = null;
+    int port = url.getPort() < 0 ? 443 : url.getPort();
+    int seconds = 30;
+    String field = field("Keep-Alive");
+    int i = field == null ? -1 : field.toLowerCase().indexOf("timeout=");
+    if (i >= 0)
+      {
+        int end = i += 8;
+        while (end < field.length() && end < i + 5 && Character.isDigit(field.charAt(end)))
+          end++;
+        if (end > i)
+          seconds = Math.min(seconds, Integer.parseInt(field.substring(i, end)) - 1);
+      }
+    new Idle(url.getHost(), port, secure, s, replies, seconds).put();
   }
 
   public void disconnect()
@@ -260,10 +336,11 @@ public final class Connection extends HttpURLConnection
     if (file == null || ! file.startsWith("/"))
       file = "/" + (file == null ? "" : file);
     String host = url.getHost();
-    if (url.getPort() >= 0 && url.getPort() != 80)
+    boolean tls = isSecure();
+    if (url.getPort() >= 0 && url.getPort() != (tls ? 443 : 80))
       host += ":" + url.getPort();
     b.append(method).append(' ');
-    if (proxy)
+    if (proxy && ! tls)
       b.append("http://").append(host);
     b.append(file).append(" HTTP/1.1\r\n");
 
@@ -296,7 +373,9 @@ public final class Connection extends HttpURLConnection
           header(b, "Content-Type", "application/x-www-form-urlencoded");
         header(b, "Content-Length", String.valueOf(content.size()));
       }
-    header(b, "Connection", "close");
+    String wish = findKey("Connection") == null ? null : getRequestProperty("Connection");
+    keep = tls && ! "close".equalsIgnoreCase(wish) && ! "false".equals(property("http.keepAlive"));
+    header(b, "Connection", keep ? "keep-alive" : "close");
     b.append("\r\n");
 
     // In one piece if it is short: that saves a packet
@@ -367,7 +446,9 @@ public final class Connection extends HttpURLConnection
 
   private void readReply() throws IOException
   {
-    InputStream s = new BufferedInputStream(socket.getInputStream(), 2048);
+    if (replies == null)
+      replies = new BufferedInputStream(socket.getInputStream(), 2048);
+    InputStream s = replies;
     String line;
     // "100 Continue" and others may come before the real one
     do
@@ -376,6 +457,7 @@ public final class Connection extends HttpURLConnection
         line = readLine(s);
         if (line == null)
           throw new SocketException("Unexpected end of file from server");
+        reused = false;
         if (! line.startsWith("HTTP/"))
           throw new IOException("Invalid Http response");
         reply.add(null);
@@ -396,6 +478,10 @@ public final class Connection extends HttpURLConnection
       }
     while (responseCode >= 100 && responseCode < 200);
 
+    String connection = field("Connection");
+    if (! ((String) reply.get(1)).startsWith("HTTP/1.1")
+        || connection != null && connection.toLowerCase().indexOf("close") >= 0)
+      keep = false;
     String encoding = field("Transfer-Encoding");
     String length = field("Content-Length");
     long n = -1;
@@ -414,7 +500,7 @@ public final class Connection extends HttpURLConnection
         }
     if (n == 0)
       {
-        disconnect();
+        release();
         in = new ByteArrayInputStream(new byte[0]);
       }
     else
@@ -462,15 +548,9 @@ public final class Connection extends HttpURLConnection
       if (left == 0)
         {
           readHeaders(from, new ArrayList());
-          finish();
+          end = true;
+          release();
         }
-    }
-
-    /** The server has nothing more to say */
-    private void finish()
-    {
-      end = true;
-      disconnect();
     }
 
     public int read() throws IOException
@@ -494,7 +574,8 @@ public final class Connection extends HttpURLConnection
       int n = from.read(b, offset, length);
       if (n < 0)
         {
-          finish();
+          end = true;
+          disconnect();
           if (left > 0)
             throw new IOException("Premature EOF");
           return -1;
@@ -503,7 +584,10 @@ public final class Connection extends HttpURLConnection
         {
           left -= n;
           if (left == 0 && ! chunked)
-            finish();
+            {
+              end = true;
+              release();
+            }
         }
       return n;
     }
@@ -520,9 +604,24 @@ public final class Connection extends HttpURLConnection
 
     public void close()
     {
+      if (! end && keep && (chunked || left <= 4096))
+        // A short rest is read, for the next request
+        try
+          {
+            byte[] b = new byte[512];
+            for (int i = 0; i < 8 && read(b, 0, b.length) >= 0; i++)
+              ;
+          }
+        catch (IOException e)
+          {
+            // then without
+          }
       closed = true;
       if (! end)
-        finish();
+        {
+          end = true;
+          disconnect();
+        }
     }
   }
 
@@ -542,13 +641,13 @@ public final class Connection extends HttpURLConnection
         connect();
         for (int i = 0; ; i++)
           {
-            sendRequest();
-            readReply();
+            ask();
             URL next = instanceFollowRedirects ? redirection() : null;
             if (next == null)
               return;
             if (i == MAX_REDIRECTS)
               throw new ProtocolException("Server redirected too many times (" + MAX_REDIRECTS + ")");
+            in.close();
             disconnect();
             in = null;
             url = next;
@@ -559,7 +658,7 @@ public final class Connection extends HttpURLConnection
                 content = null;
               }
             responseCode = -1;
-            open();
+            open(true);
           }
       }
     catch (IOException e)
@@ -569,6 +668,32 @@ public final class Connection extends HttpURLConnection
         failure = e;
         throw e;
       }
+  }
+
+  private void ask() throws IOException
+  {
+    if (reused && ! canRepeat())
+      {
+        // connect() came before the program wrote something
+        disconnect();
+        open(false);
+      }
+    try
+      {
+        sendRequest();
+        readReply();
+        return;
+      }
+    catch (IOException e)
+      {
+        if (! reused)
+          throw e;
+        // The server did not wait any longer for this second request
+      }
+    disconnect();
+    open(false);
+    sendRequest();
+    readReply();
   }
 
   /** Where to look instead, or null */
@@ -586,11 +711,12 @@ public final class Connection extends HttpURLConnection
     try
       {
         URL next = new URL(url, location);
-        return next.getProtocol().equals("http") ? next : null;
+        String protocol = next.getProtocol();
+        return protocol.equals("https") || protocol.equals("http") && ! isSecure() ? next : null;
       }
     catch (java.net.MalformedURLException e)
       {
-        // https, for example: the program gets the reply with the address
+        // the program gets the reply with the address
         return null;
       }
   }

@@ -279,3 +279,51 @@ with open(path, "w", encoding="latin-1") as f:
   }
 }
 """)
+
+# --- https ---
+# Certificates with keys for elliptic curves could not be read at all, and
+# the usual algorithms of today had no names.
+X = "gnu/java/security/x509/X509Certificate.java"
+patch(X, [
+    ("    subjectKey = spkFac.generatePublic(new X509EncodedKeySpec(spki.getEncoded()));\n", """    try
+      {
+        subjectKey = spkFac.generatePublic(new X509EncodedKeySpec(spki.getEncoded()));
+      }
+    catch (java.security.spec.InvalidKeySpecException e)
+      {
+        DERReader key = new DERReader(spki.getEncoded());
+        key.read();
+        key.read();
+        String id = key.read().getValue().toString();
+        subjectKey = new OtherPublicKey(id.equals("1.2.840.10045.2.1") ? "EC" : id, spki.getEncoded());
+      }
+"""),
+    ("""    return "unknown";
+  }
+""", """    String id = sigAlgId.toString();
+    if (id.equals("1.2.840.113549.1.1.11"))
+      return "SHA256withRSA";
+    if (id.equals("1.2.840.113549.1.1.12"))
+      return "SHA384withRSA";
+    if (id.equals("1.2.840.113549.1.1.13"))
+      return "SHA512withRSA";
+    if (id.equals("1.2.840.10045.4.3.2"))
+      return "SHA256withECDSA";
+    if (id.equals("1.2.840.10045.4.3.3"))
+      return "SHA384withECDSA";
+    return id;
+  }
+"""),
+])
+patch("gnu/java/security/x509/ext/GeneralNames.java", [
+    ("name.getTagClass() != DER.APPLICATION", "name.getTagClass() != DER.CONTEXT"),
+])
+# SSLContext and its friends (extra.zip), under the names that programs use
+names = ["SSLContext." + n for n in ("TLS", "TLSv1", "TLSv1.1", "TLSv1.2", "SSL", "SSLv3", "Default")]
+spi = [(n, "de.jamiga.ssl.TlsContext") for n in names]
+for n in ("PKIX", "SunX509", "X509", "X.509"):
+    spi += [("TrustManagerFactory." + n, "de.jamiga.ssl.ManagerFactory"),
+            ("KeyManagerFactory." + n, "de.jamiga.ssl.ManagerFactory$Keys")]
+patch("gnu/java/security/provider/Gnu.java", [
+    ("        return null;\n", "".join('        put("%s", "%s");\n' % x for x in spi) + "        return null;\n"),
+])

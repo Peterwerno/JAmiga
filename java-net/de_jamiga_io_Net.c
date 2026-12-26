@@ -52,6 +52,15 @@ extern struct ExecBase *SysBase;
 
 #define E_INTR		4
 
+/* What tells the programs apart that use this library at the same time */
+static APTR Owner(JavaVM *vm) {
+	return (*vm)->reserved2;
+}
+
+JNIEXPORT void JNICALL Java_de_jamiga_io_Net_unload(JavaVM *vm, void *reserved) {
+	NetForget(Owner(vm));
+}
+
 /* A thread that waits here can be ended by the VM */
 static void Poll(void *data) {
 	JNIEnv *env = (JNIEnv *)data;
@@ -63,6 +72,7 @@ static void Poll(void *data) {
 static LONG Call(JNIEnv *env, struct NetRequest *request, LONG command, LONG socket) {
 	request->command = command;
 	request->socket = socket;
+	request->owner = Owner((JavaVM *)(*env)->reserved0);
 	return NetCall(request, Poll, env);
 }
 

@@ -1,7 +1,9 @@
 /*
  * Holen.java - fetches a web page or a file with java.net.URL.
  *
- * Java 1.4 source level. Needs a TCP/IP stack (bsdsocket.library).
+ * Java 1.4 source level. Needs a TCP/IP stack (bsdsocket.library). With
+ * https the first connection to a server takes a few seconds more; the
+ * clock of the Amiga must be right.
  *
  *   java Holen <address> [<file>]
  *
@@ -39,9 +41,7 @@ public class Holen {
         int code = c.getResponseCode();
         System.out.println(c.getURL() + ": " + code + " " + c.getResponseMessage() + ", " + c.getContentType());
         if (code >= 300 && code < 400) {
-            System.out.println("Weiter geht es bei " + c.getHeaderField("Location")
-                    + (String.valueOf(c.getHeaderField("Location")).startsWith("https:")
-                       ? " (https kann JAmiga nicht)" : ""));
+            System.out.println("Weiter geht es bei " + c.getHeaderField("Location"));
             return;
         }
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();

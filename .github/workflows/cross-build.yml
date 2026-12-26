@@ -49,6 +49,7 @@ jobs:
             build/libs/
             build/BreakRun
             build/javac
+            build/tlsmath
       - name: Fail if the build failed
         if: steps.build.outcome == 'failure'
         run: exit 1
@@ -275,6 +276,10 @@ jobs:
           gcc -O2 -Wall -fsanitize=undefined,address -I ci/synthtest -I java-sound -o synthtest ci/synthtest.c java-sound/synth.c java-sound/synthbank.c -lm
           ./synthtest check > synth.txt || { grep -v ' ok' synth.txt; exit 1; }
           tail -1 synth.txt
+      - name: TLS with good and bad servers (on this machine), and its arithmetic in vamos
+        run: |
+          ci/tls-test.sh
+          ci/tls-test.sh math
       - name: XML, preferences and the other packages in extra.zip (ci/XmlTest.java, ...)
         run: |
           # The same output as with the JDK. java.beans needs AWT; threads
@@ -362,6 +367,8 @@ jobs:
         run: AROS_FILES=/tmp/aros-files GUI_TIMEOUT=420 ci/gui-test.sh
       - name: Play sounds in the emulated A1200 and look at the recording
         run: AROS_FILES=/tmp/aros-files ci/sound-test.sh
+      - name: https in the emulated A1200, with servers on this machine
+        run: AROS_FILES=/tmp/aros-files ci/ssl-test.sh
       - name: Check results
         run: |
           # The window must have been on screen: read its title from the

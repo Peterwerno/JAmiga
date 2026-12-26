@@ -450,6 +450,7 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 	{ "de/jamiga/io/Net", "lookup", "(I)Ljava/lang/String;", &Java_de_jamiga_io_Net_lookupName, 0 },
 	{ "de/jamiga/io/Net", "hostName", "()Ljava/lang/String;", &Java_de_jamiga_io_Net_hostName, 0 },
 	{ "de/jamiga/io/Net", "hostAddress", "()I", &Java_de_jamiga_io_Net_hostAddress, 0 },
+	{ "", "JNI_OnUnload", "", &Java_de_jamiga_io_Net_unload, 0 },
 };
 
 struct JNINativeLibrary vmLibrary = {

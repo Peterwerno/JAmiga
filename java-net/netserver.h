@@ -58,6 +58,7 @@
 #define NET_GROUP	16	/* address (group), port: unused, option: 1 = join, 0 = leave, value: address of the interface */
 #define NET_CANCEL	17	/* data: a request that has to come back at once */
 #define NET_QUIT	18
+#define NET_FORGET	19	/* closes all sockets of the owner */
 
 /* results: these or minus the errno of the TCP/IP stack
    (numbers known to de.jamiga.io.Net, too) */
@@ -72,6 +73,7 @@ struct NetRequest {
 	struct Message	message;	/* must be first */
 	LONG		command;
 	LONG		socket;
+	APTR		owner;		/* the program (VM) that asks */
 	UBYTE		*data;
 	LONG		length;
 	ULONG		address;
@@ -89,6 +91,9 @@ struct NetRequest {
 /* Sends a request and waits for the answer. poll(data) is called when a
    CTRL-E arrives (it does not return when the thread has to end) */
 LONG NetCall(struct NetRequest *request, void (*poll)(void *), void *data);
+
+/* The program has ended: closes what it has left open */
+void NetForget(APTR owner);
 
 /* Before the last user closes the library */
 void NetInit(void);

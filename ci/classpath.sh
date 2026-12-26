@@ -8,14 +8,16 @@
 # classpath-0.92.tar.gz must be next to the tarball (ci/fetch-classpath.sh
 # does that): java.net.URI and, with WITH_AWT=1, Swing come from there, see
 # ci/net.py and ci/swing.py. Swing gets a file of its own, swing.zip, and the
-# packages of ci/extra.py (XML, preferences, java.beans, java.sql, sound) extra.zip.
+# packages of ci/extra.py (XML, preferences, java.beans, java.sql, sound, https) extra.zip.
 # With WITH_AWT=1 classpath-0.98.tar.gz is needed too, for HTML (ci/html.py).
+# certifi.whl has the root certificates for https (ci/cacerts.py).
 # Usage: ci/classpath.sh <classpath-0.12.tar.gz>
 # Needs a JDK 8 javac on PATH.
 set -eu
 TARBALL=$1
 SWING=$(dirname "$1")/classpath-0.92.tar.gz
 HTML=$(dirname "$1")/classpath-0.98.tar.gz
+CERTS=$(dirname "$1")/certifi.whl
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 tar xzf "$TARBALL" -C "$WORK"
@@ -2920,6 +2922,8 @@ ROOTS="$ROOTS $(ls "$CP"/java/util/regex/*.java)"
 ROOTS="$ROOTS $CP/java/math/BigDecimal.java"
 # ZIP, GZIP and JAR streams, and the URLs for URLClassLoader (by name, too)
 ROOTS="$ROOTS $(ls "$CP"/java/util/zip/*.java "$CP"/java/util/jar/*.java "$CP"/gnu/java/net/protocol/file/*.java "$CP"/gnu/java/net/protocol/jar/*.java)"
+# Keys and certificates, for programs with https (extra.zip)
+ROOTS="$ROOTS $(ls "$CP"/java/security/*.java "$CP"/java/security/cert/*.java "$CP"/java/security/interfaces/*.java "$CP"/java/security/spec/*.java)"
 # Sockets, and http: URLs (by name, too)
 ROOTS="$ROOTS $(ls "$CP"/java/net/*.java "$CP"/gnu/java/net/protocol/http/*.java "$ROOT"/classpath/gnu/java/net/protocol/http/*.java)"
 javac -nowarn -g:none -source 1.4 -target 1.4 -encoding ISO-8859-1 \
@@ -2940,6 +2944,8 @@ mkdir -p "$OUT2" "$WORK/extra-src"
 python3 "$ROOT/ci/extra.py" "$CP" "$WORK/swing/classpath-0.92" "$OUT" "$WORK/extra-src" > "$WORK/extra-roots"
 javac -nowarn -g:none -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$WORK/extra-src:$ROOT/classpath" -d "$OUT2" @"$WORK/extra-roots" >"$WORK/javac.log" 2>&1 || { grep -v '^Note:' "$WORK/javac.log" | tail -40; exit 1; }
+# The root certificates for https (de.jamiga.ssl.Roots)
+python3 "$ROOT/ci/cacerts.py" "$CERTS" "$OUT2/de/jamiga/ssl"
 echo "classes: $(find "$OUT" -name '*.class' | wc -l), size: $(du -sh "$OUT" | cut -f1)"
 # The same classes in one uncompressed ZIP for the VM's default classpath
 # (classes.zip): needs no inflater, and the classic FFS allows only 30
