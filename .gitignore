@@ -1,5 +1,6 @@
 classpath-build/
 gui-out/
+sound-out/
 out/
 classes.zip
 swing.zip

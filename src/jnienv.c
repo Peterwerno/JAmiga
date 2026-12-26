@@ -324,10 +324,10 @@ static const char *const swingNames[] = {
 };
 static const char *const extraNames[] = {
 	"java/beans/", "java/nio/charset/", "java/sql/", "java/text/Coll", "java/text/DictionaryC", "java/text/RuleB",
-	"java/util/logging/", "java/util/prefs/", "javax/sql/", "javax/xml/", "org/w3c/", "org/xml/",
+	"java/util/logging/", "java/util/prefs/", "javax/sound/", "javax/sql/", "javax/xml/", "org/w3c/", "org/xml/",
 	"gnu/java/beans/", "gnu/java/io/ClassLoaderO", "gnu/java/lang/ArrayH", "gnu/java/lang/ClassH",
-	"gnu/java/nio/charset/", "gnu/java/util/prefs/", "gnu/xml/",
-	"de/jamiga/prefs/", "de/jamiga/xml/", "de/jamiga/xpath/", "de/jamiga/xslt/", NULL
+	"gnu/java/nio/charset/", "gnu/java/util/prefs/", "gnu/javax/sound/", "gnu/xml/",
+	"de/jamiga/prefs/", "de/jamiga/sound/", "de/jamiga/xml/", "de/jamiga/xpath/", "de/jamiga/xslt/", NULL
 };
 
 /* Tells if a path ends with the name of one of our files */

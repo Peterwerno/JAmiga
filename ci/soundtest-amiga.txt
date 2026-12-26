@@ -1,0 +1,25 @@
+8SVX: 8SVX (.8svx) file, byte length: 60, data format: PCM_SIGNED 8333.0 Hz, 8 bit, mono, 1 bytes/frame, , frame length: 8
+  01020304 05fffefd 
+8SVX instrument: 8SVX (.8svx) file, byte length: 66, data format: PCM_SIGNED 8333.0 Hz, 8 bit, mono, 1 bytes/frame, , frame length: 8
+  01020304 05fffefd 
+8SVX packed: 8SVX (.8svx) file, byte length: 56, data format: PCM_SIGNED 8333.0 Hz, 8 bit, mono, 1 bytes/frame, , frame length: 4
+  11260406 
+8SVX stereo: 8SVX (.8svx) file, byte length: 72, data format: PCM_SIGNED 8333.0 Hz, 8 bit, stereo, 2 bytes/frame, , frame length: 4
+  01110212 03130414 
+8SVX other packing: javax.sound.sampled.UnsupportedAudioFileException: file is not a supported file type
+WAV extensible: WAVE (.wav) file, byte length: 8, data format: PCM_SIGNED 22050.0 Hz, 16 bit, mono, 2 bytes/frame, little-endian, frame length: 2
+  01020304 
+WAV ADPCM: javax.sound.sampled.UnsupportedAudioFileException: file is not a supported file type
+WAV without format: javax.sound.sampled.UnsupportedAudioFileException: file is not a supported file type
+AIFF-C sowt: AIFF-C (.aifc) file, byte length: 64, data format: PCM_SIGNED 22050.0 Hz, 16 bit, mono, 2 bytes/frame, little-endian, frame length: 2
+  01020304 
+there and back: 0 wrong
+4000 Hz: 181 frames, 724 bytes, a ramp
+8000 Hz: 362 frames, 1448 bytes, a ramp
+11025 Hz: 500 frames, 2000 bytes, a ramp
+22050 Hz: 1000 frames, 4000 bytes, a ramp
+44100 Hz: 2000 frames, 8000 bytes, a ramp
+48000 Hz: 2176 frames, 8704 bytes, a ramp
+72 WAVE (.wav) file, byte length: 72, data format: PCM_SIGNED 8000.0 Hz, 16 bit, stereo, 4 bytes/frame, little-endian, frame length: 7
+javax.sound.midi.MidiUnavailableException: No Sequencer device available
+DONE

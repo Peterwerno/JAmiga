@@ -50,6 +50,17 @@ Bilder und Zwischenablage:
                 mit rechter Amiga-Taste (oder Ctrl) + X, C, V; A markiert
                 alles.
 
+Ton (alle Amigas, über das audio.device):
+  Klavier       zwei Oktaven für die Maus, für die obere auch die Tasten A
+                bis K (weiße) und W E T Z U (schwarze Tasten).
+                Klavier, Orgel oder Glocke; "Lied" spielt ein Lied vor,
+                der Regler stellt die Lautstärke ein.
+  Abspielen     spielt Klangdateien (WAV, AU, AIFF, 8SVX) oder alle in einer
+                Schublade, ohne Angabe Klaenge. Ctrl-C beendet es, z. B.
+                  Abspielen SYS:Programs/Klaenge/Glocke.wav
+                Kein MP3.
+  SoundTest     prüft das Abspielen (ok/FAILED je Zeile, dabei piept es)
+
 Netzwerk (braucht einen TCP/IP-Stack mit bsdsocket.library, z. B. AmiTCP,
 Miami oder Roadshow; ohne ihn melden die Programme das nur):
   Holen         holt eine Seite oder Datei, z. B.

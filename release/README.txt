@@ -163,6 +163,9 @@ Example programs (in German)
   Uhr           a clock, drawn with Graphics2D
   Mandelbrot    click to zoom in, any key zooms out
   Schlange      snake: cursor keys or W A S D, space = new game
+  Klavier       a piano for the mouse and the keys, three instruments
+  Abspielen     plays sound files (WAV, AU, AIFF, 8SVX), for example
+                Execute Abspielen Klaenge/Glocke.wav
   Rechner       calculator in the Shell, an empty line ends it
   Umwandeln     turns XML into something else with a stylesheet (XSLT)
   Holen         gets a page or a file over http, for example
@@ -212,7 +215,7 @@ A PC or Mac with JDK 8 is faster:
 
 Programs with windows need  -bootclasspath classes.zip:swing.zip  (on
 Windows a semicolon instead of the colon). Add extra.zip for XML,
-java.util.prefs, java.beans and java.sql.
+java.util.prefs, java.beans, java.sql and javax.sound.
 
 Copy Hello.class to the Amiga and start it in the Shell:
 
@@ -244,6 +247,8 @@ Known limits
   - Network (sockets, http) needs a TCP/IP stack with bsdsocket.library;
     no https
   - XML: no validation, no schemas
+  - Sound: 8 bits, at most 28 kHz and four sounds heard at a time; no
+    recording, no MP3, MIDI files can only be read and written
   - floating point is slow
   - AWT: animated GIFs show only their first picture
   - AWT uses the colours of the Workbench screen; pictures are dithered

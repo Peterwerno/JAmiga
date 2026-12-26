@@ -42,6 +42,8 @@ if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$ROOT/examples/buecher.xml" "$ROOT"/examples/*.xsl "$D/Programs/"
   mkdir -p "$D/Programs/Galerie"
   cp "$ROOT"/examples/bilder/* "$D/Programs/Galerie/"
+  mkdir -p "$D/Programs/Klaenge"
+  cp "$ROOT"/examples/klaenge/* "$D/Programs/Klaenge/"
   mkdir -p "$D/Programs/Seiten"
   cp "$ROOT"/examples/seiten/* "$D/Programs/Seiten/"
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/LIESMICH.txt" > "$D/Programs/LIESMICH"
@@ -61,6 +63,8 @@ Adressen -cp $P/examples.jar Adressen|$P/freunde.txt
 Browser -cp $P/examples.jar Browser|$P/Seiten/index.html
 Uhr -cp $P/examples.jar Uhr
 Mandelbrot -cp $P/examples.jar Mandelbrot
+Klavier -cp $P/examples.jar Klavier
+Abspielen -cp $P/examples.jar Abspielen|$P/Klaenge
 Schlange -cp $P/examples.jar Schlange
 Rechner -cp $P/examples.jar Rechner
 Woerter -cp $P/examples.jar Woerter|$P/lizenz.txt
@@ -80,6 +84,7 @@ WebServer -cp $P/examples.jar WebServer|SYS:
 XmlTest -cp $P/examples.jar XmlTest
 PrefsTest -cp $P/examples.jar PrefsTest
 ExtraTest -cp $P/examples.jar ExtraTest
+SoundTest -cp $P/examples.jar SoundTest|play
 BreakTest -cp $P/examples.jar BreakTest|loop
 JUnitTest -cp $P/examples.jar,$P/junit-3.8.1.jar junit.textui.TestRunner RechnerTest
 BeanShell -cp $P/bsh-1.3.0.jar bsh.Interpreter|$P/hallo.bsh

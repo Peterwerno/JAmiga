@@ -22,7 +22,7 @@ Cross build > Run workflow) and tick "os4".
 `ci/build.sh <target>` runs the original Makefiles. They call plain `gcc`,
 so the script puts a `gcc` wrapper for the cross compiler first on `PATH`.
 Each part (`src`, `java-lang`, `java-io`, `java-net`, `java-nio`,
-`java-util`, `jamiga/jamint`, `jamiga/jammsg`) is reported as OK or FAIL, and the first
+`java-sound`, `java-util`, `jamiga/jamint`, `jamiga/jammsg`) is reported as OK or FAIL, and the first
 compiler errors appear as annotations on the commit. The build output
 (`src/java`, `build/libs/*.library`, logs) is attached to the run as an
 artifact.
@@ -177,7 +177,7 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 
 ## Known state (December 2026)
 
-- **AmigaOS 3.x (68k):** the VM (`src/java`) and all six native libraries
+- **AmigaOS 3.x (68k):** the VM (`src/java`) and all seven native libraries
   build with bebbo's gcc. Under vamos on an 8 MB machine the VM runs
   `classpath/HelloWorld.java` (reads a name from stdin, prints it).
 - **Class library:** `ci/classpath.sh` builds a reduced GNU Classpath 0.12
@@ -334,6 +334,33 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   image contains AROSTCP (`Programs/Netzwerk`), with which NetTest,
   `examples/WebServer.java` and `examples/Holen.java` talk to each other over
   127.0.0.1.
+- **Sound** (`java-sound`, `de.jamiga.sound`, `ci/extra.py`):
+  `javax.sound.sampled` with `Clip` and `SourceDataLine`, their events and the
+  controls Master Gain, Volume, Mute, Pan and Balance, and
+  `java.applet.AudioClip`. Reads WAV, AU, AIFF, AIFF-C and 8SVX, writes WAV,
+  AU and AIFF, converts between PCM (8 to 32 bits), u-law and A-law, mono and
+  stereo, and sample rates. All of it is in `extra.zip` and
+  `javasound.library`, so other programs do not load it.
+  There is no mixing: a process of its own (`soundserver.c`, priority 10) owns
+  the `audio.device`, and the hardware plays each sound with its own rate and
+  volume, which costs nearly no time on a 68000 either. It plays 8 bits and at
+  most 28 kHz; the samples are brought to that when a clip is opened or a
+  stream is written, and rates above are halved. They stay in any memory, only
+  two buffers of a tenth of a second for each sound that plays are in chip
+  RAM. A mono sound takes a left and a right channel while there are enough.
+  If there are more sounds than channels, the oldest one goes on unheard
+  (streams and endless loops last) and gets a channel back when one is free.
+  All running Java programs share the process; it forgets the sounds of a VM
+  that ends (`JNI_OnUnload`, called by `src/libs.c`).
+  `javax.sound.midi` reads, writes and builds sequences, but there is no
+  synthesizer and no sequencer. Missing: recording (`TargetDataLine`), MP3
+  (a decoder as a plug-in is found through `META-INF/services`, but too slow
+  for these processors).
+  `ci/SoundTest.java files` prints the same as the JDK; `ci/sound-test.sh`
+  plays in FS-UAE and looks at a recording (`ci/soundcheck.py`: pitch, volume,
+  sides, gaps). Examples: `examples/Klavier.java`, `examples/Abspielen.java`.
+  The AROS math libraries are wrong on a 68000: there Master Gain does
+  nothing, use Volume.
 - **Fonts** (`Face`): the names and sizes of Java are mapped to the bitmap
   fonts in `FONTS:`, bold and italic are made from the plain ones. Up to 13
   points the font of the Workbench is used.
@@ -383,7 +410,7 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   Tried with JDOM 1.0, log4j 1.2.8 and the database HSQLDB 1.7.3 (which also
   showed what was wrong with the calendar of 0.12, now that of 0.92, and with
   `RandomAccessFile` on new files).
-  Not included: RMI, CORBA, `javax.naming`, `javax.print`, `javax.sound`.
+  Not included: RMI, CORBA, `javax.naming`, `javax.print`.
 - **HTML in Swing** (`ci/html.py`): `javax.swing.text.html` and the views for
   styled text come from GNU Classpath 0.98, where they are nearly complete;
   the script makes Java 1.4 of them again and repairs what was missing

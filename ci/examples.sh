@@ -36,6 +36,7 @@ HAVE_AWT=$(python3 -c "import sys, zipfile; print(int('java/awt/Frame.class' in 
 # Swing has a ZIP of its own, and so have XML, preferences and a few more
 BOOT=$ROOT/classes.zip:$ROOT/extra.zip
 [ "$HAVE_AWT" = 1 ] && BOOT=$BOOT:$ROOT/swing.zip
+SRC="$SRC $ROOT/ci/SoundTest.java"
 # java.beans needs AWT
 [ "$HAVE_AWT" = 1 ] && SRC="$SRC $ROOT/ci/ExtraTest.java"
 for f in "$ROOT"/examples/*.java; do

@@ -27,6 +27,8 @@ commands, from `SYS:`:
 | `java -cp Programs/examples.jar Browser [file or address]` | Swing: shows HTML pages (`seiten/`) with a JEditorPane, follows links, loads over http too |
 | `java -cp Programs/examples.jar Uhr` | Graphics2D: a clock with turned shapes, thick lines and a gradient, drawn through a BufferedImage |
 | `java -cp Programs/examples.jar Schlange` | AWT: snake, cursor keys or W A S D, space starts again |
+| `java -cp Programs/examples.jar Klavier` | AWT and `javax.sound.sampled`: a piano for the mouse and the keys A to K, three instruments, plays a song |
+| `java -cp Programs/examples.jar Abspielen [files or drawers]` | plays sound files (WAV, AU, AIFF, 8SVX) piece by piece with a SourceDataLine |
 | `java -cp Programs/scimark-2.0.jar jnt.scimark2.commandline` | SciMark 2.0 benchmark (NIST, public domain), takes minutes |
 | `java -cp Programs/bsh-1.3.0.jar bsh.Interpreter Programs/hallo.bsh` | BeanShell 1.3.0 script |
 | `java -cp Programs/js-1.5R4.1.jar org.mozilla.javascript.tools.shell.Main Programs/hallo.js` | Rhino 1.5R4.1 JavaScript |
@@ -40,4 +42,5 @@ own with 256 colours (AGA chips needed, otherwise it takes 16); see
 
 Licences: SciMark 2.0 is public domain, JUnit 3.8.1 CPL 1.0, BeanShell
 1.3.0 LGPL/SPL, Rhino 1.5R4.1 NPL 1.1/GPL. They are downloaded, not part of
-this repository. The pictures in `bilder/` were made for JAmiga.
+this repository. The pictures in `bilder/` and the sounds in
+`klaenge/` were made for JAmiga.
