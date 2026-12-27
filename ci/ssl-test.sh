@@ -3,10 +3,12 @@
 # ci/tlsserver.py on this computer. Expects src/java, build/libs and
 # classes.zip, swing.zip, extra.zip.
 # Usage: AROS_FILES=<dir> ci/ssl-test.sh   Results go to ssl-out/.
+# CPU=68030, 68040 or 68060: with that processor, results in ssl-out-<CPU>/ (see ci/fs-uae/cpu.sh).
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
-OUT=$ROOT/ssl-out
+OUT=$ROOT/ssl-out${CPU:+-$CPU}
+SCREEN=${SCREEN:-97}
 PORT=${PORT:-4430}
 mkdir -p "$OUT" "$WORK/dh0/Libs" "$WORK/dh0/S" "$WORK/dh0/out" "$WORK/dh0/test"
 rm -f "$OUT"/*
@@ -30,9 +32,10 @@ Echo "all done" >DH0:out/done.txt
 SEQ
 sed "s|^kickstart_file = .*|kickstart_file = $AROS_FILES/../aros-rom/aros-rom.bin\nkickstart_ext_file = $AROS_FILES/../aros-rom/aros-ext.bin|" \
   "$ROOT/ci/fs-uae/jamiga.fs-uae" > "$WORK/jamiga.fs-uae"
-Xvfb :97 -screen 0 1024x768x24 >/dev/null 2>&1 & XVFB=$!
+[ -z "${CPU:-}" ] || "$ROOT/ci/fs-uae/cpu.sh" "$CPU" "$WORK/jamiga.fs-uae"
+Xvfb :$SCREEN -screen 0 1024x768x24 >/dev/null 2>&1 & XVFB=$!
 sleep 2
-(cd "$WORK" && DISPLAY=:97 SDL_AUDIODRIVER=dummy exec fs-uae jamiga.fs-uae >"$OUT/fs-uae.log" 2>&1) & UAE=$!
+(cd "$WORK" && DISPLAY=:$SCREEN SDL_AUDIODRIVER=dummy exec fs-uae jamiga.fs-uae >"$OUT/fs-uae.log" 2>&1) & UAE=$!
 t=0
 while [ $t -lt "${SSL_TIMEOUT:-300}" ] && [ ! -f "$WORK/dh0/out/done.txt" ]; do sleep 1; t=$((t+1)); done
 kill $UAE $XVFB $SERVER 2>/dev/null

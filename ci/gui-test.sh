@@ -3,10 +3,12 @@
 # ci/ImageTest, ci/KeyTest, ci/OldEventTest, ci/HtmlTest, ci/NetTest, ci/PrefsTest, ci/ExtraTest, ci/SerialTest (fonts) and TestFrame in FS-UAE (built-in AROS ROM) under Xvfb
 # and takes screenshots. Expects src/java, build/libs
 # and classes.zip, swing.zip, extra.zip (from ci/classpath.sh with WITH_AWT=1). Results go to gui-out/.
+# CPU=68030, 68040 or 68060: with that processor, results in gui-out-<CPU>/ (see ci/fs-uae/cpu.sh).
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
-OUT=$ROOT/gui-out
+OUT=$ROOT/gui-out${CPU:+-$CPU}
+SCREEN=${SCREEN:-99}
 mkdir -p "$OUT" "$WORK/dh0/Libs" "$WORK/dh0/S" "$WORK/dh0/out"
 cp "$ROOT/src/java" "$WORK/dh0/java"
 cp "$ROOT/build/BreakRun" "$WORK/dh0/"
@@ -33,17 +35,19 @@ if [ -n "${AROS_FILES:-}" ] && [ -f "$AROS_FILES/../aros-rom/aros-rom.bin" ]; th
   sed -i "s|^kickstart_file = .*|kickstart_file = $AROS_FILES/../aros-rom/aros-rom.bin\nkickstart_ext_file = $AROS_FILES/../aros-rom/aros-ext.bin|" "$WORK/jamiga.fs-uae"
 fi
 
-Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
+[ -z "${CPU:-}" ] || "$ROOT/ci/fs-uae/cpu.sh" "$CPU" "$WORK/jamiga.fs-uae"
+
+Xvfb :$SCREEN -screen 0 1024x768x24 >/dev/null 2>&1 &
 XVFB=$!
 sleep 2
-(cd "$WORK" && DISPLAY=:99 SDL_AUDIODRIVER=dummy fs-uae jamiga.fs-uae >"$OUT/fs-uae.log" 2>&1) &
+(cd "$WORK" && DISPLAY=:$SCREEN SDL_AUDIODRIVER=dummy fs-uae jamiga.fs-uae >"$OUT/fs-uae.log" 2>&1) &
 UAE=$!
 
 # Screenshot every 5 s until the test is done (max ${GUI_TIMEOUT:-600} s)
 t=0
 while [ $t -lt "${GUI_TIMEOUT:-600}" ]; do
   sleep 5; t=$((t+5))
-  DISPLAY=:99 import -window root "$OUT/shot-$(printf %03d $t).png" 2>/dev/null
+  DISPLAY=:$SCREEN import -window root "$OUT/shot-$(printf %03d $t).png" 2>/dev/null
   [ -f "$WORK/dh0/out/done.txt" ] && break
 done
 kill $UAE 2>/dev/null; sleep 1; kill $XVFB 2>/dev/null

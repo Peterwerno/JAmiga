@@ -1474,6 +1474,21 @@ void JitFreeBuffer(void) {
 }
 
 /*
+ * Makes new code visible to the processor: writes back the data cache (68040,
+ * 68060) and empties the instruction cache. Only for this code: MorphOS
+ * translates 68k code itself, and CacheClearU() makes it start again with the
+ * whole program. In whole cache lines (16 bytes), because the code can begin
+ * in the middle of one; then nothing depends on how CacheClearE() rounds.
+ */
+static void JitClearCache(unsigned char *code, unsigned long size) {
+	unsigned long start = (unsigned long)code & ~15UL;
+	unsigned long end = ((unsigned long)code + size + 15) & ~15UL;
+
+	if(SysBase->LibNode.lib_Version >= 37)
+		CacheClearE((APTR)start, end - start, CACRF_ClearI | CACRF_ClearD);
+}
+
+/*
  * Translates a method. Called by the interpreter once the method reached
  * jitThreshold; any thread may call it, the semaphore makes it happen once.
  */
@@ -1546,10 +1561,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 
 	if(code) {
 		CopyMem(buf, code, size);
-		// Only this code: MorphOS translates 68k code itself, and
-		// CacheClearU() makes it start again with the whole program
-		if(SysBase->LibNode.lib_Version >= 37)
-			CacheClearE(code, size, CACRF_ClearI | CACRF_ClearD);
+		JitClearCache(code, size);
 		jitCacheUsed += size + method->codeLength * 2;
 		if(jitCacheUsed > jitCacheMax / 4 * 3) jitThreshold = JIT_THRESHOLD_LATE;
 		method->jitEntry = entry;
