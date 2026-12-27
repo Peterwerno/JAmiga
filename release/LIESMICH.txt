@@ -16,6 +16,9 @@ Neu seit 0.0.13
     dessen eingebautem 68k-Emulator. Der Ton kommt dort sauber über AHI, mit
     16 Bit, und Programme starten viel schneller (Adressen in 5 bis 6 statt
     35 Sekunden, gemessen in QEMU auf einem Mac).
+  - AmigaOS 4.1: JAmiga läuft auch dort als 68k-Programm, mit Ton über AHI
+    und mit https. Getestet in QEMU (Pegasos II). Was du einmal einstellen
+    musst, steht im Abschnitt "AmigaOS 4.1".
   - Zwölf weitere Programme im Archiv JAmiga-Apps-@VERSION@.lha: die drei
     Zork-Abenteuer, das Zeichenprogramm JHotDraw, die Datenbank HSQLDB, ein
     Telnet, ein Hex-Editor und andere
@@ -251,8 +254,9 @@ AmigaOS 4.1
 JAmiga läuft dort als 68k-Programm, wie auf einem klassischen Amiga.
   - Ton: JAmiga spielt über AHI. Auf einem neu installierten System hat
     AHI noch keinen Modus und ist stumm. In SYS:Prefs/AHI auf "Einheit 0"
-    umschalten, einen Modus mit 16 Bit Stereo wählen, dazu 48000 Hz, etwa
-    20 Kanäle und die Lautstärke +0.0 dB, dann speichern.
+    umschalten, einen Modus mit 16 Bit Stereo wählen (in QEMU
+    "VIA-AC97:HiFi 16 bit stereo++"), dazu 48000 Hz, etwa 20 Kanäle und die
+    Lautstärke +0.0 dB, dann speichern.
   - https: Das Datum muss stimmen. Der Befehl Date in der Shell zeigt es an
     und stellt es. In QEMU kann es nach jedem Neustart falsch sein.
 
@@ -322,9 +326,9 @@ Bekannte Grenzen
     Sekunden, auf einem A500 zwei bis drei Minuten
   - XML: keine Prüfung gegen DTD oder Schema
   - Ton: 8 Bit (16 unter MorphOS und AmigaOS 4), höchstens 28 kHz
-    und vier Klänge gleichzeitig hörbar;
-    keine Aufnahme, kein MP3, kein MIDI-Interface (MIDI-Dateien spielt
-    ein Synthesizer mit berechneten Klängen)
+    und vier Klänge gleichzeitig hörbar; keine Aufnahme, kein MP3, kein
+    MIDI-Interface (MIDI-Dateien spielt ein Synthesizer mit berechneten
+    Klängen)
   - Fließkomma-Rechnung ist langsam
   - AWT: animierte GIFs zeigen nur das erste Bild
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert

@@ -15,6 +15,9 @@ New since 0.0.13
     built-in 68k emulator of MorphOS. Sound comes out clean there through
     AHI, with 16 bits, and programs start much faster (Adressen in 5 to 6
     instead of 35 seconds, measured in QEMU on a Mac).
+  - AmigaOS 4.1: JAmiga runs there as a 68k program, too, with sound through
+    AHI and with https. Tested in QEMU (Pegasos II). What you have to set
+    once is in the section "AmigaOS 4.1".
   - Twelve more programs in the archive JAmiga-Apps-@VERSION@.lha: the three
     Zork adventures, the drawing program JHotDraw, the database HSQLDB, a
     telnet, a hex editor and others
@@ -242,8 +245,8 @@ AmigaOS 4.1
 JAmiga runs there as a 68k program, as on a classic Amiga.
   - Sound: JAmiga plays through AHI. On a newly installed system AHI has
     no mode yet and is silent. In SYS:Prefs/AHI switch to "Unit 0", choose
-    a mode with 16 bit stereo, 48000 Hz, about 20 channels and the volume
-    +0.0 dB, then save.
+    a mode with 16 bit stereo (in QEMU "VIA-AC97:HiFi 16 bit stereo++"),
+    48000 Hz, about 20 channels and the volume +0.0 dB, then save.
   - https: the date must be right. The command Date in the Shell shows it
     and sets it. In QEMU it can be wrong after each restart.
 
