@@ -204,6 +204,30 @@ static ULONG Piece(struct Voice *v) {
 	return (v->loops && v->pos < v->loopEnd ? v->loopEnd : v->length) - v->pos;
 }
 
+/* AHI repeats frames for its own, higher rate, which can be heard as a hiss.
+   This puts the middle in front of each frame, from the end to the beginning */
+static void Between(struct Voice *v, WORD *data, ULONG frames) {
+	WORD *from = data + 2 * frames, *to = data + 4 * frames, left, right;
+	WORD lastLeft, lastRight;
+
+	left = from[-2];
+	right = from[-1];
+	lastLeft = v->last[0];
+	lastRight = v->last[1];
+	v->last[0] = left;
+	v->last[1] = right;
+	for(; frames > 0; frames--) {
+		WORD l = left, r = right;
+		from -= 2;
+		left = frames > 1 ? from[-2] : lastLeft;
+		right = frames > 1 ? from[-1] : lastRight;
+		*--to = r;
+		*--to = l;
+		*--to = ((LONG)r + right) >> 1;
+		*--to = ((LONG)l + left) >> 1;
+	}
+}
+
 /* Goes on, without (to == NULL) or with copying. Returns the frames */
 static ULONG Advance(struct Voice *v, BYTE **to, ULONG frames) {
 	ULONG done = 0, n, i, from;
@@ -214,7 +238,7 @@ static ULONG Advance(struct Voice *v, BYTE **to, ULONG frames) {
 		if(to && v->wide) {
 			from = v->stream ? v->pos & (v->size - 1) : v->pos;
 			BYTE *a = v->data[0] + from, *b = v->data[1] + from;
-			WORD *d = (WORD *)to[0] + 2 * done;
+			WORD *d = (WORD *)to[0] + (v->twice ? 4 : 2) * done;
 			WORD left = v->volume[0], right = v->volume[1];
 			if(v->low[0]) {
 				UBYTE *e = v->low[0] + from, *f = v->low[1] + from;
@@ -227,6 +251,7 @@ static ULONG Advance(struct Voice *v, BYTE **to, ULONG frames) {
 				*d++ = *a++ * left;
 				*d++ = *b++ * right;
 			}
+			if(v->twice) Between(v, (WORD *)to[0] + 4 * done, n);
 		}
 		else if(to) {
 			from = v->stream ? v->pos & (v->size - 1) : v->pos;
@@ -423,9 +448,10 @@ static void QueueWide(struct Voice *v, struct MsgPort *port, LONG number, LONG f
 	io->ahir_Std.io_Flags = 0;
 	io->ahir_Std.io_Error = 0;
 	io->ahir_Std.io_Data = slot->data[0];
-	io->ahir_Std.io_Length = slot->frames * 4;
+	io->ahir_Std.io_Length = slot->frames * (v->twice ? 8 : 4);
 	io->ahir_Std.io_Offset = 0;
 	io->ahir_Type = AHIST_S16S;
+	if(v->twice) clock *= 2;
 	io->ahir_Frequency = (clock + v->period / 2) / v->period;
 	io->ahir_Volume = 0x10000;
 	io->ahir_Position = 0x8000;
@@ -500,7 +526,9 @@ static LONG Launch(struct Server *s, struct Voice *v) {
 	LONG apart = two && v->data[0] != v->data[1];
 
 	v->wide = s->ahiOpen;
-	v->chipSize = v->chunk * (v->wide ? 8 : apart ? 4 : 2);
+	v->twice = v->wide && v->period > 140;	// (up to about 25 kHz)
+	v->last[0] = v->last[1] = 0;
+	v->chipSize = v->chunk * (v->wide ? v->twice ? 16 : 8 : apart ? 4 : 2);
 	v->chip = AllocMem(v->chipSize, v->wide ? MEMF_PUBLIC : MEMF_CHIP | MEMF_PUBLIC);
 	if(!v->chip) {
 		FreeChannels(s, v);
@@ -508,7 +536,7 @@ static LONG Launch(struct Server *s, struct Voice *v) {
 	}
 	for(slot = 0; slot < 2; slot++)
 		for(side = 0; side < 2; side++)
-			v->slots[slot].data[side] = v->chip + v->chunk * (v->wide ? 4 * slot : slot + (apart ? 2 * side : 0));
+			v->slots[slot].data[side] = v->chip + v->chunk * (v->wide ? (v->twice ? 8 : 4) * slot : slot + (apart ? 2 * side : 0));
 	v->current = 0;
 	v->slots[0].busy = v->slots[1].busy = 0;
 	WaitStopped(s, both);

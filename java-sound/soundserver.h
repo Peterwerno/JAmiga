@@ -135,6 +135,8 @@ struct Voice {
 	UBYTE		draining;
 	UBYTE		stale;		/* nothing was written since the last tick */
 	UBYTE		wide;		/* AHI: slots with 16 bit, left and right in turn */
+	UBYTE		twice;		/* ... and a frame in between two of them */
+	WORD		last[2];	/* the frame before, for that */
 
 	/* The conversion, for the thread that writes */
 	UBYTE		channels;	/* in the Java data */
