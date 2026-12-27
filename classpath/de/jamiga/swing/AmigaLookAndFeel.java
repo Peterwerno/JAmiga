@@ -22,7 +22,7 @@ import de.jamiga.intuition.Screen;
  */
 public class AmigaLookAndFeel extends BasicLookAndFeel {
     /** The colours of the screen */
-    static ColorUIResource text, shine, shadow, fill, fillText, background;
+    static ColorUIResource text, shine, shadow, fill, fillText, background, disabled;
 
     private static final HashMap colours = new HashMap();
     private static final FontUIResource font = new FontUIResource("Dialog", Font.PLAIN, 12);
@@ -41,13 +41,14 @@ public class AmigaLookAndFeel extends BasicLookAndFeel {
         fillText = colour(rgb, pens[Screen.PEN_FILLTEXT]);
         background = colour(rgb, pens[Screen.PEN_BACKGROUND]);
         text = colour(rgb, pens[Screen.PEN_TEXT]);
+        disabled = disabledColour();
         put("background light track thumb buttonBackground borderLight inactiveBackground disabledBackground " +
             "floatingBackground dockingBackground swatchesDefaultRecentColor nonSelectionBackground " +
             "textBackground borderColor focusCellBackground inactiveTitleBackground", background);
         put("foreground caretForeground acceleratorForeground titleColor messageForeground textForeground " +
             "focusCellForeground inactiveTitleForeground floatingForeground dockingForeground", text);
         // (white and not black, to tell it from the rest with four colours)
-        put("inactiveForeground disabledForeground disabledText disabledShadow", disabledColour());
+        put("inactiveForeground disabledForeground disabledText disabledShadow", disabled);
         put("highlight buttonHighlight thumbHighlight borderHighlight trackHighlight", shine);
         put("shadow darkShadow buttonShadow buttonDarkShadow thumbShadow thumbDarkShadow borderShadow " +
             "borderDarkShadow focus gridColor hash draggingColor", shadow);
@@ -144,8 +145,8 @@ public class AmigaLookAndFeel extends BasicLookAndFeel {
             Object[] more = more(name);
             if(more != null) putDefaults(more);
             // Those have none in the basic look and feel
-            if(name.equals("Label") || name.endsWith("MenuItem") || name.equals("Menu")) put(name + ".disabledForeground", shine);
-            else if(name.endsWith("Button") || name.equals("CheckBox")) put(name + ".disabledText", shine);
+            if(name.equals("Label") || name.endsWith("MenuItem") || name.equals("Menu")) put(name + ".disabledForeground", disabled);
+            else if(name.endsWith("Button") || name.equals("CheckBox")) put(name + ".disabledText", disabled);
             super.addSection(name, values);
         }
 
