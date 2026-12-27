@@ -52,6 +52,7 @@ struct LibraryContainer;
 struct VMInfo {
 	int classPathCount;
 	char **classPaths;
+	char *userClassPath;	// as given by the user, for java.class.path
 	// Index of each classpath entry that is a ZIP/JAR file (see zipfile.h),
 	// read on first use; zipState: 0 = not read yet, 1 = ok, -1 = failed
 	struct ZipIndex **zips;

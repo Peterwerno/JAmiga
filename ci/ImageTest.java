@@ -254,6 +254,12 @@ public class ImageTest {
             }
             f.drawImage(all[2], 0, 0, 320, 200, frame);
             time("draw scaled 320 x 200");
+
+            // A URL gives the ImageProducer of a picture, the type is in its name
+            Object content = new java.io.File(args[0] + "Haus.gif").toURL().getContent();
+            check("URL.getContent()", content instanceof java.awt.image.ImageProducer);
+            Image fromUrl = Toolkit.getDefaultToolkit().createImage((java.awt.image.ImageProducer)content);
+            check("picture of getContent()", load(fromUrl) && fromUrl.getWidth(null) > 0);
             Image small = all[2].getScaledInstance(120, 80, Image.SCALE_SMOOTH);
             load(small);
             time("load smooth 120 x 80");

@@ -85,6 +85,8 @@ seven ready-made programs from the net (`examples/apps/LIESMICH.txt`).
 `ci/jeppers.sh` puts corrected classes into the JAR of one of them, the
 spreadsheet Jeppers (`examples/apps/jeppers/`): it could not save formulas,
 with any Java. Its files differ from those of the original version.
+`ci/more-apps.sh <the same folder>` fetches twelve more (Zork, Reversi,
+JHotDraw, a hex editor, a database, telnet ...) and compiles two of them.
 `Farben 256 Bilder` (`tools/Farben.c`) shows a program in 256 colours; for this
 the emulator needs the AGA chips (A1200) and 2 MB chip RAM. The image starts
 `tools/ChipRev.c` first: AROS switches AGA on late, which distorts screens
@@ -500,6 +502,13 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   showed what was wrong with the calendar of 0.12, now that of 0.92, and with
   `RandomAccessFile` on new files).
   Not included: RMI, CORBA, `javax.naming`, `javax.print`.
+- **Events of Java 1.0:** programs that override `handleEvent()`, `action()`,
+  `keyDown()` or `mouseDown()` get them again, also from their menus; an event
+  that a component does not handle goes to its parent. `ci/OldEventTest.java`
+  (FS-UAE) gives the same answers with the JDK.
+- **Packages:** `Package` objects with the attributes of the manifest, and
+  `java.class.path` (`de.jamiga.io.ClassPathPackages`). `ci/packagetest` must
+  print the same as with the JDK.
 - **HTML in Swing** (`ci/html.py`): `javax.swing.text.html` and the views for
   styled text come from GNU Classpath 0.98, where they are nearly complete;
   the script makes Java 1.4 of them again and repairs what was missing

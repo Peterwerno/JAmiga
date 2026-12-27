@@ -1244,6 +1244,343 @@ s = s.replace(old, """    processEvent(e);
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# java.awt: programs with the events of Java 1.0 (keyDown(), mouseEnter(),
+# action(), handleEvent()), as the first applets have them, up to 1997:
+# - Keys went only to components with a KeyListener somewhere, and gave the
+#   code of the key instead of the character (always a capital letter). They
+#   and the focus now always go through the focus manager.
+# - There were no events for the focus, closing a window, a Checkbox, Choice,
+#   List, Scrollbar or menu item. The middle and the right mouse button were
+#   mixed up, clickCount was never set.
+# - A component without a MouseListener got no MOUSE_ENTER, EXIT, MOVE and
+#   DRAG, because the peer does not send them (oldEventMask()).
+# - The position was not changed on the way to the parent.
+python3 - "$CP/java/awt" <<'PY'
+import re, sys
+def read(name):
+    return open(sys.argv[1] + '/' + name, encoding='latin-1').read()
+def write(name, s):
+    open(sys.argv[1] + '/' + name, 'w', encoding='latin-1').write(s)
+def one(s, old, new):
+    assert s.count(old) == 1, (s.count(old), old)
+    return s.replace(old, new)
+
+s = read('Component.java')
+s = one(s, "import java.awt.event.ActionEvent;\n",
+        "import java.awt.event.ActionEvent;\nimport java.awt.event.AdjustmentEvent;\nimport java.awt.event.ItemEvent;\n")
+a = s.index("  static Event translateEvent (AWTEvent e)")
+b = s.index("\n  }\n", a) + 5
+s = s[:a] + """  static Event translateEvent (AWTEvent e)
+  {
+    Object target = e.getSource ();
+    int id = e.id;
+    if (e instanceof MouseEvent)
+      {
+        MouseEvent me = (MouseEvent) e;
+        int oldID;
+        switch (id)
+          {
+          case MouseEvent.MOUSE_PRESSED:
+            oldID = Event.MOUSE_DOWN;
+            break;
+          case MouseEvent.MOUSE_RELEASED:
+            oldID = Event.MOUSE_UP;
+            break;
+          case MouseEvent.MOUSE_MOVED:
+            oldID = Event.MOUSE_MOVE;
+            break;
+          case MouseEvent.MOUSE_DRAGGED:
+            oldID = Event.MOUSE_DRAG;
+            break;
+          case MouseEvent.MOUSE_ENTERED:
+            oldID = Event.MOUSE_ENTER;
+            break;
+          case MouseEvent.MOUSE_EXITED:
+            oldID = Event.MOUSE_EXIT;
+            break;
+          default:
+            return null;
+          }
+        Event old = new Event (target, me.getWhen (), oldID, me.getX (),
+                               me.getY (), 0, oldModifiers (me));
+        if (id == MouseEvent.MOUSE_PRESSED)
+          old.clickCount = me.getClickCount ();
+        return old;
+      }
+    if (e instanceof KeyEvent)
+      {
+        KeyEvent ke = (KeyEvent) e;
+        if (id != KeyEvent.KEY_PRESSED && id != KeyEvent.KEY_RELEASED)
+          return null;
+        boolean pressed = id == KeyEvent.KEY_PRESSED;
+        int key = oldActionKey (ke.getKeyCode ());
+        int oldID = pressed ? Event.KEY_ACTION : Event.KEY_ACTION_RELEASE;
+        if (key == 0)
+          {
+            key = ke.getKeyChar ();
+            if (key == KeyEvent.CHAR_UNDEFINED)
+              return null;
+            oldID = pressed ? Event.KEY_PRESS : Event.KEY_RELEASE;
+          }
+        return new Event (target, ke.getWhen (), oldID, 0, 0, key,
+                          oldModifiers (ke));
+      }
+    switch (id)
+      {
+      case FocusEvent.FOCUS_GAINED:
+        return new Event (target, Event.GOT_FOCUS, null);
+      case FocusEvent.FOCUS_LOST:
+        return new Event (target, Event.LOST_FOCUS, null);
+      case WindowEvent.WINDOW_CLOSING:
+        return new Event (target, Event.WINDOW_DESTROY, null);
+      case WindowEvent.WINDOW_ICONIFIED:
+        return new Event (target, Event.WINDOW_ICONIFY, null);
+      case WindowEvent.WINDOW_DEICONIFIED:
+        return new Event (target, Event.WINDOW_DEICONIFY, null);
+      case ActionEvent.ACTION_PERFORMED:
+        Object arg = target instanceof Button ? ((Button) target).getLabel ()
+          : target instanceof MenuItem ? ((MenuItem) target).getLabel ()
+          : ((ActionEvent) e).getActionCommand ();
+        return new Event (target, 0, Event.ACTION_EVENT, 0, 0, 0,
+                          ((ActionEvent) e).getModifiers (), arg);
+      case ItemEvent.ITEM_STATE_CHANGED:
+        ItemEvent ie = (ItemEvent) e;
+        boolean on = ie.getStateChange () == ItemEvent.SELECTED;
+        if (target instanceof List)
+          return new Event (target, on ? Event.LIST_SELECT : Event.LIST_DESELECT,
+                            ie.getItem ());
+        return new Event (target, Event.ACTION_EVENT, target instanceof Choice
+                          ? ie.getItem () : on ? Boolean.TRUE : Boolean.FALSE);
+      case AdjustmentEvent.ADJUSTMENT_VALUE_CHANGED:
+        AdjustmentEvent ae = (AdjustmentEvent) e;
+        int type;
+        switch (ae.getAdjustmentType ())
+          {
+          case AdjustmentEvent.UNIT_INCREMENT:
+            type = Event.SCROLL_LINE_DOWN;
+            break;
+          case AdjustmentEvent.UNIT_DECREMENT:
+            type = Event.SCROLL_LINE_UP;
+            break;
+          case AdjustmentEvent.BLOCK_INCREMENT:
+            type = Event.SCROLL_PAGE_DOWN;
+            break;
+          case AdjustmentEvent.BLOCK_DECREMENT:
+            type = Event.SCROLL_PAGE_UP;
+            break;
+          default:
+            type = Event.SCROLL_ABSOLUTE;
+          }
+        return new Event (target, type, new Integer (ae.getValue ()));
+      default:
+        return null;
+      }
+  }
+
+  private static int oldModifiers (InputEvent e)
+  {
+    int mods = e.getModifiers ();
+    int old = mods & (Event.SHIFT_MASK | Event.CTRL_MASK);
+    if ((mods & (InputEvent.META_MASK | InputEvent.BUTTON3_MASK)) != 0)
+      old |= Event.META_MASK;
+    if ((mods & (InputEvent.ALT_MASK | InputEvent.BUTTON2_MASK)) != 0)
+      old |= Event.ALT_MASK;
+    return old;
+  }
+
+  /** The number of a key without a character in Java 1.0, 0 for the others */
+  private static int oldActionKey (int code)
+  {
+    if (code >= KeyEvent.VK_F1 && code <= KeyEvent.VK_F12)
+      return Event.F1 + code - KeyEvent.VK_F1;
+    switch (code)
+      {
+      case KeyEvent.VK_HOME:
+        return Event.HOME;
+      case KeyEvent.VK_END:
+        return Event.END;
+      case KeyEvent.VK_PAGE_UP:
+        return Event.PGUP;
+      case KeyEvent.VK_PAGE_DOWN:
+        return Event.PGDN;
+      case KeyEvent.VK_UP:
+      case KeyEvent.VK_KP_UP:
+        return Event.UP;
+      case KeyEvent.VK_DOWN:
+      case KeyEvent.VK_KP_DOWN:
+        return Event.DOWN;
+      case KeyEvent.VK_LEFT:
+      case KeyEvent.VK_KP_LEFT:
+        return Event.LEFT;
+      case KeyEvent.VK_RIGHT:
+      case KeyEvent.VK_KP_RIGHT:
+        return Event.RIGHT;
+      case KeyEvent.VK_INSERT:
+        return Event.INSERT;
+      case KeyEvent.VK_PAUSE:
+        return Event.PAUSE;
+      case KeyEvent.VK_PRINTSCREEN:
+        return Event.PRINT_SCREEN;
+      case KeyEvent.VK_CAPS_LOCK:
+        return Event.CAPS_LOCK;
+      case KeyEvent.VK_NUM_LOCK:
+        return Event.NUM_LOCK;
+      case KeyEvent.VK_SCROLL_LOCK:
+        return Event.SCROLL_LOCK;
+      default:
+        return 0;
+      }
+  }
+
+  /**
+   * The mouse events that the methods of Java 1.0 in a class of the program
+   * wait for. The peer sends only what somebody wants.
+   */
+  private long oldEventMask ()
+  {
+    if (newEventsOnly || isLightweight ())
+      return 0;
+    long mask = 0;
+    for (Class c = getClass (); ; c = c.getSuperclass ())
+      {
+        String name = c.getName ();
+        if (name.startsWith ("java.") || name.startsWith ("javax."))
+          return mask;
+        java.lang.reflect.Method[] methods;
+        try
+          {
+            methods = c.getDeclaredMethods ();
+          }
+        catch (LinkageError e)
+          {
+            // A class it mentions is missing
+            return AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK;
+          }
+        for (int i = 0; i < methods.length; i++)
+          {
+            name = methods[i].getName ();
+            if (name.equals ("mouseEnter") || name.equals ("mouseExit"))
+              mask |= AWTEvent.MOUSE_EVENT_MASK;
+            else if (name.equals ("mouseMove") || name.equals ("mouseDrag"))
+              mask |= AWTEvent.MOUSE_MOTION_EVENT_MASK;
+            else if (name.equals ("handleEvent") || name.equals ("postEvent"))
+              mask |= AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK;
+          }
+      }
+  }
+""" + s[b:]
+assert "setEventMask(eventMask)" in s
+s = s.replace("setEventMask(eventMask)", "setEventMask(eventMask | oldEventMask())")
+s = one(s, """      // FIXME: need to translate event coordinates to parent's
+      // coordinate space.
+      handled = getParent ().postEvent (e);
+""", """      {
+        e.translate (getX (), getY ());
+        handled = getParent ().postEvent (e);
+      }
+""")
+a = s.index("    if (! newEventsOnly)\n      {\n        Event oldEvent = translateEvent (e);")
+b = s.index("        processEvent (e);\n      }\n", a)
+s = s[:a] + """    // The trick we use to communicate between dispatch and redispatch
+    // is to have KeyboardFocusManager.redispatch synchronize on the
+    // object itself. We then do not redispatch to KeyboardFocusManager
+    // if we are already holding the lock.
+    switch (e.id)
+      {
+      case WindowEvent.WINDOW_GAINED_FOCUS:
+      case WindowEvent.WINDOW_LOST_FOCUS:
+      case KeyEvent.KEY_PRESSED:
+      case KeyEvent.KEY_RELEASED:
+      case KeyEvent.KEY_TYPED:
+      case FocusEvent.FOCUS_GAINED:
+      case FocusEvent.FOCUS_LOST:
+        if (! Thread.holdsLock (e)
+            && KeyboardFocusManager.getCurrentKeyboardFocusManager ()
+               .dispatchEvent (e))
+          return;
+      }
+    if (eventTypeEnabled (e.id))
+      processEvent (e);
+    if (! newEventsOnly)
+      {
+        Event oldEvent = translateEvent (e);
+        if (oldEvent != null && postEvent (oldEvent))
+          e.consume ();
+      }
+""" + s[b + len("        processEvent (e);\n      }\n"):]
+write('Component.java', s)
+
+s = read('Window.java')
+for name in ('windowListener', 'windowFocusListener', 'windowStateListener'):
+    s, n = re.subn(r"(\n    %s = AWTEventMulticaster\.add\s*\(%s,\s*\w+\); *\n)" % (name, name),
+                   r"\1    newEventsOnly = true;\n", s)
+    assert n == 1, name
+# The listener that Window has itself is not one of the program
+s = one(s, """              }
+          }
+        }
+      });
+  }
+""".replace("              }\n          }", "                }\n            }", 1), """                }
+            }
+        }
+      });
+    newEventsOnly = false;
+  }
+""")
+s = one(s, """      processEvent(e);
+    else
+      super.dispatchEventImpl(e);
+""", """      {
+        processEvent(e);
+        if (! newEventsOnly)
+          {
+            Event oldEvent = translateEvent(e);
+            if (oldEvent != null)
+              postEvent(oldEvent);
+          }
+      }
+    else
+      super.dispatchEventImpl(e);
+""")
+write('Window.java', s)
+s = read('Frame.java')
+s = one(s, "  this.menuBar = menuBar;\n}", """  if (this.menuBar != null)
+    this.menuBar.setParent(null);
+  if (menuBar != null)
+    menuBar.setParent(this);
+  this.menuBar = menuBar;
+}""")
+write('Frame.java', s)
+
+# Menu items: up to the frame, unless a menu has a listener
+s = read('MenuComponent.java')
+s, n = re.subn(r"(postEvent\(Event event\)\n\{\n).*?\n\}", r"\1  MenuContainer container = getParent();\n  return container != null && container.postEvent(event);\n}", s, flags=re.S)
+assert n == 1
+write('MenuComponent.java', s)
+s = read('MenuItem.java')
+s = one(s, "  else if (e instanceof ActionEvent && getParent() instanceof Menu)\n", """  else if (oldEvents())
+    {
+      Event old = Component.translateEvent(e);
+      if (old != null)
+        postEvent(old);
+    }
+  else if (e instanceof ActionEvent && getParent() instanceof Menu)
+""")
+a = s.index("void\ndispatchEventImpl(AWTEvent e)")
+s = s[:a] + """/** Tells if neither this item nor a menu above has a listener */
+private boolean oldEvents()
+{
+  for (Object m = this; m instanceof MenuItem; m = ((MenuItem) m).getParent())
+    if (((MenuItem) m).action_listeners != null || ((MenuItem) m).eventMask != 0)
+      return false;
+  return true;
+}
+
+""" + s[a:]
+write('MenuItem.java', s)
+PY
+
 # java.awt.Frame.getFrames() threw an UnsupportedOperationException. The VM
 # has no weak references, so it knows the frames from addNotify() (pack(),
 # show()) to dispose() only, and no program loses memory to it.
@@ -2291,6 +2628,126 @@ assert n == 1
 open(p, 'w', encoding='latin-1').write(new)
 PY2
 
+# URL.getContent(): the type of a file or resource was not guessed from its
+# name, and there was no handler for pictures: a program got an InputStream
+# where the JDK returns an ImageProducer (JHotDraw had no pictures in its
+# buttons).
+python3 - "$CP/java/net/URLConnection.java" <<'PY2'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+old = "    String type = getContentType();\n"
+assert s.count(old) == 1
+s = s.replace(old, old + "    if (type == null)\n      type = guessContentTypeFromName(url.getFile());\n")
+open(p, 'w', encoding='latin-1').write(s)
+PY2
+
+# java.lang.Package: getPackage() returned null for each class, and programs
+# that ask for their own version (JHotDraw) ended in a NullPointerException.
+# Now the manifests of the JAR files on the class path are read
+# (de.jamiga.io.ClassPathPackages). A class always has a package, as in the
+# JDK; the one without a name is null there, too.
+# The system class loader has no URLs: the VM finds what is on the class
+# path, so ClassLoader.getResources() would list all of it twice.
+# java.util.Properties: getProperty(name) called getProperty(name, null). A
+# subclass that overrides the second one with the help of the first (the
+# telnet program JTA) ran in a circle until the memory was full.
+python3 - "$CP/vm/reference/java/lang/VMClassLoader.java" "$CP/java/lang/Class.java" "$CP/java/lang/ClassLoader.java" "$CP/java/util/Properties.java" "$CP/java/lang/Package.java" <<'PY2'
+import re, sys
+vmcl, cls, loader, props, package = sys.argv[1:]
+
+def change(path, pairs):
+    s = open(path, encoding='latin-1').read()
+    for old, new in pairs:
+        assert s.count(old) == 1, (path, old)
+        s = s.replace(old, new)
+    open(path, 'w', encoding='latin-1').write(s)
+
+change(vmcl, [("""  static Package getPackage(String name)
+  {
+    return null;
+  }
+""", """  static Package getPackage(String name)
+  {
+    synchronized (packages)
+      {
+        Package p = (Package) packages.get(name);
+        if (p == null)
+          {
+            Object[] info = de.jamiga.io.ClassPathPackages.find(name);
+            if (info != null)
+              p = addPackage(name, info);
+          }
+        return p;
+      }
+  }
+
+  /** The packages somebody asked for */
+  private static final HashMap packages = new HashMap();
+
+  private static Package addPackage(String name, Object[] info)
+  {
+    Package p = new Package(name, (String) info[0], (String) info[1],
+                            (String) info[2], (String) info[3],
+                            (String) info[4], (String) info[5], (URL) info[6]);
+    packages.put(name, p);
+    return p;
+  }
+
+  /** The package of a class of the VM: there is one in any case */
+  static Package getClassPackage(String name)
+  {
+    if (name.length() == 0)
+      return null;
+    synchronized (packages)
+      {
+        Package p = getPackage(name);
+        return p != null ? p : addPackage(name, new Object[7]);
+      }
+  }
+"""), ("""    return new Package[0];
+""", """    String[] names = de.jamiga.io.ClassPathPackages.names();
+    synchronized (packages)
+      {
+        for (int i = 0; i < names.length; i++)
+          getPackage(names[i]);
+        return (Package[]) packages.values().toArray(new Package[packages.size()]);
+      }
+""")])
+change(cls, [("""      return cl.getPackage(getPackagePortion(getName()));
+    return null;
+""", """      return cl.getPackage(getPackagePortion(getName()));
+    return isPrimitive() || isArray() ? null
+      : VMClassLoader.getClassPackage(getPackagePortion(getName()));
+""")])
+change(package, [("cl.getPackage(name) : null;", "cl.getPackage(name) : VMClassLoader.getPackage(name);"),
+                 ("cl.getPackages() : new Package[0];", "cl.getPackages() : VMClassLoader.getPackages();"),
+                 ("""    // Sun's implementation returns the packages loaded by the bootstrap
+    // classloader if cl is null, but right now our bootstrap classloader
+    // does not create any Packages.
+""", ""),
+                 ("""    StringTokenizer versionTokens""", """    if (specVersion == null)
+      throw new NumberFormatException("no version");
+    StringTokenizer versionTokens""")])
+s = open(loader, encoding='latin-1').read()
+s, n = re.subn(r"(  private static URL\[\] getSystemClassLoaderUrls\(\)\n  \{\n).*?\n  \}\n",
+               r"\1    return new URL[0];\n  }\n", s, flags=re.S)
+assert n == 1
+open(loader, 'w', encoding='latin-1').write(s)
+change(props, [("""    return getProperty(key, null);
+""", """    Properties prop = this;
+    do
+      {
+        String value = (String) prop.get(key);
+        if (value != null)
+          return value;
+        prop = prop.defaults;
+      }
+    while (prop != null);
+    return null;
+""")])
+PY2
+
 # Class.forName(name) only loaded the class: static { ... } blocks (drivers
 # that register themselves) did not run until the first use.
 python3 - "$CP/java/lang/Class.java" <<'PY2'
@@ -2948,6 +3405,8 @@ if [ "${WITH_AWT:-0}" = 1 ]; then
     java/awt/image/*Filter.java java/awt/image/*ImageSource.java java/awt/image/PixelGrabber.java \
     java/awt/image/*Op.java java/awt/image/*Table.java java/awt/geom/*.java java/awt/font/LineMetrics.java | sed "s|^|$CP/|")"
   ROOTS="$ROOTS $(find "$ROOT/classpath/de/jamiga/intuition" -name "*.java") $(ls "$ROOT"/classpath/Test*.java)"
+  # URL.getContent() of pictures, by name
+  ROOTS="$ROOTS $(ls "$ROOT"/classpath/gnu/java/net/content/image/*.java)"
   # The own one, not the one with plug-ins
   rm "$CP/javax/imageio/ImageIO.java"
   ROOTS="$ROOTS $ROOT/classpath/javax/imageio/ImageIO.java"

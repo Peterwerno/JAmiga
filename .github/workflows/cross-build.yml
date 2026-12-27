@@ -260,6 +260,18 @@ jobs:
               echo "== $t $run"; diff jdk-$t.txt $t.txt
             done
           done
+      - name: Packages, manifest attributes and java.class.path (ci/packagetest)
+        run: |
+          # The same output as with the JDK
+          mkdir pkgtest
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d pkgtest ci/packagetest/part/Part.java ci/packagetest/test/PackageTest.java
+          jar cfm packagetest.jar ci/packagetest/manifest.txt -C pkgtest .
+          java -jar packagetest.jar > jdk-package.txt
+          for cpu in 68000 68020; do
+            timeout 300 vamos -C $cpu -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              -- src/java -jar packagetest.jar 2>&1 | grep -v 'mem_alloc\|WARNING' > package.txt
+            diff jdk-package.txt package.txt
+          done
       - name: Addresses, URLs and -D (ci/NetTest.java; sockets are tested in FS-UAE)
         run: |
           # The same output as with the JDK
@@ -396,6 +408,7 @@ jobs:
           grep -q '^font Serif 1 14' gui-out/serial.txt
           grep -q '^ALL OK' gui-out/image.txt
           grep -q '^ALL OK' gui-out/keys.txt
+          grep -q '^ALL OK' gui-out/oldevents.txt
           grep -q '^ALL OK' gui-out/html.txt
           grep -q '^done' gui-out/frame.txt
           grep -Eqi 'AWT World|Please wait' gui-out/ocr.txt
