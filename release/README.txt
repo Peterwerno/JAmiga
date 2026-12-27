@@ -3,10 +3,10 @@ JAmiga @VERSION@ - Java for the Amiga
 
 JAmiga runs Java programs (Java 1.4) on classic Amigas, including programs
 with windows (AWT and Swing). This is a test version: so far it has only
-run in emulators, with the free AROS Kickstart and under MorphOS 3.22 (in
-QEMU). It has NOT been tried on real Amigas with AmigaOS or on real PowerPC
-machines yet, which is what this package is for. Please save your work
-first, a crash is possible.
+run in emulators, with the free AROS Kickstart and under MorphOS 3.22 and
+AmigaOS 4.1 (both in QEMU). It has NOT been tried on real Amigas with
+AmigaOS or on real PowerPC machines yet, which is what this package is for.
+Please save your work first, a crash is possible.
 
 
 New since 0.0.13
@@ -137,7 +137,8 @@ New since 0.0.6
 Requirements
 ------------
   - 68000 or better. An FPU is not used.
-  - AmigaOS 3.0 or newer (Kickstart 39 or higher) or MorphOS 3
+  - AmigaOS 3.0 or newer (Kickstart 39 or higher), AmigaOS 4.1 or
+    MorphOS 3
   - 3 MB of free memory for programs in the Shell, 4 MB for programs with
     a window, 6 MB for Swing (example Adressen), more is better. With too
     little memory the window does not open or stays empty. An A1200 without
@@ -236,6 +237,17 @@ For this the Amiga needs the AGA chips (A1200, A4000) and preferably 2 MB
 of chip RAM. Other Amigas show 16 colours at most.
 
 
+AmigaOS 4.1
+-----------
+JAmiga runs there as a 68k program, as on a classic Amiga.
+  - Sound: JAmiga plays through AHI. On a newly installed system AHI has
+    no mode yet and is silent. In SYS:Prefs/AHI switch to "Unit 0", choose
+    a mode with 16 bit stereo, 48000 Hz, about 20 channels and the volume
+    +0.0 dB, then save.
+  - https: the date must be right. The command Date in the Shell shows it
+    and sets it. In QEMU it can be wrong after each restart.
+
+
 Your own programs
 -----------------
 On the Amiga the command javac compiles them, for Java up to 1.4:
@@ -298,9 +310,9 @@ Known limits
     first connection to a server takes about 10 to 25 seconds on an A1200
     and two to three minutes on an A500
   - XML: no validation, no schemas
-  - Sound: 8 bits (16 under MorphOS), at most 28 kHz and four sounds
-    heard at a time; no recording, no MP3, no MIDI interface (a synthesizer
-    with calculated sounds plays MIDI files)
+  - Sound: 8 bits (16 under MorphOS and AmigaOS 4), at most 28 kHz and
+    four sounds heard at a time; no recording, no MP3, no MIDI interface (a
+    synthesizer with calculated sounds plays MIDI files)
   - floating point is slow
   - AWT: animated GIFs show only their first picture
   - AWT uses the colours of the Workbench screen; pictures are dithered
