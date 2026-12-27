@@ -416,6 +416,9 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   (streams and endless loops last) and gets a channel back when one is free.
   All running Java programs share the process; it forgets the sounds of a VM
   that ends (`JNI_OnUnload`, called by `src/libs.c`).
+  On MorphOS the process uses `ahi.device` instead: the `audio.device` there
+  leaves a gap of 7 to 47 ms after each buffer. It gets 16 bit stereo samples
+  with the volume in them, and AHI mixes, so no sound goes unheard.
   Missing: recording (`TargetDataLine`), MP3
   (a decoder as a plug-in is found through `META-INF/services`, but too slow
   for these processors).

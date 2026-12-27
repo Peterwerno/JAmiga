@@ -34,6 +34,7 @@
 #include <dos/dos.h>
 #include <dos/dostags.h>
 #include <devices/audio.h>
+#include <devices/ahi.h>
 #include <devices/timer.h>
 #include <hardware/custom.h>
 
@@ -57,6 +58,8 @@ struct Server {
 	struct MsgPort	*audioPort;	/* buffers that were played */
 	struct MsgPort	*controlPort;
 	struct IOAudio	control;	/* everything but CMD_WRITE */
+	struct AHIRequest ahi;
+	LONG		ahiOpen;	/* instead of audio.device */
 	struct timerequest timer;
 	LONG		timerOpen;
 	LONG		timerRuns;
@@ -103,6 +106,14 @@ void FreeVoice(struct Voice *v) {
 
 /* --- audio.device --- */
 
+/*
+ * MorphOS has an audio.device, too, but there a buffer begins only with the
+ * next buffer of the mixer, about 20 ms apart: between two of ours there is
+ * a gap each time. So we use its ahi.device there, which goes on with a
+ * linked request without a gap. It mixes itself, thus every voice gets a
+ * place, and the volume is already in the 16 bit samples (Voice.wide).
+ */
+
 /* CMD_WRITE with the flags as they are, which SendIO() would clear */
 static void Begin(struct IORequest *io) {
 	register struct IORequest *a1 __asm("a1") = io;
@@ -114,6 +125,7 @@ static void Begin(struct IORequest *io) {
 static LONG Control(struct Server *s, struct Voice *v, UWORD command, ULONG mask, UBYTE flags) {
 	struct IORequest *io = (struct IORequest *)&s->control;
 
+	if(s->ahiOpen) return 0;
 	s->control.ioa_Request.io_Command = command;
 	s->control.ioa_Request.io_Flags = flags | IOF_QUICK;
 	s->control.ioa_Request.io_Unit = (struct Unit *)mask;
@@ -193,7 +205,17 @@ static ULONG Advance(struct Voice *v, BYTE **to, ULONG frames) {
 
 	while(done < frames && (n = Piece(v)) > 0) {
 		if(n > frames - done) n = frames - done;
-		if(to) {
+		if(to && v->wide) {
+			from = v->stream ? v->pos & (v->size - 1) : v->pos;
+			BYTE *a = v->data[0] + from, *b = v->data[1] + from;
+			WORD *d = (WORD *)to[0] + 2 * done;
+			WORD left = v->volume[0] * 4, right = v->volume[1] * 4;
+			for(i = n; i > 0; i--) {
+				*d++ = *a++ * left;
+				*d++ = *b++ * right;
+			}
+		}
+		else if(to) {
 			from = v->stream ? v->pos & (v->size - 1) : v->pos;
 			if(!to[1] && v->data[1] != v->data[0]) {
 				// Both sides through one channel
@@ -288,6 +310,7 @@ static void Stopped(struct Server *s, ULONG mask, ULONG period) {
 static void WaitStopped(struct Server *s, ULONG mask) {
 	LONG i;
 
+	if(s->ahiOpen) return;
 	for(i = 0; i < 4; i++) if((mask & (1 << i)) && s->freedPeriod[i]) {
 		// two words, and some lines of the screen; an E clock is five periods
 		ULONG ticks = s->freedPeriod[i] * 4 / 5 + 100;
@@ -371,6 +394,33 @@ static void Ended(struct Server *s, struct Voice *v) {
 	Report(s);
 }
 
+/* The same for ahi.device. fresh: nothing is playing that it has to follow */
+static void QueueWide(struct Voice *v, struct MsgPort *port, LONG number, LONG fresh) {
+	struct Slot *slot = &v->slots[number];
+	struct AHIRequest *io = &slot->io[0].ahi;
+	ULONG clock = SysBase->ex_EClockFrequency * 5;
+
+	if(!clock) clock = 3546895;
+	slot->io[0].voice = v;
+	slot->io[0].slot = number;
+	io->ahir_Std.io_Message.mn_ReplyPort = port;
+	io->ahir_Std.io_Message.mn_Length = sizeof(struct SoundIO);
+	io->ahir_Std.io_Message.mn_Node.ln_Type = NT_MESSAGE;
+	io->ahir_Std.io_Command = CMD_WRITE;
+	io->ahir_Std.io_Flags = 0;
+	io->ahir_Std.io_Error = 0;
+	io->ahir_Std.io_Data = slot->data[0];
+	io->ahir_Std.io_Length = slot->frames * 4;
+	io->ahir_Std.io_Offset = 0;
+	io->ahir_Type = AHIST_S16S;
+	io->ahir_Frequency = (clock + v->period / 2) / v->period;
+	io->ahir_Volume = 0x10000;
+	io->ahir_Position = 0x8000;
+	io->ahir_Link = fresh ? NULL : &v->slots[number ^ 1].io[0].ahi;
+	slot->busy++;
+	SendIO((struct IORequest *)io);
+}
+
 /* Sends a slot to the channels. fresh: with period and volume, what is
    queued behind another one keeps those */
 static void Queue(struct Voice *v, struct MsgPort *port, LONG number, LONG fresh) {
@@ -378,6 +428,10 @@ static void Queue(struct Voice *v, struct MsgPort *port, LONG number, LONG fresh
 	struct IOAudio *io;
 	LONG side, length = slot->frames;
 
+	if(v->wide) {
+		QueueWide(v, port, number, fresh);
+		return;
+	}
 	// The hardware plays words
 	if(length & 1) {
 		for(side = 0; side < 2; side++) if(v->mask[side]) slot->data[side][length] = 0;
@@ -432,15 +486,16 @@ static LONG Launch(struct Server *s, struct Voice *v) {
 	LONG slot, side, two = v->mask[0] && v->mask[1];
 	LONG apart = two && v->data[0] != v->data[1];
 
-	v->chipSize = v->chunk * (apart ? 4 : 2);
-	v->chip = AllocMem(v->chipSize, MEMF_CHIP | MEMF_PUBLIC);
+	v->wide = s->ahiOpen;
+	v->chipSize = v->chunk * (v->wide ? 8 : apart ? 4 : 2);
+	v->chip = AllocMem(v->chipSize, v->wide ? MEMF_PUBLIC : MEMF_CHIP | MEMF_PUBLIC);
 	if(!v->chip) {
 		FreeChannels(s, v);
 		return 0;
 	}
 	for(slot = 0; slot < 2; slot++)
 		for(side = 0; side < 2; side++)
-			v->slots[slot].data[side] = v->chip + v->chunk * (slot + (apart ? 2 * side : 0));
+			v->slots[slot].data[side] = v->chip + v->chunk * (v->wide ? 4 * slot : slot + (apart ? 2 * side : 0));
 	v->current = 0;
 	v->slots[0].busy = v->slots[1].busy = 0;
 	WaitStopped(s, both);
@@ -458,8 +513,15 @@ static UBYTE leftFirst[] = { 1, 8, 2, 4 };
 static UBYTE rightFirst[] = { 2, 4, 1, 8 };
 
 static LONG GetChannels(struct Server *s, struct Voice *v) {
-	ULONG mask = TakeChannels(s, v, pairs, sizeof(pairs));
+	ULONG mask;
 
+	if(s->ahiOpen) {
+		// One request for both sides
+		v->mask[0] = 1;
+		v->mask[1] = 0;
+		return 1;
+	}
+	mask = TakeChannels(s, v, pairs, sizeof(pairs));
 	if(!mask) mask = TakeChannels(s, v, v->volume[1] > v->volume[0] ? rightFirst : leftFirst, sizeof(leftFirst));
 	// Channels 0 and 3 are on the left side, 1 and 2 on the right one
 	v->mask[0] = mask & 9;
@@ -812,12 +874,21 @@ static LONG OpenAll(struct Server *s) {
 	s->timer.tr_node.io_Message.mn_ReplyPort = s->audioPort;
 	s->control.ioa_Request.io_Message.mn_ReplyPort = s->controlPort;
 	s->control.ioa_Request.io_Message.mn_Length = sizeof(s->control);
+	if(FindResident((STRPTR)"MorphOS")) {
+		s->ahi.ahir_Std.io_Message.mn_ReplyPort = s->controlPort;
+		s->ahi.ahir_Std.io_Message.mn_Length = sizeof(s->ahi);
+		s->ahi.ahir_Version = 4;
+		if(!OpenDevice((STRPTR)AHINAME, AHI_DEFAULT_UNIT, (struct IORequest *)&s->ahi, 0)) {
+			s->ahiOpen = 1;
+			return 1;
+		}
+	}
 	// Length 0: no channels yet
 	return !OpenDevice((STRPTR)AUDIONAME, 0, (struct IORequest *)&s->control, 0);
 }
 
 static void CloseAll(struct Server *s, LONG audio) {
-	if(audio) CloseDevice((struct IORequest *)&s->control);
+	if(audio) CloseDevice(s->ahiOpen ? (struct IORequest *)&s->ahi : (struct IORequest *)&s->control);
 	if(s->timerRuns) {
 		AbortIO((struct IORequest *)&s->timer);
 		WaitIO((struct IORequest *)&s->timer);
@@ -861,8 +932,11 @@ static void ServerProcess(void) {
 		while((r = (struct SoundRequest *)GetMsg(s->port)) != NULL) {
 			if(r->command == SOUND_ADD) {
 				// The requests of a voice belong to our device
-				for(slot = 0; slot < 2; slot++) for(side = 0; side < 2; side++)
-					r->voice->slots[slot].io[side].io.ioa_Request.io_Device = s->control.ioa_Request.io_Device;
+				for(slot = 0; slot < 2; slot++) for(side = 0; side < 2; side++) {
+					struct SoundIO *io = &r->voice->slots[slot].io[side];
+					if(s->ahiOpen) io->ahi = s->ahi;
+					else io->io.ioa_Request.io_Device = s->control.ioa_Request.io_Device;
+				}
 			}
 			if(Take(s, r)) quit = r;
 		}

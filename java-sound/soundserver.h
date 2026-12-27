@@ -46,6 +46,7 @@
 #include <exec/lists.h>
 #include <exec/ports.h>
 #include <devices/audio.h>
+#include <devices/ahi.h>
 
 #define SOUND_ADD	1	/* voice: from now on the process owns it; result: its number */
 #define SOUND_FIND	2	/* voice is filled in */
@@ -81,16 +82,20 @@
 /* only inside of the library */
 #define SOUND_ERROR_CANCELLED	(-6)
 
-/* a request to audio.device, and whose it is */
+/* a request to audio.device (or to ahi.device, see soundserver.c), and whose
+   it is */
 struct SoundIO {
-	struct IOAudio	io;		/* must be first */
+	union {
+		struct IOAudio	io;	/* must be first */
+		struct AHIRequest ahi;
+	};
 	struct Voice	*voice;
 	LONG		slot;
 };
 
 /* one of the two buffers in chip RAM */
 struct Slot {
-	struct SoundIO	io[2];		/* left, right */
+	struct SoundIO	io[2];		/* left, right; AHI: only the first */
 	BYTE		*data[2];
 	LONG		busy;		/* requests that are out */
 	LONG		frames;
@@ -126,6 +131,7 @@ struct Voice {
 	UBYTE		detached;
 	UBYTE		draining;
 	UBYTE		stale;		/* nothing was written since the last tick */
+	UBYTE		wide;		/* AHI: slots with 16 bit, left and right in turn */
 
 	/* The conversion, for the thread that writes */
 	UBYTE		channels;	/* in the Java data */
