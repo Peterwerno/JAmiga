@@ -4,8 +4,9 @@ JAmiga @VERSION@ - Java für den Amiga
 JAmiga führt Java-Programme (Java 1.4) auf klassischen Amigas aus, auch
 mit eigenen Fenstern (AWT und Swing). Das hier ist eine Testversion: Sie
 lief bisher nur in Emulatoren, mit dem freien AROS-Kickstart und unter
-MorphOS 3.22 (in QEMU). Auf echten Amigas mit AmigaOS und auf echten
-PowerPC-Rechnern ist sie noch NICHT erprobt. Genau dafür ist dieses Paket da.
+MorphOS 3.22 und AmigaOS 4.1 (beide in QEMU). Auf echten Amigas mit
+AmigaOS und auf echten PowerPC-Rechnern ist sie noch NICHT erprobt. Genau
+dafür ist dieses Paket da.
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 
@@ -141,7 +142,8 @@ Neu seit 0.0.6
 Was du brauchst
 ---------------
   - Prozessor 68000 oder besser. Eine FPU wird nicht benutzt.
-  - AmigaOS 3.0 oder neuer (Kickstart 39 oder höher) oder MorphOS 3
+  - AmigaOS 3.0 oder neuer (Kickstart 39 oder höher), AmigaOS 4.1
+    oder MorphOS 3
   - 3 MB freier Speicher für Programme in der Shell, 4 MB für Programme
     mit Fenster, 6 MB für Swing (Beispiel Adressen), mehr ist besser. Mit
     zu wenig Speicher öffnet sich das Fenster nicht oder bleibt leer. Ein
@@ -244,6 +246,17 @@ Dafür braucht der Amiga die AGA-Chips (A1200, A4000) und am besten 2 MB
 Chip-RAM. Andere Amigas zeigen höchstens 16 Farben.
 
 
+AmigaOS 4.1
+-----------
+JAmiga läuft dort als 68k-Programm, wie auf einem klassischen Amiga.
+  - Ton: JAmiga spielt über AHI. Auf einem neu installierten System hat
+    AHI noch keinen Modus und ist stumm. In SYS:Prefs/AHI auf "Einheit 0"
+    umschalten, einen Modus mit 16 Bit Stereo wählen, dazu 48000 Hz, etwa
+    20 Kanäle und die Lautstärke +0.0 dB, dann speichern.
+  - https: Das Datum muss stimmen. Der Befehl Date in der Shell zeigt es an
+    und stellt es. In QEMU kann es nach jedem Neustart falsch sein.
+
+
 Eigene Programme
 ----------------
 Auf dem Amiga übersetzt sie der Befehl javac, für Java bis 1.4:
@@ -308,8 +321,8 @@ Bekannte Grenzen
     Verbindung zu einem Server dauert auf einem A1200 etwa 10 bis 25
     Sekunden, auf einem A500 zwei bis drei Minuten
   - XML: keine Prüfung gegen DTD oder Schema
-  - Ton: 8 Bit (unter MorphOS 16), höchstens 28 kHz und vier Klänge
-    gleichzeitig hörbar;
+  - Ton: 8 Bit (16 unter MorphOS und AmigaOS 4), höchstens 28 kHz
+    und vier Klänge gleichzeitig hörbar;
     keine Aufnahme, kein MP3, kein MIDI-Interface (MIDI-Dateien spielt
     ein Synthesizer mit berechneten Klängen)
   - Fließkomma-Rechnung ist langsam
