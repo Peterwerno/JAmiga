@@ -137,6 +137,8 @@ struct Voice {
 	UBYTE		wide;		/* AHI: slots with 16 bit, left and right in turn */
 	UBYTE		twice;		/* ... and a frame in between two of them */
 	WORD		last[2];	/* the frame before, for that */
+	ULONG		rate;		/* AHI: frames per second, and in 40 ms (or 0) */
+	ULONG		block;
 
 	/* The conversion, for the thread that writes */
 	UBYTE		channels;	/* in the Java data */
