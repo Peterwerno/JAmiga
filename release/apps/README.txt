@@ -37,7 +37,8 @@ With a window (6 MB of free memory and some patience):
   Checksum      checksums (CRC32, MD5, SHA1) of a file. With a file name
                 after it, it prints to the Shell and opens no window
   Compare       compares two drawers (Swing). With two names after
-                it, it prints to the Shell
+                it, it prints to the Shell, for example
+                Execute Compare Work:Old Work:New
   HSQLDB        database with SQL, in memory. Type the command at the top,
                 then Execute, for example
                 create table t (n int, s varchar)

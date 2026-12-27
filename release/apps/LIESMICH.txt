@@ -38,7 +38,8 @@ Mit Fenster (6 MB freier Speicher und etwas Geduld):
   Checksum      Prüfsummen (CRC32, MD5, SHA1) einer Datei. Mit Dateinamen
                 dahinter kommt die Ausgabe in der Shell, ohne Fenster
   Compare       vergleicht zwei Schubladen (Swing). Mit zwei
-                Namen dahinter kommt die Ausgabe in der Shell
+                Namen dahinter kommt die Ausgabe in der Shell, z. B.
+                Execute Compare Work:Alt Work:Neu
   HSQLDB        Datenbank mit SQL, im Speicher. Oben den Befehl eintippen,
                 dann Execute, zum Beispiel
                 create table t (n int, s varchar)
