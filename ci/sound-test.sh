@@ -3,10 +3,12 @@
 # emulated Amiga plays and looks at it with ci/soundcheck.py: pitch, volume,
 # sides, gaps, time. Expects src/java, build/libs and classes.zip, extra.zip.
 # Usage: AROS_FILES=<dir> ci/sound-test.sh   Results go to sound-out/.
+# CPU=68030, 68040 or 68060: with that processor, results in sound-out-<CPU>/ (see ci/fs-uae/cpu.sh).
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
-OUT=$ROOT/sound-out
+OUT=$ROOT/sound-out${CPU:+-$CPU}
+SCREEN=${SCREEN:-98}
 mkdir -p "$OUT" "$WORK/dh0/Libs" "$WORK/dh0/S" "$WORK/dh0/out" "$WORK/dh0/test"
 rm -f "$OUT"/*
 cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/extra.zip" "$WORK/dh0/"
@@ -43,10 +45,12 @@ sed "s|^kickstart_file = .*|kickstart_file = $AROS_FILES/../aros-rom/aros-rom.bi
   "$ROOT/ci/fs-uae/jamiga.fs-uae" | grep -v '^sound_card' > "$WORK/jamiga.fs-uae"
 echo "uae_sound_stereo_separation = 10" >> "$WORK/jamiga.fs-uae"
 
-Xvfb :98 -screen 0 1024x768x24 >/dev/null 2>&1 &
+[ -z "${CPU:-}" ] || "$ROOT/ci/fs-uae/cpu.sh" "$CPU" "$WORK/jamiga.fs-uae"
+
+Xvfb :$SCREEN -screen 0 1024x768x24 >/dev/null 2>&1 &
 XVFB=$!
 sleep 2
-(cd "$WORK" && DISPLAY=:98 ALSOFT_CONF="$WORK/alsoft.conf" ALSOFT_DRIVERS=wave SDL_AUDIODRIVER=dummy \
+(cd "$WORK" && DISPLAY=:$SCREEN ALSOFT_CONF="$WORK/alsoft.conf" ALSOFT_DRIVERS=wave SDL_AUDIODRIVER=dummy \
   exec fs-uae jamiga.fs-uae >"$OUT/fs-uae.log" 2>&1) &
 UAE=$!
 t=0

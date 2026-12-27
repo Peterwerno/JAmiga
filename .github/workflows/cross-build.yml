@@ -381,6 +381,8 @@ jobs:
         run: AROS_FILES=/tmp/aros-files ci/sound-test.sh
       - name: https in the emulated A1200, with servers on this machine
         run: AROS_FILES=/tmp/aros-files ci/ssl-test.sh
+      - name: The same with a 68060 (instruction cache, missing instructions)
+        run: CPU=68060 AROS_FILES=/tmp/aros-files ci/ssl-test.sh
       - name: Check results
         run: |
           # The window must have been on screen: read its title from the

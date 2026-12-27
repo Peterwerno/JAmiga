@@ -155,6 +155,25 @@ in that file makes the emulation fast enough (HelloWorld in about 2
 seconds instead of 2 minutes); FS-UAE's JIT does not work on 64-bit
 hosts.
 
+### Other processors: 68030, 68040, 68060
+
+`CPU=68060 ci/gui-test.sh` runs the same tests with another processor (also
+68030 and 68040), and so do `ci/ssl-test.sh` and `ci/sound-test.sh`; results
+go to `gui-out-68060/` and so on. `ci/fs-uae/cpu.sh` makes the emulator strict
+for that: it emulates the instruction cache, and instructions that the 68060
+does not have (`mulu.l` with 64 bits, `movep`) end in an exception. CI runs
+`ci/ssl-test.sh` that way. Checked in December 2026 with all three, also on an
+A4000 with 256 MB of Zorro III memory (addresses from 0x40000000).
+
+- **68060:** the JIT and `javassl.library` ask `AttnFlags` for the 68060
+  (bit 7, set by `68060.library`) and then do without `mulu.l` with 64 bits.
+- **Caches:** the JIT is the only part that writes code: `JitClearCache()`
+  for a new method, `CacheClearU()` when `JitOpenLoops()` changes branches.
+- **What this cannot show:** the copyback data cache of 68040 and 68060 is
+  not emulated, so a missing `CacheClearE()` is not noticed here (tried: the
+  JIT tests pass without it, too). The real `68040.library` and
+  `68060.library`, and how fast such a machine is, need a real Amiga.
+
 ## 4. Release archive for real Amigas
 
 `ci/make-release.sh <out-dir> classpath-0.12.tar.gz` packs
