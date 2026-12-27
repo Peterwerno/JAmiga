@@ -207,6 +207,37 @@ If EXISTS SYS:Apps
   Echo "Fertige Java-Programme aus dem Netz: Type SYS:Apps/LIESMICH"
 EndIf
 SEQ
+# Every start script must find its class and its files. Without AWT (no
+# swing.zip) ci/examples.sh leaves out the window programs: no scripts then.
+SCRIPTS=$(python3 - "$D" $SCRIPTS <<'PY'
+import os, sys, zipfile
+root, scripts = sys.argv[1], sys.argv[2:]
+awt = os.path.exists(os.path.join(root, 'swing.zip'))
+def local(path):
+    return os.path.join(root, path[len('SYS:'):])
+wrong = []
+for script in scripts:
+    text = open(os.path.join(root, script), encoding='latin-1').read()
+    line = [l for l in text.splitlines() if l.startswith('SYS:java -cp ')]
+    if not line:
+        print(script)
+        continue
+    words = line[0].replace('{args$', ' ').replace('{args}', ' ').replace('}', ' ').split()
+    jars, main = words[2].split(','), words[3]
+    lost = [f for f in jars + words[4:] if f.startswith('SYS:') and not os.path.exists(local(f))]
+    name = main.replace('.', '/') + '.class'
+    if not any(name in zipfile.ZipFile(local(j)).namelist() for j in jars if j not in lost):
+        lost.append(main)
+    if not lost:
+        print(script)
+    elif awt:
+        wrong.append('%s: not found: %s' % (script, ' '.join(lost)))
+    else:
+        os.remove(os.path.join(root, script))
+if wrong:
+    sys.exit('\n'.join(wrong))
+PY
+)
 SIZE=$(du -sm "$D" | cut -f1)
 rm -f "$OUTHDF"
 xdftool "$OUTHDF" create size=$((SIZE + 8))Mi + format JAmiga ffs >/dev/null
