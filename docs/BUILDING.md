@@ -418,9 +418,12 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   (streams and endless loops last) and gets a channel back when one is free.
   All running Java programs share the process; it forgets the sounds of a VM
   that ends (`JNI_OnUnload`, called by `src/libs.c`).
-  On MorphOS the process uses `ahi.device` instead: the `audio.device` there
-  leaves a gap of 7 to 47 ms after each buffer. It gets 16 bit stereo samples
-  with the volume in them, and AHI mixes, so no sound goes unheard.
+  On MorphOS and AmigaOS 4 the process uses `ahi.device` instead: the
+  `audio.device` of MorphOS leaves a gap of 7 to 47 ms after each buffer, and
+  AmigaOS 4 has none (`SoundFine()` knows it by its `petunia.library`). It
+  gets 16 bit stereo samples with the volume in them, and AHI mixes, so no
+  sound goes unheard. Unit 0 must be set in the AHI preferences; a new
+  AmigaOS 4 has no mode there and the volume off.
   There the voices keep all 16 bits (`Voice.low`) and up to 48 kHz, and the
   synthesizer has a finer way to mix (`SynthRenderFine()`): 8 bits are a
   noise that the Paula hides better.

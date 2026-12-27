@@ -114,10 +114,14 @@ void FreeVoice(struct Voice *v) {
  * a gap each time. So we use its ahi.device there, which goes on with a
  * linked request without a gap. It mixes itself, thus every voice gets a
  * place, and the volume is already in the 16 bit samples (Voice.wide).
+ *
+ * AmigaOS 4 has no audio.device on machines without the Amiga's own sound
+ * chip, but it has ahi.device. petunia.library, its 68k emulation, is a part
+ * of its Kickstart.
  */
 
 LONG SoundFine(void) {
-	return FindResident((STRPTR)"MorphOS") != NULL;
+	return FindResident((STRPTR)"MorphOS") != NULL || FindResident((STRPTR)"petunia.library") != NULL;
 }
 
 /* CMD_WRITE with the flags as they are, which SendIO() would clear */

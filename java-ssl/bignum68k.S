@@ -96,7 +96,9 @@ _BigMul20:
 	rts
 
 /* One column of a square: each product occurs twice but for the one in the
-   middle, if the number of products (d7) is odd. a6:a5 is carried on */
+   middle, if the number of products (d7) is odd. a6:a5 is carried on.
+   That one is not mulu.l d0,d1:d0, because AmigaOS 4 gets the upper half of
+   the result wrong if the factor is the register for the lower half */
 	.macro	COLUMN20
 	move.l	a3,a0
 	move.l	a4,a1
@@ -115,7 +117,8 @@ _BigMul20:
 8:	btst	#0,d7
 	beq.s	9f
 	move.l	-(a0),d0
-	mulu.l	d0,d1:d0
+	move.l	d0,d5
+	mulu.l	d5,d1:d0
 	add.l	d0,d2
 	addx.l	d1,d3
 	addx.l	d6,d4

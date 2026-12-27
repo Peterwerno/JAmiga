@@ -890,6 +890,27 @@ static struct {
 } methodCache[METHOD_CACHE_SLOTS];
 
 /**
+ * Looks for a method in the methods of one class or interface, which are
+ * sorted by entityID. There may be none at all (methods is NULL then), and
+ * AmigaOS 4 does not allow a read near address 0.
+ *
+ * @param clInfo (struct ClassInfo *) the class
+ * @param entityID (int) the number of the method's name and type
+ * @return the method or NULL
+ */
+static struct MethodInfo *MethodByEntity(struct ClassInfo *clInfo, int entityID) {
+    int min = 0, max = clInfo->methodCount - 1, pos;
+
+    while(min <= max) {
+        pos = (min + max) >> 1;
+        if(clInfo->methods[pos].entityID > entityID) max = pos - 1;
+        else if(clInfo->methods[pos].entityID < entityID) min = pos + 1;
+        else return &(clInfo->methods[pos]);
+    }
+    return NULL;
+}
+
+/**
  * Looks for a method in a class and its superclasses.
  *
  * @param vm (JavaVM *) the VM
@@ -901,27 +922,19 @@ static struct MethodInfo *LookupVirtualMethod(JavaVM *vm, struct ClassInfo *claz
     int slot = (((unsigned long)clazz >> 3) ^ entityID) & (METHOD_CACHE_SLOTS - 1);
     struct ClassInfo *search = clazz;
     struct MethodInfo *found = methodCache[slot].method;
-    int min, max, pos;
 
     if(methodCache[slot].clazz == clazz && methodCache[slot].entityID == entityID && methodCache[slot].method == found && found)
         return found;
 
     for(;;) {
-        min = 0;
-        max = search->methodCount - 1;
-        while(min <= max) {
-            pos = (min + max) >> 1;
-            if(search->methods[pos].entityID > entityID) max = pos - 1;
-            else if(search->methods[pos].entityID < entityID) min = pos + 1;
-            else {
-                found = &(search->methods[pos]);
-                Forbid();
-                methodCache[slot].clazz = clazz;
-                methodCache[slot].entityID = entityID;
-                methodCache[slot].method = found;
-                Permit();
-                return found;
-            }
+        found = MethodByEntity(search, entityID);
+        if(found) {
+            Forbid();
+            methodCache[slot].clazz = clazz;
+            methodCache[slot].entityID = entityID;
+            methodCache[slot].method = found;
+            Permit();
+            return found;
         }
         if(!search->superClass) return NULL;
         search = GetHeapAddress(*vm, search->superClass);
@@ -952,7 +965,7 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
     struct ObjectInfo *objInf;
     struct ClassInfo *objClInfo;
 
-    int min, pos, max;
+    int min;
 
     if((!mthClass) || (index <= 0) || (index >= mthClass->constPoolCount)) {
         JA_DEBUGTRACE("Interpreter.exception.31\n");
@@ -1107,7 +1120,7 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
     struct MethodInfo *newMethod;
     struct MethodInfo *searchMethod;
     struct MethodFrame *newFrame;
-    int min, pos, max;
+    int min;
     jobject obj;
     struct ClassInfo *objClInfo;
 
@@ -1175,28 +1188,7 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
         // Find Virtual Method
         do {
 //            Printf("Class object at: %lx (%s)\n", (int)objClInfo, objClInfo->className);
-            min = 0;
-            max = objClInfo->methodCount;
-            pos = max/2;
-
-            while (min <= max) {
-//                Printf("Position: %ld, min: %ld, max: %ld, entityID: %ld, search: %ld\n", pos, min, max, objClInfo->methods[pos].entityID, searchMethod->entityID);
-                if(objClInfo->methods[pos].entityID > searchMethod->entityID) {
-                    max = pos;
-                    pos = (min + max) / 2;
-                }
-                else if(objClInfo->methods[pos].entityID < searchMethod->entityID) {
-                    min = pos+1;
-                    pos = (min + max) / 2;
-                }
-                else {
-                    newMethod = &(objClInfo->methods[pos]);
-//                    Printf("Found !!!\n");
-                    break;
-                }
-                if(min == max) break;
-            }
-
+            newMethod = MethodByEntity(objClInfo, searchMethod->entityID);
             if(!newMethod) {
                 if(objClInfo->superClass) {
                     objClInfo = GetHeapAddress(*vm, objClInfo->superClass);
@@ -1259,7 +1251,7 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
 
     struct MethodInfo *newMethod = NULL;
     struct MethodFrame *newFrame;
-    int min, pos, max, findID;
+    int min, findID;
 
     if(!mthClass || (index <= 0) || (index >= mthClass->constPoolCount) || (mthClass->constPool[index].type != CONSTPOOL_TYPE_METHODREF) || !mthClass->constPool[index].content) {
         JA_DEBUGTRACE("Interpreter.exception.49\n");
@@ -1294,25 +1286,7 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
         findID = EntityOf(vm, mthClass, nameAndTypeCP);
 
         do {
-            min = 0; max =clInfo->methodCount;
-            pos = max/2;
-
-            while(min <= max) {
-                if(clInfo->methods[pos].entityID > findID) {
-                    max = pos;
-                    pos = (min+max)/2;
-                }
-                else if(clInfo->methods[pos].entityID < findID) {
-                    min = pos+1;
-                    pos = (min+max)/2;
-                }
-                else {
-                    newMethod = &(clInfo->methods[pos]);
-                    break;
-                }
-                if(min == max) break;
-            }
-
+            newMethod = MethodByEntity(clInfo, findID);
             if(!newMethod) {
                 if(clInfo->superClass) {
                     clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clInfo->superClass);
@@ -1366,29 +1340,12 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
  * @return the method (struct MethodInfo *)
  */
 struct MethodInfo *GetSuperInterfaceMethod(JavaVM *vm, struct ClassInfo *clInfo, int entityID) {
-    struct MethodInfo *retVal = NULL;
-    int min,pos,max;
+    struct MethodInfo *retVal = MethodByEntity(clInfo, entityID);
+    int i;
 
-    min = 0;
-    max = clInfo->methodCount;
-    pos = max / 2;
-    while(min <= max) {
-        if(clInfo->methods[pos].entityID > entityID) {
-            max = pos;
-            pos = (min + max) / 2;
-        }
-        else if(clInfo->methods[pos].entityID < entityID) {
-            min = pos+1;
-            pos = (min + max) / 2;
-        }
-        else {
-            return &(clInfo->methods[pos]);
-        }
-        if(min == max) break;
-    }
-
-    for(min=0; min<clInfo->interfaceCount; min++) {
-        retVal = GetSuperInterfaceMethod(vm, GetHeapAddress(*vm, clInfo->interfaces[min]), entityID);
+    if(retVal) return retVal;
+    for(i=0; i<clInfo->interfaceCount; i++) {
+        retVal = GetSuperInterfaceMethod(vm, GetHeapAddress(*vm, clInfo->interfaces[i]), entityID);
         if(retVal) return retVal;
     }
     return NULL;
@@ -1418,7 +1375,7 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
     struct ObjectInfo *objInf;
     struct ClassInfo *objClInfo;
 
-    int min, pos, max;
+    int min;
 
     if((!mthClass) || (index <= 0) || (index >= mthClass->constPoolCount)) {
         JA_DEBUGTRACE("Interpreter.exception.55\n");
