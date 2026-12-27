@@ -19,7 +19,7 @@ Mit Fenster (Swing braucht etwa 6 MB freien Speicher und etwas Geduld):
   FindDup       sucht doppelte Dateien in einer Schublade (Swing)
   Checksum      Prüfsummen (CRC32, MD5, SHA1) einer Datei. Mit Dateinamen
                 dahinter kommt die Ausgabe in der Shell, ohne Fenster
-  Compare       vergleicht zwei Schubladen oder Dateien (Swing). Mit zwei
+  Compare       vergleicht zwei Schubladen (Swing). Mit zwei
                 Namen dahinter kommt die Ausgabe in der Shell
   HSQLDB        Datenbank mit SQL, im Speicher. Oben den Befehl eintippen,
                 dann Execute, z.B.  create table t (n int, s varchar)

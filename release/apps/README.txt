@@ -36,7 +36,7 @@ With a window (6 MB of free memory and some patience):
   FindDup       finds duplicate files in a drawer (Swing)
   Checksum      checksums (CRC32, MD5, SHA1) of a file. With a file name
                 after it, it prints to the Shell and opens no window
-  Compare       compares two drawers or files (Swing). With two names after
+  Compare       compares two drawers (Swing). With two names after
                 it, it prints to the Shell
   HSQLDB        database with SQL, in memory. Type the command at the top,
                 then Execute, for example
