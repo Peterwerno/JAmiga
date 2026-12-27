@@ -1,6 +1,7 @@
 import java.awt.*;
 import java.awt.event.*;
 import javax.swing.*;
+import javax.swing.plaf.basic.BasicFileChooserUI;
 
 /**
  * Types into text fields of Swing on an (emulated) Amiga, with the events
@@ -215,6 +216,46 @@ public class KeyTest {
         check("each menu command once: " + got, got.toString().equals("Open:Open File:Close "));
     }
 
+    static java.io.File chosen;
+
+    /** Presses the button for opening or saving */
+    static java.io.File approve(JFileChooser c, java.io.File selected, String name) {
+        BasicFileChooserUI ui = (BasicFileChooserUI)c.getUI();
+        chosen = null;
+        c.setSelectedFile(null);
+        c.setSelectedFile(selected);
+        if(name != null) ui.setFileName(name);
+        ui.getApproveSelectionAction().actionPerformed(new ActionEvent(c, 0, ""));
+        return chosen;
+    }
+
+    /** The file dialog of Swing: which file the program gets */
+    static void files() throws java.io.IOException {
+        java.io.File dir = new java.io.File("keytest.dir").getAbsoluteFile();
+        java.io.File sub = new java.io.File(dir, "drawer");
+        java.io.File file = new java.io.File(dir, "file.txt");
+        sub.mkdirs();
+        new java.io.FileOutputStream(file).close();
+        final JFileChooser c = new JFileChooser(dir);
+        c.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                if(JFileChooser.APPROVE_SELECTION.equals(e.getActionCommand())) chosen = c.getSelectedFile();
+            }
+        });
+        check("open a file", file.equals(approve(c, file, null)));
+        check("a typed name instead of the selected file", new java.io.File(dir, "new.txt").equals(approve(c, file, "new.txt")));
+        check("a typed name, nothing selected", new java.io.File(dir, "new.txt").equals(approve(c, null, "new.txt")));
+        check("a drawer is opened", approve(c, sub, null) == null && sub.equals(c.getCurrentDirectory()));
+        c.setCurrentDirectory(dir);
+        c.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES);
+        check("a drawer is the answer", sub.equals(approve(c, sub, null)) && dir.equals(c.getCurrentDirectory()));
+        c.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        check("only drawers", sub.equals(approve(c, sub, sub.getPath())));
+        file.delete();
+        sub.delete();
+        dir.delete();
+    }
+
     public static void main(String[] args) throws Exception {
         SwingUtilities.invokeAndWait(new Runnable() {
             public void run() {
@@ -223,8 +264,9 @@ public class KeyTest {
                     onDemand();
                     windows();
                     menus();
+                    files();
                 }
-                catch(RuntimeException e) {
+                catch(Exception e) {
                     e.printStackTrace();
                     check("no exception", false);
                 }

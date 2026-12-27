@@ -395,6 +395,13 @@ JNIEXPORT jobjectArray JNICALL Java_java_io_VMFile_list(JNIEnv *env, jclass claz
         }
     }
     UnLock(dirLock);
+    /* Somebody deleted files in the meantime: no null in the result */
+    if(retVal && i < count) {
+        jobjectArray all = retVal;
+        retVal = (*env)->NewObjectArray(env, i, strCl, NULL);
+        while(retVal && --i >= 0)
+            (*env)->SetObjectArrayElement(env, retVal, i, (*env)->GetObjectArrayElement(env, all, i));
+    }
     return retVal;
 }
 

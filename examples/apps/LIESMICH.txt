@@ -12,6 +12,28 @@ Mit Fenster (Swing braucht etwa 6 MB freien Speicher und etwas Geduld):
   HSolitaire    Solitär-Brettspiel (Swing)
   Jeppers       kleine Tabellenkalkulation (Swing). Formeln beginnen mit =,
                 z.B.  =A0+B0*2  (die Zeilen zählen ab 0)
+  JHotDraw      Zeichenprogramm (Swing). Die Bilder links wählen das
+                Werkzeug, File > New öffnet eine neue Zeichnung
+  HexEdit       zeigt und ändert Dateien Byte für Byte (Swing),
+                z.B.  HexEdit SYS:Apps/zork1.z3
+  FindDup       sucht doppelte Dateien in einer Schublade (Swing)
+  Checksum      Prüfsummen (CRC32, MD5, SHA1) einer Datei. Mit Dateinamen
+                dahinter kommt die Ausgabe in der Shell, ohne Fenster
+  Compare       vergleicht zwei Schubladen oder Dateien (Swing). Mit zwei
+                Namen dahinter kommt die Ausgabe in der Shell
+  HSQLDB        Datenbank mit SQL, im Speicher. Oben den Befehl eintippen,
+                dann Execute, z.B.  create table t (n int, s varchar)
+                insert into t values (1, 'Hallo')  und  select * from t
+
+Spiele:
+  Zork1 Zork2 Zork3   die drei Textabenteuer von Infocom (englisch).
+                Der Mauszeiger muss beim Tippen im Fenster stehen.
+                Erste Befehle:  open mailbox,  read leaflet,  north
+  ZPlet         spielt andere Infocom-Dateien:  ZPlet Work:Spiel.z5
+  Reversi       Brettspiel gegen den Computer; du hast Schwarz
+
+Mit Netzwerk (in vAmiga gibt es keins, in FS-UAE schon):
+  Telnet        z.B.  Telnet 192.168.1.10 23
 
 In der Shell:
   LuaJ          Skriptsprache Lua. Ohne Angabe läuft hallo.lua,
@@ -30,3 +52,14 @@ Woher sie kommen (die Quelltexte gibt es dort auch):
   JScheme       sourceforge.net/projects/jscheme
   Hecl          sourceforge.net/projects/hecl
   JTidy         sourceforge.net/projects/jtidy
+  JHotDraw 5.3  sourceforge.net/projects/jhotdraw    LGPL
+  JTA 2.5       sourceforge.net/projects/jta (Telnet)  GPL 2
+  HSQLDB 1.7.3  hsqldb.org                           BSD
+  ZPlet         sourceforge.net/projects/zplet       Artistic License
+                (für Java 1.4 übersetzt, eine Zeile geändert)
+  Zork I bis III  github.com/historicalsource        MIT (Microsoft, 2025)
+  HexEdit, FindDup, Checksum, Compare
+                github.com/kwfenske                  Apache 2.0 oder GPL
+  Reversi       github.com/kwfenske                  GPL
+                (für JAmiga geändert: Farben und Breite; der Quelltext
+                liegt in reversi.jar)

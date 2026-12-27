@@ -1954,6 +1954,66 @@ patch('javax/swing/JFileChooser.java', [
 patch('javax/swing/filechooser/UnixFileSystemView.java', [
     ('name = path.substring(path.lastIndexOf(File.separator) + 1);', 'name = new File(path).getName();'),
 ])
+
+# The button for opening or saving: a folder can be the answer if the program
+# asked for one, a name typed by the user counts more than the selected file,
+# and a name without a selection was lost
+s = read('javax/swing/plaf/basic/BasicFileChooserUI.java')
+a = s.index('      Object obj = null;\n      if (parentPath != null)')
+b = s.index('  /**\n   * Provides presentation information about files and directories.', a)
+s = s[:a] + """      boolean folders = filechooser.isDirectorySelectionEnabled();
+      File selected = filechooser.getSelectedFile();
+      String name = getFileName();
+      File f = selected;
+      if (name == null || name.trim().length() == 0)
+        {
+          if (f == null && folders)
+            f = filechooser.getCurrentDirectory();
+        }
+      else if (selected == null
+               || (! name.equals(selected.getName())
+                   && ! name.equals(selected.getPath())
+                   && (folders || ! filechooser.isTraversable(selected))))
+        {
+          f = new File(name);
+          if (! f.isAbsolute())
+            f = new File(filechooser.getCurrentDirectory(), name);
+        }
+      if (f == null)
+        return;
+      if (! folders && filechooser.isTraversable(f))
+        {
+          filechooser.setCurrentDirectory(f);
+          filechooser.rescanCurrentDirectory();
+        }
+      else
+        {
+          filechooser.setSelectedFile(f);
+          filechooser.approveSelection();
+          closeDialog();
+        }
+    }
+  }
+
+""" + s[b:]
+write('javax/swing/plaf/basic/BasicFileChooserUI.java', s)
+# A drawer that cannot be read is empty; and read it once, not twice (slow on
+# floppies, and it could be gone the second time)
+patch('javax/swing/filechooser/FileSystemView.java', [
+    ("""    if (dir == null || dir.listFiles() == null)
+      return null;
+    File[] files = dir.listFiles();
+""", """    File[] files = dir == null ? null : dir.listFiles();
+    if (files == null)
+      return new File[0];
+"""),
+])
+# The box above the list was empty until the user changed the folder
+patch('javax/swing/plaf/metal/MetalFileChooserUI.java', [
+    ('    directoryComboBox = new JComboBox(directoryModel);\n',
+     '    directoryModel.setSelectedItem(fc.getCurrentDirectory());\n'
+     '    directoryComboBox = new JComboBox(directoryModel);\n'),
+])
 patch('javax/swing/plaf/basic/BasicFileChooserUI.java', [
     ('MetalIconFactory.getTreeComputerIcon()', 'defaults.getIcon("FileView.computerIcon")'),
     ('new MetalIconFactory.TreeFolderIcon()', 'defaults.getIcon("FileView.directoryIcon")'),

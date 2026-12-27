@@ -8,7 +8,8 @@
 # Usage: [APPS=<dir>] ci/make-hdf.sh <out.hdf> [<aros-files dir with C, Libs, Fonts>]
 # APPS: folder with the JARs of programs from the net (jiu, luaj, jscheme,
 # hecl, jtidy, hsol, jeppers; see examples/apps/LIESMICH.txt for where they
-# come from). They go to SYS:Apps with a start script each.
+# come from). They go to SYS:Apps with a start script each. With those of
+# ci/more-apps.sh in the same folder, too.
 # Needs xdftool (pip3 install amitools).
 # AROSTCP (aros-net/, see ci/fetch-aros-libs.sh) is for network tests inside
 # of the emulator.
@@ -112,6 +113,25 @@ JScheme -cp $A/jscheme.jar jscheme.REPL|$A/hallo.scm
 Hecl -cp $A/hecl.jar Hecl|$A/hallo.hcl
 JTidy -cp $A/jtidy.jar org.w3c.tidy.Tidy|$A/hallo.html
 LIST
+  if [ -f "$APPS/zplet.jar" ]; then
+    for j in zplet reversi jhotdraw jta hsqldb hexedit checksum finddup compare; do cp "$APPS/$j.jar" "$D/Apps/"; done
+    cp "$APPS"/zork?.z3 "$D/Apps/"
+    # The buffers of CompareFolders3 take 8 MB unless told otherwise
+    start_scripts Apps <<LIST
+Zork1 -cp $A/zplet.jar russotto.zplet.ZJApp $A/zork1.z3
+Zork2 -cp $A/zplet.jar russotto.zplet.ZJApp $A/zork2.z3
+Zork3 -cp $A/zplet.jar russotto.zplet.ZJApp $A/zork3.z3
+ZPlet -cp $A/zplet.jar russotto.zplet.ZJApp
+Reversi -cp $A/reversi.jar Reversi2
+JHotDraw -cp $A/jhotdraw.jar CH.ifa.draw.samples.javadraw.JavaDrawApp
+Telnet -cp $A/jta.jar de.mud.jta.Main
+HSQLDB -cp $A/hsqldb.jar org.hsqldb.util.DatabaseManager -url|jdbc:hsqldb:mem:test
+HexEdit -cp $A/hexedit.jar HexEdit2|$A/LIESMICH
+Checksum -cp $A/checksum.jar FileChecksum3
+FindDup -cp $A/finddup.jar FindDupFiles3
+Compare -cp $A/compare.jar CompareFolders3 -b64K
+LIST
+  fi
 fi
 if [ -n "$AROS" ]; then
   cp -r "$AROS/C" "$D/"
