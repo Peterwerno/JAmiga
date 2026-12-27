@@ -114,6 +114,22 @@ static ULONG Measure(struct Synth *s, struct Device *TimerBase, BYTE *left, BYTE
 	return to.ev_lo - from.ev_lo;
 }
 
+/* The time that a few steps need. On MorphOS the first times count the
+   translation of the 68k code, and other work can get in between: there the
+   shortest time of several is the right one */
+static ULONG Time(struct Synth *s, struct Device *TimerBase, BYTE *left, BYTE *right) {
+	LONG i = SoundFine() ? 10 : 1;
+	ULONG time, best = 0xFFFFFFFF;
+
+	// The first time fills the caches
+	Measure(s, TimerBase, left, right);
+	for(; i > 0; i--) {
+		time = Measure(s, TimerBase, left, right);
+		if(time < best) best = time;
+	}
+	return best;
+}
+
 /**
  * Finds the best rate with which this machine has enough time for the notes,
  * and the number of notes: a piece with many of them may take up to about
@@ -139,12 +155,9 @@ static void Choose(struct Synth *s, LONG *rate, LONG *stereo, LONG *voices) {
 	SynthMessage(s, 0xC0 | 16 << 8);
 	SynthMessage(s, 0xB0 | 10 << 8);
 	SynthMessage(s, 0x90 | 60 << 8 | 100 << 16);
-	// The first time fills the caches
-	Measure(s, timer.tr_node.io_Device, left, right);
-	one = Measure(s, timer.tr_node.io_Device, left, right);
+	one = Time(s, timer.tr_node.io_Device, left, right);
 	for(i = 0; i < TEST_VOICES; i++) SynthMessage(s, 0x90 | (62 + i) << 8 | 100 << 16);
-	Measure(s, timer.tr_node.io_Device, left, right);
-	more = Measure(s, timer.tr_node.io_Device, left, right);
+	more = Time(s, timer.tr_node.io_Device, left, right);
 	SynthClose(s);
 	CloseDevice((struct IORequest *)&timer);
 
