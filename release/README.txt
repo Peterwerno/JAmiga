@@ -3,9 +3,25 @@ JAmiga @VERSION@ - Java for the Amiga
 
 JAmiga runs Java programs (Java 1.4) on classic Amigas, including programs
 with windows (AWT and Swing). This is a test version: so far it has only
-run in emulators with the free AROS Kickstart. It has NOT been tried on
-real Amigas with AmigaOS yet, which is what this package is for. Please
-save your work first, a crash is possible.
+run in emulators, with the free AROS Kickstart and under MorphOS 3.22 (in
+QEMU). It has NOT been tried on real Amigas with AmigaOS or on real PowerPC
+machines yet, which is what this package is for. Please save your work
+first, a crash is possible.
+
+
+New since 0.0.13
+----------------
+  - MorphOS: JAmiga now runs under MorphOS, too, as a 68k program with the
+    built-in 68k emulator of MorphOS. Sound comes out clean there through
+    AHI, with 16 bits, and programs start much faster (Adressen in 5 to 6
+    instead of 35 seconds, measured in QEMU on a Mac).
+  - Twelve more programs in the archive JAmiga-Apps-@VERSION@.lha: the three
+    Zork adventures, the drawing program JHotDraw, the database HSQLDB, a
+    telnet, a hex editor and others
+  - Programs from the time of Java 1.0 react to the mouse and the keys.
+  - Fixed: Browser showed pictures only on the first page, in the file
+    dialog of Swing drawers did not open properly and names could not be
+    typed, and disabled buttons in Swing were not grey.
 
 
 New since 0.0.12
@@ -60,7 +76,7 @@ New since 0.0.10
 New since 0.0.9
 ---------------
   - Larger ready-made Java programs run: a Java compiler, a spreadsheet, a
-    picture viewer, Lua and others. Seven of them are in an archive of
+    picture viewer, Lua and others. Some of them are in an archive of
     their own, JAmiga-Apps-@VERSION@.lha.
   - JAR files can be compressed as usual, java.util.zip and java.util.jar
     are complete.
@@ -121,7 +137,7 @@ New since 0.0.6
 Requirements
 ------------
   - 68000 or better. An FPU is not used.
-  - AmigaOS 3.0 or newer (Kickstart 39 or higher)
+  - AmigaOS 3.0 or newer (Kickstart 39 or higher) or MorphOS 3
   - 3 MB of free memory for programs in the Shell, 4 MB for programs with
     a window, 6 MB for Swing (example Adressen), more is better. With too
     little memory the window does not open or stays empty. An A1200 without
@@ -187,7 +203,7 @@ Example programs (in German)
   Bedienelemente  menus, dialogs and all controls in one window
   Zeichenbrett  draw, load and save; the right button opens a popup menu
   Bilder        shows pictures (GIF, PNG, JPEG, IFF) and uses the clipboard
-  Browser       shows HTML pages (Swing), from a disk or over http
+  Browser       shows HTML pages (Swing), from a disk or over http(s)
   Adressen      address book with Swing: table, form, search, load and save
   Uhr           a clock, drawn with Graphics2D
   Mandelbrot    click to zoom in, any key zooms out
@@ -282,9 +298,9 @@ Known limits
     first connection to a server takes about 10 to 25 seconds on an A1200
     and two to three minutes on an A500
   - XML: no validation, no schemas
-  - Sound: 8 bits, at most 28 kHz and four sounds heard at a time; no
-    recording, no MP3, no MIDI interface (a synthesizer with calculated
-    sounds plays MIDI files)
+  - Sound: 8 bits (16 under MorphOS), at most 28 kHz and four sounds
+    heard at a time; no recording, no MP3, no MIDI interface (a synthesizer
+    with calculated sounds plays MIDI files)
   - floating point is slow
   - AWT: animated GIFs show only their first picture
   - AWT uses the colours of the Workbench screen; pictures are dithered
