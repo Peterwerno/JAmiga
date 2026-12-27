@@ -38,7 +38,7 @@
  * nearly no time. If there are more voices than channels, the oldest sound
  * goes on without being heard, as games on the Amiga do it.
  *
- * On MorphOS it is ahi.device, with 16 bits (Voice.low) and up to 48 kHz.
+ * On MorphOS and AmigaOS 4 it is ahi.device, with 16 bits (Voice.low) and up to 48 kHz.
  */
 
 #ifndef JAMIGA_SOUNDSERVER_H
