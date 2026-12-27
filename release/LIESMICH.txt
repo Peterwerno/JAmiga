@@ -3,10 +3,26 @@ JAmiga @VERSION@ - Java für den Amiga
 
 JAmiga führt Java-Programme (Java 1.4) auf klassischen Amigas aus, auch
 mit eigenen Fenstern (AWT und Swing). Das hier ist eine Testversion: Sie
-lief bisher nur in Emulatoren mit dem freien AROS-Kickstart. Auf echten
-Amigas mit AmigaOS ist sie noch NICHT erprobt. Genau dafür ist dieses
-Paket da.
+lief bisher nur in Emulatoren, mit dem freien AROS-Kickstart und unter
+MorphOS 3.22 (in QEMU). Auf echten Amigas mit AmigaOS und auf echten
+PowerPC-Rechnern ist sie noch NICHT erprobt. Genau dafür ist dieses Paket da.
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
+
+
+Neu seit 0.0.13
+---------------
+  - MorphOS: JAmiga läuft jetzt auch unter MorphOS, als 68k-Programm mit
+    dessen eingebautem 68k-Emulator. Der Ton kommt dort sauber über AHI, mit
+    16 Bit, und Programme starten viel schneller (Adressen in 5 bis 6 statt
+    35 Sekunden, gemessen in QEMU auf einem Mac).
+  - Zwölf weitere Programme im Archiv JAmiga-Apps-@VERSION@.lha: die drei
+    Zork-Abenteuer, das Zeichenprogramm JHotDraw, die Datenbank HSQLDB, ein
+    Telnet, ein Hex-Editor und andere
+  - Programme aus der Zeit von Java 1.0 reagieren auf Maus und Tasten.
+  - Behobene Fehler: Der Browser zeigte Bilder nur auf der ersten Seite,
+    im Dateidialog von Swing ließen sich Schubladen nicht richtig öffnen
+    und Namen nicht eintippen, und gesperrte Knöpfe in Swing waren nicht
+    grau.
 
 
 Neu seit 0.0.12
@@ -63,7 +79,7 @@ Neu seit 0.0.10
 Neu seit 0.0.9
 --------------
   - Größere fertige Java-Programme laufen: ein Java-Compiler, eine
-    Tabellenkalkulation, ein Bildbetrachter, Lua und andere. Sieben davon
+    Tabellenkalkulation, ein Bildbetrachter, Lua und andere. Einige davon
     gibt es im eigenen Archiv JAmiga-Apps-@VERSION@.lha.
   - JAR-Dateien dürfen wie üblich komprimiert sein, java.util.zip und
     java.util.jar sind vollständig.
@@ -125,7 +141,7 @@ Neu seit 0.0.6
 Was du brauchst
 ---------------
   - Prozessor 68000 oder besser. Eine FPU wird nicht benutzt.
-  - AmigaOS 3.0 oder neuer (Kickstart 39 oder höher)
+  - AmigaOS 3.0 oder neuer (Kickstart 39 oder höher) oder MorphOS 3
   - 3 MB freier Speicher für Programme in der Shell, 4 MB für Programme
     mit Fenster, 6 MB für Swing (Beispiel Adressen), mehr ist besser. Mit
     zu wenig Speicher öffnet sich das Fenster nicht oder bleibt leer. Ein
@@ -194,7 +210,8 @@ Beispielprogramme
                 ein Popup-Menü
   Bilder        zeigt Bilder (GIF, PNG, JPEG, IFF) und benutzt die
                 Zwischenablage
-  Browser       zeigt HTML-Seiten an (Swing), von der Platte oder über http
+  Browser       zeigt HTML-Seiten an (Swing), von der Platte, über http
+                oder https
   Adressen      Adressbuch mit Swing: Tabelle, Formular, Suche, Dateien
   Uhr           eine Uhr, gezeichnet mit Graphics2D
   Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
@@ -291,7 +308,8 @@ Bekannte Grenzen
     Verbindung zu einem Server dauert auf einem A1200 etwa 10 bis 25
     Sekunden, auf einem A500 zwei bis drei Minuten
   - XML: keine Prüfung gegen DTD oder Schema
-  - Ton: 8 Bit, höchstens 28 kHz und vier Klänge gleichzeitig hörbar;
+  - Ton: 8 Bit (unter MorphOS 16), höchstens 28 kHz und vier Klänge
+    gleichzeitig hörbar;
     keine Aufnahme, kein MP3, kein MIDI-Interface (MIDI-Dateien spielt
     ein Synthesizer mit berechneten Klängen)
   - Fließkomma-Rechnung ist langsam

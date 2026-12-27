@@ -1,9 +1,9 @@
 JAmiga @VERSION@ - fertige Java-Programme
 ===================================
 
-Diese sieben Programme stammen nicht von JAmiga, sondern von anderen
-Autoren. Sie wurden für PCs geschrieben und laufen auf dem Amiga ohne
-Änderung an ihrem Programmcode.
+Diese neunzehn Programme stammen nicht von JAmiga, sondern von anderen
+Autoren. Sie wurden für andere Rechner geschrieben. Die meisten laufen auf
+dem Amiga ganz ohne Änderung, was geändert ist, steht unten.
 
 
 Auspacken
@@ -30,6 +30,34 @@ Mit Fenster (6 MB freier Speicher und etwas Geduld):
   HSolitaire    Solitär-Brettspiel (Swing)
   Jeppers       kleine Tabellenkalkulation (Swing). Formeln beginnen mit
                 =, zum Beispiel  =A0+B0*2  (die Zeilen zählen ab 0)
+  JHotDraw      Zeichenprogramm (Swing). Die Bilder links wählen das
+                Werkzeug, File > New öffnet eine neue Zeichnung
+  HexEdit       zeigt und ändert Dateien Byte für Byte (Swing), z. B.
+                Execute HexEdit zork1.z3
+  FindDup       sucht doppelte Dateien in einer Schublade (Swing)
+  Checksum      Prüfsummen (CRC32, MD5, SHA1) einer Datei. Mit Dateinamen
+                dahinter kommt die Ausgabe in der Shell, ohne Fenster
+  Compare       vergleicht zwei Schubladen (Swing). Mit zwei
+                Namen dahinter kommt die Ausgabe in der Shell, z. B.
+                Execute Compare Work:Alt Work:Neu
+  HSQLDB        Datenbank mit SQL, im Speicher. Oben den Befehl eintippen,
+                dann Execute, zum Beispiel
+                create table t (n int, s varchar)
+                insert into t values (1, 'Hallo')
+                select * from t
+
+Spiele, auch mit Fenster:
+
+  Zork1 Zork2 Zork3   die drei Textabenteuer von Infocom (englisch). Der
+                Mauszeiger muss beim Tippen im Fenster stehen. Erste
+                Befehle:  open mailbox,  read leaflet,  north
+  ZPlet         spielt andere Infocom-Dateien:
+                Execute ZPlet Work:Spiel.z5
+  Reversi       Brettspiel gegen den Computer, du hast Schwarz
+
+Mit Netzwerk (braucht einen TCP/IP-Stack mit bsdsocket.library):
+
+  Telnet        zum Beispiel  Execute Telnet 192.168.1.10 23
 
 In der Shell:
 
@@ -51,14 +79,27 @@ Woher die Programme kommen, Lizenzen
   JScheme 7.2      sourceforge.net/projects/jscheme      zlib/libpng, Apache
   Hecl (5.1.2006)  sourceforge.net/projects/hecl         Apache 2.0
   JTidy r938       sourceforge.net/projects/jtidy        eigene Lizenz
+  JHotDraw 5.3     sourceforge.net/projects/jhotdraw     LGPL 2.1
+  JTA 2.5 (Telnet) sourceforge.net/projects/jta          GPL 2
+  HSQLDB 1.7.3     hsqldb.org                            BSD
+  ZPlet            sourceforge.net/projects/zplet        Artistic License
+  Zork I bis III   github.com/historicalsource           MIT (Microsoft)
+  HexEdit, FindDup, Checksum, Compare (Keith Fenske)
+                   github.com/kwfenske                   Apache 2.0
+  Reversi (Keith Fenske)  github.com/kwfenske            GPL 3 oder neuer
 
 Die Lizenztexte liegen in der Schublade Apps/Licenses. Bei Jeppers
 sind mehrere JAR-Dateien zu einer zusammengefasst und einige Klassen für
 JAmiga geändert (26.12.2026): Tabellen mit Formeln lassen sich speichern.
 Die geänderten Quelltexte stehen in der unten genannten Datei in der
-Schublade jeppers-jamiga. Die anderen JARs sind die unveränderten Originale.
+Schublade jeppers-jamiga. ZPlet und Reversi sind für JAmiga neu übersetzt
+(27.12.2026): bei ZPlet mit einer geänderten Zeile für Java 1.4, bei Reversi
+mit anderen Farben und schmaleren Knopfreihen; was geändert ist, steht dort
+in der Schublade zplet-reversi-jamiga. Die anderen JARs sind die
+unveränderten Originale. Zork ist eine Marke des jeweiligen Inhabers.
 
-Die Quelltexte von JIU, HSolitaire und Jeppers liegen in der Datei
+Die Quelltexte von JIU, HSolitaire, Jeppers, JHotDraw, JTA, ZPlet und
+Reversi liegen in der Datei
 @SOURCES@ bei derselben Release auf GitHub:
   https://github.com/Peterwerno/JAmiga/releases
 
