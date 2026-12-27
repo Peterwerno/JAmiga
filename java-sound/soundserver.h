@@ -37,6 +37,8 @@
  * the hardware plays each voice with its own rate and volume, which costs
  * nearly no time. If there are more voices than channels, the oldest sound
  * goes on without being heard, as games on the Amiga do it.
+ *
+ * On MorphOS it is ahi.device, with 16 bits (Voice.low) and up to 48 kHz.
  */
 
 #ifndef JAMIGA_SOUNDSERVER_H
@@ -111,6 +113,7 @@ struct Voice {
 	/* What to play. In a stream pos, written and flushed count on and on,
 	   the place in the ring is the rest by size (a power of two) */
 	BYTE		*data[2];	/* the same one twice: mono */
+	UBYTE		*low[2];	/* the lower halves of 16 bits, or NULL; the same way */
 	ULONG		size;		/* frames that fit in */
 	ULONG		length;		/* of a clip */
 	ULONG		pos;		/* next frame to copy into a slot */
@@ -140,7 +143,7 @@ struct Voice {
 	UBYTE		coding;		/* 0: signed, 1: unsigned, 2: u-law, 3: A-law */
 	UBYTE		shift;		/* 1 << shift frames become one */
 	UBYTE		carryCount;
-	WORD		carry[2];
+	LONG		carry[2];
 
 	/* The channels it has */
 	ULONG		mask[2];	/* bits of audio.device for left and right or 0 */
@@ -163,6 +166,9 @@ struct SoundRequest {
 	struct SoundRequest *other;
 	APTR		owner;		/* of SOUND_ADD, SOUND_NEXTEND, SOUND_FORGET */
 };
+
+/* Can this system play 16 bits and more than 28 kHz? */
+LONG SoundFine(void);
 
 /* Sends a request and waits for the answer. poll(data) is called when a
    CTRL-E arrives (it does not return when the thread has to end) */

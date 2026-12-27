@@ -419,6 +419,9 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   On MorphOS the process uses `ahi.device` instead: the `audio.device` there
   leaves a gap of 7 to 47 ms after each buffer. It gets 16 bit stereo samples
   with the volume in them, and AHI mixes, so no sound goes unheard.
+  There the voices keep all 16 bits (`Voice.low`) and up to 48 kHz, and the
+  synthesizer has a finer way to mix (`SynthRenderFine()`): 8 bits are a
+  noise that the Paula hides better.
   Missing: recording (`TargetDataLine`), MP3
   (a decoder as a plug-in is found through `META-INF/services`, but too slow
   for these processors).

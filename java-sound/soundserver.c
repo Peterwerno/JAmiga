@@ -101,6 +101,8 @@ static void Clear(void *data, LONG size) {
 void FreeVoice(struct Voice *v) {
 	if(v->data[1] != v->data[0]) FreeVec(v->data[1]);
 	FreeVec(v->data[0]);
+	if(v->low[1] != v->low[0]) FreeVec(v->low[1]);
+	FreeVec(v->low[0]);
 	FreeVec(v);
 }
 
@@ -113,6 +115,10 @@ void FreeVoice(struct Voice *v) {
  * linked request without a gap. It mixes itself, thus every voice gets a
  * place, and the volume is already in the 16 bit samples (Voice.wide).
  */
+
+LONG SoundFine(void) {
+	return FindResident((STRPTR)"MorphOS") != NULL;
+}
 
 /* CMD_WRITE with the flags as they are, which SendIO() would clear */
 static void Begin(struct IORequest *io) {
@@ -209,8 +215,15 @@ static ULONG Advance(struct Voice *v, BYTE **to, ULONG frames) {
 			from = v->stream ? v->pos & (v->size - 1) : v->pos;
 			BYTE *a = v->data[0] + from, *b = v->data[1] + from;
 			WORD *d = (WORD *)to[0] + 2 * done;
-			WORD left = v->volume[0] * 4, right = v->volume[1] * 4;
-			for(i = n; i > 0; i--) {
+			WORD left = v->volume[0], right = v->volume[1];
+			if(v->low[0]) {
+				UBYTE *e = v->low[0] + from, *f = v->low[1] + from;
+				for(i = n; i > 0; i--) {
+					*d++ = (LONG)(WORD)(*a++ * 256 + *e++) * left >> 6;
+					*d++ = (LONG)(WORD)(*b++ * 256 + *f++) * right >> 6;
+				}
+			}
+			else for(left *= 4, right *= 4, i = n; i > 0; i--) {
 				*d++ = *a++ * left;
 				*d++ = *b++ * right;
 			}
@@ -874,7 +887,7 @@ static LONG OpenAll(struct Server *s) {
 	s->timer.tr_node.io_Message.mn_ReplyPort = s->audioPort;
 	s->control.ioa_Request.io_Message.mn_ReplyPort = s->controlPort;
 	s->control.ioa_Request.io_Message.mn_Length = sizeof(s->control);
-	if(FindResident((STRPTR)"MorphOS")) {
+	if(SoundFine()) {
 		s->ahi.ahir_Std.io_Message.mn_ReplyPort = s->controlPort;
 		s->ahi.ahir_Std.io_Message.mn_Length = sizeof(s->ahi);
 		s->ahi.ahir_Version = 4;

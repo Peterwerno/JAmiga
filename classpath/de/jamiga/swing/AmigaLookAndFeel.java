@@ -47,12 +47,24 @@ public class AmigaLookAndFeel extends BasicLookAndFeel {
         put("foreground caretForeground acceleratorForeground titleColor messageForeground textForeground " +
             "focusCellForeground inactiveTitleForeground floatingForeground dockingForeground", text);
         // (white and not black, to tell it from the rest with four colours)
-        put("inactiveForeground disabledForeground disabledText disabledShadow " +
-            "highlight buttonHighlight thumbHighlight borderHighlight trackHighlight", shine);
+        put("inactiveForeground disabledForeground disabledText disabledShadow", disabledColour());
+        put("highlight buttonHighlight thumbHighlight borderHighlight trackHighlight", shine);
         put("shadow darkShadow buttonShadow buttonDarkShadow thumbShadow thumbDarkShadow borderShadow " +
             "borderDarkShadow focus gridColor hash draggingColor", shadow);
         put("selectionBackground activeTitleBackground selectionBorderColor selectBackground", fill);
         put("selectionForeground acceleratorSelectionForeground activeTitleForeground selectForeground", fillText);
+    }
+
+    /** White, or between text and background where white cannot be read (MorphOS: light grey windows) */
+    private static ColorUIResource disabledColour() {
+        if(brightness(shine) - brightness(background) >= 48) return shine;
+        return new ColorUIResource((text.getRed() + background.getRed()) / 2,
+                                   (text.getGreen() + background.getGreen()) / 2,
+                                   (text.getBlue() + background.getBlue()) / 2);
+    }
+
+    private static int brightness(ColorUIResource c) {
+        return (c.getRed() * 3 + c.getGreen() * 6 + c.getBlue()) / 10;
     }
 
     private static ColorUIResource colour(int[] rgb, int pen) {

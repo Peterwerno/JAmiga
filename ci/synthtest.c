@@ -158,6 +158,66 @@ static void checkAll(long rate) {
 	free(r);
 }
 
+/* The same notes with 8 and with 16 bits sound alike, but the finer ones have
+   less noise between the overtones */
+static void checkFine(long rate) {
+	static struct Synth fine;
+	long n = rate / SYNTH_STEP * SYNTH_STEP, i, k, chord;
+	BYTE *l = malloc(n), *r = malloc(n), *high[2] = { malloc(n), malloc(n) };
+	UBYTE *low[2] = { malloc(n), malloc(n) };
+
+	for(chord = 0; chord < 2; chord++) {
+		double sum = 0, difference = 0, coarse = 0, better = 0, w, a, re[2] = { 0, 0 }, im[2] = { 0, 0 };
+		SynthInit(&synth, rate, 1, 32);
+		SynthInit(&fine, rate, 1, 32);
+		// (an organ goes on with the same volume)
+		SynthMessage(&synth, PROGRAM(0, 16));
+		SynthMessage(&fine, PROGRAM(0, 16));
+		for(i = 0; i < (chord ? 32 : 1); i++) {
+			SynthMessage(&synth, chord ? NOTE(i % 9, 36 + 2 * i, 127) : NOTE(0, 60, 100));
+			SynthMessage(&fine, chord ? NOTE(i % 9, 36 + 2 * i, 127) : NOTE(0, 60, 100));
+		}
+		SynthRender(&synth, l, r, n);
+		SynthRenderFine(&fine, high, low, n);
+		for(i = 0; i < n; i++) {
+			double x = high[0][i] + low[0][i] / 256.0 - l[i];
+			difference += x * x;
+			sum += l[i] * l[i];
+		}
+		check(difference < sum / 16, "16 bits differ", rate, chord, sqrt(difference / sum));
+		check(!memcmp(high[0], high[1], n) && !memcmp(low[0], low[1], n), "16 bits, both sides", rate, chord, 0);
+		// Places in the middle of two overtones
+		for(k = 6; !chord && k < 14; k++) {
+			for(i = 0, re[0] = re[1] = im[0] = im[1] = 0; i < n; i++) {
+				w = 0.5 - 0.5 * cos(2 * M_PI * i / n);
+				a = 2 * M_PI * 261.63 * (k + 0.5) * i / rate;
+				re[0] += w * l[i] * cos(a);
+				im[0] += w * l[i] * sin(a);
+				re[1] += w * (high[0][i] + low[0][i] / 256.0) * cos(a);
+				im[1] += w * (high[0][i] + low[0][i] / 256.0) * sin(a);
+			}
+			coarse += re[0] * re[0] + im[0] * im[0];
+			better += re[1] * re[1] + im[1] * im[1];
+		}
+		if(!chord) {
+			printf("16 bits: noise %.1f dB lower\n", 10 * log10(coarse / better));
+			check(better < coarse / 30, "16 bits, noise", rate, 0, coarse / better);
+		}
+		SynthSilence(&fine, 0);
+		for(k = 0; k < 9 && fine.active; k++) SynthRenderFine(&fine, high, low, n);
+		SynthRenderFine(&fine, high, low, SYNTH_STEP);
+		check(!fine.active && !high[0][0] && !low[0][0], "16 bits, silence", fine.active, chord, 0);
+		SynthClose(&synth);
+		SynthClose(&fine);
+	}
+	for(i = 0; i < 2; i++) {
+		free(high[i]);
+		free(low[i]);
+	}
+	free(l);
+	free(r);
+}
+
 static void play(long rate, int stereo, int voices, FILE *out) {
 	struct Synth *s = &synth;
 	long now = 0, end = -1, notes = 0, most = 0, stolen = 0;
@@ -197,6 +257,7 @@ int main(int argc, char **argv) {
 	checkAll(11025);
 	checkAll(8000);
 	checkAll(22050);
+	checkFine(22050);
 	puts(failed ? "FAILED" : "ALL OK");
 	return failed != 0;
 }

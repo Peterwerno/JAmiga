@@ -35,6 +35,11 @@
  * selects one of 64 rows of a table, which has the squares, so the inner loop
  * needs no multiplication.
  *
+ * Where a sound system can play 16 bits (AHI of MorphOS), there is enough time
+ * for a finer way, too: no rows but the exact volume, which glides from step
+ * to step, and values between those of a sample. The 8 bits of the usual way
+ * are a slight noise there, which the Paula and its filter hide.
+ *
  * This and synthbank.c do not call the system (apart from the two functions
  * for memory), so they can be tried on any computer: ci/synthtest.c
  */
@@ -116,6 +121,7 @@ struct SynthVoice {
 	UWORD	decay;		/* 65536 - this is left after a SYNTH_STEP */
 	UWORD	release;
 	UWORD	gain;		/* 0 to 16383 */
+	UWORD	amplitude;	/* where the last step ended, only for 16 bits */
 	UWORD	lfo;		/* phase */
 	UWORD	age;		/* steps, for the vibrato */
 };
@@ -134,6 +140,7 @@ struct Synth {
 	struct Sample sample[128][SYNTH_ZONES];
 	struct Sample drum[128];
 	WORD	mix[3][SYNTH_STEP];
+	LONG	fine[3][SYNTH_STEP];	/* mix for 16 bits, times 256 */
 	WORD	table[SYNTH_ROWS][256];	/* by volume and (unsigned) sample */
 	BYTE	clip[4096];
 };
@@ -153,6 +160,9 @@ void SynthSilence(struct Synth *s, LONG hard);
 
 /* Makes frames, a multiple of SYNTH_STEP. right may be the same as left (mono) */
 void SynthRender(struct Synth *s, BYTE *left, BYTE *right, LONG frames);
+
+/* The same with 16 bits: low[] gets the lower halves. Always stereo */
+void SynthRenderFine(struct Synth *s, BYTE **high, UBYTE **low, LONG frames);
 
 /* Makes the sound that a note needs. Returns 1 if it was not there yet */
 LONG SynthPrepare(struct Synth *s, LONG program, LONG note, LONG drum);

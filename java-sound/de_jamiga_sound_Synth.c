@@ -99,10 +99,16 @@ void ForgetSynths(APTR owner) {
 
 static ULONG Measure(struct Synth *s, struct Device *TimerBase, BYTE *left, BYTE *right) {
 	struct EClockVal from, to;
+	LONG fine = SoundFine();
 
 	Forbid();
 	ReadEClock(&from);
-	SynthRender(s, left, right, TEST_STEPS * SYNTH_STEP);
+	if(fine) {
+		// (only the time counts)
+		BYTE *high[2] = { left, right };
+		SynthRenderFine(s, high, (UBYTE **)high, TEST_STEPS * SYNTH_STEP);
+	}
+	else SynthRender(s, left, right, TEST_STEPS * SYNTH_STEP);
 	ReadEClock(&to);
 	Permit();
 	return to.ev_lo - from.ev_lo;
@@ -173,6 +179,7 @@ JNIEXPORT jint JNICALL Java_de_jamiga_sound_Synth_create(JNIEnv *env, jclass cla
 		rate = wantedRate;
 		stereo = 1;
 	}
+	if(SoundFine()) stereo = 1;
 	if(wantedVoices > 0) voices = wantedVoices;
 	// The rate that the hardware really has
 	period = (clock + rate / 2) / rate;
@@ -237,7 +244,12 @@ JNIEXPORT jint JNICALL Java_de_jamiga_sound_Synth_render(JNIEnv *env, jclass cla
 		index = (v->written + done) & (v->size - 1);
 		n = v->size - index;
 		if(n > (ULONG)(until - done)) n = until - done;
-		SynthRender(s, v->data[0] + index, v->data[1] + index, n);
+		if(v->low[0] && s->stereo) {
+			BYTE *high[2] = { v->data[0] + index, v->data[1] + index };
+			UBYTE *low[2] = { v->low[0] + index, v->low[1] + index };
+			SynthRenderFine(s, high, low, n);
+		}
+		else SynthRender(s, v->data[0] + index, v->data[1] + index, n);
 		done += n;
 	}
 	for(; next < count; next += 2) SynthMessage(s, e[next + 1]);

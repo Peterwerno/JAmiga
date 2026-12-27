@@ -36,8 +36,14 @@ static inline ULONG MulU(UWORD a, UWORD b) {
 	__asm__("mulu.w %1,%0" : "+d"(r) : "d"(b));
 	return r;
 }
+static inline LONG MulS(WORD a, WORD b) {
+	LONG r = a;
+	__asm__("muls.w %1,%0" : "+d"(r) : "d"(b));
+	return r;
+}
 #else
 #define MulU(a, b) ((ULONG)(UWORD)(a) * (UWORD)(b))
+#define MulS(a, b) ((LONG)(WORD)(a) * (WORD)(b))
 #endif
 
 /* 32768 * 2^(n / 12) */
@@ -92,6 +98,31 @@ static ULONG MixEnd(WORD *to, const struct Sample *sample, const WORD *row, ULON
 		if(pos < end) continue;
 		if(!loop) return 0xFFFFFFFF;
 		// (a step is never as long as a loop)
+		pos -= loop;
+	}
+	return pos;
+}
+
+/* For 16 bits: values in between, and the volume goes from one amplitude to
+   the next. Returns the new place, or 0xFFFFFFFF at the end */
+static ULONG MixFine(LONG *to, const struct Sample *sample, ULONG from, ULONG until, ULONG pos, ULONG step) {
+	ULONG end = (ULONG)sample->length << 16, loop = (ULONG)sample->loop << 16;
+	const BYTE *data = sample->data;
+	LONG amplitude = from << 15, change = ((LONG)until - (LONG)from) * (32768 / SYNTH_STEP);
+	LONG i, a, b;
+	UWORD index;
+
+	for(i = 0; i < SYNTH_STEP; i++) {
+		index = pos >> 16;
+		a = data[index];
+		if(++index >= sample->length) index -= loop ? sample->loop : 1;
+		b = data[index];
+		a = a * 256 + MulS(b - a, (UBYTE)(pos >> 8));
+		amplitude += change;
+		to[i] += MulS(a, amplitude >> 15) >> 11;
+		pos += step;
+		if(pos < end) continue;
+		if(!loop) return 0xFFFFFFFF;
 		pos -= loop;
 	}
 	return pos;
@@ -281,6 +312,7 @@ static void NoteOn(struct Synth *s, LONG channel, LONG note, LONG velocity) {
 	v->age = 0;
 	v->phase = VOICE_ATTACK;
 	v->level = 0;
+	v->amplitude = 0;
 	// 5 ms are this many steps
 	time = MulU(patch->attack, s->rate / 200) / SYNTH_STEP;
 	v->attack = time < 2 ? 32767 : 32767 / time;
@@ -557,6 +589,68 @@ void SynthRender(struct Synth *s, BYTE *left, BYTE *right, LONG frames) {
 				*left++ = clip[Limit(c + a + (b >> 2))];
 				*right++ = clip[Limit(c + b + (a >> 2))];
 			}
+		}
+	}
+}
+
+/* --- frames with 16 bits --- */
+
+static void VoiceFine(struct Synth *s, struct SynthVoice *v) {
+	LONG row = Envelope(s, v);
+	ULONG amplitude = 0;
+
+	// (the last step goes down to 0). What a row does is row * row / 384; this
+	// has 256 times as many of them
+	if(row >= 0) {
+		amplitude = MulU(v->level >> 1, v->gain) >> 14;
+		amplitude = MulU(amplitude, amplitude) / 384 >> 5;
+	}
+	v->pos = MixFine(s->fine[v->bus], v->sample, v->amplitude, amplitude, v->pos, v->step);
+	v->amplitude = amplitude;
+	if(row < 0 || v->pos == 0xFFFFFFFF) Free(v);
+}
+
+/* The curve of clip[] with 16 bits */
+static WORD Round(LONG x) {
+	LONG y = x < 0 ? -x : x;
+
+	y = (y >> 4) * 5 >> 2;
+	if(y > 72 * 256) {
+		// (at most 32000 << 8 / 16 with all voices: this fits)
+		y = (y - 72 * 256) >> 4;
+		if(y > 100000) y = 100000;
+		y = 72 * 256 + (ULONG)y * (54 * 256) / (y + 90 * 16);
+	}
+	return x < 0 ? -y : y;
+}
+
+void SynthRenderFine(struct Synth *s, BYTE **high, UBYTE **low, LONG frames) {
+	struct SynthVoice *v, *end = s->voice + s->maxVoices;
+	BYTE *left = high[0], *right = high[1];
+	UBYTE *leftLow = low[0], *rightLow = low[1];
+	LONG i, active, *clear, *m, *l, *r;
+	WORD x;
+
+	for(; frames >= SYNTH_STEP; frames -= SYNTH_STEP) {
+		active = 0;
+		clear = s->fine[0];
+		for(i = 3 * SYNTH_STEP; i > 0; i--) *clear++ = 0;
+		for(v = s->voice; v < end; v++) if(v->phase != VOICE_FREE) {
+			active++;
+			VoiceFine(s, v);
+		}
+		s->active = active;
+		m = s->fine[0];
+		l = s->fine[1];
+		r = s->fine[2];
+		for(i = SYNTH_STEP; i > 0; i--, m++, l++, r++) {
+			// Left is a bit on the right side, too
+			x = Round(*m + *l + (*r >> 2));
+			*left++ = x >> 8;
+			*leftLow++ = x;
+			x = Round(*m + *r + (*l >> 2));
+			*right++ = x >> 8;
+			*rightLow++ = x;
 		}
 	}
 }
