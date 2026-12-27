@@ -1,0 +1,12 @@
+Main-Class: test.PackageTest
+Implementation-Title: Package test
+Implementation-Vendor: JAmiga
+Implementation-Version: 1.2
+
+Name: part/
+Specification-Title: Part of the test
+Specification-Vendor: somebody
+Specification-Version: 5.3
+Implementation-Version: 7
+Sealed: true
+

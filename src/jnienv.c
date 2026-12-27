@@ -365,6 +365,7 @@ void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs) {
 	if(!h) return;
 	vmInfo = GetHeapAddress(*vm, h);
 	if(!vmInfo) return;
+	vmInfo->userClassPath = strdup(vmArgs->classpath);
 	// The class library next to the VM comes first (so java works in any
 	// directory), unless the class path names a classes.zip itself.
 	// (vamos knows no PROGDIR:, there it is classes.zip in the current dir.)

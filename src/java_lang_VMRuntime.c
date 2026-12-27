@@ -392,6 +392,8 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     char *libPath = getenv("JAMIGALIBPATH");
     char pathBuf[256];
     jobject props = (jobject)frame->locals[0];
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct VMInfo *vmInfo = (struct VMInfo *)(*vm)->reserved2;
 
     AddProperty(env, props, "java.version", "1.4");
     AddProperty(env, props, "java.vendor", "JAmiga");
@@ -407,7 +409,7 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     AddProperty(env, props, "java.specification.vendor", "Sun Microsystems");
     AddProperty(env, props, "java.specification.name", "Java");
     AddProperty(env, props, "java.class.version", "48.0");
-    AddProperty(env, props, "java.class.path", "");
+    AddProperty(env, props, "java.class.path", (vmInfo && vmInfo->userClassPath)?vmInfo->userClassPath:"");
     AddProperty(env, props, "java.library.path", (libPath && *libPath)?libPath:DefaultLibraryPath(pathBuf, sizeof(pathBuf)));
     AddProperty(env, props, "java.io.tmpdir", "T:");
     AddProperty(env, props, "java.compiler", "JAmiga JIT");

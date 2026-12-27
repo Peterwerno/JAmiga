@@ -93,6 +93,10 @@ public class IntuiImage extends Image implements ImageConsumer {
     }
 
     static IntuiImage fromProducer(ImageProducer producer) {
+        // From the pixels of another picture that is still in its file: the
+        // file itself, drawing that needs less time and memory
+        if(producer instanceof Source && !((Source)producer).image().offscreen)
+            return ((Source)producer).image().copy();
         IntuiImage i = new IntuiImage();
         i.producer = producer;
         return i;
@@ -491,6 +495,10 @@ public class IntuiImage extends Image implements ImageConsumer {
     /** Reads the file again, or an offscreen image as it is then */
     private class Source implements ImageProducer {
         private final Vector consumers = new Vector();
+
+        IntuiImage image() {
+            return IntuiImage.this;
+        }
 
         public synchronized void addConsumer(ImageConsumer c) {
             if(c != null && !consumers.contains(c)) consumers.addElement(c);

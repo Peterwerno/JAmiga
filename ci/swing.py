@@ -246,8 +246,8 @@ patch('java/awt/Component.java', [
 """, """    if (isLightweight() && parent != null)
       parent.enableForLightweight(eventsToEnable);
 """),
-    ("""    peer.setEventMask(eventMask);
-    if (popups""", """    peer.setEventMask(eventMask);
+    ("""    peer.setEventMask(eventMask | oldEventMask());
+    if (popups""", """    peer.setEventMask(eventMask | oldEventMask());
     if (isLightweight() && parent != null)
       parent.enableForLightweight(eventMask);
     if (popups"""),
