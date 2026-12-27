@@ -1479,6 +1479,16 @@ patch('gnu/javax/swing/text/html/css/Selector.java', [
 # default.css was read byte by byte through three streams
 patch('javax/swing/text/html/HTMLEditorKit.java', [
     ('            InputStreamReader r = new InputStreamReader(in);\n', '            java.io.Reader r = new java.io.BufferedReader(new InputStreamReader(in));\n'),
+    # The pane still shows the page before while the next one is read, so
+    # pictures and style sheets were looked for there
+    ("""        if (editorPane != null)
+          hd.setBase(editorPane.getPage());
+""", """        Object page = hd.getProperty(Document.StreamDescriptionProperty);
+        if (page instanceof URL)
+          hd.setBase((URL) page);
+        else if (editorPane != null)
+          hd.setBase(editorPane.getPage());
+"""),
 ])
 F = 'resource/javax/swing/text/html/default.css'
 s = re.sub(r'/\*.*?\*/', '', read(F), flags=re.S)

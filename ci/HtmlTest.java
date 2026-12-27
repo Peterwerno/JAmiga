@@ -168,6 +168,22 @@ public class HtmlTest {
             failed[0].printStackTrace(System.out);
             errors++;
         }
+        // Pictures and links of the next page start from its own address
+        File other = new File(dir, "other");
+        other.mkdir();
+        File second = new File(other, "second.html");
+        w = new OutputStreamWriter(new FileOutputStream(second), "ISO-8859-1");
+        w.write("<html><head><title>Second</title></head><body><p>Next page</p></body></html>");
+        w.close();
+        loaded = false;
+        pane.setPage(second.toURL());
+        synchronized(HtmlTest.class) {
+            while(!loaded) HtmlTest.class.wait();
+        }
+        URL base = ((HTMLDocument)pane.getDocument()).getBase();
+        check("base of the second page: " + base, second.toURL().equals(base));
+        second.delete();
+        other.delete();
         // The lines of a text area with line wrap must not lie on each other
         SwingUtilities.invokeAndWait(new Runnable() {
             public void run() {

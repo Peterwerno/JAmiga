@@ -99,13 +99,35 @@ void ForgetSynths(APTR owner) {
 
 static ULONG Measure(struct Synth *s, struct Device *TimerBase, BYTE *left, BYTE *right) {
 	struct EClockVal from, to;
+	LONG fine = SoundFine();
 
 	Forbid();
 	ReadEClock(&from);
-	SynthRender(s, left, right, TEST_STEPS * SYNTH_STEP);
+	if(fine) {
+		// (only the time counts)
+		BYTE *high[2] = { left, right };
+		SynthRenderFine(s, high, (UBYTE **)high, TEST_STEPS * SYNTH_STEP);
+	}
+	else SynthRender(s, left, right, TEST_STEPS * SYNTH_STEP);
 	ReadEClock(&to);
 	Permit();
 	return to.ev_lo - from.ev_lo;
+}
+
+/* The time that a few steps need. On MorphOS the first times count the
+   translation of the 68k code, and other work can get in between: there the
+   shortest time of several is the right one */
+static ULONG Time(struct Synth *s, struct Device *TimerBase, BYTE *left, BYTE *right) {
+	LONG i = SoundFine() ? 10 : 1;
+	ULONG time, best = 0xFFFFFFFF;
+
+	// The first time fills the caches
+	Measure(s, TimerBase, left, right);
+	for(; i > 0; i--) {
+		time = Measure(s, TimerBase, left, right);
+		if(time < best) best = time;
+	}
+	return best;
 }
 
 /**
@@ -133,12 +155,9 @@ static void Choose(struct Synth *s, LONG *rate, LONG *stereo, LONG *voices) {
 	SynthMessage(s, 0xC0 | 16 << 8);
 	SynthMessage(s, 0xB0 | 10 << 8);
 	SynthMessage(s, 0x90 | 60 << 8 | 100 << 16);
-	// The first time fills the caches
-	Measure(s, timer.tr_node.io_Device, left, right);
-	one = Measure(s, timer.tr_node.io_Device, left, right);
+	one = Time(s, timer.tr_node.io_Device, left, right);
 	for(i = 0; i < TEST_VOICES; i++) SynthMessage(s, 0x90 | (62 + i) << 8 | 100 << 16);
-	Measure(s, timer.tr_node.io_Device, left, right);
-	more = Measure(s, timer.tr_node.io_Device, left, right);
+	more = Time(s, timer.tr_node.io_Device, left, right);
 	SynthClose(s);
 	CloseDevice((struct IORequest *)&timer);
 
@@ -173,6 +192,7 @@ JNIEXPORT jint JNICALL Java_de_jamiga_sound_Synth_create(JNIEnv *env, jclass cla
 		rate = wantedRate;
 		stereo = 1;
 	}
+	if(SoundFine()) stereo = 1;
 	if(wantedVoices > 0) voices = wantedVoices;
 	// The rate that the hardware really has
 	period = (clock + rate / 2) / rate;
@@ -237,7 +257,12 @@ JNIEXPORT jint JNICALL Java_de_jamiga_sound_Synth_render(JNIEnv *env, jclass cla
 		index = (v->written + done) & (v->size - 1);
 		n = v->size - index;
 		if(n > (ULONG)(until - done)) n = until - done;
-		SynthRender(s, v->data[0] + index, v->data[1] + index, n);
+		if(v->low[0] && s->stereo) {
+			BYTE *high[2] = { v->data[0] + index, v->data[1] + index };
+			UBYTE *low[2] = { v->low[0] + index, v->low[1] + index };
+			SynthRenderFine(s, high, low, n);
+		}
+		else SynthRender(s, v->data[0] + index, v->data[1] + index, n);
 		done += n;
 	}
 	for(; next < count; next += 2) SynthMessage(s, e[next + 1]);

@@ -41,6 +41,7 @@
 extern struct ExecBase *SysBase;
 
 #define MIN_PERIOD	124		/* what the DMA can do on a PAL and NTSC screen */
+#define FINE_PERIOD	73		/* 48 kHz, for AHI */
 #define RESERVE		(256 * 1024)	/* memory for the rest of the system */
 
 /* A thread that waits here can be ended by the VM */
@@ -90,8 +91,8 @@ BYTE *Memory(ULONG size) {
 
 /* --- conversion --- */
 
-/* The upper 8 bits of a sample in u-law or A-law */
-static BYTE Expand(UBYTE code, UBYTE coding) {
+/* A sample in u-law or A-law with 16 bits */
+static WORD Expand(UBYTE code, UBYTE coding) {
 	LONG value, segment;
 
 	if(coding == 2) {
@@ -107,7 +108,42 @@ static BYTE Expand(UBYTE code, UBYTE coding) {
 		if(segment) value = (value + 0x100) << (segment - 1);
 		if(!(code & 0x80)) value = -value;
 	}
-	return value >> 8;
+	return value;
+}
+
+/* One sample with 16 bits. from: its first byte */
+static LONG Sample16(struct Voice *v, const UBYTE *from) {
+	UBYTE high = from[v->msb];
+
+	if(v->coding >= 2) return Expand(high, v->coding);
+	if(v->coding == 1) high ^= 0x80;
+	// (the next lower byte is behind the upper one in big endian)
+	return (LONG)(BYTE)high * 256 + (v->sampleSize < 2 ? 0 : from[v->msb ? v->msb - 1 : 1]);
+}
+
+/* Put() for a voice with 16 bits */
+static ULONG PutFine(struct Voice *v, const UBYTE *from, ULONG index, ULONG room, ULONG *frames) {
+	LONG step = v->sampleSize * v->channels, sides = v->data[1] != v->data[0] ? 2 : 1;
+	LONG side, value;
+	ULONG left, done = 0;
+
+	for(left = *frames; left > 0 && done < room; left--, from += step) {
+		for(side = 0; side < sides; side++) {
+			value = Sample16(v, from + side * v->sampleSize);
+			v->carry[side] = v->carryCount ? v->carry[side] + value : value;
+		}
+		if(++v->carryCount < 1 << v->shift) continue;
+		for(side = 0; side < sides; side++) {
+			value = v->carry[side] >> v->shift;
+			v->data[side][index] = value >> 8;
+			v->low[side][index] = value;
+		}
+		v->carryCount = 0;
+		index++;
+		done++;
+	}
+	*frames -= left;
+	return done;
 }
 
 /* One channel of the Java data. step: bytes from frame to frame, shift: 1 <<
@@ -119,7 +155,7 @@ static void Convert(UBYTE coding, LONG shift, const UBYTE *from, LONG step, BYTE
 	if(coding >= 2) {
 		BYTE table[256];
 
-		for(i = 0; i < 256; i++) table[i] = Expand(i, coding);
+		for(i = 0; i < 256; i++) table[i] = Expand(i, coding) >> 8;
 		for(; frames > 0; frames--) {
 			for(sum = 0, i = 1 << shift; i > 0; i--, from += step) sum += table[*from];
 			*to++ = sum >> shift;
@@ -150,6 +186,7 @@ static ULONG Put(struct Voice *v, const UBYTE *from, ULONG index, ULONG room, UL
 	LONG shift = v->shift, group = 1 << shift, side;
 	ULONG left = *frames, done = 0, n;
 
+	if(v->low[0]) return PutFine(v, from, index, room, frames);
 	from += v->msb;
 	// One by one for what was left over the last time
 	while(room > 0 && left > 0 && v->carryCount) {
@@ -205,12 +242,12 @@ static ULONG Put(struct Voice *v, const UBYTE *from, ULONG index, ULONG room, UL
 JNIEXPORT jint JNICALL Java_de_jamiga_sound_Audio_open(JNIEnv *env, jclass clazz, jint rate, jint channels, jint format, jint frames, jint stream) {
 	struct Voice *v;
 	ULONG clock = SysBase->ex_EClockFrequency * 5, size;
-	LONG shift = 0;
+	LONG shift = 0, fine = SoundFine();
 	UBYTE *p;
 
 	if(!clock) clock = 3546895;
 	// Halve the rate until the hardware can play it
-	while(shift < 6 && clock / ((ULONG)rate >> shift ? (ULONG)rate >> shift : 1) < MIN_PERIOD) shift++;
+	while(shift < 6 && clock / ((ULONG)rate >> shift ? (ULONG)rate >> shift : 1) < (fine ? FINE_PERIOD : MIN_PERIOD)) shift++;
 	if(rate <= 0 || channels <= 0 || ((clock << shift) + rate / 2) / rate > 65535) return SOUND_ERROR_FORMAT;
 	v = AllocVec(sizeof(*v), MEMF_PUBLIC);
 	if(!v) return SOUND_ERROR_MEMORY;
@@ -234,8 +271,13 @@ JNIEXPORT jint JNICALL Java_de_jamiga_sound_Audio_open(JNIEnv *env, jclass clazz
 	v->chunk = (v->chunk + 1) & ~1;
 	v->data[0] = Memory(size);
 	v->data[1] = channels > 1 ? Memory(size) : v->data[0];
-	if(!v->data[0] || !v->data[1]) {
+	if(fine) {
+		v->low[0] = (UBYTE *)Memory(size);
+		v->low[1] = channels > 1 ? (UBYTE *)Memory(size) : v->low[0];
+	}
+	if(!v->data[0] || !v->data[1] || (fine && (!v->low[0] || !v->low[1]))) {
 		if(!v->data[1]) v->data[1] = v->data[0];
+		if(!v->low[1]) v->low[1] = v->low[0];
 		FreeVoice(v);
 		return SOUND_ERROR_MEMORY;
 	}
@@ -247,23 +289,32 @@ JNIEXPORT jint JNICALL Java_de_jamiga_sound_Audio_append(JNIEnv *env, jclass cla
 	struct Voice *v = (struct Voice *)address;
 	ULONG more = ((ULONG)frames >> v->shift) + 1, size, used = frames;
 	LONG side, sides = v->data[1] != v->data[0] ? 2 : 1;
-	BYTE *data[2];
+	BYTE *data[4];
 	jbyte *from;
 
 	if(v->length + more > v->size) {
 		size = v->length + more + v->size / 2;
-		for(side = 0; side < sides; side++) {
+		// (the lower halves behind the others)
+		LONG count = v->low[0] ? 2 * sides : sides;
+		for(side = 0; side < count; side++) {
 			data[side] = Memory(size);
 			if(data[side]) continue;
-			if(side) FreeVec(data[0]);
+			while(side > 0) FreeVec(data[--side]);
 			return SOUND_ERROR_MEMORY;
 		}
 		for(side = 0; side < sides; side++) {
 			CopyMem(v->data[side], data[side], v->length);
 			FreeVec(v->data[side]);
 			v->data[side] = data[side];
+			if(!v->low[0]) continue;
+			CopyMem(v->low[side], data[sides + side], v->length);
+			FreeVec(v->low[side]);
+			v->low[side] = (UBYTE *)data[sides + side];
 		}
-		if(sides == 1) v->data[1] = v->data[0];
+		if(sides == 1) {
+			v->data[1] = v->data[0];
+			v->low[1] = v->low[0];
+		}
 		v->size = size;
 	}
 	from = (*env)->GetByteArrayElements(env, buffer, NULL);

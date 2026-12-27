@@ -1546,7 +1546,10 @@ void JitCompile(void *env, struct MethodInfo *method) {
 
 	if(code) {
 		CopyMem(buf, code, size);
-		if(SysBase->LibNode.lib_Version >= 37) CacheClearU();
+		// Only this code: MorphOS translates 68k code itself, and
+		// CacheClearU() makes it start again with the whole program
+		if(SysBase->LibNode.lib_Version >= 37)
+			CacheClearE(code, size, CACRF_ClearI | CACRF_ClearD);
 		jitCacheUsed += size + method->codeLength * 2;
 		if(jitCacheUsed > jitCacheMax / 4 * 3) jitThreshold = JIT_THRESHOLD_LATE;
 		method->jitEntry = entry;

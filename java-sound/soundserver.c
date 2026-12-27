@@ -34,6 +34,7 @@
 #include <dos/dos.h>
 #include <dos/dostags.h>
 #include <devices/audio.h>
+#include <devices/ahi.h>
 #include <devices/timer.h>
 #include <hardware/custom.h>
 
@@ -57,6 +58,8 @@ struct Server {
 	struct MsgPort	*audioPort;	/* buffers that were played */
 	struct MsgPort	*controlPort;
 	struct IOAudio	control;	/* everything but CMD_WRITE */
+	struct AHIRequest ahi;
+	LONG		ahiOpen;	/* instead of audio.device */
 	struct timerequest timer;
 	LONG		timerOpen;
 	LONG		timerRuns;
@@ -98,10 +101,24 @@ static void Clear(void *data, LONG size) {
 void FreeVoice(struct Voice *v) {
 	if(v->data[1] != v->data[0]) FreeVec(v->data[1]);
 	FreeVec(v->data[0]);
+	if(v->low[1] != v->low[0]) FreeVec(v->low[1]);
+	FreeVec(v->low[0]);
 	FreeVec(v);
 }
 
 /* --- audio.device --- */
+
+/*
+ * MorphOS has an audio.device, too, but there a buffer begins only with the
+ * next buffer of the mixer, about 20 ms apart: between two of ours there is
+ * a gap each time. So we use its ahi.device there, which goes on with a
+ * linked request without a gap. It mixes itself, thus every voice gets a
+ * place, and the volume is already in the 16 bit samples (Voice.wide).
+ */
+
+LONG SoundFine(void) {
+	return FindResident((STRPTR)"MorphOS") != NULL;
+}
 
 /* CMD_WRITE with the flags as they are, which SendIO() would clear */
 static void Begin(struct IORequest *io) {
@@ -114,6 +131,7 @@ static void Begin(struct IORequest *io) {
 static LONG Control(struct Server *s, struct Voice *v, UWORD command, ULONG mask, UBYTE flags) {
 	struct IORequest *io = (struct IORequest *)&s->control;
 
+	if(s->ahiOpen) return 0;
 	s->control.ioa_Request.io_Command = command;
 	s->control.ioa_Request.io_Flags = flags | IOF_QUICK;
 	s->control.ioa_Request.io_Unit = (struct Unit *)mask;
@@ -186,6 +204,30 @@ static ULONG Piece(struct Voice *v) {
 	return (v->loops && v->pos < v->loopEnd ? v->loopEnd : v->length) - v->pos;
 }
 
+/* AHI repeats frames for its own, higher rate, which can be heard as a hiss.
+   This puts the middle in front of each frame, from the end to the beginning */
+static void Between(struct Voice *v, WORD *data, ULONG frames) {
+	WORD *from = data + 2 * frames, *to = data + 4 * frames, left, right;
+	WORD lastLeft, lastRight;
+
+	left = from[-2];
+	right = from[-1];
+	lastLeft = v->last[0];
+	lastRight = v->last[1];
+	v->last[0] = left;
+	v->last[1] = right;
+	for(; frames > 0; frames--) {
+		WORD l = left, r = right;
+		from -= 2;
+		left = frames > 1 ? from[-2] : lastLeft;
+		right = frames > 1 ? from[-1] : lastRight;
+		*--to = r;
+		*--to = l;
+		*--to = ((LONG)r + right) >> 1;
+		*--to = ((LONG)l + left) >> 1;
+	}
+}
+
 /* Goes on, without (to == NULL) or with copying. Returns the frames */
 static ULONG Advance(struct Voice *v, BYTE **to, ULONG frames) {
 	ULONG done = 0, n, i, from;
@@ -193,7 +235,25 @@ static ULONG Advance(struct Voice *v, BYTE **to, ULONG frames) {
 
 	while(done < frames && (n = Piece(v)) > 0) {
 		if(n > frames - done) n = frames - done;
-		if(to) {
+		if(to && v->wide) {
+			from = v->stream ? v->pos & (v->size - 1) : v->pos;
+			BYTE *a = v->data[0] + from, *b = v->data[1] + from;
+			WORD *d = (WORD *)to[0] + (v->twice ? 4 : 2) * done;
+			WORD left = v->volume[0], right = v->volume[1];
+			if(v->low[0]) {
+				UBYTE *e = v->low[0] + from, *f = v->low[1] + from;
+				for(i = n; i > 0; i--) {
+					*d++ = (LONG)(WORD)(*a++ * 256 + *e++) * left >> 6;
+					*d++ = (LONG)(WORD)(*b++ * 256 + *f++) * right >> 6;
+				}
+			}
+			else for(left *= 4, right *= 4, i = n; i > 0; i--) {
+				*d++ = *a++ * left;
+				*d++ = *b++ * right;
+			}
+			if(v->twice) Between(v, (WORD *)to[0] + 4 * done, n);
+		}
+		else if(to) {
 			from = v->stream ? v->pos & (v->size - 1) : v->pos;
 			if(!to[1] && v->data[1] != v->data[0]) {
 				// Both sides through one channel
@@ -288,6 +348,7 @@ static void Stopped(struct Server *s, ULONG mask, ULONG period) {
 static void WaitStopped(struct Server *s, ULONG mask) {
 	LONG i;
 
+	if(s->ahiOpen) return;
 	for(i = 0; i < 4; i++) if((mask & (1 << i)) && s->freedPeriod[i]) {
 		// two words, and some lines of the screen; an E clock is five periods
 		ULONG ticks = s->freedPeriod[i] * 4 / 5 + 100;
@@ -371,6 +432,31 @@ static void Ended(struct Server *s, struct Voice *v) {
 	Report(s);
 }
 
+/* The same for ahi.device. fresh: nothing is playing that it has to follow */
+static void QueueWide(struct Voice *v, struct MsgPort *port, LONG number, LONG fresh) {
+	struct Slot *slot = &v->slots[number];
+	struct AHIRequest *io = &slot->io[0].ahi;
+
+	slot->io[0].voice = v;
+	slot->io[0].slot = number;
+	io->ahir_Std.io_Message.mn_ReplyPort = port;
+	io->ahir_Std.io_Message.mn_Length = sizeof(struct SoundIO);
+	io->ahir_Std.io_Message.mn_Node.ln_Type = NT_MESSAGE;
+	io->ahir_Std.io_Command = CMD_WRITE;
+	io->ahir_Std.io_Flags = 0;
+	io->ahir_Std.io_Error = 0;
+	io->ahir_Std.io_Data = slot->data[0];
+	io->ahir_Std.io_Length = slot->frames * (v->twice ? 8 : 4);
+	io->ahir_Std.io_Offset = 0;
+	io->ahir_Type = AHIST_S16S;
+	io->ahir_Frequency = v->twice ? 2 * v->rate : v->rate;
+	io->ahir_Volume = 0x10000;
+	io->ahir_Position = 0x8000;
+	io->ahir_Link = fresh ? NULL : &v->slots[number ^ 1].io[0].ahi;
+	slot->busy++;
+	SendIO((struct IORequest *)io);
+}
+
 /* Sends a slot to the channels. fresh: with period and volume, what is
    queued behind another one keeps those */
 static void Queue(struct Voice *v, struct MsgPort *port, LONG number, LONG fresh) {
@@ -378,6 +464,10 @@ static void Queue(struct Voice *v, struct MsgPort *port, LONG number, LONG fresh
 	struct IOAudio *io;
 	LONG side, length = slot->frames;
 
+	if(v->wide) {
+		QueueWide(v, port, number, fresh);
+		return;
+	}
 	// The hardware plays words
 	if(length & 1) {
 		for(side = 0; side < 2; side++) if(v->mask[side]) slot->data[side][length] = 0;
@@ -406,14 +496,55 @@ static void Queue(struct Voice *v, struct MsgPort *port, LONG number, LONG fresh
 	}
 }
 
-/* Copies the next frames into a slot. Returns if there were any */
-static LONG Fill(struct Voice *v, LONG number) {
+/*
+ * AHI mixes 20 ms at a time. If a request ends just before the end of those,
+ * the next one begins only with the following 20 ms: a click. So the slots
+ * are multiples of that time, and the first one is 10 ms shorter, which keeps
+ * all changes in the middle. For that the rate must be exact, too.
+ */
+static void ChooseSlots(struct Voice *v) {
+	static const UWORD rates[] = { 8000, 11025, 16000, 22050, 32000, 44100, 48000 };
+	ULONG clock = SysBase->ex_EClockFrequency * 5, chunk;
+	LONG i, difference;
+
+	if(!clock) clock = 3546895;
+	v->rate = (clock + v->period / 2) / v->period;
+	for(i = 0; i < 7; i++) {
+		difference = (LONG)v->rate - rates[i];
+		if(difference < 0) difference = -difference;
+		// (the periods are not that fine)
+		if(difference * 100 < rates[i]) v->rate = rates[i];
+	}
+	v->block = v->rate / 25;
+	if(v->block < 16) v->block = 0;
+	if(!v->block) return;
+	chunk = (v->chunk + v->block / 2) / v->block * v->block;
+	if(!chunk) chunk = v->block;
+	while(v->stream && chunk > v->size / 2) chunk -= v->block;
+	// (a very short buffer)
+	if(chunk) v->chunk = chunk;
+	else v->block = 0;
+}
+
+/* Is it worth to fill a slot? At the end of a stream always */
+static LONG Enough(struct Voice *v) {
+	return v->draining || v->written - v->pos >= (v->wide && v->block ? v->block : v->chunk / 4);
+}
+
+/* Copies the next frames into a slot. fresh: nothing plays before it. Returns
+   if there were any */
+static LONG Fill(struct Voice *v, LONG number, LONG fresh) {
 	struct Slot *slot = &v->slots[number];
 	BYTE *to[2];
-	ULONG frames = v->chunk;
+	ULONG frames = v->chunk, left = v->written - v->pos;
 
-	if(v->stream) {
-		if(v->written - v->pos < frames) frames = v->written - v->pos;
+	if(v->wide && v->block) {
+		if(v->stream && left < frames && left > v->block) frames = left / v->block * v->block;
+		if(fresh) frames -= v->block / 4;
+		if(v->stream && left < frames) frames = left;
+	}
+	else if(v->stream) {
+		if(left < frames) frames = left;
 		// Zeros only at the end
 		if(frames > 1) frames &= ~1;
 	}
@@ -432,21 +563,25 @@ static LONG Launch(struct Server *s, struct Voice *v) {
 	LONG slot, side, two = v->mask[0] && v->mask[1];
 	LONG apart = two && v->data[0] != v->data[1];
 
-	v->chipSize = v->chunk * (apart ? 4 : 2);
-	v->chip = AllocMem(v->chipSize, MEMF_CHIP | MEMF_PUBLIC);
+	v->wide = s->ahiOpen;
+	v->twice = v->wide && v->period > 140;	// (up to about 25 kHz)
+	v->last[0] = v->last[1] = 0;
+	if(v->wide) ChooseSlots(v);
+	v->chipSize = v->chunk * (v->wide ? v->twice ? 16 : 8 : apart ? 4 : 2);
+	v->chip = AllocMem(v->chipSize, v->wide ? MEMF_PUBLIC : MEMF_CHIP | MEMF_PUBLIC);
 	if(!v->chip) {
 		FreeChannels(s, v);
 		return 0;
 	}
 	for(slot = 0; slot < 2; slot++)
 		for(side = 0; side < 2; side++)
-			v->slots[slot].data[side] = v->chip + v->chunk * (slot + (apart ? 2 * side : 0));
+			v->slots[slot].data[side] = v->chip + v->chunk * (v->wide ? (v->twice ? 8 : 4) * slot : slot + (apart ? 2 * side : 0));
 	v->current = 0;
 	v->slots[0].busy = v->slots[1].busy = 0;
 	WaitStopped(s, both);
 	if(two) Control(s, v, CMD_STOP, both, 0);
-	if(Fill(v, 0)) Queue(v, s->audioPort, 0, 1);
-	if(Fill(v, 1)) Queue(v, s->audioPort, 1, 0);
+	if(Fill(v, 0, 1)) Queue(v, s->audioPort, 0, 1);
+	if(Fill(v, 1, 0)) Queue(v, s->audioPort, 1, 0);
 	if(two) Control(s, v, CMD_START, both, 0);
 	v->stamp = Clock(s);
 	return 1;
@@ -458,8 +593,15 @@ static UBYTE leftFirst[] = { 1, 8, 2, 4 };
 static UBYTE rightFirst[] = { 2, 4, 1, 8 };
 
 static LONG GetChannels(struct Server *s, struct Voice *v) {
-	ULONG mask = TakeChannels(s, v, pairs, sizeof(pairs));
+	ULONG mask;
 
+	if(s->ahiOpen) {
+		// One request for both sides
+		v->mask[0] = 1;
+		v->mask[1] = 0;
+		return 1;
+	}
+	mask = TakeChannels(s, v, pairs, sizeof(pairs));
 	if(!mask) mask = TakeChannels(s, v, v->volume[1] > v->volume[0] ? rightFirst : leftFirst, sizeof(leftFirst));
 	// Channels 0 and 3 are on the left side, 1 and 2 on the right one
 	v->mask[0] = mask & 9;
@@ -528,8 +670,8 @@ static void Continue(struct Server *s, struct Voice *v) {
 	if(!v->playing) {
 		if(left >= 2 * v->chunk || left >= v->size / 2 || v->draining || v->stale) Play(s, v);
 	}
-	else if(!v->silent && !v->slots[next].busy && v->slots[v->current].busy && (left >= v->chunk / 4 || v->draining)) {
-		if(Fill(v, next)) Queue(v, s->audioPort, next, 0);
+	else if(!v->silent && !v->slots[next].busy && v->slots[v->current].busy && Enough(v)) {
+		if(Fill(v, next, 0)) Queue(v, s->audioPort, next, 0);
 	}
 }
 
@@ -542,7 +684,7 @@ static void Played(struct Server *s, struct Voice *v, LONG number) {
 	if(v->stream) v->length += slot->frames;
 	v->stamp = Clock(s);
 	if(!fresh) v->current = number ^ 1;
-	if((fresh || !v->stream || v->written - v->pos >= v->chunk / 4) && Fill(v, number)) {
+	if((fresh || !v->stream || Enough(v)) && Fill(v, number, fresh)) {
 		if(fresh) v->current = number;
 		Queue(v, s->audioPort, number, fresh);
 	}
@@ -812,12 +954,21 @@ static LONG OpenAll(struct Server *s) {
 	s->timer.tr_node.io_Message.mn_ReplyPort = s->audioPort;
 	s->control.ioa_Request.io_Message.mn_ReplyPort = s->controlPort;
 	s->control.ioa_Request.io_Message.mn_Length = sizeof(s->control);
+	if(SoundFine()) {
+		s->ahi.ahir_Std.io_Message.mn_ReplyPort = s->controlPort;
+		s->ahi.ahir_Std.io_Message.mn_Length = sizeof(s->ahi);
+		s->ahi.ahir_Version = 4;
+		if(!OpenDevice((STRPTR)AHINAME, AHI_DEFAULT_UNIT, (struct IORequest *)&s->ahi, 0)) {
+			s->ahiOpen = 1;
+			return 1;
+		}
+	}
 	// Length 0: no channels yet
 	return !OpenDevice((STRPTR)AUDIONAME, 0, (struct IORequest *)&s->control, 0);
 }
 
 static void CloseAll(struct Server *s, LONG audio) {
-	if(audio) CloseDevice((struct IORequest *)&s->control);
+	if(audio) CloseDevice(s->ahiOpen ? (struct IORequest *)&s->ahi : (struct IORequest *)&s->control);
 	if(s->timerRuns) {
 		AbortIO((struct IORequest *)&s->timer);
 		WaitIO((struct IORequest *)&s->timer);
@@ -861,8 +1012,11 @@ static void ServerProcess(void) {
 		while((r = (struct SoundRequest *)GetMsg(s->port)) != NULL) {
 			if(r->command == SOUND_ADD) {
 				// The requests of a voice belong to our device
-				for(slot = 0; slot < 2; slot++) for(side = 0; side < 2; side++)
-					r->voice->slots[slot].io[side].io.ioa_Request.io_Device = s->control.ioa_Request.io_Device;
+				for(slot = 0; slot < 2; slot++) for(side = 0; side < 2; side++) {
+					struct SoundIO *io = &r->voice->slots[slot].io[side];
+					if(s->ahiOpen) io->ahi = s->ahi;
+					else io->io.ioa_Request.io_Device = s->control.ioa_Request.io_Device;
+				}
 			}
 			if(Take(s, r)) quit = r;
 		}
