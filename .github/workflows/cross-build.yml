@@ -358,6 +358,15 @@ jobs:
           timeout 300 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp jittest/ GarbageTest 0 500 2>&1 | grep -v mem_alloc | tee garbage.txt
           grep -q '^ALL OK' garbage.txt
+      - name: Weak, soft and phantom references (ci/RefTest.java)
+        run: |
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/RefTest.java
+          java -Xmx32m -cp jittest RefTest > jdk-refs.txt
+          for jit in 0 1; do
+            timeout 300 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              --set-var JAMIGAJIT=$jit -- src/java -cp jittest/ RefTest 2>&1 | grep -v 'mem_alloc\|WARNING' > refs.txt
+            echo "== JIT $jit"; diff jdk-refs.txt refs.txt
+          done
       - name: Profile the VM (sampling, informational)
         continue-on-error: true
         run: |
@@ -419,6 +428,7 @@ jobs:
           test "$(grep -c '^Sub-Thread' gui-out/threads.txt)" -eq 50
           grep -q '^ALL OK' gui-out/sync.txt
           grep -q '^ALL OK' gui-out/objects.txt
+          grep -q '^ALL OK' gui-out/refs.txt
           grep -q '^first java.lang.ExceptionInInitializerError' gui-out/init.txt
           grep -q '^second java.lang.NoClassDefFoundError' gui-out/init.txt
           # Programs that only Ctrl-C ends (5), or System.exit()

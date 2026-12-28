@@ -127,6 +127,9 @@ void JAmiga_java_lang_VMRuntime_maxMemory(JNIEnv *env, struct MethodFrame *frame
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMRuntime_gc(JNIEnv *env, struct MethodFrame *frame) {
+    // Garbage is freed in the second round that misses it (see RunGCInner). A
+    // program that asks expects it to be gone now, and WeakReferences empty
+    RunGC(env);
     RunGC(env);
 }
 

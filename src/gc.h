@@ -33,6 +33,8 @@
 #include "jni.h"
 #include "locking.h"
 
+struct MethodFrame;
+
 #define JAMIGA_LEAVE_OS_MEM_MAX		(16 * 1024 * 1024)
 #define JAMIGA_LEAVE_OS_MEM_MIN		(1024 * 1024)
 #define JAMIGA_MAX_GC_TRIES	5
@@ -74,6 +76,10 @@
 #define MEM_STATUS_DEAD				2048	// Garbage, freed soon by RequestHeapMem
 
 #define MEM_STATUS_FINALIZED		4096	// finalize() has been called
+
+#define MEM_STATUS_REFERENCE		8192	// A java.lang.ref.Reference: its object is not followed, see ScanEntry
+#define MEM_STATUS_WEAKLY			16384	// Only while the GC runs: just a Reference has this object
+#define MEM_STATUS_ENQUEUE			32768	// A Reference whose object is gone, waits for its queue, see RunFinalizers
 
 #define MEM_ALIGNMENT	4		// Make sure, addresses are aligned on 4 bytes
 
@@ -160,6 +166,7 @@ void CallFinalizersForExitVM(JavaVM *vm);
 void RunGC(JNIEnv *env);
 void RunVMGC(JavaVM *vm);
 void IdleGC(JNIEnv *env);
+void JAmiga_java_lang_ref_Reference_watch(JNIEnv *env, struct MethodFrame *frame);
 
 // Methods that handle the class's methods and variables into numbers
 int NumberEntity(JavaVM *vm, char *name, char *type);

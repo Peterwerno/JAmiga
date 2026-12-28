@@ -31,9 +31,8 @@ about 22000 methods and fields are missing. The order below is a proposal:
 
 1. **Regular expressions:** done, `java.util.regex` is JAmiga's own now (see
    [BUILDING.md](BUILDING.md)).
-2. **Weak references:** the garbage collector treats weak and soft references
-   like normal ones, so their objects are never freed. `PhantomReference` is
-   missing.
+2. **Weak references:** done, the garbage collector knows weak, soft and
+   phantom references (see [BUILDING.md](BUILDING.md)).
 3. **`java.nio`:** `Selector`, `ServerSocketChannel`, `Pipe` and
    `FileChannel.map` are missing.
 4. **`javax.imageio`:** only `ImageIO.read` and `ImageIO.write` for PNG work;

@@ -3509,6 +3509,9 @@ done
 # Regular expressions: the own ones, those of 0.12 (gnu.regexp) know only a part
 rm "$CP/java/util/regex/Pattern.java" "$CP/java/util/regex/Matcher.java"
 ROOTS="$ROOTS $CP/java/util/regex/PatternSyntaxException.java $(ls "$ROOT"/classpath/java/util/regex/*.java)"
+# References that the garbage collector knows (src/gc.c)
+rm "$CP"/java/lang/ref/*.java
+ROOTS="$ROOTS $(ls "$ROOT"/classpath/java/lang/ref/*.java)"
 # Not used by the library itself, but by programs
 ROOTS="$ROOTS $CP/java/math/BigDecimal.java"
 # ZIP, GZIP and JAR streams, and the URLs for URLClassLoader (by name, too)
