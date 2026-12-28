@@ -25,7 +25,7 @@ MODULES = ('clazz core-ide core-ui editor form html image java projects properti
            'autoload/core-output autoload/core-settings autoload/java-api autoload/java-src-model '
            'autoload/javahelp-api autoload/openide-compiler autoload/openide-debugger '
            'autoload/openide-deprecated autoload/openide-execution autoload/openide-io '
-           'autoload/openidex autoload/terminalemulator').split()
+           'autoload/openidex autoload/terminalemulator eager/properties-syntax').split()
 
 
 def wanted(name):
@@ -33,7 +33,7 @@ def wanted(name):
         return False
     if name.startswith('bin/') and name != 'bin/ide.cfg':
         return False
-    if name.startswith('modules/ext/') or not name.startswith('modules/'):
+    if name.startswith(('modules/ext/', 'modules/autoload/ext/')) or not name.startswith('modules/'):
         return True
     module = name[len('modules/'):]
     return not module.endswith('.jar') or module[:-4] in MODULES
