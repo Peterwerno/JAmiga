@@ -1895,6 +1895,38 @@ s = read('javax/swing/plaf/basic/BasicLabelUI.java')
 s = s.replace('BasicHTML.updateRenderer(c, c.getText());', '').replace('BasicHTML.updateRenderer(l, text);', '')
 write('javax/swing/plaf/basic/BasicLabelUI.java', s)
 patch('javax/swing/plaf/basic/BasicLabelUI.java', [
+    ("""  /**
+   * These fields hold the rectangles for the whole label,
+   * the icon and the text.
+   */
+""", ""),
+])
+patch('javax/swing/RepaintManager.java', [
+    ("    component.computeVisibleRect(rectCache);\n", "    Rectangle rectCache = new Rectangle();\n    component.computeVisibleRect(rectCache);\n"),
+])
+# One object paints all labels, and each window has a thread of its own: the
+# places of icon and text must not be shared
+patch('javax/swing/plaf/basic/BasicLabelUI.java', [
+    ("""  private Rectangle vr;
+  private Rectangle ir;
+  private Rectangle tr;
+""", ""),
+    ("""    vr = new Rectangle();
+    ir = new Rectangle();
+    tr = new Rectangle();
+""", ""),
+    ("""    layoutCL(lab, fm, lab.getText(), lab.getIcon(), vr, ir, tr);
+""", """    Rectangle ir = new Rectangle();
+    Rectangle tr = new Rectangle();
+    layoutCL(lab, fm, lab.getText(), lab.getIcon(), new Rectangle(), ir, tr);
+"""),
+    ("""    vr = SwingUtilities.calculateInnerArea(c, vr);
+""", """    Rectangle vr = SwingUtilities.calculateInnerArea(c, new Rectangle());
+    Rectangle ir = new Rectangle();
+    Rectangle tr = new Rectangle();
+"""),
+])
+patch('javax/swing/plaf/basic/BasicLabelUI.java', [
     ("""            if (b.isEnabled())
               paintEnabledText""", """            if (de.jamiga.swing.HtmlText.is(text))
               {
