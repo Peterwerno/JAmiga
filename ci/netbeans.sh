@@ -12,7 +12,8 @@ cp NetBeans "$APPS/NetBeans"
 cp unpack.py "$APPS/nb-unpack.py"
 iconv -f UTF-8 -t ISO-8859-1 NetBeans.txt > "$APPS/NetBeans.txt"
 WORK=$(mktemp -d)
-javac -nowarn -source 1.4 -target 1.4 -d "$WORK" sun/net/www/protocol/jar/*.java 2>/dev/null
+javac -nowarn -source 1.4 -target 1.4 -d "$WORK" sun/net/www/protocol/jar/*.java 2> "$WORK/log" || { cat "$WORK/log" >&2; exit 1; }
+rm "$WORK/log"
 python3 - "$APPS/nb.jar" "$WORK" <<'PY'
 import os, sys, zipfile
 jar, top = sys.argv[1:]
