@@ -3389,3 +3389,9 @@ patch('javax/swing/SwingUtilities.java', [
     ((CellRendererPane) shell).paintComponent(g, c, p, x, y, w, h, false);
 """),
 ])
+
+# Return in the file name means "Open"
+patch('javax/swing/plaf/metal/MetalFileChooserUI.java', [
+    ("    fileTextField = new JTextField();\n",
+     "    fileTextField = new JTextField();\n    fileTextField.addActionListener(getApproveSelectionAction());\n"),
+])
