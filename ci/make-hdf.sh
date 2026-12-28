@@ -9,7 +9,7 @@
 # APPS: folder with the JARs of programs from the net (jiu, luaj, jscheme,
 # hecl, jtidy, hsol, jeppers; see examples/apps/LIESMICH.txt for where they
 # come from). They go to SYS:Apps with a start script each. With those of
-# ci/more-apps.sh in the same folder, too.
+# ci/more-apps.sh in the same folder, too. And the drawers of ci/big-apps.sh.
 # Needs xdftool (pip3 install amitools).
 # AROSTCP (aros-net/, see ci/fetch-aros-libs.sh) is for network tests inside
 # of the emulator.
@@ -132,6 +132,23 @@ FindDup -cp $A/finddup.jar FindDupFiles3
 Compare -cp $A/compare.jar CompareFolders3 -b64K
 LIST
   fi
+  # The large ones (ci/big-apps.sh) have a drawer each and run in it, on a
+  # screen with 256 colours; drawer, arguments of java
+  if [ -d "$APPS/jEdit" ]; then
+    mkdir "$D/Apps/Big"
+    while read -r name line; do
+      cp -r "$APPS/$name" "$D/Apps/Big/"
+      set -- $line
+      python3 - "$D/Apps/Big/$name" "$2" "$3" <<'PY'
+import os, sys, zipfile
+top, jars, main = sys.argv[1:]
+if not any(main.replace('.', '/') + '.class' in zipfile.ZipFile(os.path.join(top, j)).namelist() for j in jars.split(',')):
+    sys.exit('%s: not found: %s' % (top, main))
+PY
+      printf '.KEY args/F\n.BRA {\n.KET }\nCD %s/Big/%s\nSYS:Programs/Farben 256 SYS:java %s {args}\nCD %s\n' "$A" "$name" "$line" "$A" > "$D/Apps/$name"
+      SCRIPTS="$SCRIPTS Apps/$name"
+    done < "$ROOT/release/apps/big.txt"
+  fi
 fi
 if [ -n "$AROS" ]; then
   cp -r "$AROS/C" "$D/"
@@ -244,7 +261,9 @@ xdftool "$OUTHDF" create size=$((SIZE + 8))Mi + format JAmiga ffs >/dev/null
 (cd "$D" && find . -mindepth 1 -type d | sed 's|^\./||' | sort | while IFS= read -r d; do
   xdftool "$OUTHDF" makedir "$d" >/dev/null; done)
 (cd "$D" && find . -type f | sed 's|^\./||' | while IFS= read -r f; do
-  xdftool "$OUTHDF" write "$f" "$f" >/dev/null; done)
+  printf '+\nwrite\n%s\n%s\n' "$f" "$f"; done | tr '\n' '\0' |
+  # many files in one call: a call for each took minutes
+  xargs -0 -n 800 sh -c 'image=$1; shift 2; xdftool "$image" "$@" >/dev/null' sh "$OUTHDF")
 for f in $SCRIPTS; do xdftool "$OUTHDF" protect "$f" srwed >/dev/null; done
 rm -rf "$WORK"
 echo "$OUTHDF: $(du -h "$OUTHDF" | cut -f1)"

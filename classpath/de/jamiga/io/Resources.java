@@ -42,7 +42,8 @@ public final class Resources
   {
     while (name.startsWith("/"))
       name = name.substring(1);
-    if (read(name) == null)
+    // A drawer in a JAR: programs take its URL as the base of others
+    if (read(name) == null && (name.length() == 0 || read(name + "/") == null))
       return null;
     try
       {

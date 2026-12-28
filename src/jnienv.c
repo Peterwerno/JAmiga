@@ -323,8 +323,8 @@ static const char *const swingNames[] = {
 	"javax/swing/", "javax/accessibility/", "gnu/javax/swing/", "de/jamiga/swing/", NULL
 };
 static const char *const extraNames[] = {
-	"java/beans/", "java/nio/charset/", "java/sql/", "java/text/Coll", "java/text/DictionaryC", "java/text/RuleB",
-	"java/util/logging/", "java/util/prefs/", "javax/net/", "javax/security/cert/", "javax/sound/", "javax/sql/", "javax/xml/", "org/w3c/", "org/xml/",
+	"java/awt/print/", "java/beans/", "java/nio/charset/", "java/rmi/", "java/sql/", "java/text/Coll", "java/text/DictionaryC", "java/text/RuleB",
+	"java/util/logging/", "java/util/prefs/", "javax/net/", "javax/print/", "javax/security/cert/", "javax/sound/", "javax/sql/", "javax/xml/", "org/w3c/", "org/xml/",
 	"gnu/java/beans/", "gnu/java/io/ClassLoaderO", "gnu/java/lang/ArrayH", "gnu/java/lang/ClassH",
 	"gnu/java/net/protocol/https/", "gnu/java/nio/charset/", "gnu/java/util/prefs/", "gnu/javax/sound/", "gnu/xml/",
 	"de/jamiga/prefs/", "de/jamiga/sound/", "de/jamiga/ssl/", "de/jamiga/xml/", "de/jamiga/xpath/", "de/jamiga/xslt/", NULL
@@ -459,7 +459,7 @@ void CloseClassPathZips(JavaVM *vm) {
  * @param clazz (jclass)
  * @return the class (jclass)
  */
-jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass superClass) {
+static jclass GenerateClass(JNIEnv *env, char *name, jclass clazz, jclass superClass, HEAPHANDLE loader) {
     JavaVM *vm = (JavaVM *)((*env)->reserved0);
     HEAPHANDLE h = RequestHeapMem(*vm, sizeof(struct ClassInfo) + 2 * sizeof(HEAPHANDLE), MEM_STATUS_CLASS | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
     struct ClassInfo *retVal;
@@ -470,7 +470,7 @@ jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass supe
     if(!retVal) return NULL;
 
     retVal->object.clazz = clazz;
-    retVal->loader = NULL;
+    retVal->loader = loader;
     retVal->constPoolCount = 0;
     retVal->constPool = NULL;
     retVal->accessFlags = CLASS_FLAG_PRIMITIVE;
@@ -481,7 +481,7 @@ jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass supe
         for(i=T_BOOLEAN; i<=T_LONG && primitiveArrays[i].name[1] != name[1]; i++);
         retVal->arrayFlags = i <= T_LONG ? primitiveArrays[i].flags : ARRAY_TYPE_REF;
     }
-    RegisterHeapClass(*vm, h);
+    RegisterHeapClass(*vm, h, loader);
     retVal->interfaceCount = 0;
     retVal->interfaces = NULL;
     retVal->instanceVarCount = 0;
@@ -503,6 +503,21 @@ jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass supe
     }
 
     return h;
+}
+
+jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass superClass) {
+    return GenerateClass(env, name, clazz, superClass, NULL);
+}
+
+/* An array class, whose name is copied. The lock of the class loader must be held. */
+static jclass GenerateArrayClass(JNIEnv *env, const char *name, HEAPHANDLE loader) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    HEAPHANDLE h = RequestHeapMem(*vm, strlen(name) + 1, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+    char *nameCopy = h ? (char *)GetHeapAddress(*vm, h) : NULL;
+
+    if(!nameCopy) return NULL;
+    strcpy(nameCopy, name);
+    return GenerateClass(env, nameCopy, (*env)->FindClass(env, "java/lang/Class"), (*env)->FindClass(env, "java/lang/Object"), loader);
 }
 
 /**
@@ -585,6 +600,10 @@ jclass J_DefineClass(JNIEnv *env, const char *name, jobject loader, const jbyte 
  * @return a java class object
  */
 static jclass FindClassLocked(JNIEnv *env, const char *name);
+static int ReadResourceLocked(JNIEnv *env, const char *name, unsigned char *buf, int bufLen);
+
+/* The last class that nobody found, for the message of an exception */
+static char missingClass[140];
 
 /*
  * Class loading is serialized: loadClass() makes a class visible to
@@ -653,15 +672,11 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 
         // Now check, if we are talking about an array class
         if(name[0] == '[') {
-            // The class keeps the name pointer: give it its own copy
-            char *nameCopy;
-            h = RequestHeapMem(*vm, strlen(name) + 1, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
-            if(!h) return NULL;
-            nameCopy = (char *)GetHeapAddress(*vm, h);
-            if(!nameCopy) return NULL;
-            strcpy(nameCopy, name);
-            retVal = GeneratePrimitiveClass(env, nameCopy, (*env)->FindClass(env, "java/lang/Class"), (*env)->FindClass(env, "java/lang/Object"));
-            return retVal;
+            // (only of classes that there are; other class loaders make their own)
+            const char *element = name;
+            while(*element == '[') element++;
+            if(*element == 'L' && !JaFindType(env, NULL, element)) return NULL;
+            return GenerateArrayClass(env, name, NULL);
         }
 
 
@@ -758,6 +773,187 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 		}
 	}
 
+	if(i == vmInfo->classPathCount) {
+		strncpy(missingClass, name, sizeof(missingClass) - 1);
+	}
+	return NULL;
+}
+
+/* A free lock is made at the first use */
+static void LockClassLoader(void) {
+	if(!classLoaderSemaphoreReady) {
+		Forbid();
+		if(!classLoaderSemaphoreReady) InitSemaphore(&classLoaderSemaphore);
+		classLoaderSemaphoreReady = 1;
+		Permit();
+	}
+	ObtainSemaphore(&classLoaderSemaphore);
+}
+
+/* Asks a class loader written in Java (loadClass()) */
+static jclass AskClassLoader(JNIEnv *env, HEAPHANDLE loader, const char *name) {
+	static jmethodID loadMethod = NULL;
+	char stackBuf[128];
+	char *copy = stackBuf;
+	int len = strlen(name), i;
+	jstring str;
+	jclass clazz, retVal = NULL;
+	jthrowable exc, pending;
+
+	if(!loadMethod) {
+		clazz = (*env)->FindClass(env, "java/lang/ClassLoader");
+		if(clazz) loadMethod = (*env)->GetMethodID(env, clazz, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+		if(!loadMethod) return NULL;
+	}
+	if(len >= (int)sizeof(stackBuf)) copy = OSAllocMemory(len + 1);
+	if(!copy) return NULL;
+	for(i = 0; i <= len; i++) copy[i] = name[i] == '/' ? '.' : name[i];
+	// The VM may be looking for the handler of an exception right now
+	pending = (*env)->ExceptionOccurred(env);
+	if(pending) (*env)->ExceptionClear(env);
+	str = (*env)->NewStringUTF(env, copy);
+	if(copy != stackBuf) OSFreeMemory(copy);
+	if(str) retVal = (jclass)(*env)->CallObjectMethod(env, (jobject)loader, loadMethod, str);
+	exc = (*env)->ExceptionOccurred(env);
+	if(exc) {
+		retVal = NULL;
+		clazz = (*env)->FindClass(env, "java/lang/ClassNotFoundException");
+		if(clazz && (*env)->IsInstanceOf(env, exc, clazz)) {
+			(*env)->ExceptionClear(env);
+			strncpy(missingClass, name, sizeof(missingClass) - 1);
+		}
+	}
+	if(pending) {
+		if((*env)->ExceptionOccurred(env)) (*env)->ExceptionClear(env);
+		(*env)->Throw(env, pending);
+	}
+	return retVal;
+}
+
+/**
+ * Finds the class that a name stands for in the classes of a class loader:
+ * this loader is asked (loadClass()), which usually asks its parent first.
+ * The answer is remembered. No lock may be held here, since Java code runs.
+ *
+ * @param env (JNIEnv *)
+ * @param loader (HEAPHANDLE) the class loader, NULL: that of the VM
+ * @param name (char *) "java/lang/String", "[I", "[Ljava/lang/String;"
+ * @return the class, or NULL (with an exception, unless there is no such class)
+ */
+jclass JaFindClass(JNIEnv *env, HEAPHANDLE loader, const char *name) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *clInfo;
+	jclass retVal;
+
+	if(!loader || !strncmp(name, "java/", 5)) return (*env)->FindClass(env, name);
+	retVal = (jclass)FindHeapClass(*vm, (char *)name, loader);
+	if(retVal) {
+		clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)retVal);
+		if(name[0] == '[' || (clInfo->status & CLASS_STATUS_NUMBERED)) return retVal;
+	}
+	if(name[0] == '[') {
+		// An array belongs to the loader of its elements
+		const char *element = name;
+		jclass elClass;
+
+		while(*element == '[') element++;
+		if(*element != 'L') return (*env)->FindClass(env, name);
+		elClass = JaFindType(env, loader, element);
+		if(!elClass) return NULL;
+		clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)elClass);
+		if(!clInfo->loader) retVal = (*env)->FindClass(env, name);
+		else {
+			LockClassLoader();
+			retVal = (jclass)FindHeapClass(*vm, (char *)name, clInfo->loader);
+			if(!retVal) retVal = GenerateArrayClass(env, name, clInfo->loader);
+			ReleaseSemaphore(&classLoaderSemaphore);
+		}
+		if(retVal && clInfo->loader != loader) RegisterHeapClass(*vm, (HEAPHANDLE)retVal, loader);
+		return retVal;
+	}
+	retVal = AskClassLoader(env, loader, name);
+	if(retVal && !FindHeapClass(*vm, (char *)name, loader)) {
+		clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)retVal);
+		// (a class of another name would be a mistake of the loader)
+		if(strcmp((char *)clInfo->className, name)) return NULL;
+		RegisterHeapClass(*vm, (HEAPHANDLE)retVal, loader);
+	}
+	return retVal;
+}
+
+/**
+ * The class for the first type in a descriptor ("[I", "Ljava/lang/String;",
+ * "[[Ljava/lang/String;"), which must not be a primitive type.
+ */
+jclass JaFindType(JNIEnv *env, HEAPHANDLE loader, const char *descriptor) {
+	char stackBuf[128];
+	char *copy = stackBuf;
+	const char *end = descriptor;
+	int len;
+	jclass retVal;
+
+	while(*end == '[') end++;
+	if(*end == 'L') while(*end && *end != ';') end++;
+	if(*descriptor == 'L') len = end - ++descriptor;
+	else len = end + 1 - descriptor;
+	if(len >= (int)sizeof(stackBuf)) copy = OSAllocMemory(len + 1);
+	if(!copy) return NULL;
+	memcpy(copy, descriptor, len);
+	copy[len] = 0;
+	retVal = JaFindClass(env, loader, copy);
+	if(copy != stackBuf) OSFreeMemory(copy);
+	return retVal;
+}
+
+/**
+ * Throws what fits when a class that the program needs was not found: an
+ * OutOfMemoryError if there is such a class, but no memory for it, or a
+ * NoClassDefFoundError that also names the superclass if that one is
+ * missing. Does nothing if there is an exception already.
+ *
+ * @param env (JNIEnv *)
+ * @param name (char *) the name of the class
+ * @param refused (unsigned long) osMemRefused before the class was looked for
+ */
+void JaRaiseNoClass(JNIEnv *env, const char *name, unsigned long refused) {
+	char msg[300];
+	int size;
+
+	if((*env)->ExceptionOccurred(env)) return;
+	if(osMemRefused != refused && strlen(name) < 200) {
+		strcpy(msg, name);
+		strcat(msg, ".class");
+		LockClassLoader();
+		size = ReadResourceLocked(env, msg, NULL, 0);
+		ReleaseSemaphore(&classLoaderSemaphore);
+		if(size > 0) {
+			RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+			return;
+		}
+	}
+	msg[0] = 0;
+	strncat(msg, name, 140);
+	if(missingClass[0] && strcmp(missingClass, name)) {
+		strcat(msg, " (no ");
+		strcat(msg, missingClass);
+		strcat(msg, ")");
+	}
+	RaiseException(env, "java/lang/NoClassDefFoundError", msg);
+}
+
+/* JaFindType(), but NULL always means that there is an exception */
+jclass JaRequireType(JNIEnv *env, HEAPHANDLE loader, const char *descriptor) {
+	unsigned long refused = osMemRefused;
+	jclass retVal = JaFindType(env, loader, descriptor);
+	char name[140];
+	int len = 0;
+
+	if(retVal) return retVal;
+	while(*descriptor == '[') descriptor++;
+	if(*descriptor == 'L') descriptor++;
+	while(*descriptor && *descriptor != ';' && len < (int)sizeof(name) - 1) name[len++] = *descriptor++;
+	name[len] = 0;
+	JaRaiseNoClass(env, name, refused);
 	return NULL;
 }
 
@@ -861,20 +1057,12 @@ jclass J_GetSuperclass(JNIEnv *env, jclass clazz) {
  * The class of an array's components from the part of the array class
  * name after its first '[' ("Ljava/lang/String;" or "[I"), or NULL.
  */
-static jclass ArrayComponentClass(JNIEnv *env, const char *name) {
-	char buf[256];
-	int len;
+static jclass ArrayComponentClass(JNIEnv *env, HEAPHANDLE loader, const char *name) {
 	jclass c;
 
 	jthrowable pending = (*env)->ExceptionOccurred(env);
 
-	if(*name == '[') c = (*env)->FindClass(env, name);
-	else {
-		name++;
-		for(len = 0; name[len] && name[len] != ';' && len < (int)sizeof(buf) - 1; len++) buf[len] = name[len];
-		buf[len] = 0;
-		c = (*env)->FindClass(env, buf);
-	}
+	c = JaFindType(env, loader, name);
 	if(!c) {
 		(*env)->ExceptionClear(env);
 		if(pending) (*env)->Throw(env, pending);
@@ -910,8 +1098,8 @@ jboolean J_IsAssignableFrom(JNIEnv *env, jclass clazz1, jclass clazz2) {
 
 		if((*n1 != 'L' && *n1 != '[') || (*n2 != 'L' && *n2 != '[')) return JNI_FALSE;
 		if(!strcmp(n2, "Ljava/lang/Object;")) return JNI_TRUE;
-		c1 = ArrayComponentClass(env, n1);
-		c2 = ArrayComponentClass(env, n2);
+		c1 = ArrayComponentClass(env, clInfo1->loader, n1);
+		c2 = ArrayComponentClass(env, clInfo2->loader, n2);
 		if(!c1 || !c2) return JNI_FALSE;
 		return J_IsAssignableFrom(env, c1, c2);
 	}
@@ -5742,7 +5930,7 @@ jobjectArray J_NewObjectArray(JNIEnv *env, jsize length, jclass elementClass, jo
 			strcpy(nameBuf + 2, clInfo->className);
 			nameBuf[n + 2] = ';'; nameBuf[n + 3] = 0;
 		}
-		clazz = (*env)->FindClass(env, nameBuf);
+		clazz = JaFindClass(env, clInfo->loader, nameBuf);
 		if(!clazz) return NULL;
 		arrInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 		Forbid();

@@ -1,7 +1,7 @@
 JAmiga @VERSION@ - ready-made Java programs
 =====================================
 
-These nineteen programs are not part of JAmiga, they were written by other
+These twenty-four programs are not part of JAmiga, they were written by other
 authors for other computers. Most of them run on the Amiga without any
 change, the changed ones are named below.
 
@@ -45,6 +45,18 @@ With a window (6 MB of free memory and some patience):
                 insert into t values (1, 'Hello')
                 select * from t
 
+Large programs (Swing). They need much memory and a lot of patience when they
+start; an A1200 without an accelerator takes ten minutes:
+
+  ImageJ        works on and measures pictures, about 3 MB; the only one
+                without Swing and there much sooner. Its menus are at the
+                top of the screen (right mouse button)
+  GanttProject  project planning with a bar chart, about 10 MB
+  FreeMind      mind maps, about 11 MB. Typing changes the chosen node,
+                Return ends it; new nodes with the menu Edit
+  Jext          text editor for programmers, about 12 MB
+  jEdit         the largest text editor, about 16 MB
+
 Games, with a window, too:
 
   Zork1 Zork2 Zork3   the three text adventures by Infocom. The mouse
@@ -86,6 +98,12 @@ Where the programs come from, licenses
   HexEdit, FindDup, Checksum, Compare (Keith Fenske)
                    github.com/kwfenske                   Apache 2.0
   Reversi (Keith Fenske)  github.com/kwfenske            GPL 3 or later
+  jEdit 4.2        sourceforge.net/projects/jedit        GPL 2 or later
+  Jext 3.1         sourceforge.net/projects/jext         GPL 2; Jython in it
+                   has its own license
+  FreeMind 0.7.1   sourceforge.net/projects/freemind     GPL 2 or later
+  GanttProject 1.10.3  sourceforge.net/projects/ganttproject   GPL 2
+  ImageJ 1.24      sourceforge.net/projects/imagej       public domain
 
 The license texts are in the drawer Apps/Licenses. For Jeppers
 several JAR files were put together into one, and some classes were changed
@@ -93,11 +111,15 @@ for JAmiga (2026-12-26): workbooks with formulas can be saved. The changed
 sources are in the drawer jeppers-jamiga of the file named below. ZPlet and
 Reversi were compiled again for JAmiga (2026-12-27): ZPlet with one line
 changed for Java 1.4, Reversi with other colours and narrower rows of
-buttons; the changes are in the drawer zplet-reversi-jamiga there. The other
-JARs are the unchanged originals. Zork is a trademark of its owner.
+buttons; the changes are in the drawer zplet-reversi-jamiga there. jEdit,
+Jext and FreeMind come without files for other computers, files with names
+of more than 30 letters, the class documentation of jEdit and the Python
+library of Jext; ImageJ was compiled from its source without QuickTime and
+TWAIN (2026-12-28, drawer big-jamiga). Their license texts are with each
+program in Apps/Big, that of GanttProject is in its JAR. The other JARs are the unchanged originals. Zork is a trademark of its owner.
 
-The sources of JIU, HSolitaire, Jeppers, JHotDraw, JTA, ZPlet and Reversi
-are in the file
+The sources of JIU, HSolitaire, Jeppers, JHotDraw, JTA, ZPlet, Reversi,
+jEdit, Jext, FreeMind and GanttProject are in the file
 @SOURCES@ with the same release on GitHub:
   https://github.com/Peterwerno/JAmiga/releases
 

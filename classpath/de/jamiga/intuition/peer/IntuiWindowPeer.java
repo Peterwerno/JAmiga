@@ -270,6 +270,14 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                     case 0x4E: vk = KeyEvent.VK_RIGHT; break;
                     case 0x4F: vk = KeyEvent.VK_LEFT; break;
                     case 0x5F: vk = KeyEvent.VK_HELP; break;
+                    // PC keyboards (AmigaOS 3.5 and later)
+                    case 0x47: vk = KeyEvent.VK_INSERT; break;
+                    case 0x48: vk = KeyEvent.VK_PAGE_UP; break;
+                    case 0x49: vk = KeyEvent.VK_PAGE_DOWN; break;
+                    case 0x4B: vk = KeyEvent.VK_F11; break;
+                    case 0x6F: vk = KeyEvent.VK_F12; break;
+                    case 0x70: vk = KeyEvent.VK_HOME; break;
+                    case 0x71: vk = KeyEvent.VK_END; break;
                     default:
                         if(code >= 0x50 && code <= 0x59) vk = KeyEvent.VK_F1 + (code - 0x50);
                 }

@@ -67,11 +67,22 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      */
     protected de.jamiga.intuition.Window createWindow() {
         int flags = WIN_FLAGS | (resizable ? WIN_RESIZE : 0);
+        String title = this.title;
+        if(undecorated()) {
+            flags = IntuiWindowPeer.WIN_FLAGS | de.jamiga.intuition.Window.WINDOW_FLAG_ACTIVATE;
+            title = "";
+        }
         // Without a menu the right mouse button belongs to the program
         // (MouseEvent with BUTTON3_MASK) instead of showing an empty menu
         // bar; a menu added later clears the flag again (nativeShowMenu)
         if(this.menu == null) flags |= de.jamiga.intuition.Window.WINDOW_FLAG_RMBTRAP;
         return new de.jamiga.intuition.Window(title, x, y, width, height, Screen.workbenchScreen, flags, WIN_EVENTS);
+    }
+    
+    /** Tells if the program wants the window without title bar and borders */
+    private boolean undecorated() {
+        return component instanceof java.awt.Frame ? ((java.awt.Frame)component).isUndecorated()
+             : component instanceof java.awt.Dialog && ((java.awt.Dialog)component).isUndecorated();
     }
     
     /**
@@ -332,7 +343,7 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
         this.title = title;
         if(this.title == null) this.title = "";
         
-        if(win != null) {
+        if(win != null && !undecorated()) {
             win.setTitle(title);
         }
     }
@@ -358,6 +369,7 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
      * be different, the window is corrected when it opens.
      */
     protected Insets assumedInsets() {
+        if(undecorated()) return super.assumedInsets();
         if(assumed == null) {
             if(borders == null) borders = Screen.workbenchScreen.getWindowBorders();
             assumed = new Insets(borders[0], borders[1], borders[resizable ? 4 : 2], borders[3]);

@@ -395,7 +395,7 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
     struct VMInfo *vmInfo = (struct VMInfo *)(*vm)->reserved2;
 
-    AddProperty(env, props, "java.version", "1.4");
+    AddProperty(env, props, "java.version", "1.4.2");
     AddProperty(env, props, "java.vendor", "JAmiga");
     AddProperty(env, props, "java.vendor.url", "https://jamiga.de/");
     AddProperty(env, props, "java.home", "Java:");

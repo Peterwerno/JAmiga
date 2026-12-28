@@ -260,6 +260,9 @@ jobs:
               echo "== $t $run"; diff jdk-$t.txt $t.txt
             done
           done
+      - name: A program with its own class loader (ci/LoaderTest.java)
+        run: |
+          ci/loader-test.sh 68020
       - name: Packages, manifest attributes and java.class.path (ci/packagetest)
         run: |
           # The same output as with the JDK

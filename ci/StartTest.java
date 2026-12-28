@@ -46,7 +46,7 @@ public class StartTest {
         Class[] get2() { return getClassContext(); }
     }
     public static void main(String[] a) throws Exception {
-        check("java.version", "1.4".equals(System.getProperty("java.version")));
+        check("java.version", "1.4.2".equals(System.getProperty("java.version")));
         check("file.encoding", "8859_1".equals(System.getProperty("file.encoding")));
         check("gnu.cpu.endian", "big".equals(System.getProperty("gnu.cpu.endian")));
         check("path.separator", ",".equals(System.getProperty("path.separator")));
@@ -54,7 +54,7 @@ public class StartTest {
         check("setProperty", "1".equals(System.getProperty("my.prop")));
         System.setProperties(null);
         check("setProperties(null) drops my.prop", System.getProperty("my.prop") == null);
-        check("setProperties(null) keeps defaults", "1.4".equals(System.getProperty("java.version")) && "8859_1".equals(System.getProperty("file.encoding")));
+        check("setProperties(null) keeps defaults", "1.4.2".equals(System.getProperty("java.version")) && "8859_1".equals(System.getProperty("file.encoding")));
         String[] encs = { "ISO-8859-1", "iso-8859-1", "ISO8859_1", "latin1", "iso-latin-1", "US-ASCII", "ascii", "UTF-8", "utf-8", "8859_1", "UTF8" };
         for (int i = 0; i < encs.length; i++) {
             try {

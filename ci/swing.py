@@ -2749,7 +2749,10 @@ end_of('javax/swing/plaf/basic/BasicPopupMenuUI.java', """
 s = read('javax/swing/KeyStroke.java')
 a = s.index('  public static KeyStroke getKeyStroke(String str)')
 b = s.index('  {\n', a) + 4
-s = s[:b] + """    KeyStroke known = str == null ? null : (KeyStroke) strokes.get(str);
+s = s[:b] + """    // (programs ask for the key of a menu item that has none)
+    if (str == null)
+      return null;
+    KeyStroke known = (KeyStroke) strokes.get(str);
     if (known == null)
       {
         known = parse(str);
@@ -3129,6 +3132,99 @@ write('javax/swing/UIDefaults.java', s)
 
 # (there is no drag and drop, and TransferHandler does not need it)
 patch('javax/swing/JComponent.java', [('    setDropTarget(new DropTarget());\n', '')])
+# (but programs add listeners to the one of a component they gave a handler)
+end_of('javax/swing/JComponent.java', '''
+  public DropTarget getDropTarget()
+  {
+    DropTarget target = super.getDropTarget();
+    if (target == null && transferHandler != null)
+      setDropTarget(target = new Drops());
+    return target;
+  }
+
+  /** Unlike other components those of Swing take several listeners */
+  private static final class Drops extends DropTarget
+  {
+    public void addDropTargetListener(java.awt.dnd.DropTargetListener listener)
+    {
+      try
+        {
+          super.addDropTargetListener(listener);
+        }
+      catch (java.util.TooManyListenersException e)
+        {
+        }
+    }
+  }
+''')
+
+# The name of a style is not that of the element that has the style
+patch('javax/swing/text/AbstractDocument.java', [
+    ('      return (String) getAttribute(NameAttribute);\n', '      return isDefined(ElementNameAttribute) ? (String) getAttribute(ElementNameAttribute) : null;\n'),
+])
+for kind in ('Component', 'Icon'):
+    patch('javax/swing/JTextPane.java', [
+        ('    atts.addAttribute(StyleConstants.NameAttribute,\n                      StyleConstants.%sElementName);\n' % kind,
+         '    atts.addAttribute(AbstractDocument.ElementNameAttribute,\n                      StyleConstants.%sElementName);\n' % kind),
+    ])
+    patch('javax/swing/text/StyleConstants.java', [
+        ('    a.addAttribute(%sAttribute, c);\n' % kind,
+         '    a.addAttribute(AbstractDocument.ElementNameAttribute, %sElementName);\n    a.addAttribute(%sAttribute, c);\n' % (kind, kind)),
+    ])
+patch('javax/swing/text/StyledEditorKit.java', [
+    ('        throw new AssertionError("Unknown Element type: "\n                                 + element.getClass().getName() + " : "\n                                 + name);\n', '        view = new LabelView(element);\n'),
+])
+
+# A path can only be seen if all above it are expanded, and a program that
+# scrolls to a path wants to see it (GanttProject: no tasks in the tree)
+patch('javax/swing/JTree.java', [
+    ('    if (path == null || isExpanded(path))\n      return;\n\n    try\n', '    if (path == null || isExpanded(path) || treeModel == null\n        || treeModel.isLeaf(path.getLastPathComponent()))\n      return;\n    expandPath(path.getParentPath());\n\n    try\n'),
+    ('        fireTreeWillExpand(path);\n      }\n    catch (ExpandVetoException ev)\n      {\n        // We do nothing if attempt has been vetoed.\n', '        fireTreeWillExpand(path);\n      }\n    catch (ExpandVetoException ev)\n      {\n        return;\n'),
+    ('      doExpandParents(parent, false);\n', '      doExpandParents(parent, true);\n'),
+    ('    Rectangle rect = getPathBounds(path);\n    scrollRectToVisible(rect);\n', '    makeVisible(path);\n    Rectangle rect = getPathBounds(path);\n    if (rect != null)\n      scrollRectToVisible(rect);\n'),
+])
+
+# A menu item lost the key set with setAccelerator() as soon as its Action was
+# switched on or off
+patch('javax/swing/JMenuItem.java', [
+    ('	  configurePropertiesFromAction(act);\n', '''	  String name = e.getPropertyName();
+	  if (Action.ACCELERATOR_KEY.equals(name))
+	    setAccelerator((KeyStroke) act.getValue(Action.ACCELERATOR_KEY));
+	  else
+	    JMenuItem.super.configurePropertiesFromAction(act);
+'''),
+])
+
+# The same for the tool tips of the Metal look
+patch('javax/swing/plaf/metal/MetalToolTipUI.java', [
+    ('            int prefH = fm.getHeight() + insets.top + insets.bottom;\n            int prefW = fm.stringWidth(tipText) + insets.left + insets.right;\n',
+     '            boolean html = de.jamiga.swing.HtmlText.is(tipText);\n            int prefH = (html ? de.jamiga.swing.HtmlText.get(tipText).getHeight(fm) : fm.getHeight()) + insets.top + insets.bottom;\n            int prefW = (html ? de.jamiga.swing.HtmlText.get(tipText).getWidth(fm) : fm.stringWidth(tipText)) + insets.left + insets.right;\n'),
+    ('    g.drawString(text, vr.x, vr.y + ascent); \n', '    if (de.jamiga.swing.HtmlText.is(text))\n      de.jamiga.swing.HtmlText.get(text).paint(g, fm, vr.x, vr.y);\n    else\n      g.drawString(text, vr.x, vr.y + ascent); \n'),
+])
+
+# A tree whose look was set again (updateComponentTreeUI()) stayed empty, because
+# the new layout did not know the model. And setRowHeight() had no effect.
+patch('javax/swing/plaf/basic/BasicTreeUI.java', [
+    ('    configureLayoutCache();\n    treeState.setRootVisible(tree.isRootVisible()); \n', '    configureLayoutCache();\n    if (treeModel != null)\n      {\n        treeState.setModel(treeModel);\n        updateLayoutCacheExpandedNodes();\n      }\n    treeState.setRootVisible(tree.isRootVisible()); \n'),
+    ('          size.height = getMaxHeight(tree);\n          size.y =', '          size.height = tree.getRowHeight();\n          if (size.height <= 0)\n            size.height = getMaxHeight(tree);\n          size.y ='),
+    ('      else if (property.equals(JTree.TREE_MODEL_PROPERTY))\n', '      else if (property.equals(JTree.ROW_HEIGHT_PROPERTY))\n        {\n          setRowHeight(tree.getRowHeight());\n          updateSize();\n        }\n      else if (property.equals(JTree.TREE_MODEL_PROPERTY))\n'),
+])
+
+# clearSelection() ended with a NullPointerException, and so did each change
+# if the node was not visible
+patch('javax/swing/JTree.java', [
+    ('        if (path.equals(oldValue))\n          return;\n       \n        // Repaint', '        if (path == null ? oldValue == null : path.equals(oldValue))\n          return;\n       \n        // Repaint'),
+    ('            repaint(getPathBounds(path));\n            selectionModel.addSelectionPath(path);\n', '            repaintPath(path);\n            selectionModel.addSelectionPath(path);\n'),
+    ('        if (oldValue != null)\n          repaint(getPathBounds(oldValue));\n        \n        firePropertyChange(LEAD', '        if (oldValue != null)\n          repaintPath(oldValue);\n        \n        firePropertyChange(LEAD'),
+])
+end_of('javax/swing/JTree.java', '''
+  private void repaintPath(TreePath path)
+  {
+    Rectangle r = getPathBounds(path);
+    if (r != null)
+      repaint(r);
+  }
+''')
 
 # The listener that closes the menus, with the first menu
 patch('javax/swing/plaf/basic/BasicLookAndFeel.java', [

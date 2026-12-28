@@ -89,11 +89,9 @@ void JAmiga_java_lang_reflect_Field_getModifiers(JNIEnv *env, struct MethodFrame
 }
 
 /* The class of the values of a field, NULL = exception */
-static jclass FieldClass(JNIEnv *env, struct FieldInfo *field) {
+static jclass FieldClass(JNIEnv *env, jobject fieldObj, struct FieldInfo *field) {
 	char *type = field->type;
-	char *copy;
-	jclass retVal = NULL;
-	int len;
+	jclass owner;
 
 	switch(type[0]) {
 		case 'Z': return primitiveBoolean;
@@ -104,18 +102,10 @@ static jclass FieldClass(JNIEnv *env, struct FieldInfo *field) {
 		case 'J': return primitiveLong;
 		case 'F': return primitiveFloat;
 		case 'D': return primitiveDouble;
-		case '[': return (*env)->FindClass(env, type);
 	}
-	// "Ljava/lang/String;" -> "java/lang/String"
-	len = strlen(type) - 2;
-	copy = OSAllocMemory(len + 1);
-	if(copy) {
-		memcpy(copy, type + 1, len);
-		copy[len] = 0;
-		retVal = (*env)->FindClass(env, copy);
-		OSFreeMemory(copy);
-	}
-	return retVal;
+	// The class loader of the class with the field knows it
+	owner = (jclass)(*env)->GetObjectField(env, fieldObj, fieldMembers.classID);
+	return JaRequireType(env, (*((struct ClassInfo **)owner))->loader, type);
 }
 
 /**
@@ -131,7 +121,7 @@ static jclass FieldClass(JNIEnv *env, struct FieldInfo *field) {
 void JAmiga_java_lang_reflect_Field_getType(JNIEnv *env, struct MethodFrame *frame) {
 	struct FieldInfo *field = FindFieldInfo(env, (jobject)frame->locals[0], frame);
 
-	if(field) frame->stack[frame->stackPointer++] = (unsigned long)FieldClass(env, field);
+	if(field) frame->stack[frame->stackPointer++] = (unsigned long)FieldClass(env, (jobject)frame->locals[0], field);
 }
 
 /* No access for a wrong object or a wrong type: always the same exception */
@@ -335,7 +325,7 @@ void JAmiga_java_lang_reflect_Field_set(JNIEnv *env, struct MethodFrame *frame) 
 	if(!field) return;
 	if(field->type[0] == 'L' || field->type[0] == '[') {
 		if(obj) {
-			clazz = FieldClass(env, field);
+			clazz = FieldClass(env, (jobject)frame->locals[0], field);
 			if(!clazz) return;
 			if(!(*env)->IsInstanceOf(env, obj, clazz)) {
 				BadArgument(env);

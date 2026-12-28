@@ -353,6 +353,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 
 	retVal->status = 0;
 	retVal->instanceVarEnd = 0;
+	retVal->loader = (HEAPHANDLE)loader;
 
 	// Read Magic cookie
 	if(readLongFromClass(&bufReader) != 0xCAFEBABE) break;
@@ -510,7 +511,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	i = ((struct ConstPoolClassContent *)retVal->constPool[i].content)->nameIndex;
 	if(retVal->constPool[i].type != CONSTPOOL_TYPE_UTF8) break;
 	retVal->className = (char *)retVal->constPool[i].content;
-	RegisterHeapClass(*vm, h);
+	RegisterHeapClass(*vm, h, loader);
 
 	// Superclass
 	i = readWordFromClass(&bufReader);
@@ -518,7 +519,9 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	    if(retVal->constPool[i].type != CONSTPOOL_TYPE_CLASS) break;
 	    i = ((struct ConstPoolClassContent *)retVal->constPool[i].content)->nameIndex;
 	    if(retVal->constPool[i].type != CONSTPOOL_TYPE_UTF8) break;
-	    retVal->superClass = J_FindClass(env, (char *)retVal->constPool[i].content);
+	    retVal->superClass = JaFindClass(env, retVal->loader, (char *)retVal->constPool[i].content);
+	    // (nothing works without it; a missing interface does no harm)
+	    if(!retVal->superClass) break;
 	}
 	else
 	    retVal->superClass = NULL;
@@ -534,7 +537,8 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		if(retVal->constPool[j].type != CONSTPOOL_TYPE_CLASS) break;
 		j = ((struct ConstPoolClassContent *)retVal->constPool[j].content)->nameIndex;
 		if(retVal->constPool[j].type != CONSTPOOL_TYPE_UTF8) break;
-		retVal->interfaces[i] = (*env)->FindClass(env, (char *)retVal->constPool[j].content);
+		retVal->interfaces[i] = JaFindClass(env, retVal->loader, (char *)retVal->constPool[j].content);
+		if((*env)->ExceptionOccurred(env)) break;
 	    }
 	    if(i < retVal->interfaceCount) break;
 	}
