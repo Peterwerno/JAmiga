@@ -355,6 +355,8 @@ Bekannte Grenzen
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert
   - Swing: HTML ohne JavaScript
   - Graphics2D: keine geglätteten Kanten, keine halbe Transparenz
+  - AmigaOS 4.1: NetBeans öffnet beim Start selten einmal kein Fenster
+    und hängt (bisher nur in einem Testaufbau in QEMU gesehen)
 
 
 Quelltext und Lizenz
