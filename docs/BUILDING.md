@@ -540,6 +540,16 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `RandomAccessFile` on new files).
   Not included: RMI (only its exceptions), CORBA, `javax.naming`. Of printing
   there are the classes, but no printer.
+- **Regular expressions** (`classpath/java/util/regex`): JAmiga's own. Those of
+  GNU Classpath 0.12 (`gnu.regexp`) do not know `(?i)`, `\p{L}`, `\x41`,
+  `\Q...\E`, look-behind, possessive quantifiers or `[a-z&&[^b]]`. `Pattern`
+  translates an expression into an `int[]` of instructions, `Matcher.run()`
+  carries them out in one loop, with its own stack for the other ways to try:
+  a long text does not overflow the stack of the thread. Differences from
+  Java: `CANON_EQ` has no effect, `(?<=x+)` is allowed, and groups inside of
+  `(?!...)` are never set. As in Java 1.4 (not 8), `split("")` gives an empty
+  first part. `ci/RegexTest.java` prints the same as JDK 8;
+  `RegexTest time 1000` measures.
 - **Events of Java 1.0:** programs that override `handleEvent()`, `action()`,
   `keyDown()` or `mouseDown()` get them again, also from their menus; an event
   that a component does not handle goes to its parent. `ci/OldEventTest.java`
