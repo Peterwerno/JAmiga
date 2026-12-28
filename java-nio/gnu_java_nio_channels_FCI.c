@@ -38,6 +38,7 @@
 #define FILECHANNELIMPL_READ    1
 #define FILECHANNELIMPL_WRITE   2
 #define FILECHANNELIMPL_APPEND  4
+#define FILECHANNELIMPL_DIRECT  0x100   /* not in Java: write without a buffer */
 
 #define FILECHANNELIMPL_FILEOPEN_FLAG_READ      1
 #define FILECHANNELIMPL_FILEOPEN_FLAG_WRITE     2
@@ -77,10 +78,11 @@ static void FlushWritten(JNIEnv *env, jobject obj, BPTR file) {
 
 /**
  * Text for the console must appear at once, not only with the next line
- * end: a prompt ("> ") before the program reads the answer
+ * end: a prompt ("> ") before the program reads the answer. The same is true
+ * if another program reads it (Runtime.exec(), PIPE:), see init().
  */
-static void ShowWritten(BPTR file) {
-    if(IsInteractive(file)) Flush(file);
+static void ShowWritten(JNIEnv *env, jobject obj, BPTR file) {
+    if(((*env)->GetIntField(env, obj, mode_fieldID) & FILECHANNELIMPL_DIRECT) || IsInteractive(file)) Flush(file);
 }
 
 /**
@@ -138,6 +140,7 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_init(JNIEnv *e
     // Obtaining stream
     BPTR outStream = 0;
     BPTR inStream = 0;
+    int outMode = FILECHANNELIMPL_WRITE;
 
     clazz_fc = (*env)->FindClass(env, "de/jamiga/io/IOInfo");
     field = (*env)->GetStaticFieldID(env, clazz_fc, "STDOUT", "I");
@@ -177,8 +180,10 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.2\n");
     if((*env)->ExceptionOccurred(env)) return;
 
     INIT_FIELD("in", inStream, FILECHANNELIMPL_READ);
-    INIT_FIELD("out", outStream, FILECHANNELIMPL_WRITE);
-    INIT_FIELD("err", outStream, FILECHANNELIMPL_WRITE);
+    // Only a file has a position
+    if(outStream && Seek(outStream, 0, OFFSET_CURRENT) < 0) outMode |= FILECHANNELIMPL_DIRECT;
+    INIT_FIELD("out", outStream, outMode);
+    INIT_FIELD("err", outStream, outMode);
 
 #undef INIT_FIELD
 }
@@ -213,7 +218,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.3\n");
 
     // (this was FPrintf(), which lost every 0 and '%')
     FPutC(myStream, value & 0xFF);
-    ShowWritten(myStream);
+    ShowWritten(env, obj, myStream);
 }
 
 /**
@@ -258,7 +263,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.5\n");
     content = (*env)->GetByteArrayElements(env, buffer, NULL);
 
     FWrite(myStream, &content[offset], length, 1);
-    ShowWritten(myStream);
+    ShowWritten(env, obj, myStream);
 
     (*env)->ReleaseByteArrayElements(env, buffer, content, 0);
 }

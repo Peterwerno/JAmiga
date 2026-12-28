@@ -192,7 +192,7 @@ void JAmiga_java_lang_VMObject_wait(JNIEnv *env, struct MethodFrame *frame) {
 //    Printf(">>>>>Leaving wait on %lx process: %lx<<<<<\n", (int)obj, FindTask(NULL));
 
     if(result == LOCK_INTERRUPTED) {
-        if(jamigaStopping) {
+        if(JaEndsHere(env, frame)) {
             // the others must be able to end, too
             while(ObjectOwned(env, (HEAPHANDLE)obj)) ObjectUnlock(env, (HEAPHANDLE)obj);
             JaEndThread(env);

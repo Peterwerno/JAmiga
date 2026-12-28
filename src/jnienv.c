@@ -324,7 +324,7 @@ static const char *const swingNames[] = {
 };
 static const char *const extraNames[] = {
 	"java/awt/print/", "java/beans/", "java/nio/charset/", "java/rmi/", "java/sql/", "java/text/Coll", "java/text/DictionaryC", "java/text/RuleB",
-	"java/util/logging/", "java/util/prefs/", "javax/net/", "javax/print/", "javax/security/cert/", "javax/sound/", "javax/sql/", "javax/xml/", "org/w3c/", "org/xml/",
+	"java/util/logging/", "java/util/prefs/", "javax/naming/", "javax/net/", "javax/print/", "javax/security/cert/", "javax/sound/", "javax/sql/", "javax/xml/", "org/w3c/", "org/xml/",
 	"gnu/java/beans/", "gnu/java/io/ClassLoaderO", "gnu/java/lang/ArrayH", "gnu/java/lang/ClassH",
 	"gnu/java/net/protocol/https/", "gnu/java/nio/charset/", "gnu/java/util/prefs/", "gnu/javax/sound/", "gnu/xml/",
 	"de/jamiga/prefs/", "de/jamiga/sound/", "de/jamiga/ssl/", "de/jamiga/xml/", "de/jamiga/xpath/", "de/jamiga/xslt/", NULL
@@ -645,11 +645,16 @@ jclass J_FindClass(JNIEnv *env, const char *name) {
  * is null); all others are the application's, and getClassLoader() gives
  * the system class loader for them, as programs like BeanShell expect.
  */
+/* classes.zip, swing.zip or extra.zip? */
+static int IsSystemZip(const char *pathEntry) {
+	return strstr(pathEntry, CLASSES_ZIP) || strstr(pathEntry, SWING_ZIP) || IsZip(pathEntry, EXTRA_ZIP);
+}
+
 static void MarkAppClass(JNIEnv *env, jclass cls, const char *pathEntry) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo;
 
-	if(!cls || strstr(pathEntry, CLASSES_ZIP) || strstr(pathEntry, SWING_ZIP) || IsZip(pathEntry, EXTRA_ZIP)) return;
+	if(!cls || IsSystemZip(pathEntry)) return;
 	clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls);
 	if(clInfo) clInfo->status |= CLASS_STATUS_APPCLASS;
 }
@@ -660,7 +665,8 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 	HEAPHANDLE h, hf;
 	char *myPath;
 	unsigned char *buffer;
-	int i, fileSize, fileRead;
+	int i, n, fileSize, fileRead;
+	int first = 0;
 	jclass retVal = NULL;
 
 	// Check first, if class was already loaded (or is being loaded by
@@ -680,8 +686,13 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
         }
 
 
-	// Okay, not loaded yet, so load class
-	for(i=0; i<vmInfo->classPathCount; i++) {
+	// Okay, not loaded yet, so load class. classes.zip has some programs
+	// without a package (HelloWorld): one of the user with the same name goes
+	// first, so a first round leaves out our own zip files.
+	if(!strchr(name, '/')) first = vmInfo->classPathCount;
+	for(n = -first; n<vmInfo->classPathCount; n++) {
+		i = n < 0 ? n + first : n;
+		if(n < 0 && IsSystemZip(vmInfo->classPaths[i])) continue;
 		if(strstr(vmInfo->classPaths[i], ".jar") || strstr(vmInfo->classPaths[i], ".zip")) {
 			// In zipped file (see zipfile.h)
 			if(NotInZip(vmInfo->classPaths[i], name)) continue;
@@ -773,7 +784,7 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 		}
 	}
 
-	if(i == vmInfo->classPathCount) {
+	if(n == vmInfo->classPathCount) {
 		strncpy(missingClass, name, sizeof(missingClass) - 1);
 	}
 	return NULL;

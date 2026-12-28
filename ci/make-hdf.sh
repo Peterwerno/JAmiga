@@ -132,8 +132,8 @@ FindDup -cp $A/finddup.jar FindDupFiles3
 Compare -cp $A/compare.jar CompareFolders3 -b64K
 LIST
   fi
-  # The large ones (ci/big-apps.sh) have a drawer each and run in it, on a
-  # screen with 256 colours; drawer, arguments of java
+  # The large ones (ci/big-apps.sh) have a drawer each and run in it, with
+  # 256 colours or more; drawer, arguments of java
   if [ -d "$APPS/jEdit" ]; then
     mkdir "$D/Apps/Big"
     while read -r name line; do
@@ -194,11 +194,17 @@ SEQ
   iconv -f UTF-8 -t ISO-8859-1 "$D/Programs/Netzwerk" > "$WORK/netz" && mv "$WORK/netz" "$D/Programs/Netzwerk"
   SCRIPTS="$SCRIPTS Programs/Netzwerk"
 fi
-[ ! -f "$ROOT/build/ChipRev" ] || { mkdir -p "$D/C"; cp "$ROOT/build/ChipRev" "$D/C/"; }
+for tool in ChipRev WBMode; do
+  [ ! -f "$ROOT/build/$tool" ] || { mkdir -p "$D/C"; cp "$ROOT/build/$tool" "$D/C/"; }
+done
 cat > "$D/S/Startup-Sequence" <<'SEQ'
 FailAt 30
 If EXISTS SYS:C/ChipRev
   SYS:C/ChipRev
+EndIf
+; With a graphics card a larger Workbench; before anything is printed
+If EXISTS SYS:C/WBMode
+  SYS:C/WBMode 1024 768 24
 EndIf
 Stack 65536
 CD SYS:

@@ -38,6 +38,9 @@ unzip -q -j jedit42install.jar 'installer/jedit-program.tar.bz2' 'installer/jedi
 tar xjf jedit-program.tar.bz2 -C jEdit
 tar xjf jedit-macros.tar.bz2 -C jEdit
 rm -rf jEdit/doc/api jEdit/jedit.cmd jEdit/jars/MacOS.jar
+# (its help window complains when there is no list at all)
+mkdir jEdit/doc/api
+printf '<?xml version="1.0"?>\n<TOC></TOC>\n' > jEdit/doc/api/toc.xml
 
 tar xzf jext-3.1.tar.gz -C Jext
 # (their names have letters outside of ASCII)

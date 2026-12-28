@@ -28,6 +28,8 @@
 
 signed long long JaD2L(double d);
 signed long long JaF2L(float f);
+signed long JaD2I(double d);
+signed long JaF2I(float f);
 double JaL2D(signed long long v);
 double JaDMul(double a, double b);
 float JaFMul(float a, float b);

@@ -444,7 +444,7 @@ void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
         SetSignal(0L, SIGBREAKF_CTRL_E);
         JaCheckExitRequest();   // main: CTRL-C, System.exit() in another thread
         if(thrd) thrd->interrupted = JNI_FALSE;
-        JaEndThread(env);
+        if(JaEndsHere(env, frame)) JaEndThread(env);
         excCl = (*env)->FindClass(env, "java/lang/InterruptedException");
         if(excCl) (*env)->ThrowNew(env, excCl, "sleep interrupted");
     }
