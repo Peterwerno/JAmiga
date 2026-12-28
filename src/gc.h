@@ -124,7 +124,9 @@ HEAPHANDLE NewHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int si
 HEAPHANDLE FastHeapObject(struct JNIInvokeInterface *vm, HEAPHANDLE clazz, int size, int attributes);
 void ReleaseHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address);
 void *FindHeapClass(struct JNIInvokeInterface *vm, char *className, void *loader);
-void RegisterHeapClass(struct JNIInvokeInterface *vm, HEAPHANDLE h);
+void RegisterHeapClass(struct JNIInvokeInterface *vm, HEAPHANDLE h, void *loader);
+int IsClassLoaded(const char *className);
+extern volatile unsigned long osMemRefused;
 struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObject);
 HEAPHANDLE FindFreeHeapBlock(struct JNIInvokeInterface *vm, int size, int attributes);
 void *GetHeapAddress(struct JNIInvokeInterface *vm, HEAPHANDLE address);

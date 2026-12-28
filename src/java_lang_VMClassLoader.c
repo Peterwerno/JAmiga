@@ -32,6 +32,7 @@
 #include "java_lang_VMClassLoader.h"
 #include "natives.h"
 #include "jnienv.h"
+#include "interpreter.h"
 
 /**
  * Defines a new class from a byte array
@@ -51,18 +52,23 @@ void JAmiga_java_lang_VMClassLoader_defineClass(JNIEnv *env, struct MethodFrame 
     jint offset = frame->locals[3];
     jint len = frame->locals[4];
     jbyte *content = (*env)->GetByteArrayElements(env, arr, NULL);
-
-    char *className = (char *)(*env)->GetStringUTFChars(env, name, NULL);
-    int clNameLen = (*env)->GetStringUTFLength(env, name);
+    // (the name may be null; the one in the class file counts)
+    char *className = name ? (char *)(*env)->GetStringUTFChars(env, name, NULL) : NULL;
+    unsigned long refused = osMemRefused;
     int i;
-    jclass retVal;
+    jclass retVal = NULL;
 
     //replace all dots with /es
-    for(i=0; i<clNameLen; i++) if(className[i] == '.') className[i] = '/';
+    for(i=0; className && className[i]; i++) if(className[i] == '.') className[i] = '/';
 
     // define class
-    retVal = loadClass(env, className, loader, &content[offset], len);
+    if(content) retVal = loadClass(env, className ? className : "", loader, &content[offset], len);
     (*env)->ReleaseByteArrayElements(env, arr, content, 0);
+    if(!retVal && !(*env)->ExceptionOccurred(env)) {
+        if(osMemRefused != refused) RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+        else JaRaiseNoClass(env, className ? className : "?", refused);
+    }
+    if(className) (*env)->ReleaseStringUTFChars(env, name, className);
 
     frame->stack[frame->stackPointer++] = (unsigned long)retVal;
 }

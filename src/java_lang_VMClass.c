@@ -30,6 +30,7 @@
 #include "config.h"
 #include "natives.h"
 #include "jnienv.h"
+#include "interpreter.h"
 #include "class.h"
 #include "gc.h"
 
@@ -203,31 +204,13 @@ void JAmiga_java_lang_VMClass_getComponentType(JNIEnv *env, struct MethodFrame *
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
     jclass cls = (jclass)frame->locals[0];
     struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls);
-    char *subtype;
-    int i, len;
     jclass retVal = NULL;
 
     if (clInfo->accessFlags & CLASS_FLAG_ARRAY) {
         switch (clInfo->className[1]) {
             case '[':
-                retVal = (*env)->FindClass(env, &clInfo->className[1]);
-                break;
-
             case 'L':
-                // "[Ljava/lang/Object;" -> "java/lang/Object"
-                subtype = &clInfo->className[2];
-                len = 0;
-                while (*subtype && (*subtype != ';')) {
-                    len++;
-                    subtype++;
-                }
-                subtype = OSAllocMemory(len+2);
-                if(subtype) {
-                    for (i=0; i<len; i++) subtype[i] = clInfo->className[i+2];
-                    subtype[len] = 0;
-                    retVal = (*env)->FindClass(env, subtype);
-                    OSFreeMemory(subtype);
-                }
+                retVal = JaFindType(env, clInfo->loader, &clInfo->className[1]);
                 break;
 
             case 'Z':
@@ -424,70 +407,6 @@ void JAmiga_java_lang_VMClass_getDeclaredMethods(JNIEnv *env, struct MethodFrame
 }
 
 /**
- * I was finally sick of recoding the same crap over and over again
- *
- * @param env (JNIEnv *) the environment
- * @param descriptor (char *)
- * @return a class object representing the descriptor content
- */
-jclass FindClassFromDescriptor(JNIEnv *env, char *descriptor) {
-    int i, len=0;
-    char *copy = NULL;
-    jclass retVal = NULL;
-
-    if (descriptor[0] == '[') {
-        copy = descriptor;
-        while(*copy == '[') {
-            copy++;
-            len++;
-        }
-        if (*copy == 'L') {
-            while(*copy && (*copy != ';')) {
-                len++;
-                copy++;
-            }
-
-        }
-        len++;
-
-        copy = OSAllocMemory(len+1);
-        if(copy) {
-            for(i=0; i<len; i++) {
-                copy[i] = descriptor[i];
-            }
-            copy[len] = 0;
-        }
-    }
-    else if(*descriptor == 'L') {
-        copy = descriptor;
-        copy++;
-        while(*copy && (*copy != ';')) {
-            copy++;
-            len++;
-        }
-
-        copy = OSAllocMemory(len+1);
-        if(copy) {
-            for(i=0; i<len; i++) copy[i] = descriptor[i+1];
-            copy[len] = 0;
-        }
-    }
-
-    if(copy) {
-        retVal = (*env)->FindClass(env, copy);
-        if(!retVal && (*copy == '[')) {
-            retVal = (*env)->FindClass(env, copy);
-        }
-        else {
-            OSFreeMemory(copy);
-            // Attention, this is a MEMORY LEAK !!!!! COME BACK !!!!
-        }
-    }
-
-    return retVal;
-}
-
-/**
  * Returns a list containing all constructors that are declared by this
  * class
  *
@@ -593,7 +512,8 @@ struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)c
                         break;
                     case 'L':
                     case '[':
-                        paramObj = FindClassFromDescriptor(env, param);
+                        paramObj = JaRequireType(env, clInfo->loader, param);
+                        if(!paramObj) return;
                         while(*param == '[') param++;
                         if(*param == 'L') {
                             while(*param && (*param != ';')) param++;
@@ -751,10 +671,8 @@ void JAmiga_java_lang_VMClass_initialize(JNIEnv *env, struct MethodFrame *frame)
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMClass_loadArrayClass(JNIEnv *env, struct MethodFrame *frame) {
-    JavaVM *vm = (JavaVM *)(*env)->reserved0;
     jstring name = (jstring)frame->locals[0];
     jobject loader = (jobject)frame->locals[1];
-    struct ClassInfo *clInfo;
     jclass retVal;
 
     char *className = (char *)((*env)->GetStringUTFChars(env, name, NULL));
@@ -765,14 +683,11 @@ void JAmiga_java_lang_VMClass_loadArrayClass(JNIEnv *env, struct MethodFrame *fr
         help++;
     }
 
-    retVal = (*env)->FindClass(env, className);
+    // (an array of classes that this loader finds; the VM knows its elements' loader)
+    retVal = JaFindClass(env, (HEAPHANDLE)loader, className);
+    if(!retVal && !(*env)->ExceptionOccurred(env)) RaiseException(env, "java/lang/ClassNotFoundException", className);
 
     (*env)->ReleaseStringUTFChars(env, name, className);
-
-    if(loader) {
-        clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)retVal);
-        if(!clInfo->loader) clInfo->loader = loader;
-    }
 
     frame->stack[frame->stackPointer++] = (unsigned long)retVal;
 }

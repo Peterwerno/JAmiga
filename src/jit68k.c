@@ -1218,6 +1218,11 @@ static void *JitConstPool(void *ctx, int cpIndex, int type) {
 	return clInfo->constPool[cpIndex].content;
 }
 
+/* The class loader of the class whose code is translated */
+static void *JitLoader(void *ctx) {
+	return ((struct ClassInfo *)GetHeapAddress(NULL, ((struct MethodInfo *)ctx)->clazz))->loader;
+}
+
 /* Finds a field of a class that is already loaded (and initialized) */
 static struct FieldInfo *JitFindField(void *ctx, struct ConstPoolRefContent *ref, int isStatic) {
 	struct ConstPoolClassContent *classCP = JitConstPool(ctx, ref->classIndex, CONSTPOOL_TYPE_CLASS);
@@ -1233,7 +1238,7 @@ static struct FieldInfo *JitFindField(void *ctx, struct ConstPoolRefContent *ref
 	else {
 		className = JitConstPool(ctx, classCP->nameIndex, CONSTPOOL_TYPE_UTF8);
 		if(!className) return NULL;
-		cl = (struct ClassInfo *)GetHeapAddress(NULL, FindHeapClass(*vm, className, NULL));
+		cl = (struct ClassInfo *)GetHeapAddress(NULL, FindHeapClass(*vm, className, JitLoader(ctx)));
 	}
 	if(!cl) return NULL;
 	if(nt->entityID < 0) {
@@ -1334,7 +1339,7 @@ static int JitOnlyMethod(void *ctx, struct ConstPoolRefContent *ref, struct Meth
 	if(!classCP) return 0;
 	if(!h) {
 		name = JitConstPool(ctx, classCP->nameIndex, CONSTPOOL_TYPE_UTF8);
-		if(name) h = FindHeapClass(*(JavaVM *)(*jitEnv)->reserved0, name, NULL);
+		if(name) h = FindHeapClass(*(JavaVM *)(*jitEnv)->reserved0, name, JitLoader(ctx));
 	}
 	if(!h) return 0;
 	cl = (struct ClassInfo *)GetHeapAddress(NULL, h);

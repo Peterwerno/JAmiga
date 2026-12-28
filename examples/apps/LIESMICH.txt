@@ -25,6 +25,20 @@ Mit Fenster (Swing braucht etwa 6 MB freien Speicher und etwas Geduld):
                 dann Execute, z.B.  create table t (n int, s varchar)
                 insert into t values (1, 'Hallo')  und  select * from t
 
+Große Programme (Swing). Sie brauchen viel Speicher und beim Start viel
+Geduld; mit einem A1200 ohne Turbokarte dauert er zehn Minuten:
+  ImageJ        Bildbearbeitung und Messen in Bildern, etwa 3 MB; das
+                einzige ohne Swing und viel schneller da. Die Menüs liegen
+                oben auf dem Bildschirm (rechte Maustaste)
+  GanttProject  Projektplanung mit Balkenplan, etwa 10 MB
+  FreeMind      Gedankenkarten, etwa 11 MB. Text tippen ändert den gewählten
+                Knoten, Return schließt ihn ab; neue Knoten im Menü Edit
+  Jext          Texteditor für Programmierer, etwa 12 MB
+  jEdit         der größte Texteditor, etwa 16 MB
+  Sie öffnen einen eigenen Bildschirm mit 256 Farben. vAmiga hat höchstens
+  8 MB Fast-RAM: dort läuft nur ImageJ. In FS-UAE hilft ein A4000 mit
+  Zorro-III-Speicher (zorro_iii_memory = 65536).
+
 Spiele:
   Zork1 Zork2 Zork3   die drei Textabenteuer von Infocom (englisch).
                 Der Mauszeiger muss beim Tippen im Fenster stehen.
@@ -60,6 +74,12 @@ Woher sie kommen (die Quelltexte gibt es dort auch):
   Zork I bis III  github.com/historicalsource        MIT (Microsoft, 2025)
   HexEdit, FindDup, Checksum, Compare
                 github.com/kwfenske                  Apache 2.0 oder GPL
+  jEdit 4.2     sourceforge.net/projects/jedit       GPL 2
+  Jext 3.1      sourceforge.net/projects/jext        GPL 2, Jython-Lizenz
+  FreeMind 0.7.1  sourceforge.net/projects/freemind  GPL 2
+  GanttProject 1.10.3  sourceforge.net/projects/ganttproject  GPL 2
+  ImageJ 1.24   sourceforge.net/projects/imagej      gemeinfrei
+                (aus dem Quelltext übersetzt, ohne QuickTime und TWAIN)
   Reversi       github.com/kwfenske                  GPL
                 (für JAmiga geändert: Farben und Breite; der Quelltext
                 liegt in reversi.jar)

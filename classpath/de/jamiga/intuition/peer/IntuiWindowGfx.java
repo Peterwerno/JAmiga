@@ -1492,7 +1492,8 @@ public class IntuiWindowGfx extends Graphics2D {
     }
 
     public void drawGlyphVector(java.awt.font.GlyphVector v, float x, float y) {
-        throw new UnsupportedOperationException();
+        if(v instanceof IntuiGlyphVector) ((IntuiGlyphVector)v).draw(this, x, y);
+        else fill(v.getOutline(x, y));
     }
 
     public java.awt.font.FontRenderContext getFontRenderContext() {

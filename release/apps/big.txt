@@ -1,0 +1,5 @@
+jEdit -cp jedit.jar org.gjt.sp.jedit.jEdit -noserver
+Jext -cp lib/jext.jar,lib/dawn.jar,lib/jython.jar org.jext.Jext
+FreeMind -cp lib/freemind.jar freemind.main.FreeMind doc/freemind.mm
+GanttProject -cp ganttproject.jar net.sourceforge.ganttproject.GanttProject
+ImageJ -cp ij.jar ij.ImageJ

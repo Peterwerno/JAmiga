@@ -512,6 +512,7 @@ void ReleaseHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
 struct ClassRegEntry {
 	struct ClassRegEntry *next;
 	struct JavaHeapEntry *entry;
+	void *loader;	/* that has defined the class, or got it from another one */
 };
 
 static struct ClassRegEntry *classRegistry[CLASS_CACHE_SIZE];
@@ -530,8 +531,11 @@ static unsigned int classNameHash(const char *name) {
  *
  * @param vm (struct JNIInvokeInterface *)
  * @param h (HEAPHANDLE) the class
+ * @param loader (void *) the class loader that finds this class under its
+ *               name. A class can be registered for several: once for the one
+ *               that defined it, and for those that ask that one.
  */
-void RegisterHeapClass(struct JNIInvokeInterface *vm, HEAPHANDLE h) {
+void RegisterHeapClass(struct JNIInvokeInterface *vm, HEAPHANDLE h, void *loader) {
 	struct JavaHeapEntry *e = (struct JavaHeapEntry *)h;
 	struct ClassInfo *cls;
 	struct ClassRegEntry *r;
@@ -544,6 +548,7 @@ void RegisterHeapClass(struct JNIInvokeInterface *vm, HEAPHANDLE h) {
 	if(!r) return;
 	hash = classNameHash(cls->className);
 	r->entry = e;
+	r->loader = loader;
 	FastForbid();
 	r->next = classRegistry[hash];
 	classRegistry[hash] = r;
@@ -561,14 +566,26 @@ void *FindHeapClass(struct JNIInvokeInterface *vm, char *className, void *loader
 	struct ClassInfo *cls;
 
 	for(; r; r = r->next) {
+		if(r->loader != loader) continue;
 		e = r->entry;
 		if((e->status & MEM_STATUS_CLASS) && e->address) {
 			cls = (struct ClassInfo *)e->address;
-			if((cls->loader == loader) && cls->className && !strcmp((char *)cls->className, className)) return e;
+			if(cls->className && !strcmp((char *)cls->className, className)) return e;
 		}
 	}
 
 	return NULL;
+}
+
+/* Is there a class of this name, from any class loader? */
+int IsClassLoaded(const char *className) {
+	struct ClassRegEntry *r = classRegistry[classNameHash(className)];
+
+	for(; r; r = r->next) {
+		if((r->entry->status & MEM_STATUS_CLASS) && r->entry->address &&
+		   !strcmp((char *)((struct ClassInfo *)r->entry->address)->className, className)) return 1;
+	}
+	return 0;
 }
 
 /**
@@ -800,6 +817,7 @@ static long chunkBytes = 0;
 static long keepLimit = KEEP_BYTES;
 
 int osMemEmergency = 0;
+volatile unsigned long osMemRefused = 0;	/* how often there was not enough memory */
 static long osLargeUse = 0;		/* bytes of blocks above BLOCK_MAX, for JAMIGAPROF */
 static long osUnchecked = 0;		/* taken from the pool since the last look */
 
@@ -816,6 +834,7 @@ static int OSRoomFor(struct PoolUse *use, long full) {
 	if(osUnchecked < OS_CHECK_BYTES) return 1;
 	if((long)AvailMem(MEMF_ANY) - full < (osMemEmergency ? OS_RESERVE_EMERGENCY : OS_RESERVE)) {
 		osUnchecked = OS_CHECK_BYTES;	// look again next time
+		osMemRefused++;
 		return 0;
 	}
 	osUnchecked = 0;
@@ -1128,6 +1147,7 @@ static void PoolFreeLocked(void *mem) {
 }
 
 int osMemEmergency = 0;
+volatile unsigned long osMemRefused = 0;
 
 static long OSMemoryInUse(void) {
 	return 0;
@@ -1677,6 +1697,8 @@ static void RunGCInner(JNIEnv *env) {
         if(status & MEM_STATUS_CLASS) {
             clInfo = (struct ClassInfo *)e->address;
             TagAsReached(heap, e);
+            // Classes stay for good, and so does what loads more for them
+            if(clInfo->loader) TagAsReached(heap, (struct JavaHeapEntry *)clInfo->loader);
 
             // Static variables for this class
             for(j=0; j<clInfo->classVarCount; j++) {
