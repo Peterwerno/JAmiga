@@ -892,9 +892,10 @@ double Jop_Drem(JNIEnv *env, double value1, double value2) {
 }
 
 /* The methods found last by LookupVirtualMethod(). An entry is written under
-   Forbid(), so a reader only has to check that it did not change meanwhile. */
+   Forbid(), so a reader only has to check that it did not change meanwhile:
+   volatile, or the compiler reads the method only once, after the class. */
 #define METHOD_CACHE_SLOTS 512
-static struct {
+static volatile struct {
     struct ClassInfo *clazz;
     int entityID;
     struct MethodInfo *method;

@@ -1443,10 +1443,14 @@ void JitInit(void) {
 		}
 	}
 	if(jitCacheMax <= 0) {
-		// 1/16 of the free memory, 96 to 512 KB; only used as needed
-		jitCacheMax = AvailMem(MEMF_ANY) / 8;
+		// 1/8 of the free memory, 96 KB to 1 MB; with much memory 1/16 of it,
+		// at most 8 MB (NetBeans needs more than 1 MB). Only used as needed
+		long available = AvailMem(MEMF_ANY);
+		jitCacheMax = available / 8;
 		if(jitCacheMax < 96 * 1024) jitCacheMax = 96 * 1024;
 		if(jitCacheMax > 1024 * 1024) jitCacheMax = 1024 * 1024;
+		if(available / 16 > jitCacheMax) jitCacheMax = available / 16;
+		if(jitCacheMax > 8 * 1024 * 1024) jitCacheMax = 8 * 1024 * 1024;
 	}
 	jitEnabled = 1;
 }
