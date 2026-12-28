@@ -251,6 +251,13 @@ public class KeyTest {
         check("scrollPathToVisible() opens the path: " + tree.getRowCount(), tree.getRowCount() == 2);
         Rectangle r = tree.getPathBounds(new javax.swing.tree.TreePath(b.getPath()));
         check("setRowHeight(): " + r, r != null && r.height == 20 && r.y == 20);
+        // The height of the rows is found out while the size is added up
+        for(int i = 0; i < 20; i++) model.insertNodeInto(new javax.swing.tree.DefaultMutableTreeNode("n" + i), root, i);
+        tree.setRowHeight(0);
+        SwingUtilities.updateComponentTreeUI(tree);
+        tree.setModel(new javax.swing.tree.DefaultTreeModel(root));
+        Dimension d = tree.getPreferredSize();
+        check("size of a tree: " + d, d.width > 0 && d.height > 0 && d.equals(tree.getPreferredSize()));
         tree.setSelectionRow(1);
         tree.clearSelection();
         check("clearSelection()", tree.getSelectionCount() == 0);

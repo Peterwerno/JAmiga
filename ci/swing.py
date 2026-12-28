@@ -3210,6 +3210,12 @@ patch('javax/swing/plaf/basic/BasicTreeUI.java', [
     ('      else if (property.equals(JTree.TREE_MODEL_PROPERTY))\n', '      else if (property.equals(JTree.ROW_HEIGHT_PROPERTY))\n        {\n          setRowHeight(tree.getRowHeight());\n          updateSize();\n        }\n      else if (property.equals(JTree.TREE_MODEL_PROPERTY))\n'),
 ])
 
+# The first row that is measured can find out the height of all rows. Then
+# the table of the rows is made again, while it is being read here.
+patch('javax/swing/tree/VariableHeightLayoutCache.java', [
+    ('    Enumeration en = nodes.elements();\n', '    Enumeration en = new Vector(nodes.values()).elements();\n', 3),
+])
+
 # clearSelection() ended with a NullPointerException, and so did each change
 # if the node was not visible
 patch('javax/swing/JTree.java', [
