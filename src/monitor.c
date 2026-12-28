@@ -164,9 +164,16 @@ int ObjectWait(JNIEnv *env, HEAPHANDLE obj, int milliseconds, int nanosecs) {
 }
 
 int ObjectNotify(JNIEnv *env, HEAPHANDLE obj, int all) {
+	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
 	unsigned long word;
 
 	if(!ObjectOwned(env, obj)) return LOCK_NOLOCKERROR;
+	// This thread itself is about to wait for the object, see
+	// JAmiga_java_lang_VMObject_wait()
+	if(thrd && thrd->currentLock == obj) {
+		thrd->currentLock = NULL;
+		if(!all) return LOCK_OK;
+	}
 	word = ((struct JavaHeapEntry *)obj)->lockWord;
 	// Without a semaphore nobody waits. (One that another thread makes just
 	// now is only for the lock: wait() needs that first.)

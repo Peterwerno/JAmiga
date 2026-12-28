@@ -145,6 +145,16 @@ static int markSize = 0, markTop = 0;
 static struct JavaHeapEntry *threadEntries[MAX_THREAD_ENTRIES];
 static int threadEntryCount = 0, threadsLost = 0;
 
+/* Changes the status of an entry in one instruction (gcc may take several,
+   and a GC of another thread between them would be undone) */
+#if (JA_TARGETOS == JA_CLASSIC)
+#define StatusOn(e, bits) __asm__ __volatile__("or.l %1,%0" : "+m" ((e)->status) : "d" (bits) : "cc")
+#define StatusOff(e, bits) __asm__ __volatile__("and.l %1,%0" : "+m" ((e)->status) : "d" (~(bits)) : "cc")
+#else
+#define StatusOn(e, bits) ((e)->status |= (bits))
+#define StatusOff(e, bits) ((e)->status &= ~(bits))
+#endif
+
 /* All entries e that have been in use, segment by segment (no break inside) */
 #define FOR_ALL_ENTRIES(heap, seg, e, end) \
     for(seg = 0; (seg << HEAP_SEG_SHIFT) < (heap)->entryCount; seg++) \
@@ -311,6 +321,7 @@ void DestructHeap(struct JNIInvokeInterface *vm) {
 #define GC_HANDLES_MIN	2048	/* new handles between two rounds */
 
 static int inGC = 0;
+static int softClear = 0;	/* out of memory: SoftReferences keep nothing */
 static long gcBytes = 0;			/* requested since the last GC */
 static long gcHandles = 0;
 static long gcLimit = GC_BYTES_MAX;
@@ -450,7 +461,9 @@ retry:
     // Out of memory or handles: an object is freed in the second round that
     // does not reach it, one with a finalizer in the third
     if(!retVal && !gcDone && heap->env && !inGC) {
+        softClear = 1;
         for(i=0; i<3; i++) RunVMGC(&vm);
+        softClear = 0;
         JAmigaLock(&(heap->lock));
         FreeDead(&vm, heap, JAMIGA_HEAP_ENTRIES);
         JAmigaUnlock(&(heap->lock));
@@ -1569,6 +1582,57 @@ static void MarkChild(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *chi
     markStack[markTop++] = child;
 }
 
+/*
+ * java.lang.ref: the GC does not follow the field "referent" of a Reference
+ * (see ScanEntry), but puts each one that it reaches onto a list. What only
+ * a Reference has is found from there:
+ *
+ * An object may be gone for the program only when two rounds have missed it,
+ * see RunGCInner(). Until then get() can still give it to the program, so all
+ * it refers to has to stay (MEM_STATUS_WEAKLY); this is what makes it
+ * different from other missed objects. In the second round the References
+ * lose it (ReferentGone), in one go with the decision that it is garbage: no
+ * other Java thread runs between the two.
+ */
+static int refReferent = 0, refAge, refNext, refQueue;	/* longs from the start of a Reference */
+static struct JavaHeapEntry *foundRefs = NULL;		/* through their field gcNext */
+static int softLimit = 0;	/* rounds without a get() that a SoftReference keeps its object */
+static int waiting = 0;		/* there are objects for RunFinalizers() */
+static int cleared = 0;		/* for JAMIGAPROF */
+
+#define REF_PHANTOM		-2	/* as in Reference.java */
+/* With this much free memory SoftReferences keep everything. With less, it
+   is one round of the GC for every 64 KB */
+#define SOFT_ALL_FREE		(2048L * 1024L)
+#define SOFT_ROUND_SHIFT	16
+
+#define REF_FIELD(e, field) (((unsigned long *)(e)->address)[field])
+
+/**
+ * The GC knows this Reference from now on
+ *
+ * Class:   java.lang.ref.Reference
+ * Method:  watch
+ * Type:    (Ljava/lang/ref/Reference;)V
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_ref_Reference_watch(JNIEnv *env, struct MethodFrame *frame) {
+    struct JavaHeapEntry *e = (struct JavaHeapEntry *)frame->locals[0];
+
+    if(!refReferent) {
+        jclass clazz = (*env)->FindClass(env, "java/lang/ref/Reference");
+
+        refAge = (int)(*env)->GetFieldID(env, clazz, "age", "I") / 4;
+        refNext = (int)(*env)->GetFieldID(env, clazz, "gcNext", "I") / 4;
+        refQueue = (int)(*env)->GetFieldID(env, clazz, "queue", "Ljava/lang/ref/ReferenceQueue;") / 4;
+        refReferent = (int)(*env)->GetFieldID(env, clazz, "referent", "Ljava/lang/Object;") / 4;
+    }
+    StatusOn(e, MEM_STATUS_REFERENCE);
+}
+
 /* Marks the references of an entry that is already marked */
 static void ScanEntry(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *entry) {
     int i, n;
@@ -1580,6 +1644,17 @@ static void ScanEntry(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *ent
         if(entry->status & MEM_STATUS_CLASS) n = CLASS_JAVA_FIELDS;
         else if(entry->status & MEM_STATUS_ARRAY) n = 0;
         else n = (entry->size - sizeof(struct ObjectInfo)) / 4;
+        if((entry->status & MEM_STATUS_REFERENCE) && !(entry->status & MEM_STATUS_CLASS)) {
+            // The first fields are those of Reference: only the queue and
+            // the next one there are followed
+            REF_FIELD(entry, refNext) = (unsigned long)foundRefs;
+            foundRefs = entry;
+            for(i=0; i<n; i++) {
+                if(i + 1 != refReferent && i + 1 != refNext && IsEntry(heap, instanceVars[i]))
+                    MarkChild(heap, (struct JavaHeapEntry *)instanceVars[i]);
+            }
+            n = 0;
+        }
         for(i=0; i<n; i++) {
             if(IsEntry(heap, instanceVars[i]))
                 MarkChild(heap, (struct JavaHeapEntry *)instanceVars[i]);
@@ -1623,6 +1698,64 @@ static int HasFinalizer(JNIEnv *env, jclass clazz) {
     }
     clInfo->finalizerState = found ? 2 : 1;
     return found;
+}
+
+/* Has this object been missed for the second time? */
+#define GC_IS_DEAD(status) (((status) & (MEM_STATUS_OBJECT | MEM_STATUS_REACHED | MEM_STATUS_UNREACHED | \
+                        MEM_STATUS_ALWAYSREACHED | MEM_STATUS_CLASS)) == (MEM_STATUS_OBJECT | MEM_STATUS_UNREACHED))
+
+/* A Reference loses its object, and goes to its queue if it has one */
+static void ReferentGone(struct JavaHeapEntry *ref) {
+    REF_FIELD(ref, refReferent) = 0;
+    cleared++;
+    if(REF_FIELD(ref, refQueue)) {
+        ref->status |= MEM_STATUS_ENQUEUE;
+        waiting = 1;
+    }
+}
+
+/*
+ * Goes through the References that have been reached since the last call.
+ * Soft and weak ones whose object is garbage go onto the list *gone, phantom
+ * ones whose object has not been reached onto *phantoms.
+ */
+static void LookAtReferences(struct JavaHeapDescriptor *heap, struct JavaHeapEntry **gone, struct JavaHeapEntry **phantoms) {
+    struct JavaHeapEntry *ref, *obj;
+    int age;
+
+    // (marking adds more)
+    while((ref = foundRefs) != NULL) {
+        foundRefs = (struct JavaHeapEntry *)REF_FIELD(ref, refNext);
+        REF_FIELD(ref, refNext) = 0;
+        obj = (struct JavaHeapEntry *)REF_FIELD(ref, refReferent);
+        age = (int)REF_FIELD(ref, refAge);
+        if(age >= 0 && age < 0x7fffffff) REF_FIELD(ref, refAge) = age + 1;
+        if(!obj || (obj->status & (MEM_STATUS_REACHED | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_CLASS))) continue;
+        if(age == REF_PHANTOM) {
+            REF_FIELD(ref, refNext) = (unsigned long)*phantoms;
+            *phantoms = ref;
+        }
+        else if(age >= 0 && age <= softLimit) TagAsReached(heap, obj);
+        else if(obj->status & MEM_STATUS_UNREACHED) {
+            REF_FIELD(ref, refNext) = (unsigned long)*gone;
+            *gone = ref;
+        }
+        else {
+            obj->status |= MEM_STATUS_WEAKLY;
+            TagAsReached(heap, obj);
+        }
+    }
+}
+
+/* Takes the objects that are still garbage away from the References of a list */
+static void ClearReferences(struct JavaHeapEntry *list) {
+    struct JavaHeapEntry *ref;
+
+    while((ref = list) != NULL) {
+        list = (struct JavaHeapEntry *)REF_FIELD(ref, refNext);
+        REF_FIELD(ref, refNext) = 0;
+        if(GC_IS_DEAD(((struct JavaHeapEntry *)REF_FIELD(ref, refReferent))->status)) ReferentGone(ref);
+    }
 }
 
 static int missed = 0;		/* objects a GC did not reach for the first time */
@@ -1717,6 +1850,8 @@ static void RunGCInner(JNIEnv *env) {
     struct ObjectInfo *objInf;
     struct ClassInfo *clInfo;
     struct VMThread *thrd;
+    struct JavaHeapEntry *gone = NULL, *phantoms = NULL, *missedRefs = NULL;
+    long available;
 
     JAmigaLock(&(heap->lock));
     if(inGC) {
@@ -1731,8 +1866,17 @@ static void RunGCInner(JNIEnv *env) {
     // Intuition have higher priorities and go on.
     pri = SetTaskPri(FindTask(NULL), FindTask(NULL)->tc_Node.ln_Pri + 2);
 #endif
+    // Held until the end of the round: if the GC had to wait for it in the
+    // middle (for a larger mark stack), other Java threads would run
+    SemObtain(&memPoolSem);
     FreeDead(vm, heap, JAMIGA_HEAP_ENTRIES);
     deadBytes = 0;
+
+    // How long SoftReferences keep an object that nobody asks for
+    available = OSFreeEstimate();
+    if(softClear) softLimit = -1;
+    else if(available >= SOFT_ALL_FREE) softLimit = 0x7fffffff;
+    else softLimit = available > 0 ? available >> SOFT_ROUND_SHIFT : 0;
 
     // Remove all "REACHED" tags (classes too: otherwise the fields of a
     // Class object were only followed in the first GC)
@@ -1741,7 +1885,7 @@ static void RunGCInner(JNIEnv *env) {
     // Search through all frames
     FOR_ALL_ENTRIES(heap, seg, e, end) {
         status = e->status;
-        if(!(status & (MEM_STATUS_FRAME | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_FINALIZE | MEM_STATUS_THREAD | MEM_STATUS_CLASS))) continue;
+        if(!(status & (MEM_STATUS_FRAME | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_FINALIZE | MEM_STATUS_ENQUEUE | MEM_STATUS_THREAD | MEM_STATUS_CLASS))) continue;
         if(status & MEM_STATUS_FRAME) {
             frame = (struct MethodFrame *)e->address;
 
@@ -1758,7 +1902,7 @@ static void RunGCInner(JNIEnv *env) {
         // Objects that always stay (interned strings) keep what they refer to
         // and so do those that wait for their finalizer
         if((status & (MEM_STATUS_ALWAYSREACHED | MEM_STATUS_OBJECT)) == (MEM_STATUS_ALWAYSREACHED | MEM_STATUS_OBJECT) ||
-           (status & MEM_STATUS_FINALIZE))
+           (status & (MEM_STATUS_FINALIZE | MEM_STATUS_ENQUEUE)))
             TagAsReached(heap, e);
         if(status & MEM_STATUS_THREAD) {
             thrd = (struct VMThread *)e->address;
@@ -1797,11 +1941,15 @@ static void RunGCInner(JNIEnv *env) {
         }
     }
 
+    LookAtReferences(heap, &gone, &phantoms);
+
     if(vmProfOn) VmProfSwitch(PROF_GCSWEEP);
+    // Before finalize(), as Java wants
+    ClearReferences(gone);
+    gone = NULL;
+
     // Objects missed for the second time that have a finalizer: they and all
     // they refer to stay until it has run
-#define GC_IS_DEAD(status) (((status) & (MEM_STATUS_OBJECT | MEM_STATUS_REACHED | MEM_STATUS_UNREACHED | \
-                        MEM_STATUS_ALWAYSREACHED | MEM_STATUS_CLASS)) == (MEM_STATUS_OBJECT | MEM_STATUS_UNREACHED))
     FOR_ALL_ENTRIES(heap, seg, e, end) {
         if(!GC_IS_DEAD(e->status)) continue;
         objInf = (struct ObjectInfo *)e->address;
@@ -1814,6 +1962,13 @@ static void RunGCInner(JNIEnv *env) {
         if((e->status & (MEM_STATUS_FINALIZE | MEM_STATUS_REACHED)) == MEM_STATUS_FINALIZE)
             TagAsReached(heap, e);
     }
+    if(finalizers) {
+        waiting = 1;
+        // References that only objects with a finalizer have
+        LookAtReferences(heap, &gone, &phantoms);
+        ClearReferences(gone);
+    }
+    ClearReferences(phantoms);
 
     // Now all objects that aren't reached go onto the list of dead ones:
     FOR_ALL_ENTRIES(heap, seg, e, end) {
@@ -1822,7 +1977,11 @@ static void RunGCInner(JNIEnv *env) {
         // (keeps UNREACHED: freed in the next round unless in use again)
         if(status & MEM_STATUS_FINALIZE) continue;
         if(status & MEM_STATUS_REACHED) {
-            e->status = status & ~MEM_STATUS_UNREACHED;
+            if(status & MEM_STATUS_WEAKLY) {
+                e->status = (status & ~MEM_STATUS_WEAKLY) | MEM_STATUS_UNREACHED;
+                missed++;
+            }
+            else e->status = status & ~MEM_STATUS_UNREACHED;
             continue;
         }
         objInf = (struct ObjectInfo *)e->address;
@@ -1831,6 +1990,10 @@ static void RunGCInner(JNIEnv *env) {
         if(!(status & MEM_STATUS_UNREACHED)) {
             e->status = status | MEM_STATUS_UNREACHED;
             missed++;
+            if((status & MEM_STATUS_REFERENCE) && REF_FIELD(e, refReferent)) {
+                REF_FIELD(e, refNext) = (unsigned long)missedRefs;
+                missedRefs = e;
+            }
             continue;
         }
         e->status = MEM_STATUS_DEAD;
@@ -1839,6 +2002,15 @@ static void RunGCInner(JNIEnv *env) {
         deadHead = e;
         removed++;
     }
+
+    // A Reference that was missed for the first time stays, but its object
+    // may be gone
+    while((e = missedRefs) != NULL) {
+        missedRefs = (struct JavaHeapEntry *)REF_FIELD(e, refNext);
+        REF_FIELD(e, refNext) = 0;
+        if(((struct JavaHeapEntry *)REF_FIELD(e, refReferent))->status & MEM_STATUS_DEAD) REF_FIELD(e, refReferent) = 0;
+    }
+    SemRelease(&memPoolSem);
 
     if(vmProfObjects) ProfObjects(heap);
 
@@ -1861,7 +2033,7 @@ static void RunGCInner(JNIEnv *env) {
     SetTaskPri(FindTask(NULL), pri);
 #endif
     JAmigaUnlock(&(heap->lock));
-    if(vmProfOn && profOut) FPrintf(profOut, "GC: %ld entries, %ld used, %ld missed (%ld by finalize()), %ld garbage so far, %ld KB garbage, %ld KB in use, %ld KB classes, %ld KB JIT, free: %ld chip %ld fast\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)missed, (LONG)javaFinalized, (LONG)removed, (LONG)(deadBytes / 1024), (LONG)(OSMemoryInUse() / 1024), (LONG)(classMemUsed / 1024), (LONG)(jitCacheUsed / 1024), (LONG)(AvailMem(MEMF_CHIP) / 1024), (LONG)(AvailMem(MEMF_FAST) / 1024));
+    if(vmProfOn && profOut) FPrintf(profOut, "GC: %ld entries, %ld used, %ld missed (%ld by finalize()), %ld references cleared, %ld garbage so far, %ld KB garbage, %ld KB in use, %ld KB classes, %ld KB JIT, free: %ld chip %ld fast\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)missed, (LONG)javaFinalized, (LONG)cleared, (LONG)removed, (LONG)(deadBytes / 1024), (LONG)(OSMemoryInUse() / 1024), (LONG)(classMemUsed / 1024), (LONG)(jitCacheUsed / 1024), (LONG)(AvailMem(MEMF_CHIP) / 1024), (LONG)(AvailMem(MEMF_FAST) / 1024));
 }
 
 /**
@@ -2192,31 +2364,39 @@ void ClassMemFreeAll(void) {
  * thread does this at a time; MEM_STATUS_FINALIZE protects an object until
  * its method has returned.
  */
-static int inFinalizers = 0;
+static int inFinalizers = 0;	/* (also puts References into their queues) */
 
 static void RunFinalizers(JNIEnv *env) {
     JavaVM *vm = (JavaVM *)((*env)->reserved0);
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)((*vm)->reserved0);
-    jmethodID method = 0;
+    jmethodID method = 0, toQueue = 0;
     int i;
 
+    if(!waiting) return;
     Forbid();
     if(inFinalizers) {
         Permit();
         return;
     }
     inFinalizers = 1;
+    waiting = 0;
     Permit();
 
     for(i=0; i<heap->entryCount; i++) {
         struct JavaHeapEntry *e = HeapEntryAt(heap, i);
+        if(e->status & MEM_STATUS_ENQUEUE) {
+            if(!toQueue) toQueue = (*env)->GetMethodID(env, (*env)->FindClass(env, "java/lang/ref/Reference"), "toQueue", "()Z");
+            if(toQueue) (*env)->CallBooleanMethod(env, (jobject)e, toQueue);
+            (*env)->ExceptionClear(env);
+            StatusOff(e, MEM_STATUS_ENQUEUE);
+        }
         if(!(e->status & MEM_STATUS_FINALIZE)) continue;
         if(!method) method = (*env)->GetMethodID(env, (*env)->FindClass(env, "java/lang/Object"), "finalize", "()V");
-        e->status |= MEM_STATUS_FINALIZED;
+        StatusOn(e, MEM_STATUS_FINALIZED);
         if(method) (*env)->CallVoidMethod(env, (jobject)e, method);
         (*env)->ExceptionClear(env);
         javaFinalized++;
-        e->status &= ~MEM_STATUS_FINALIZE;
+        StatusOff(e, MEM_STATUS_FINALIZE);
     }
     inFinalizers = 0;
 }

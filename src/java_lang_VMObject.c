@@ -177,18 +177,27 @@ void JAmiga_java_lang_VMObject_wait(JNIEnv *env, struct MethodFrame *frame) {
     jobject obj = (jobject)frame->locals[0];
     signed int ms = frame->locals[2];
     signed int ns = frame->locals[3];
+    HEAPHANDLE outerLock;
     int result = LOCK_MEMERROR;
     jclass excCl;
     jmethodID methodID;
 
-    IdleGC(env);
-    thrd->currentLock = obj;
+    // A finalizer or a ReferenceQueue may notify this object in here, before
+    // the thread is on the list of the waiting ones: ObjectNotify() takes
+    // currentLock away then, and the wait is over
+    outerLock = thrd->currentLock;
+    thrd->currentLock = (HEAPHANDLE)obj;
+    if(obj && ObjectOwned(env, (HEAPHANDLE)obj)) IdleGC(env);
+    if(obj && !thrd->currentLock) {
+        thrd->currentLock = outerLock;
+        return;
+    }
 //    Printf(">>>>>>Now entering WAIT on %lx process: %lx<<<<<\n", (int)obj, (int)FindTask(NULL));
     if(obj) {
         if((ms <= 0) && (ns <= 0)) result = ObjectWait(env, (HEAPHANDLE)obj, -1, 0);
         else result = ObjectWait(env, (HEAPHANDLE)obj, ms, ns);
     }
-    thrd->currentLock = NULL;
+    thrd->currentLock = outerLock;
 //    Printf(">>>>>Leaving wait on %lx process: %lx<<<<<\n", (int)obj, FindTask(NULL));
 
     if(result == LOCK_INTERRUPTED) {

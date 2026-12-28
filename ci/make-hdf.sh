@@ -80,6 +80,7 @@ ObjectTest -cp $P/examples.jar ObjectTest
 NativeTest -cp $P/examples.jar NativeTest
 InlineTest -cp $P/examples.jar InlineTest
 InitTest -cp $P/examples.jar InitTest
+RefTest -cp $P/examples.jar RefTest|threads large
 FieldTest -cp $P/examples.jar FieldTest
 PathTest -cp $P/examples.jar PathTest
 NetTest -cp $P/examples.jar NetTest

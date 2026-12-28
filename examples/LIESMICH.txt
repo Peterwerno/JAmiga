@@ -144,6 +144,8 @@ Programme in der Shell:
                 andere Fälle z. B. BreakTest sleep, BreakTest read
   InitTest      Fehler beim Initialisieren von Klassen;
                 InitTest main endet mit einer solchen Meldung
+  RefTest       Weak, Soft und Phantom References: der Speicher von
+                Objekten, die niemand mehr braucht, wird frei
   FieldTest     prüft den Zugriff auf Felder über Reflection
   PathTest      prüft "." und ".." in Pfaden
   XmlTest       prüft XML (SAX, DOM, XPath, XSLT)

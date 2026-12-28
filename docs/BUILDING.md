@@ -230,6 +230,18 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `finalize()` method). The VM leaves the system 256 KB and throws an
   `OutOfMemoryError` instead. `ci/GarbageTest.java` tests this, also with
   several threads (in FS-UAE; vamos has no threads).
+- **References** (`classpath/java/lang/ref`, `src/gc.c`): the GC does not
+  follow the object of a `SoftReference`, `WeakReference` or
+  `PhantomReference`. An object that only a weak reference has goes in the
+  second round that finds it so; until then `get()` may still return it, and
+  all it refers to stays. The references become empty in the same round,
+  before any `finalize()`, and go to their `ReferenceQueue` when the round is
+  over (`RunFinalizers`), in the thread that did it: there is no thread for
+  this. A soft reference keeps everything while 2 MB are free. With less, its
+  object goes when nobody has asked for it for some rounds, one for every
+  64 KB that are free, and all go before an `OutOfMemoryError`.
+  `System.gc()` does two rounds. `ci/RefTest.java` tests this and prints the
+  same as the JDK.
 - **Pauses:** a round only marks and lists the garbage; each request for
   memory then frees four of the dead objects (`FreeDead` in `src/gc.c`). A
   thread that is about to wait runs a round early if nothing else wants the

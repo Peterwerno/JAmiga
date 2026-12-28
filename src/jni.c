@@ -612,6 +612,13 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
 	{
+		"java/lang/ref/Reference",
+		"watch",
+		"(Ljava/lang/ref/Reference;)V",
+		&JAmiga_java_lang_ref_Reference_watch,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
 		"java/lang/VMRuntime",
 		"runFinalization",
 		"()V",
