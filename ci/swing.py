@@ -3352,3 +3352,40 @@ patch('javax/swing/plaf/metal/MetalInternalFrameUI.java', [
       ((MetalInternalFrameTitlePane) northPane).setPalette(isPalette);
 """),
 ])
+
+# As in the JDK: no colour means the one that the Graphics has
+patch('javax/swing/border/LineBorder.java', [
+    ("    if ((color == null) || (thickness < 0))\n", "    if (thickness < 0)\n"),
+    ("      g.setColor(lineColor);\n", "      if (lineColor != null)\n        g.setColor(lineColor);\n"),
+    ("(lineColor.getAlpha() == 255)", "lineColor != null && (lineColor.getAlpha() == 255)"),
+])
+
+# The component had no size, so a label painted its text half outside; and
+# adding it to the container itself makes that one lay out again
+patch('javax/swing/SwingUtilities.java', [
+    ("""    Container parent = c.getParent();
+    if (parent != null)
+      parent.remove(c);
+    if (p != null)
+      p.add(c);
+    
+    Shape savedClip = g.getClip();
+    
+    g.setClip(x, y, w, h);
+    g.translate(x, y);
+
+    c.paint(g);
+    
+    g.translate(-x, -y);
+    g.setClip(savedClip);
+""", """    Container shell = c.getParent();
+    if (! (shell instanceof CellRendererPane))
+      {
+        shell = new CellRendererPane();
+        shell.add(c);
+      }
+    if (p != null && shell.getParent() != p)
+      p.add(shell);
+    ((CellRendererPane) shell).paintComponent(g, c, p, x, y, w, h, false);
+"""),
+])

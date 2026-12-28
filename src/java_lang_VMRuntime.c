@@ -378,6 +378,46 @@ static char *DefaultLibraryPath(char *buf, int size) {
 }
 
 /**
+ * The files of the class library, for sun.boot.class.path: programs that
+ * contain a Java compiler or parser (NetBeans) look there for the classes.
+ */
+static char *BootClassPath(struct VMInfo *vmInfo, char *buf, int size) {
+    char *out = buf;
+    int i;
+
+    *buf = 0;
+    for(i = 0; vmInfo && i < 3 && i < vmInfo->classPathCount; i++) {
+        char *path = vmInfo->classPaths[i];
+        int len;
+
+        if(!strstr(path, ".zip")) break;
+        if(out > buf) *out++ = ',';
+#if JA_TARGETOS == JA_CLASSIC
+        if(!strncmp(path, "PROGDIR:", 8)) {
+            BPTR dir = GetProgramDir();
+            int left = size - (int)(out - buf);
+
+            if(!dir || !NameFromLock(dir, (STRPTR)out, left) || !AddPart((STRPTR)out, (STRPTR)(path + 8), left)) {
+                *buf = 0;
+                return buf;
+            }
+            out += strlen(out);
+            if(size - (int)(out - buf) < 2) break;
+            continue;
+        }
+#endif
+        len = strlen(path);
+        if(len + 2 > size - (int)(out - buf)) {
+            *buf = 0;
+            return buf;
+        }
+        strcpy(out, path);
+        out += len;
+    }
+    return buf;
+}
+
+/**
  * Add all required System properties
  *
  * Class:   java.lang.VMRuntime
@@ -390,7 +430,7 @@ static char *DefaultLibraryPath(char *buf, int size) {
  */
 void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct MethodFrame *frame) {
     char *libPath = getenv("JAMIGALIBPATH");
-    char pathBuf[256];
+    char pathBuf[512];
     jobject props = (jobject)frame->locals[0];
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
     struct VMInfo *vmInfo = (struct VMInfo *)(*vm)->reserved2;
@@ -411,6 +451,7 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     AddProperty(env, props, "java.class.version", "48.0");
     AddProperty(env, props, "java.class.path", (vmInfo && vmInfo->userClassPath)?vmInfo->userClassPath:"");
     AddProperty(env, props, "java.library.path", (libPath && *libPath)?libPath:DefaultLibraryPath(pathBuf, sizeof(pathBuf)));
+    AddProperty(env, props, "sun.boot.class.path", BootClassPath(vmInfo, pathBuf, sizeof(pathBuf)));
     AddProperty(env, props, "java.io.tmpdir", "T:");
     AddProperty(env, props, "java.compiler", "JAmiga JIT");
     AddProperty(env, props, "java.ext.dirs", "");

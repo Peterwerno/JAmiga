@@ -464,6 +464,10 @@ rep("  public SampleModel getSampleModel()\n", """  /**
   public SampleModel getSampleModel()
 """)
 rep("ColorModel model = getColorModel();", "ColorModel model = ColorModel.getRGBdefault();  // see getRGB()")
+# a consumer takes itself off the list when it has the picture (PixelGrabber)
+old = "          Iterator i = consumers.iterator();\n"
+assert s.count(old) == 1
+s = s.replace(old, "          Iterator i = ((HashSet) consumers.clone()).iterator();\n")
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
@@ -3482,6 +3486,21 @@ patch('gnu/java/nio/FileLockImpl.java', '''    ch.unlock(position(), size());
     released = true;
 ''')
 PY
+
+# new WeakReference(object, null) is allowed: the same as without the queue.
+# NetBeans looks for the private field "context" of AccessControlContext.
+python3 - "$CP" <<'PY2'
+import sys
+p = sys.argv[1] + '/java/lang/ref/Reference.java'
+s = open(p, encoding='latin-1').read()
+old = "    if (q == null)\n      throw new NullPointerException();\n"
+assert s.count(old) == 1
+open(p, 'w', encoding='latin-1').write(s.replace(old, ""))
+p = sys.argv[1] + '/java/security/AccessControlContext.java'
+s = open(p, encoding='latin-1').read()
+assert s.count("protectionDomains") > 5
+open(p, 'w', encoding='latin-1').write(s.replace("    protectionDomains = ", "    this.context = ").replace("protectionDomains", "context"))
+PY2
 
 # new URL(jarUrl, "../dir/file"): the ".." stayed in the name of the entry
 python3 - "$CP/gnu/java/net/protocol/jar/Handler.java" <<'PY2'
