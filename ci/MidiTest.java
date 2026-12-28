@@ -6,6 +6,10 @@
  *   MidiTest time <file> ...   how long things take
  *   MidiTest read <file> ...   what is in files, prints the same as the JDK
  *   MidiTest order       what a sequencer sends, prints the same as the JDK
+ *   MidiTest record      records into an empty sequence, saves and reads it
+ *   MidiTest port        the serial port; its output must be connected with its
+ *                        input (vAmiga: Peripherals > Serial port > Loopback cable)
+ *   MidiTest monitor <s> prints what comes in at the serial port, for some seconds
  *
  * Peter Werno <pwerno@gmx.de>, LGPL 2.1 or later
  */
@@ -342,6 +346,267 @@ public class MidiTest {
         System.out.println("DONE");
     }
 
+    // ----- recording and the serial port -----
+
+    static ShortMessage message(int status, int a, int b) throws Exception {
+        ShortMessage m = new ShortMessage();
+        m.setMessage(status, a, b);
+        return m;
+    }
+
+    static String hex(byte[] b) {
+        StringBuffer s = new StringBuffer();
+        for (int i = 0; i < b.length; i++) s.append(Integer.toHexString(b[i] >> 4 & 15)).append(Integer.toHexString(b[i] & 15));
+        return s.toString();
+    }
+
+    static MidiDevice device(boolean input) throws Exception {
+        MidiDevice.Info[] all = MidiSystem.getMidiDeviceInfo();
+        for (int i = 0; i < all.length; i++) {
+            MidiDevice d = MidiSystem.getMidiDevice(all[i]);
+            if (!(d instanceof Sequencer) && !(d instanceof Synthesizer) && (input ? d.getMaxTransmitters() : d.getMaxReceivers()) != 0) return d;
+        }
+        throw new MidiUnavailableException("no MIDI port");
+    }
+
+    /** Keeps what comes in, with its time */
+    static class Inbox implements Receiver {
+        final Vector messages = new Vector(), times = new Vector();
+
+        public synchronized void send(MidiMessage m, long when) {
+            messages.add(m.getMessage());
+            times.add(new Long(when));
+            notifyAll();
+        }
+
+        synchronized boolean await(int count, int millis) throws InterruptedException {
+            long end = System.currentTimeMillis() + millis;
+            while (messages.size() < count) {
+                long left = end - System.currentTimeMillis();
+                if (left <= 0) return false;
+                wait(left);
+            }
+            return true;
+        }
+
+        void clear() {
+            messages.clear();
+            times.clear();
+        }
+
+        public void close() { }
+    }
+
+    static void expect(String what, Inbox in, MidiMessage[] sent) throws Exception {
+        in.await(sent.length, 3000);
+        int same = 0;
+        while (same < sent.length && same < in.messages.size() && hex(sent[same].getMessage()).equals(hex((byte[]) in.messages.get(same)))) same++;
+        check(what + ": " + same + " of " + sent.length, same == sent.length && in.messages.size() == sent.length);
+        if (same < sent.length && same < in.messages.size())
+            System.out.println("        " + hex(sent[same].getMessage()) + " came as " + hex((byte[]) in.messages.get(same)));
+        in.clear();
+    }
+
+    /** Records notes that a program plays, a fifth of a second apart */
+    static void record() throws Exception {
+        Sequencer s = MidiSystem.getSequencer();
+        s.open();
+        Sequence q = new Sequence(Sequence.PPQ, 480);
+        Track t = q.createTrack();
+        s.setSequence(q);
+        s.recordEnable(t, -1);
+        Receiver r = s.getReceiver();
+        s.startRecording();
+        // (the sounds are calculated first)
+        for (int i = 0; i < 300 && s.getMicrosecondPosition() < 500000; i++) Thread.sleep(100);
+        long began = s.getMicrosecondPosition();
+        check("goes on in an empty sequence: " + began / 1000 + " ms", s.isRunning() && s.isRecording() && began > 500000);
+        began = s.getMicrosecondPosition();
+        long start = System.currentTimeMillis(), most = 0;
+        long[] sent = new long[20];
+        int[] late = new int[20];
+        for (int i = 0; i < 20; i++) {
+            long wait = start + i * 200 - System.currentTimeMillis();
+            if (wait > 0) Thread.sleep(wait);
+            long position = s.getMicrosecondPosition();
+            sent[i] = System.currentTimeMillis() - start;
+            most = Math.max(most, Math.abs(position - began - sent[i] * 1000));
+            r.send(message(i % 2 == 0 ? 0x90 : 0x80, 60 + i / 2, 40), -1);
+            late[i] = (int) ((position - began) / 1000 - sent[i]);
+        }
+        String lates = "";
+        for (int i = 0; i < 20; i++) lates += " " + late[i];
+        System.out.println("        ms between the position and the clock:" + lates);
+        check("the position follows the clock: " + most / 1000 + " ms", most < 120000);
+        s.stop();
+        check("stopped", !s.isRunning() && !s.isRecording());
+        lates = "";
+        int n = 0, worst = 0;
+        long first = -1;
+        for (int i = 0; i < t.size(); i++) {
+            if (t.get(i).getMessage() instanceof MetaMessage) continue;
+            if (first < 0) first = t.get(i).getTick();
+            // 960 ticks are a second. (A slow machine loads classes for the first ones)
+            if (n == 6) first = t.get(i).getTick() - (sent[6] - sent[0]) * 960 / 1000;
+            if (n > 6 && n < 20) worst = Math.max(worst, (int) Math.abs(t.get(i).getTick() - first - (sent[n] - sent[0]) * 960 / 1000));
+            lates += " " + (n < 20 ? t.get(i).getTick() - first - (sent[n] - sent[0]) * 960 / 1000 : 0);
+            n++;
+        }
+        System.out.println("        ticks (1 ms) between the events and the clock:" + lates);
+        check(n + " events, at most " + worst + " ticks off", n == 20 && worst < 60);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        MidiSystem.write(q, 0, out);
+        Sequence again = MidiSystem.getSequence(new ByteArrayInputStream(out.toByteArray()));
+        boolean same = again.getTracks().length == 1 && again.getTracks()[0].size() == t.size() && again.getResolution() == 480;
+        for (int i = 0; same && i < t.size(); i++)
+            same = again.getTracks()[0].get(i).getTick() == t.get(i).getTick()
+                && hex(again.getTracks()[0].get(i).getMessage().getMessage()).equals(hex(t.get(i).getMessage().getMessage()));
+        check("written and read again: " + out.size() + " bytes", same);
+        s.setTickPosition(0);
+        s.recordDisable(t);
+        s.start();
+        waitFor(s, 15000);
+        check("played to its end", !s.isRunning() && s.getTickPosition() == s.getTickLength());
+        s.close();
+    }
+
+    static void port() throws Exception {
+        MidiDevice in = device(true), out = device(false);
+        System.out.println(in.getDeviceInfo().getName() + ", " + out.getDeviceInfo().getName());
+        in.open();
+        out.open();
+        Inbox box = new Inbox();
+        in.getTransmitter().setReceiver(box);
+        Receiver r = out.getReceiver();
+        r.send(message(0x90, 60, 64), -1);
+        if (!box.await(1, 2000)) {
+            check("nothing comes back. Is the output connected with the input (loopback)?", false);
+            out.close();
+            in.close();
+            return;
+        }
+        box.clear();
+        Vector v = new Vector();
+        v.add(message(0x80, 60, 0));
+        v.add(message(0x95, 1, 127));
+        v.add(message(0xa5, 1, 5));
+        v.add(message(0xb5, 7, 100));
+        v.add(message(0xc5, 17, 0));
+        v.add(message(0xd5, 99, 0));
+        v.add(message(0xe5, 0, 64));
+        v.add(message(0x85, 1, 0));
+        v.add(message(0xf2, 3, 4));
+        v.add(message(0xf3, 9, 0));
+        v.add(message(0xf6, 0, 0));
+        v.add(message(0xf8, 0, 0));
+        v.add(message(0xfe, 0, 0));
+        MidiMessage[] all = (MidiMessage[]) v.toArray(new MidiMessage[0]);
+        for (int i = 0; i < all.length; i++) r.send(all[i], -1);
+        expect("all kinds of messages", box, all);
+        SysexMessage x = new SysexMessage();
+        byte[] b = new byte[700];
+        for (int i = 0; i < b.length; i++) b[i] = (byte) (i & 127);
+        b[0] = (byte) 0xf0;
+        b[b.length - 1] = (byte) 0xf7;
+        x.setMessage(b, b.length);
+        r.send(x, -1);
+        expect("a long system exclusive message", box, new MidiMessage[] { x });
+        // As fast as it goes, while something else is busy
+        all = new MidiMessage[600];
+        for (int i = 0; i < all.length; i++) all[i] = message(0x90 | i & 15, i & 127, i * 7 & 127);
+        long start = System.currentTimeMillis();
+        for (int i = 0; i < all.length; i++) r.send(all[i], -1);
+        long time = System.currentTimeMillis() - start;
+        box.await(all.length, 3000);
+        long span = box.times.size() < 2 ? 0 : ((Long) box.times.lastElement()).longValue() - ((Long) box.times.firstElement()).longValue();
+        expect("600 messages without a pause", box, all);
+        // 1799 bytes with 320 microseconds. (FS-UAE does not take the time for its serial port)
+        check("their time: " + span / 1000 + " ms, at most 575 (sent in " + time + ")", span / 1000 < Math.max(575, time) + 35);
+        for (int i = 0; i < 16; i++) r.send(message(0xb0 | i, 123, 0), -1);
+        box.await(16, 3000);
+        box.clear();
+        all = new MidiMessage[20];
+        for (int i = 0; i < all.length; i++) {
+            all[i] = message(i % 2 == 0 ? 0x90 : 0x80, 60, 64);
+            long wait = start + 1500 + i * 100 - System.currentTimeMillis();
+            if (wait > 0) Thread.sleep(wait);
+            if (i > 0) System.gc();
+            r.send(all[i], -1);
+        }
+        box.await(all.length, 2000);
+        expect("20 messages with the garbage collector", box, all);
+        // The sequencer plays into the port and records from it
+        Sequencer s = MidiSystem.getSequencer(false);
+        s.open();
+        s.getTransmitter().setReceiver(r);
+        Sequence q = new Sequence(Sequence.PPQ, 500);
+        Track t = q.createTrack(), recorded = q.createTrack();
+        for (int i = 0; i < 10; i++) {
+            add(t, 500 + i * 200, 0x90, 50 + i, 90);
+            add(t, 600 + i * 200, 0x80, 50 + i, 0);
+        }
+        s.setSequence(q);
+        s.recordEnable(recorded, -1);
+        in.getTransmitter().setReceiver(s.getReceiver());
+        // Twice: an A500 loads and compiles for more than a second the first time
+        for (int round = 0; round < 2; round++) {
+            while (recorded.size() > 1) recorded.remove(recorded.get(0));
+            s.setTickPosition(0);
+            s.startRecording();
+            // (it goes on after its end)
+            for (int i = 0; i < 100 && s.getTickPosition() < 3000; i++) Thread.sleep(100);
+            s.stop();
+        }
+        int n = 0;
+        long most = 0;
+        boolean same = recorded.size() == t.size();
+        for (int i = 0; same && i < t.size() - 1; i++, n++) {
+            same = hex(t.get(i).getMessage().getMessage()).equals(hex(recorded.get(i).getMessage().getMessage()));
+            most = Math.max(most, Math.abs(t.get(i).getTick() - recorded.get(i).getTick()));
+        }
+        check("recorded what it plays: " + (recorded.size() - 1) + " events, at most " + most + " ms late", same && n == 20 && most < 80);
+        // A note that is left over ends with the piece
+        box.clear();
+        q = new Sequence(Sequence.PPQ, 500);
+        t = q.createTrack();
+        add(t, 0, 0x91, 70, 90);
+        add(t, 5000, 0x81, 70, 0);
+        s.setSequence(q);
+        s.start();
+        box.await(1, 5000);
+        s.stop();
+        expect("stop() ends the notes", box, new MidiMessage[] { message(0x91, 70, 90), message(0x81, 70, 0) });
+        r.send(message(0x92, 71, 90), -1);
+        out.close();
+        expect("close() ends the notes", box, new MidiMessage[] { message(0x92, 71, 90), message(0x82, 71, 0) });
+        s.close();
+        in.close();
+        check("closed", !in.isOpen() && !out.isOpen());
+        // Once more, by the shorter way
+        Transmitter shortWay = MidiSystem.getTransmitter();
+        shortWay.setReceiver(box);
+        out.open();
+        out.getReceiver().send(message(0xc0, 1, 0), -1);
+        expect("MidiSystem.getTransmitter()", box, new MidiMessage[] { message(0xc0, 1, 0) });
+        shortWay.close();
+        out.close();
+    }
+
+    static void monitor(int seconds) throws Exception {
+        MidiDevice in = device(true);
+        in.open();
+        in.getTransmitter().setReceiver(new Receiver() {
+            public void send(MidiMessage m, long when) {
+                System.out.println(when / 1000 + " ms  " + hex(m.getMessage()));
+            }
+
+            public void close() { }
+        });
+        System.out.println(in.getDeviceInfo().getName() + ": " + seconds + " s");
+        Thread.sleep(seconds * 1000L);
+        in.close();
+    }
+
     static void time(String[] args) throws Exception {
         long t = System.currentTimeMillis();
         Synthesizer synth = MidiSystem.getSynthesizer();
@@ -405,9 +670,15 @@ public class MidiTest {
     public static void main(String[] args) throws Exception {
         String what = args.length == 0 ? "check" : args[0];
         if (what.equals("order")) order();
+        else if (what.equals("monitor")) monitor(args.length > 1 ? Integer.parseInt(args[1]) : 30);
         else if (what.equals("read")) read(args);
         else if (what.equals("tones")) tones();
         else if (what.equals("time")) time(args);
+        else if (what.equals("record") || what.equals("port")) {
+            if (what.equals("port")) port();
+            else record();
+            System.out.println(failed == 0 ? "ALL OK" : failed + " FAILED");
+        }
         else check();
     }
 }

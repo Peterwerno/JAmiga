@@ -30,6 +30,8 @@ java >DH0:out/miditones.txt -cp DH0:test/ MidiTest tones
 Echo "done" >DH0:out/midi.txt
 java >DH0:out/order.txt -cp DH0:test/ MidiTest order
 java >DH0:out/midicheck.txt -cp DH0:test/ MidiTest check
+java >DH0:out/midirecord.txt -cp DH0:test/ MidiTest record
+java >DH0:out/midiport.txt -cp DH0:test/ MidiTest port
 Echo "all done" >DH0:out/done.txt
 SEQ
 # OpenAL Soft writes what it plays into a file; left and right apart
@@ -44,6 +46,11 @@ CONF
 sed "s|^kickstart_file = .*|kickstart_file = $AROS_FILES/../aros-rom/aros-rom.bin\nkickstart_ext_file = $AROS_FILES/../aros-rom/aros-ext.bin|" \
   "$ROOT/ci/fs-uae/jamiga.fs-uae" | grep -v '^sound_card' > "$WORK/jamiga.fs-uae"
 echo "uae_sound_stereo_separation = 10" >> "$WORK/jamiga.fs-uae"
+
+# What goes out at the serial port comes back in
+python3 "$ROOT/ci/midiloop.py" "$WORK/serial" &
+LOOP=$!
+echo "serial_port = $WORK/serial" >> "$WORK/jamiga.fs-uae"
 
 [ -z "${CPU:-}" ] || "$ROOT/ci/fs-uae/cpu.sh" "$CPU" "$WORK/jamiga.fs-uae"
 
@@ -65,14 +72,15 @@ while [ $t -lt "${SOUND_TIMEOUT:-240}" ]; do
   if [ $end = 0 ] && [ -f "$WORK/dh0/out/midi.txt" ]; then end=$(stat -c %s "$WORK/sound.wav"); fi
   [ -f "$WORK/dh0/out/done.txt" ] && break
 done
-kill $UAE 2>/dev/null; sleep 1; kill $XVFB 2>/dev/null
+kill $UAE 2>/dev/null; sleep 1; kill $XVFB $LOOP 2>/dev/null
 cp "$WORK"/dh0/out/*.txt "$OUT/" 2>/dev/null
-cat "$OUT/play.txt" "$OUT/tones.txt" "$OUT/midicheck.txt"
+cat "$OUT/play.txt" "$OUT/tones.txt" "$OUT/midicheck.txt" "$OUT/midirecord.txt" "$OUT/midiport.txt"
 # The sequencer sends the same as the one of the JDK
 java -cp "$WORK/dh0/test" MidiTest order > "$OUT/jdk-order.txt" 2>/dev/null
 diff "$OUT/jdk-order.txt" "$OUT/order.txt" && echo "MidiTest order: like the JDK"
 python3 "$ROOT/ci/soundcheck.py" "$WORK/sound.wav" --from "$start" --to "$midi" -v | tee "$OUT/check.txt"
 python3 "$ROOT/ci/soundcheck.py" "$WORK/sound.wav" --from "$midi" --to "$end" --midi -v | tee "$OUT/midi.txt"
 rm -rf "$WORK"
-grep -q '^DONE' "$OUT/midi.txt" && grep -q '^ALL OK' "$OUT/midicheck.txt" && cmp "$OUT/jdk-order.txt" "$OUT/order.txt" && grep -q '^DONE' "$OUT/order.txt" &&
+grep -q '^DONE' "$OUT/midi.txt" && grep -q '^ALL OK' "$OUT/midicheck.txt" &&
+  grep -q '^ALL OK' "$OUT/midirecord.txt" && grep -q '^ALL OK' "$OUT/midiport.txt" && cmp "$OUT/jdk-order.txt" "$OUT/order.txt" && grep -q '^DONE' "$OUT/order.txt" &&
   grep -q '^DONE' "$OUT/play.txt" && grep -q '^DONE' "$OUT/tones.txt" && grep -q '^DONE' "$OUT/check.txt"

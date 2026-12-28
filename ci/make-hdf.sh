@@ -69,6 +69,7 @@ Mandelbrot -cp $P/examples.jar Mandelbrot
 Klavier -cp $P/examples.jar Klavier
 Abspielen -cp $P/examples.jar Abspielen|$P/Klaenge
 MidiSpieler -cp $P/examples.jar MidiSpieler|$P/Musik
+MidiAufnahme -cp $P/examples.jar MidiAufnahme
 Schlange -cp $P/examples.jar Schlange
 Rechner -cp $P/examples.jar Rechner
 Woerter -cp $P/examples.jar Woerter|$P/lizenz.txt

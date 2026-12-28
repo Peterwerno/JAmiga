@@ -500,13 +500,33 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   second. Listeners and receivers of a program get a message when it is
   heard. After `start()` the sounds are calculated first, up to 3 seconds on
   an A1200 and 14 on an A500; until then the position does not move.
-  Missing: devices for a MIDI interface at the serial port, loading of sound
-  banks (SF2, DLS), reverb and chorus.
-  `ci/synthtest.c` tests the sounds on the machine that builds,
+  Recording: the sequencer puts what its receiver gets into the tracks that
+  are enabled for it. It goes on after the end of the sequence (an empty one
+  does, too, other than with the JDK) by the clock of the machine.
+  Missing: loading of sound banks (SF2, DLS), reverb and chorus.
+  Tests of the synthesizer and the sequencer: `ci/synthtest.c` tests the
+  sounds on the machine that builds,
   `ci/MidiTest.java` the rest: `read` and `order` print the same as the JDK,
   `check` tests the timing, `tones` is for `ci/soundcheck.py --midi`, `time`
   measures. Example: `examples/MidiSpieler.java`; `ci/music.py` wrote its
   pieces.
+- **MIDI interface** (`java-sound/de_jamiga_sound_MidiPort.c`, `MidiPort`,
+  `MidiInput`, `MidiOutput`): two devices, "Serial MIDI In" and "Serial MIDI
+  Out", at 31250 baud. On classic Amigas they use the serial port of the
+  Paula directly (`misc.resource`, interrupts RBF and TBE), so they need no
+  `serial.device` (the ROM of AROS has none), and each byte gets the time of
+  the E clock when it arrives. A thread cuts the bytes into messages and
+  hands on how old they are, so a recording does not depend on how busy the
+  machine is. MorphOS and AmigaOS 4 have no Paula: there, or if the property
+  `de.jamiga.midi.device` names one (`de.jamiga.midi.unit` for the unit), they
+  use a device like `serial.device`. That way is not tested yet.
+  Test without an instrument: connect the output with the input. FS-UAE does
+  it with `ci/midiloop.py`, vAmiga with the "Loopback" cable at the serial
+  port; `MidiTest port` sends and checks what comes back, `MidiTest record`
+  checks the recording, `MidiTest monitor <s>` prints what comes in. vAmiga
+  from 4.5 on can also connect the serial port with the MIDI of the Mac.
+  Example: `examples/MidiAufnahme.java`.
+  Missing: CAMD, so no USB interfaces.
 - **Fonts** (`Face`): the names and sizes of Java are mapped to the bitmap
   fonts in `FONTS:`, bold and italic are made from the plain ones. Up to 13
   points the font of the Workbench is used.

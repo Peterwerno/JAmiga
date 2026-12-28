@@ -251,6 +251,9 @@ Beispielprogramme
   MidiSpieler   spielt MIDI-Dateien, ohne Angabe die Stücke in Musik.
                 Vorher berechnet er die Klänge der Instrumente: auf einem
                 A500 kann das eine Viertelminute dauern
+  MidiAufnahme  nimmt auf, was du auf seiner Klaviatur oder auf einem
+                Instrument mit MIDI-Interface am seriellen Anschluss
+                spielst, und speichert MIDI-Dateien
   Rechner       Taschenrechner in der Shell, leere Zeile beendet
   Umwandeln     macht aus XML mit einem Stylesheet (XSLT) etwas anderes
   Holen         holt eine Seite oder Datei über http oder https, z. B.
@@ -350,9 +353,9 @@ Bekannte Grenzen
     Sekunden, auf einem A500 zwei bis drei Minuten
   - XML: keine Prüfung gegen DTD oder Schema
   - Ton: 8 Bit (16 unter MorphOS und AmigaOS 4), höchstens 28 kHz
-    und vier Klänge gleichzeitig hörbar; keine Aufnahme, kein MP3, kein
-    MIDI-Interface (MIDI-Dateien spielt ein Synthesizer mit berechneten
-    Klängen)
+    und vier Klänge gleichzeitig hörbar; keine Tonaufnahme, kein MP3
+  - MIDI: berechnete Klänge; Interfaces nur am seriellen Anschluss, kein
+    CAMD
   - Fließkomma-Rechnung ist langsam
   - AWT: animierte GIFs zeigen nur das erste Bild
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert

@@ -24,7 +24,7 @@
 
 /*
  * This library has the native methods for javax.sound: those of the class
- * de.jamiga.sound.Audio and Synth
+ * de.jamiga.sound.Audio, Synth and MidiPort
  */
 
 #include "config.h"
@@ -54,7 +54,9 @@
 
 #include "de_jamiga_sound_Audio.h"
 #include "de_jamiga_sound_Synth.h"
+#include "de_jamiga_sound_MidiPort.h"
 #include "soundserver.h"
+#include "midiport.h"
 
 #define VERSION		1
 #define REVISION		0
@@ -345,6 +347,7 @@ static struct LibraryHeader * LIBFUNC LibInit(REG(a0, BPTR librarySegment), REG(
 
 	DOSBase = (struct DOSBase *)OpenLibrary("dos.library", 0);
 	SoundInit();
+	MidiInit();
 
 	return(base);
 }
@@ -454,6 +457,13 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 	{ "de/jamiga/sound/Synth", "prepare", "(IIII)I", &Java_de_jamiga_sound_Synth_prepare, 0 },
 	{ "de/jamiga/sound/Synth", "get", "(III)I", &Java_de_jamiga_sound_Synth_get, 0 },
 	{ "de/jamiga/sound/Synth", "status", "(I[I)I", &Java_de_jamiga_sound_Synth_status, 0 },
+	{ "de/jamiga/sound/MidiPort", "open", "([BI)I", &Java_de_jamiga_sound_MidiPort_open, 0 },
+	{ "de/jamiga/sound/MidiPort", "close", "()V", &Java_de_jamiga_sound_MidiPort_close, 0 },
+	{ "de/jamiga/sound/MidiPort", "cancel", "()V", &Java_de_jamiga_sound_MidiPort_cancel, 0 },
+	{ "de/jamiga/sound/MidiPort", "frequency", "()I", &Java_de_jamiga_sound_MidiPort_frequency, 0 },
+	{ "de/jamiga/sound/MidiPort", "now", "([I)V", &Java_de_jamiga_sound_MidiPort_now, 0 },
+	{ "de/jamiga/sound/MidiPort", "read", "([I)I", &Java_de_jamiga_sound_MidiPort_read, 0 },
+	{ "de/jamiga/sound/MidiPort", "write", "([BII)I", &Java_de_jamiga_sound_MidiPort_write, 0 },
 	{ "", "JNI_OnUnload", "", &Java_de_jamiga_sound_Audio_unload, 0 },
 };
 

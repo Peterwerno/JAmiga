@@ -471,7 +471,7 @@ write('javax/sound/midi/MidiSystem.java', s)
 # The default sequencer has a synthesizer already (Java 5: or not, if asked so)
 s = read('javax/sound/midi/MidiSystem.java')
 for kind, new in (('Receiver getReceiver', '    return MidiProvider.getReceiver();\n'),
-                  ('Transmitter getTransmitter', '    return getSequencer(false).getTransmitter();\n'),
+                  ('Transmitter getTransmitter', '    return MidiProvider.getTransmitter();\n'),
                   ('Sequencer getSequencer', '''    return getSequencer(true);
   }
 
@@ -540,12 +540,50 @@ cut('javax/sound/midi/Sequence.java', '  public Sequence(float divisionType, int
 
 ''')
 patch('javax/sound/midi/Sequence.java', [('    while (numTracks > 0)\n      tracks.set(--numTracks, new Track());\n', '    while (numTracks-- > 0)\n      tracks.add(new Track());\n')])
+# (a byte is never 0xF0 without the mask: every message was refused)
+patch('javax/sound/midi/SysexMessage.java', [('    if (data[0] != SYSTEM_EXCLUSIVE\n        && data[0] != SPECIAL_SYSTEM_EXCLUSIVE)', '    if ((data[0] & 0xff) != SYSTEM_EXCLUSIVE\n        && (data[0] & 0xff) != SPECIAL_SYSTEM_EXCLUSIVE)')])
 patch('javax/sound/midi/MetaMessage.java', [('System.arraycopy(data, 0, this.data, index, length);', 'System.arraycopy(data, 0, this.data, index, this.length - index);')])
 # de.jamiga.sound.MidiFile reads files several times as fast
 drop('gnu/javax/sound/midi/file/MidiFileReader.java', 'gnu/javax/sound/midi/file/MidiDataInputStream.java',
      'gnu/javax/sound/midi/file/ExtendedMidiFileFormat.java')
 patch('gnu/javax/sound/midi/file/MidiFileWriter.java', [('      division = resolution & 0x7fff;\n',
     '      division = resolution & 0x7fff;\n    else\n      division = -(int) Math.ceil(divisionType) << 8 | resolution & 0xff;\n')])
+# The time before the first event was lost, and the length of the track was
+# wrong then. System exclusive messages need their length, and clock signals and
+# the like, which a recording may have, cannot be in a file
+W = 'gnu/javax/sound/midi/file/MidiFileWriter.java'
+cut(W, '    int count = 0, length = 0, i = 0, eventCount = track.size();\n', '  }\n\n', '''    int length = 0;
+    long ptick = 0;
+    for (int i = 0; i < track.size(); i++)
+      {
+        MidiEvent me = track.get(i);
+        int status = me.getMessage().getStatus();
+        if (status > 0xf0 && status < 0xff && status != 0xf7)
+          continue;
+        int size = me.getMessage().getLength();
+        length += dos.variableLengthIntLength((int) (me.getTick() - ptick)) + size;
+        if (status == 0xf0 || status == 0xf7)
+          length += dos.variableLengthIntLength(size - 1);
+        ptick = me.getTick();
+      }
+    return length;
+''')
+cut(W, '	int dtime = 0;\n', '      } \n\n    // We', '''        i++;
+        byte[] msg = me.getMessage().getMessage();
+        int status = me.getMessage().getStatus();
+        if (status > 0xf0 && status < 0xff && status != 0xf7)
+          continue;
+        dos.writeVariableLengthInt((int) (me.getTick() - (pme == null ? 0 : pme.getTick())));
+        if (status == 0xf0 || status == 0xf7)
+          {
+            dos.writeByte(status);
+            dos.writeVariableLengthInt(msg.length - 1);
+            dos.write(msg, 1, msg.length - 1);
+          }
+        else
+          dos.write(msg);
+        pme = me;
+''')
 
 # ----- small gaps -----
 
