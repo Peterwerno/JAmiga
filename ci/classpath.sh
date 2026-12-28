@@ -2603,7 +2603,7 @@ JAVA
 # ObjectInputStream, never found a class) and getResources() built file:
 # URLs, which threw an Error as there is no file: handler. Resources now
 # come from the class path as jres: URLs (de.jamiga.io.Resources), so
-# ResourceBundle, gnu.regexp and the locale data find their .properties.
+# ResourceBundle and the locale data find their .properties.
 # Thread.holdsLock() called notify() and caught the exception. The AWT asks
 # with each event.
 # Capital and small letters: most texts are ASCII. The tables of Character
@@ -3612,14 +3612,16 @@ PY2
 fi
 ROOTS="$ROOTS $(find "$ROOT/classpath/de/jamiga/io" "$ROOT/classpath/de/jamiga/msg" -name "*.java") $ROOT/classpath/HelloWorld.java $ROOT/classpath/Bench.java"
 # Loaded by name: resource URLs, locale data (ResourceBundle) for English
-# and German, gnu.regexp (java.util.regex, String.split)
+# and German
 ROOTS="$ROOTS $ROOT/classpath/gnu/java/net/protocol/jres/Handler.java"
 for f in LocaleInformation LocaleInformation_en LocaleInformation_en_US LocaleInformation_en_GB \
          LocaleInformation_de LocaleInformation_de_DE LocaleInformation_de_AT LocaleInformation_de_CH \
          Calendar Calendar_en Calendar_de; do
   ROOTS="$ROOTS $CP/gnu/java/locale/$f.java"
 done
-ROOTS="$ROOTS $(ls "$CP"/java/util/regex/*.java)"
+# Regular expressions: the own ones, those of 0.12 (gnu.regexp) know only a part
+rm "$CP/java/util/regex/Pattern.java" "$CP/java/util/regex/Matcher.java"
+ROOTS="$ROOTS $CP/java/util/regex/PatternSyntaxException.java $(ls "$ROOT"/classpath/java/util/regex/*.java)"
 # Not used by the library itself, but by programs
 ROOTS="$ROOTS $CP/java/math/BigDecimal.java $CP/java/lang/reflect/UndeclaredThrowableException.java"
 # ZIP, GZIP and JAR streams, and the URLs for URLClassLoader (by name, too)
@@ -3631,7 +3633,7 @@ ROOTS="$ROOTS $(ls "$CP"/java/net/*.java "$CP"/gnu/java/net/protocol/http/*.java
 javac -nowarn -g:none -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS >"$WORK/javac.log" 2>&1 || { grep -v '^Note:' "$WORK/javac.log" | tail -${ERRS:-40}; exit 1; }
 # Resources read through ClassLoader.getResource()
-for r in gnu/regexp/MessagesBundle.properties java/util/iso3166.properties java/util/iso639.properties \
+for r in java/util/iso3166.properties java/util/iso639.properties \
          java/util/iso3166_de.properties java/util/iso639_de.properties; do
   mkdir -p "$OUT/$(dirname "$r")"
   cp "$CP/resource/$r" "$OUT/$r"

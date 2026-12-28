@@ -29,8 +29,8 @@ A comparison with the public classes of Java 1.4 on 28 December 2026 found
 2253 of 2542 classes (CORBA not counted). In the classes that exist, 72 of
 about 22000 methods and fields are missing. The order below is a proposal:
 
-1. **Regular expressions:** `java.util.regex` does not know, among others,
-   `(?i)`, `\p{..}`, `\Q..\E`, lookbehind and nested character classes.
+1. **Regular expressions:** done, `java.util.regex` is JAmiga's own now (see
+   [BUILDING.md](BUILDING.md)).
 2. **Weak references:** the garbage collector treats weak and soft references
    like normal ones, so their objects are never freed. `PhantomReference` is
    missing.
