@@ -63,6 +63,12 @@ vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs \
   --set-var JAMIGALIBPATH=jam:build/libs/ -- src/java HelloWorld
 ```
 
+**Address 0:** AmigaOS 4.1 stops a program that reads or writes near
+address 0 (a NULL pointer in the VM); classic systems and MorphOS let it
+pass, so the other tests do not notice. `python3 ci/lowmem.py`, with the
+arguments of vamos, reports each such access with its place in the program
+and its callers; `out/java.syms` tells the functions.
+
 **The `javac` command:** `tools/javac.c` translates the options of Sun's
 `javac` and starts the Eclipse compiler ECJ 2.1 with `java`. `ci/ecj.sh`
 builds `ecj.jar`: ECJ without its IDE parts plus the start class in
@@ -87,6 +93,9 @@ spreadsheet Jeppers (`examples/apps/jeppers/`): it could not save formulas,
 with any Java. Its files differ from those of the original version.
 `ci/more-apps.sh <the same folder>` fetches twelve more (Zork, Reversi,
 JHotDraw, a hex editor, a database, telnet ...) and compiles two of them.
+`ci/big-apps.sh <the same folder>` fetches five large ones (jEdit, Jext,
+FreeMind, GanttProject, ImageJ) and compiles ImageJ; all but ImageJ need about
+10 to 16 MB of fast RAM. Each has a drawer in `Apps/Big` (`release/apps/big.txt`).
 `Farben 256 Bilder` (`tools/Farben.c`) shows a program in 256 colours; for this
 the emulator needs the AGA chips (A1200) and 2 MB chip RAM. The image starts
 `tools/ChipRev.c` first: AROS switches AGA on late, which distorts screens
@@ -187,7 +196,7 @@ send back `Testbericht.txt`. `jlha` writes level 2 headers, which
 `ci/make-apps.sh <out-dir> <dir with the JARs>` packs the second archive,
 `JAmiga-Apps-<version>.lha`: programs by other authors with start scripts,
 guides (`release/apps/`) and their license texts. The JARs are not in the
-repository; `ci/more-apps.sh` fetches twelve of the nineteen programs. The release must also carry `JAmiga-Apps-<version>-src.zip`
+repository; `ci/more-apps.sh` fetches twelve of the 24 programs, `ci/big-apps.sh` five. The release must also carry `JAmiga-Apps-<version>-src.zip`
 from the same script, the sources of the GPL and LGPL programs and of the
 changed classes of Jeppers.
 
@@ -529,7 +538,8 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   Tried with JDOM 1.0, log4j 1.2.8 and the database HSQLDB 1.7.3 (which also
   showed what was wrong with the calendar of 0.12, now that of 0.92, and with
   `RandomAccessFile` on new files).
-  Not included: RMI, CORBA, `javax.naming`, `javax.print`.
+  Not included: RMI (only its exceptions), CORBA, `javax.naming`. Of printing
+  there are the classes, but no printer.
 - **Regular expressions** (`classpath/java/util/regex`): JAmiga's own. Those of
   GNU Classpath 0.12 (`gnu.regexp`) do not know `(?i)`, `\p{L}`, `\x41`,
   `\Q...\E`, look-behind, possessive quantifiers or `[a-z&&[^b]]`. `Pattern`
@@ -547,6 +557,9 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 - **Packages:** `Package` objects with the attributes of the manifest, and
   `java.class.path` (`de.jamiga.io.ClassPathPackages`). `ci/packagetest` must
   print the same as with the JDK.
+- **Programs with their own class loader** (editors with plugins): a class keeps
+  the loader that made it and finds its neighbours through it. `ci/loader-test.sh`
+  must print the same as with the JDK, with and without the JIT.
 - **HTML in Swing** (`ci/html.py`): `javax.swing.text.html` and the views for
   styled text come from GNU Classpath 0.98, where they are nearly complete;
   the script makes Java 1.4 of them again and repairs what was missing

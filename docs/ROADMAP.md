@@ -1,0 +1,76 @@
+# Roadmap
+
+As of December 2026; the newest release is 0.0.14. The steps come one after
+the other. There are no dates, and points marked **open** are not decided.
+
+| Step | Result | Runs on |
+| --- | --- | --- |
+| 1 | Next release | classic Amiga, MorphOS, AmigaOS 4.1 (68k version) |
+| 2 | **JAmiga 1.4**: Java 1.4 is finished | the same three (68k version) |
+| 3 | PPC fork: native version with its own JIT | MorphOS, AmigaOS 4.1 |
+| 4 | Newer Java, for example Java 8 | open, see below |
+
+## 1. Next release
+
+- Larger programs: jEdit, Jext, FreeMind, GanttProject and ImageJ.
+- The corrections found with NetBeans 3.5.1, among them `Runtime.exec()` and
+  a rare error in the VM's method cache. NetBeans itself is not part of the
+  release.
+- The faults found in testing on 28 December 2026: the menus of Jext, an empty
+  dialog in the address book example and messages from jEdit.
+
+## 2. JAmiga 1.4
+
+The version number then says which Java it is. JAmiga 1.4 is one 68k version,
+tested on all three systems: classic Amiga, MorphOS and AmigaOS 4.1. It must
+still run on Amigas without an accelerator.
+
+A comparison with the public classes of Java 1.4 on 28 December 2026 found
+2253 of 2542 classes (CORBA not counted). In the classes that exist, 72 of
+about 22000 methods and fields are missing. The order below is a proposal:
+
+1. **Regular expressions:** done, `java.util.regex` is JAmiga's own now (see
+   [BUILDING.md](BUILDING.md)).
+2. **Weak references:** the garbage collector treats weak and soft references
+   like normal ones, so their objects are never freed. `PhantomReference` is
+   missing.
+3. **`java.nio`:** `Selector`, `ServerSocketChannel`, `Pipe` and
+   `FileChannel.map` are missing.
+4. **`javax.imageio`:** only `ImageIO.read` and `ImageIO.write` for PNG work;
+   the readers, writers and streams are missing.
+5. **`javax.crypto`** and a `KeyStore` provider.
+6. **Printing** (`javax.print`) and **drag and drop**.
+7. **Smaller gaps:** line numbers in stack traces, `java -ea`, `Robot`,
+   `BufferStrategy`, and more languages than English and German.
+
+**Open:** which parts JAmiga 1.4 leaves out. Proposal: CORBA, RMI, JAAS, JGSS
+and LDAP, which programs on an Amiga hardly need.
+
+True-colour pictures on MorphOS and AmigaOS 4.1 (they are reduced to 256
+colours now) are wanted, but come late.
+
+## 3. PPC fork
+
+After JAmiga 1.4 the project forks. The fork is a native PPC version for
+MorphOS and AmigaOS 4.1 with a JIT compiler that produces PPC code. Today both
+systems run the 68k version through their built-in 68k emulation.
+
+- The sources do not build for AmigaOS 4 yet, see
+  [BUILDING.md](BUILDING.md).
+- The present JIT produces 68k code only, so the PPC JIT needs its own code
+  generator.
+
+The 68k version for classic Amigas stays.
+
+## 4. Newer Java versions
+
+The goal is a newer Java, for example Java 8. It needs above all:
+
+- **In the VM:** the newer class file format, `invokedynamic` for lambdas, and
+  default methods in interfaces.
+- **A newer class library:** GNU Classpath ends at about Java 5/6. For Java 8
+  the library of OpenJDK 8 is the likely choice. It is much larger and needs
+  more memory and speed than a classic Amiga without an accelerator has.
+
+**Open:** where Java 8 comes first. Proposal: on the PPC fork, where speed and
+memory are most likely to be sufficient.

@@ -188,8 +188,22 @@ public class IntuiToolkit extends ClasspathToolkit {
         return new IntuiFontPeer(name, attrs);
     }
     
+    /**
+     * There is no drag and drop between windows: this one never recognizes
+     * anything, but programs can ask for it and set it up
+     */
+    public java.awt.dnd.DragGestureRecognizer createDragGestureRecognizer(Class kind, java.awt.dnd.DragSource source,
+            Component c, int actions, java.awt.dnd.DragGestureListener listener) {
+        if(kind != java.awt.dnd.MouseDragGestureRecognizer.class) return null;
+        return new java.awt.dnd.MouseDragGestureRecognizer(source, c, actions, listener) {
+            public void resetRecognizer() {
+                events.clear();
+            }
+        };
+    }
+    
     public ClasspathTextLayoutPeer getClasspathTextLayoutPeer(java.text.AttributedString str, java.awt.font.FontRenderContext frc) {
-        throw new UnsupportedOperationException();
+        return new IntuiTextLayout(str, frc);
     }
     
     public java.awt.Font createFont(int format, java.io.InputStream stream) {

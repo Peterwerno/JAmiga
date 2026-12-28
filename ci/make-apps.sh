@@ -4,7 +4,8 @@
 # ci/make-release.sh) and JAmiga-Apps-<version>-src.zip with the sources
 # of the GPL and LGPL ones. Their packages come from SourceForge.
 # Usage: [CACHE=<dir>] ci/make-apps.sh <out-dir> <dir with the JARs>
-# The JARs: those of ci/make-hdf.sh and, in the same folder, ci/more-apps.sh.
+# The JARs: those of ci/make-hdf.sh and, in the same folder, ci/more-apps.sh
+# and ci/big-apps.sh.
 # CACHE: a folder with files downloaded before (SourceForge limits how often)
 # Needs a JDK 8, jlha (Debian/Ubuntu: jlha-utils), python3, curl, unzip and zip.
 set -eu
@@ -47,6 +48,8 @@ cp "$APPS"/zork?.z3 "$D/"
 mkdir "$WORK/src/jeppers-jamiga"
 cp "$ROOT"/examples/apps/jeppers/*.java "$ROOT/ci/jeppers.sh" "$WORK/src/jeppers-jamiga/"
 cp "$ROOT"/examples/apps/hallo.* "$D/"
+mkdir "$D/Big"
+for a in jEdit Jext FreeMind GanttProject ImageJ; do cp -r "$APPS/$a" "$D/Big/"; done
 
 # directory below $WORK, file, path at SourceForge, sha256
 # (or a whole URL)
@@ -94,6 +97,17 @@ fetch pkg apache2.txt $RAW/kwfenske/compare-folders-java/ee8016665045c53bcbebf34
   c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
 fetch pkg zork-mit.txt $RAW/historicalsource/zork1/97b7b3d68c075dd9af7da499c3e9690ada3471fd/LICENSE \
   98a96c38494df4963951e32b81ec4effebe4c8a812ab8d9e7d185d59e86fe2fc
+fetch src jedit42source.tar.gz jedit/files/jedit/4.2/jedit42source.tar.gz \
+  12a5037126b87ae00157b0201818fa97b777c824543e87a79b6064c1357c78b2
+fetch src jext-sources-3.1.tar.gz jext/files/OldFiles/jext-sources-3.1.tar.gz \
+  065abface1412e2b0c11870e9ef1d836fe9dad15e046b0df0ec7957fd1c9ba3a
+fetch src freemind-src-0_7_1.tar.gz freemind/files/freemind/0.7.1/freemind-src-0_7_1.tar.gz \
+  39bc7f6794c470060b4a639c014f913803059ab2e755defc9f6c886c4bdc7202
+fetch src ganttproject-1.10.3-src.zip ganttproject/files/OldFiles/ganttproject-1.10.3-src.zip \
+  7cd716431aee0e7cc11e08897a8e65fa257c55b8437a06092ac8e3620cc4e158
+# What was left out of the large programs
+mkdir "$WORK/src/big-jamiga"
+cp "$ROOT/ci/big-apps.sh" "$WORK/src/big-jamiga/"
 # What was changed in ZPlet and Reversi: the script that makes the changes,
 # and the changed source of Reversi
 mkdir "$WORK/src/zplet-reversi-jamiga"
@@ -175,6 +189,11 @@ Checksum -cp checksum.jar FileChecksum3
 FindDup -cp finddup.jar FindDupFiles3
 Compare -cp compare.jar CompareFolders3 -b64K
 LIST
+# The large ones run in a drawer of their own; the screen of the user stays
+while read -r name line; do
+  printf '.KEY args/F\n.BRA {\n.KET }\nCD Big/%s\n///java %s {args}\nCD //\n' "$name" "$line" > "$D/$name"
+  SCRIPTS="$SCRIPTS JAmiga/Apps/$name"
+done < "$ROOT/release/apps/big.txt"
 for f in LIESMICH README; do
   sed "s/@VERSION@/$VERSION/g; s/@ARCHIVE@/$ARCHIVE/g; s/@SOURCES@/$SOURCES/g" "$ROOT/release/apps/$f.txt" |
     iconv -f UTF-8 -t ISO-8859-1 > "$D/$f"

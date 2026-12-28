@@ -735,4 +735,25 @@ if AWT:
     assert n == 2
     write(name, s)
 
+# ----- printing -----
+
+# There is no printer: programs that can print start, and get an exception
+# (or a dialog that was cancelled) when they do
+if AWT:
+    for d in ('java/awt/print', 'javax/print/attribute', 'javax/print/attribute/standard'):
+        take(d, root=True)
+    P = 'java/awt/print/PrinterJob.java'
+    s = read(P)
+    s = re.sub(r'import (gnu\.java\.awt\.print\.JavaPrinterJob|javax\.print\.(?!attribute)\w+);\r?\n', '', s)
+    s = s.replace('  private PrintService printer = null;', '').replace('new JavaPrinterJob()', 'new NoPrinterJob()')
+    # what needs javax.print
+    a = s.rindex('  /**', 0, s.index('  public static PrintService[] lookupPrintServices()'))
+    write(P, s[:a] + '}\n')
+
+# ----- java.rmi -----
+
+# Only the exceptions: programs (JDOM) look for them
+for f in ('RemoteException', 'NotBoundException', 'AlreadyBoundException', 'NoSuchObjectException', 'Remote'):
+    take('java/rmi/%s.java' % f, root=True)
+
 print('\n'.join(roots))

@@ -235,6 +235,28 @@ rep("""    KeyboardFocusManager managerForCallingThread
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# java.awt.DefaultKeyboardFocusManager: a component that was removed from its
+# window before its FOCUS_GAINED came ended in a ClassCastException.
+python3 - "$CP/java/awt/DefaultKeyboardFocusManager.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+for old, new in [
+("""            Window toplevel = parent == null ?
+              (Window) target : (Window) parent;
+""", """            Window toplevel = parent != null ? (Window) parent :
+              target instanceof Window ? (Window) target : null;
+"""),
+("""            if (focusOwner != null
+                && ! (focusOwner instanceof Window))
+              toplevel""", """            if (toplevel != null && focusOwner != null
+                && ! (focusOwner instanceof Window))
+              toplevel""")]:
+    assert s.count(old) == 1, old
+    s = s.replace(old, new)
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 # java.awt.DefaultKeyboardFocusManager: key events only went to the
 # permanent focus owner, and a Window can never become one here, so a Frame
 # without focusable children (the usual game or canvas window) never got a
@@ -625,6 +647,7 @@ patch('Checkbox.java', [
 patch('Font.java', [
 # without its last character
 ("return getStringBounds (str, 0, str.length () - 1, frc);", "return getStringBounds (str, 0, str.length (), frc);"),
+("return getLineMetrics (str, 0, str.length () - 1, frc);", "return getLineMetrics (str, 0, str.length (), frc);"),
 # Serialization: the peer cannot be written; name, style and size can, but
 # were never set. A font that is read gets a new peer.
 ("""  private ClasspathFontPeer peer;
@@ -834,6 +857,25 @@ def method(name, start, new, end="\n}\n"):
     a = s.index(start)
     b = s.index(end, a) + len(end)
     open(p, 'w', encoding='latin-1').write(s[:a] + new + s[b:])
+
+patch('dnd/DragSource.java', [("  public static DragSource getDefaultDragSource()\n  {\n    return null;\n",
+"  private static DragSource defaultSource;\n\n  public static synchronized DragSource getDefaultDragSource()\n  {\n    if (defaultSource == null)\n      defaultSource = new DragSource();\n    return defaultSource;\n")])
+
+# (no listener could be added)
+patch('dnd/DropTarget.java', [("    if (dtl != null)\n      throw new TooMany", "    if (dtl == null)\n      return;\n    if (dropTargetListener != null)\n      throw new TooMany")])
+
+# A dialog is showing even if the window that it belongs to is not (programs
+# show some at the start): it stayed empty
+patch('Window.java', [("    return super.isShowing();\n", "    return isVisible() && getPeer() != null;\n")])
+
+# (the other way round)
+patch('Frame.java', [('''    if (!isDisplayable ())
+      throw new IllegalComponentStateException ();
+
+    this.undecorated''', '''    if (isDisplayable ())
+      throw new IllegalComponentStateException ("The frame is displayable.");
+
+    this.undecorated''')])
 
 method('ScrollPane.java', "public Point\ngetScrollPosition()\n", """public Point
 getScrollPosition()
@@ -3392,6 +3434,28 @@ patch('gnu/java/nio/FileLockImpl.java', '''    ch.unlock(position(), size());
 ''')
 PY
 
+# Class.getProtectionDomain() knew nothing about classes from the class path,
+# and getResource("") did not give the drawer of the package
+python3 - "$CP/java/lang/Class.java" <<'PY2'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+old = "    return pd == null ? StaticData.unknownProtectionDomain : pd;\n"
+assert s.count(old) == 1
+s = s.replace(old, "    if (pd != null)\n      return pd;\n    ProtectionDomain found = de.jamiga.io.CodeLocation.find(this);\n    return found == null ? StaticData.unknownProtectionDomain : found;\n")
+a = s.index("  private String resourcePath(String resourceName)")
+b = s.index("    return resourceName;", a)
+s = s[:a] + '''  private String resourcePath(String resourceName)
+  {
+    if (resourceName.startsWith("/"))
+      return resourceName.substring(1);
+    String pkg = getPackagePortion(getName());
+    if (pkg.length() > 0)
+      resourceName = pkg.replace('.', '/') + '/' + resourceName;
+''' + s[b:]
+open(p, 'w', encoding='latin-1').write(s)
+PY2
+
 # Source roots: Classpath library, reference VM classes, JAmiga classes.
 SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
 OUT=$ROOT/classpath-build
@@ -3400,10 +3464,30 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 ROOTS=$(cd "$CP" && ls java/lang/*.java java/io/*.java java/util/*.java gnu/classpath/*.java gnu/java/io/encode/*.java gnu/java/io/decode/*.java gnu/java/security/provider/*.java 2>/dev/null | sed "s|^|$CP/|")
 ROOTS="$ROOTS $(ls "$CP"/vm/reference/java/lang/*.java "$CP"/vm/reference/java/io/*.java 2>/dev/null || true)"
 if [ "${WITH_AWT:-0}" = 1 ]; then
+  # Texts in several lines: Classpath only has the names of the methods
+  for f in LineBreakMeasurer TextMeasurer; do
+    rm "$CP/java/awt/font/$f.java"
+    ROOTS="$ROOTS $ROOT/classpath/java/awt/font/$f.java"
+  done
+  python3 - "$CP/java/awt/font" <<'PY2'
+import sys
+def patch(name, reps):
+    p = sys.argv[1] + '/' + name
+    s = open(p, encoding='latin-1').read()
+    for old, new in reps:
+        assert s.count(old) == 1, (name, old)
+        s = s.replace(old, new)
+    open(p, 'w', encoding='latin-1').write(s)
+# (one character too far to the right)
+patch('TextHitInfo.java', [('return new TextHitInfo (offset, false);', 'return new TextHitInfo (offset - 1, false);')])
+patch('TextLayout.java', [('getNextLeftHit(hit.getCharIndex())', 'getNextLeftHit(hit.getInsertionIndex())'),
+                          ('getNextRightHit(hit.getCharIndex())', 'getNextRightHit(hit.getInsertionIndex())')])
+PY2
   # AWT with the Intuition peers and the AWT test programs
   ROOTS="$ROOTS $(cd "$CP" && ls java/awt/*.java java/awt/event/*.java java/awt/datatransfer/*.java \
     java/awt/image/*Filter.java java/awt/image/*ImageSource.java java/awt/image/PixelGrabber.java \
-    java/awt/image/*Op.java java/awt/image/*Table.java java/awt/geom/*.java java/awt/font/LineMetrics.java | sed "s|^|$CP/|")"
+    java/awt/image/*Op.java java/awt/image/*Table.java java/awt/geom/*.java java/awt/font/*.java \
+    java/awt/dnd/Autoscroll.java java/awt/dnd/DropTargetAdapter.java | sed "s|^|$CP/|")"
   ROOTS="$ROOTS $(find "$ROOT/classpath/de/jamiga/intuition" -name "*.java") $(ls "$ROOT"/classpath/Test*.java)"
   # URL.getContent() of pictures, by name
   ROOTS="$ROOTS $(ls "$ROOT"/classpath/gnu/java/net/content/image/*.java)"

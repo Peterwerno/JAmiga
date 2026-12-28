@@ -74,15 +74,21 @@ public class IntuiFontPeer extends ClasspathFontPeer {
     }
 
     public GlyphVector createGlyphVector(Font font, FontRenderContext frc, CharacterIterator i) {
-        throw new UnsupportedOperationException();
+        char[] chars = new char[i.getEndIndex() - i.getBeginIndex()];
+        for(int k = 0; k < chars.length; k++) chars[k] = i.setIndex(i.getBeginIndex() + k);
+        return new IntuiGlyphVector(font, frc, chars);
     }
 
     public GlyphVector createGlyphVector(Font font, FontRenderContext ctx, int[] glyphCodes) {
-        throw new UnsupportedOperationException();
+        char[] chars = new char[glyphCodes.length];
+        for(int k = 0; k < chars.length; k++) chars[k] = (char)glyphCodes[k];
+        return new IntuiGlyphVector(font, ctx, chars);
     }
 
     public GlyphVector layoutGlyphVector(Font font, FontRenderContext frc, char[] chars, int start, int limit, int flags) {
-        throw new UnsupportedOperationException();
+        char[] part = new char[limit - start];
+        System.arraycopy(chars, start, part, 0, part.length);
+        return new IntuiGlyphVector(font, frc, part);
     }
 
     public FontMetrics getFontMetrics(Font font) {

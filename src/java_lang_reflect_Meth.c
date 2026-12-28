@@ -84,9 +84,6 @@ void JAmiga_java_lang_reflect_Method_getReturnType(JNIEnv *env, struct MethodFra
     struct MethodInfo *method = FindMethodInfo(env, (jobject)frame->locals[0], frame);
     jclass retVal = NULL;
     char *type;
-    char *help;
-    char *copy;
-    int i, len;
 
     if(method) {
         type = method->type;
@@ -122,47 +119,8 @@ void JAmiga_java_lang_reflect_Method_getReturnType(JNIEnv *env, struct MethodFra
                     retVal = primitiveDouble;
                     break;
                 case 'L':
-                    type++;
-                    help = type;
-                    len = 0;
-                    while(*help && (*help != ';')) {
-                        help++;
-                        len++;
-                    }
-                    copy = OSAllocMemory(len+1);
-                    if (copy) {
-                        for (i=0; i<len; i++) {
-                            copy[i] = type[i];
-                        }
-                        copy[len] = 0;
-                        retVal = (*env)->FindClass(env, copy);
-                        OSFreeMemory(copy);
-                    }
-                    break;
                 case '[':
-                    len = 0;
-                    help = type;
-                    while(*help == '[') {
-                        help++;
-                        len++;
-                    }
-                    if(*help == 'L') {
-                        while(*help && (*help != ';')) {
-                            help++;
-                            len++;
-                        }
-                    }
-                    len++;
-
-                    copy = OSAllocMemory(len+1);
-                    if(copy) {
-                        for(i=0; i<len; i++) {
-                            copy[i] = type[i];
-                        }
-                        copy[len] = 0;
-                        retVal = (*env)->FindClass(env, copy);
-                        OSFreeMemory(copy);
-                    }
+                    retVal = JaRequireType(env, ((struct ClassInfo *)GetHeapAddress(NULL, method->clazz))->loader, type);
                     break;
             }
 
@@ -185,10 +143,8 @@ void JAmiga_java_lang_reflect_Method_getParameterTypes(JNIEnv *env, struct Metho
     struct MethodInfo *method = FindMethodInfo(env, (jobject)frame->locals[0], frame);
     jclass clazz = (*env)->FindClass(env, "java/lang/Class");
     jobjectArray arr = NULL;
-    int i=0, j=0, len=0;
+    int i=0;
     char *type;
-    char *copy;
-    char *help;
 
     if(method) {
         // FIRST, count the parameters
@@ -255,49 +211,11 @@ void JAmiga_java_lang_reflect_Method_getParameterTypes(JNIEnv *env, struct Metho
                     clazz = primitiveDouble;
                     break;
                 case 'L':
-                    type++;
-                    help = type;
-                    len = 0;
-                    while(*help && (*help != ';')) {
-                        help++;
-                        len++;
-                    }
-                    copy = OSAllocMemory(len+1);
-                    if (copy) {
-                        for (j=0; j<len; j++) {
-                            copy[j] = type[j];
-                        }
-                        copy[len] = 0;
-                        clazz = (*env)->FindClass(env, copy);
-                        OSFreeMemory(copy);
-                    }
-                    type += len;
-                    break;
                 case '[':
-                    len = 0;
-                    help = type;
-                    while(*help == '[') {
-                        help++;
-                        len++;
-                    }
-                    if(*help == 'L') {
-                        while(*help && (*help != ';')) {
-                            help++;
-                            len++;
-                        }
-                    }
-                    len++;
-
-                    copy = OSAllocMemory(len+1);
-                    if(copy) {
-                        for(j=0; j<len; j++) {
-                            copy[j] = type[j];
-                        }
-                        copy[len] = 0;
-                        clazz = (*env)->FindClass(env, copy);
-                        OSFreeMemory(copy);
-                    }
-                    type += (len-1);
+                    clazz = JaRequireType(env, ((struct ClassInfo *)GetHeapAddress(NULL, method->clazz))->loader, type);
+                    if(!clazz) return;
+                    while(*type == '[') type++;
+                    if(*type == 'L') while(*type && (*type != ';')) type++;
                     break;
             }
             (*env)->SetObjectArrayElement(env, arr, i++, clazz);

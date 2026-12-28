@@ -230,6 +230,61 @@ public class KeyTest {
     }
 
     /** The file dialog of Swing: which file the program gets */
+    /** What GanttProject, FreeMind and jEdit need */
+    static void trees() {
+        final javax.swing.tree.DefaultMutableTreeNode root = new javax.swing.tree.DefaultMutableTreeNode("root");
+        final javax.swing.tree.DefaultTreeModel model = new javax.swing.tree.DefaultTreeModel(root);
+        JTree tree = new JTree(model);
+        tree.setRootVisible(false);
+        tree.setRowHeight(20);
+        JFrame frame = new JFrame("KeyTest");
+        frame.getContentPane().add(new JScrollPane(tree));
+        frame.setSize(200, 120);
+        frame.setVisible(true);
+        SwingUtilities.updateComponentTreeUI(tree);
+        javax.swing.tree.DefaultMutableTreeNode a = new javax.swing.tree.DefaultMutableTreeNode("a");
+        javax.swing.tree.DefaultMutableTreeNode b = new javax.swing.tree.DefaultMutableTreeNode("b");
+        model.insertNodeInto(a, root, 0);
+        model.insertNodeInto(b, a, 0);
+        check("tree after a change of the look: " + tree.getRowCount(), tree.getRowCount() == 1);
+        tree.scrollPathToVisible(new javax.swing.tree.TreePath(b.getPath()));
+        check("scrollPathToVisible() opens the path: " + tree.getRowCount(), tree.getRowCount() == 2);
+        Rectangle r = tree.getPathBounds(new javax.swing.tree.TreePath(b.getPath()));
+        check("setRowHeight(): " + r, r != null && r.height == 20 && r.y == 20);
+        // The height of the rows is found out while the size is added up
+        for(int i = 0; i < 20; i++) model.insertNodeInto(new javax.swing.tree.DefaultMutableTreeNode("n" + i), root, i);
+        tree.setRowHeight(0);
+        SwingUtilities.updateComponentTreeUI(tree);
+        tree.setModel(new javax.swing.tree.DefaultTreeModel(root));
+        Dimension d = tree.getPreferredSize();
+        check("size of a tree: " + d, d.width > 0 && d.height > 0 && d.equals(tree.getPreferredSize()));
+        tree.setSelectionRow(1);
+        tree.clearSelection();
+        check("clearSelection()", tree.getSelectionCount() == 0);
+
+        Action action = new AbstractAction("x") {
+            public void actionPerformed(ActionEvent e) {}
+        };
+        JMenuItem item = new JMenu("m").add(action);
+        KeyStroke f2 = KeyStroke.getKeyStroke("F2");
+        item.setAccelerator(f2);
+        action.setEnabled(false);
+        check("key of a menu item stays", f2.equals(item.getAccelerator()) && !item.isEnabled());
+
+        // The focus comes when the component is gone
+        JTextField gone = new JTextField();
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().dispatchEvent(
+            new FocusEvent(gone, FocusEvent.FOCUS_GAINED));
+        check("focus of a removed component", true);
+
+        JToolTip tip = new JToolTip();
+        tip.setTipText("ab<br>ab");
+        int one = tip.getPreferredSize().height;
+        tip.setTipText("<html>ab<br>ab<br>ab</html>");
+        check("HTML in a tool tip", tip.getPreferredSize().height > 2 * one);
+        frame.dispose();
+    }
+
     static void files() throws java.io.IOException {
         java.io.File dir = new java.io.File("keytest.dir").getAbsoluteFile();
         java.io.File sub = new java.io.File(dir, "drawer");
@@ -264,6 +319,7 @@ public class KeyTest {
                     onDemand();
                     windows();
                     menus();
+                    trees();
                     files();
                 }
                 catch(Exception e) {

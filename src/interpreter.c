@@ -98,15 +98,22 @@ static void RaiseMemberError(JNIEnv *env, const char *clName, const char *cls, c
  * is completely loaded: FindClass by name (loader semaphore, hash, string
  * compare) cost about 1,200 cycles on every new, anewarray, checkcast and
  * instanceof, and for every method and field that is used the first time.
+ * The class loader of the class with the entry finds it. NULL: exception.
  */
 static jclass CachedClass(JNIEnv *env, struct ClassInfo *clInf, struct ConstPoolClassContent *classCP) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	jclass clazz = (jclass)classCP->classHandle;
 	struct ClassInfo *newInf;
+	char *name;
+	unsigned long refused = osMemRefused;
 
 	if(clazz) return clazz;
-	clazz = (*env)->FindClass(env, (char *)clInf->constPool[classCP->nameIndex].content);
-	if(!clazz) return NULL;
+	name = (char *)clInf->constPool[classCP->nameIndex].content;
+	clazz = JaFindClass(env, clInf->loader, name);
+	if(!clazz) {
+		JaRaiseNoClass(env, name, refused);
+		return NULL;
+	}
 	newInf = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)clazz);
 	if(newInf && (newInf->status & CLASS_STATUS_NUMBERED)) classCP->classHandle = clazz;
 	return clazz;
@@ -169,6 +176,7 @@ void Jop_GetField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
         }
 
         clazz = CachedClass(env, clInfo, classCP);
+        if(!clazz) return;
         if(!classCP->clInfo) {
             classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         }
@@ -276,6 +284,7 @@ void Jop_PutField(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *fr
         }
 
         clazz = CachedClass(env, clInfo, classCP);
+        if(!clazz) return;
         if(!classCP->clInfo) {
             classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         }
@@ -408,6 +417,7 @@ void Jop_GetStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
         }
 
         clazz = CachedClass(env, clInfo, classCP);
+        if(!clazz) return;
         if(!classCP->clInfo) classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         // The class entry may have been resolved by an instruction that
         // does not initialize (getfield, checkcast, ...), so check here.
@@ -496,6 +506,7 @@ void Jop_PutStatic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *f
         }
 
         clazz = CachedClass(env, clInfo, classCP);
+        if(!clazz) return;
         if(!classCP->clInfo) classCP->clInfo = GetHeapAddress(*vm, (HEAPHANDLE)clazz);
         // The class entry may have been resolved by an instruction that
         // does not initialize (getfield, checkcast, ...), so check here.
@@ -1008,11 +1019,7 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
         }
 
         clazz = CachedClass(env, mthClass, classCP);
-        if(!clazz) {
-        JA_DEBUGTRACE("Interpreter.exception.36\n");
-            RaiseException(env, "java/lang/ClassNotFoundException", NULL);
-            return NULL;
-        }
+        if(!clazz) return NULL;
         classCP->clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
 
         newMethod = FindInstanceMethod(vm, clazz, EntityOf(vm, mthClass, nameAndTypeCP));
@@ -1150,11 +1157,7 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
         }
 
         clazz = CachedClass(env, mthClass, classCP);
-        if(!clazz) {
-        JA_DEBUGTRACE("Interpreter.exception.44\n");
-            RaiseException(env, "java/lang/ClassNotFoundException", NULL);
-            return NULL;
-        }
+        if(!clazz) return NULL;
         classCP->clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
 
         newMethod = FindInstanceMethod(vm, clazz, EntityOf(vm, mthClass, nameAndTypeCP));
@@ -1278,6 +1281,7 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
         }
 
         clazz = CachedClass(env, mthClass, classCP);
+        if(!clazz) return NULL;
         clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
         if(!(clInfo->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, clazz)) return NULL;
         if(!classCP->clInfo) {
@@ -1418,11 +1422,7 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
         }
 
         clazz = CachedClass(env, mthClass, classCP);
-        if(!clazz) {
-        JA_DEBUGTRACE("Interpreter.exception.60\n");
-            RaiseException(env, "java/lang/ClassNotFoundException", NULL);
-            return NULL;
-        }
+        if(!clazz) return NULL;
         classCP->clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
 
         nameAndTypeCP->entityID = NumberEntity(vm, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
@@ -1541,11 +1541,7 @@ jobject Jop_New(JNIEnv *env, struct MethodInfo *method, int index) {
 	}
 
 	clazz = CachedClass(env, clInf, classCP);
-	if(!clazz) {
-        JA_DEBUGTRACE("Interpreter.exception.67\n");
-		RaiseException(env, "java/lang/ClassNotFoundException", NULL);
-		return retVal;
-	}
+	if(!clazz) return retVal;
 
 	retVal = (*env)->AllocObject(env, clazz);
 	// (a pending exception: from the initializer of the class)
@@ -1583,11 +1579,7 @@ jobjectArray Jop_AnewArray(JNIEnv *env, struct MethodInfo *method, int index, in
 		return NULL;
 	}
 	clazz = CachedClass(env, clInf, classCP);
-	if(!clazz) {
-        JA_DEBUGTRACE("Interpreter.exception.71\n");
-		RaiseException(env, "java/lang/ClassNotFoundException", NULL);
-		return NULL;
-	}
+	if(!clazz) return NULL;
 
 	{
 		jobjectArray array = (*env)->NewObjectArray(env, length, clazz, NULL);
@@ -1629,14 +1621,10 @@ int Jop_CheckCast(JNIEnv *env, struct MethodInfo *method, int classIndex, jobjec
 	// for many classes that most programs never use.
 	if(!classCP->classHandle) {
 		const char *name = (const char *)clInf->constPool[classCP->nameIndex].content;
-		if(name[0] != '[' && !FindHeapClass(*vm, (char *)name, NULL)) return 0;
+		if(name[0] != '[' && !IsClassLoaded(name)) return 0;
 	}
 	clazz = CachedClass(env, clInf, classCP);
-	if(!clazz) {
-        JA_DEBUGTRACE("Interpreter.exception.74\n");
-		RaiseException(env, "java/lang/ClassNotFoundException", NULL);
-		return 0;
-	}
+	if(!clazz) return 0;
 
 	objClazz = (*env)->GetObjectClass(env, object);
 	if(!objClazz) {
@@ -1653,11 +1641,9 @@ int Jop_CheckCast(JNIEnv *env, struct MethodInfo *method, int classIndex, jobjec
  * "[I", "[[D" or "[Ljava/lang/String;") with count elements, for
  * multianewarray.
  */
-static jarray NewArrayOfType(JNIEnv *env, const char *typeName, int count) {
-    char buf[256];
+static jarray NewArrayOfType(JNIEnv *env, HEAPHANDLE loader, const char *typeName, int count) {
     const char *el = typeName + 1;
     jclass clazz;
-    int n;
 
     switch(*el) {
         case 'Z': return (*env)->NewBooleanArray(env, count);
@@ -1668,21 +1654,10 @@ static jarray NewArrayOfType(JNIEnv *env, const char *typeName, int count) {
         case 'J': return (*env)->NewLongArray(env, count);
         case 'F': return (*env)->NewFloatArray(env, count);
         case 'D': return (*env)->NewDoubleArray(env, count);
-        case 'L':
-            /* "Ljava/lang/String;" -> "java/lang/String" */
-            n = strlen(el + 1) - 1;
-            if(n <= 0 || n >= (int)sizeof(buf)) return NULL;
-            memcpy(buf, el + 1, n);
-            buf[n] = 0;
-            clazz = (*env)->FindClass(env, buf);
-            break;
         default:
-            clazz = (*env)->FindClass(env, el);	/* an array class */
+            clazz = JaRequireType(env, loader, el);
+            if(!clazz) return NULL;
             break;
-    }
-    if(!clazz) {
-        RaiseException(env, "java/lang/NoClassDefFoundError", NULL);
-        return NULL;
     }
     return (*env)->NewObjectArray(env, count, clazz, NULL);
 }
@@ -1692,18 +1667,18 @@ static jarray NewArrayOfType(JNIEnv *env, const char *typeName, int count) {
  * for the remaining dimensions. Each new array is stored in its parent
  * before it is filled, so the garbage collector always reaches it.
  */
-static int FillMultiArray(JNIEnv *env, jarray arr, const char *typeName, const long *counts, int dimensions) {
+static int FillMultiArray(JNIEnv *env, HEAPHANDLE loader, jarray arr, const char *typeName, const long *counts, int dimensions) {
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
     struct ArrayObjectInfo *aoi;
     jarray sub;
     int i;
 
     for(i = 0; i < counts[0]; i++) {
-        sub = NewArrayOfType(env, typeName + 1, counts[1]);
+        sub = NewArrayOfType(env, loader, typeName + 1, counts[1]);
         if(!sub) return 0;
         aoi = (struct ArrayObjectInfo *)GetHeapAddress(*vm, (HEAPHANDLE)arr);
         ((jobject *)((int)aoi + sizeof(struct ArrayObjectInfo)))[i] = sub;
-        if(dimensions > 2 && !FillMultiArray(env, sub, typeName + 1, counts + 1, dimensions - 1)) return 0;
+        if(dimensions > 2 && !FillMultiArray(env, loader, sub, typeName + 1, counts + 1, dimensions - 1)) return 0;
     }
     return 1;
 }
@@ -1750,10 +1725,10 @@ void Jop_MultiANewArray(JNIEnv *env, struct MethodInfo *method, struct MethodFra
         }
     }
 
-    retVal = NewArrayOfType(env, typeName, counts[0]);
+    retVal = NewArrayOfType(env, clInfo->loader, typeName, counts[0]);
     // On the stack while the inner arrays are created (reachable for the GC)
     if(retVal) frame->stack[frame->stackPointer++] = (unsigned long)retVal;
-    if(!retVal || (dimensions > 1 && !FillMultiArray(env, retVal, typeName, counts, dimensions))) {
+    if(!retVal || (dimensions > 1 && !FillMultiArray(env, clInfo->loader, retVal, typeName, counts, dimensions))) {
         if(!(*env)->ExceptionOccurred(env)) RaiseException(env, "java/lang/OutOfMemoryError", NULL);
     }
 }
@@ -1794,12 +1769,10 @@ int IsExceptionHandler(JNIEnv *env, struct MethodInfo *method, int index) {
 		return 0;
 	}
 
+	// Nobody has loaded this class, so there cannot be such an exception
+	if(!classCP->classHandle && !IsClassLoaded((const char *)clInf->constPool[classCP->nameIndex].content)) return 0;
 	clazz = CachedClass(env, clInf, classCP);
-	if(!clazz) {
-        JA_DEBUGTRACE("Interpreter.exception.79\n");
-		RaiseException(env, "java/lang/ClassNotFoundException", NULL);
-		return 0;
-	}
+	if(!clazz) return 0;
 
 	objClazz = (*env)->GetObjectClass(env, (jobject)thrd->exception);
 

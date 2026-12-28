@@ -29,6 +29,11 @@ CVS author mapping: `peterwerno` → Peter Werno,
 See `README` (from the 0.0.5 release) for the original build instructions.
 JAmiga 0.0.5 needs GNU Classpath 0.12.
 
+## Roadmap
+
+First Java 1.4 on classic Amigas, MorphOS and AmigaOS 4.1, then a native PPC
+version and newer Java versions: see [docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## License
 
 GNU Lesser General Public License, version 2.1 or (at your option) any
