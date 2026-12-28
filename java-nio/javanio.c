@@ -23,8 +23,8 @@
  */
 
 /*
- * This method collects the native methods that are in the package
- * java.io and presents them as a shared library
+ * This method collects the native methods for java.nio (those of
+ * gnu.java.nio.channels.FileChannelImpl) and presents them as a shared library
  */
 
 #include "config.h"
@@ -53,13 +53,6 @@
 
 
 #include "gnu_java_nio_channels_FCI.h"
-#include "gnu_java_nio_ServSock.h"
-#include "gnu_java_nio_VMPipe.h"
-#include "gnu_java_nio_VMSelector.h"
-/*#include "java_nio_channels_Channels.h"
-#include "java_nio_DirectByteBufferImpl.h"
-#include "java_nio_MappedByteBufferImpl.h"
-*/
 
 #define VERSION		1
 #define REVISION		12
@@ -430,237 +423,21 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 }
 
 static struct JNINativeMethod vmNativeMethodList[] = {
-/* Native methods of gnu.java.nio.channels.FileChannelImpl */
-        {
-		"gnu/java/nio/channels/FileChannelImpl",
-		"init",
-		"()V",
-		&Java_gnu_java_nio_channels_FileChannelImpl_init,
-		0
-	},
-        {
-		"gnu/java/nio/channels/FileChannelImpl",
-		"open",
-		"(Ljava/lang/String;I)I",
-		&Java_gnu_java_nio_channels_FileChannelImpl_open,
-		0
-	},
-        {
-		"gnu/java/nio/channels/FileChannelImpl",
-		"available",
-		"()I",
-		&Java_gnu_java_nio_channels_FileChannelImpl_available,
-		0
-	},
-	{
-		"gnu/java/nio/channels/FileChannelImpl",
-		"implPosition",
-		"()J",
-		&Java_gnu_java_nio_channels_FileChannelImpl_implPosition,
-		0
-	},
-	{
-		"gnu/java/nio/channels/FileChannelImpl",
-		"seek",
-		"(J)V",
-		&Java_gnu_java_nio_channels_FileChannelImpl_seek,
-		0
-	},
-	{
-		"gnu/java/nio/channels/FileChannelImpl",
-		"implTruncate",
-		"(J)V",
-		&Java_gnu_java_nio_channels_FileChannelImpl_implTruncate,
-		0
-	},
-	{
-		"gnu/java/nio/channels/FileChannelImpl",
-		"unlock",
-		"(JJ)V",
-		&Java_gnu_java_nio_channels_FileChannelImpl_unlock,
-		0
-	},
-	{
-		"gnu/java/nio/channels/FileChannelImpl",
-		"size",
-		"()J",
-		&Java_gnu_java_nio_channels_FileChannelImpl_size,
-		0
-	},
-	{
-		"gnu/java/nio/channels/FileChannelImpl",
-		"implCloseChannel",
-		"()V",
-		&Java_gnu_java_nio_channels_FileChannelImpl_implCloseChannel,
-		0
-	},
-	{
-		"gnu/java/nio/channels/FileChannelImpl",
-		"read",
-		"()I",
-		&Java_gnu_java_nio_channels_FileChannelImpl_read,
-		0
-	},
-	{
-		"gnu/java/nio/channels/FileChannelImpl",
-		"read",
-		"([BII)I",
-		&Java_gnu_java_nio_channels_FileChannelImpl_read2,
-		0
-	},
-	{
-		"gnu/java/nio/channels/FileChannelImpl",
-		"write",
-		"([BII)V",
-		&Java_gnu_java_nio_channels_FileChannelImpl_write___3BII,
-	        0
-	},
-	{
-		"gnu/java/nio/channels/FileChannelImpl",
-		"write",
-		"(I)V",
-		&Java_gnu_java_nio_channels_FileChannelImpl_write__I,
-	        0
-	},
-        {
-		"gnu/java/nio/channels/FileChannelImpl",
-		"mapImpl",
-		"(CJI)Ljava/nio/MappedByteBuffer;",
-		&Java_gnu_java_nio_channels_FileChannelImpl_mapImpl,
-		0
-	},
-	{
-		"gnu/java/nio/channels/FileChannelImpl",
-		"lock",
-		"(JJZZ)Z",
-		&Java_gnu_java_nio_channels_FileChannelImpl_lock,
-		0
-	},
-
-/* Native methods of gnu.java.nio.NIOServerSocket */
-        {
-		"gnu/java/nio/NIOServerSocket",
-		"getPlainSocketImpl",
-		"()Lgnu/java/net/PlainSocketImpl;",
-		&Java_gnu_java_nio_NIOServerSocket_getPlainSocketImpl,
-		0
-	},
-
-/* Native methods of gnu.java.nio.VMPipe */
-        {
-		"gnu/java/nio/VMPipe",
-		"init",
-		"(Lgnu/java/nio/PipeImpl;Ljava/nio/channels/spi/SelectorProvider;)V",
-		&Java_gnu_java_nio_VMPipe_init,
-		0
-	},
-
-/* Native methods of gnu.java.nio.VMSelector */
-        {
-		"gnu/java/nio/VMSelector",
-		"select",
-		"([I[I[IJ)I",
-		&Java_gnu_java_nio_VMSelector_select,
-		0
-	},
-
-/* Native methods of java.nio.Channels */
-/*	  {
-		"java/nio/channels/Channels",
-		"newInputStream",
-		"(Lgnu/java/nio/channels/FileChannelImpl;)Ljava/io/FileInputStream;",
-		&JAmiga_java_nio_channels_Channels_newInputStream,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-	{
-		"java/nio/channels/Channels",
-		"newOutputStream",
-		"(Lgnu/java/nio/channels/FileChannelImpl;)Ljava/io/FileOutputStream;",
-		&JAmiga_java_nio_channels_Channels_newOutputStream,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-*/
-/* Native methods of java.nio.DirectByteBufferImpl */
-/*	  {
-		"java/nio/DirectByteBufferImpl",
-		"allocateImpl",
-		"(I)Lgnu/classpath/RawData;",
-		&JAmiga_java_nio_DirectByteBufferImpl_allocateImpl,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-	{
-		"java/nio/DirectByteBufferImpl",
-		"freeImpl",
-		"(Lgnu/classpath/RawDate;)V",
-		&JAmiga_java_nio_DirectByteBufferImpl_freeImpl,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-	{
-		"java/nio/DirectByteBufferImpl",
-		"getImpl",
-		"(Lgnu/classpath/RawData;I)B",
-		&JAmiga_java_nio_DirectByteBufferImpl_getImpl,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-	{
-		"java/nio/DirectByteBufferImpl",
-		"putImpl",
-		"(Lgnu/classpath/RawData;IB)V",
-		&JAmiga_java_nio_DirectByteBufferImpl_putImpl,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-	{
-		"java/nio/DirectByteBufferImpl",
-		"getImpl",
-		"(Lgnu/classpath/RawData;I[BII)V",
-		&JAmiga_java_nio_DirectByteBufferImpl_getImpl2,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-	{
-		"java/nio/DirectByteBufferImpl",
-		"shiftDown",
-		"(Lgnu/classpath/RawData;III)V",
-		&JAmiga_java_nio_DirectByteBufferImpl_shiftDown,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-	{
-		"java/nio/DirectByteBufferImpl",
-		"adjustAddress",
-		"(Lgnu/classpath/RawData;I)Lgnu/classpath/RawData;",
-		&JAmiga_java_nio_DirectByteBufferImpl_adjustAddress,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-*/
-/* Native methods of java.nio.MappedByteBufferImpl */
-/*	  {
-		"java/nio/MappedByteBufferImpl",
-		"unmapImpl",
-		"()V",
-		&JAmiga_java_nio_MappedByteBufferImpl_unmapImpl,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-	{
-		"java/nio/MappedByteBufferImpl",
-		"isLoadedImpl",
-		"()Z",
-		&JAmiga_java_nio_MappedByteBufferImpl_isLoadedImpl,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-	{
-		"java/nio/MappedByteBufferImpl",
-		"loadImpl",
-		"()V",
-		&JAmiga_java_nio_MappedByteBufferImpl_loadImpl,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-	{
-		"java/nio/MappedByteBufferImpl",
-		"forceImpl",
-		"()V",
-		&JAmiga_java_nio_MappedByteBufferImpl_forceImpl,
-		NATIVE_METHOD_JAMIGASPECIAL
-	},
-*/
+	{ "gnu/java/nio/channels/FileChannelImpl", "init", "()V", &Java_gnu_java_nio_channels_FileChannelImpl_init, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "open", "(Ljava/lang/String;I)I", &Java_gnu_java_nio_channels_FileChannelImpl_open, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "available0", "()I", &Java_gnu_java_nio_channels_FileChannelImpl_available, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "position0", "()J", &Java_gnu_java_nio_channels_FileChannelImpl_implPosition, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "seek0", "(J)V", &Java_gnu_java_nio_channels_FileChannelImpl_seek, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "truncate0", "(J)V", &Java_gnu_java_nio_channels_FileChannelImpl_implTruncate, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "size0", "()J", &Java_gnu_java_nio_channels_FileChannelImpl_size, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "close0", "()V", &Java_gnu_java_nio_channels_FileChannelImpl_implCloseChannel, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "read0", "()I", &Java_gnu_java_nio_channels_FileChannelImpl_read, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "read0", "([BII)I", &Java_gnu_java_nio_channels_FileChannelImpl_read2, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "write0", "([BII)V", &Java_gnu_java_nio_channels_FileChannelImpl_write___3BII, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "write0", "(I)V", &Java_gnu_java_nio_channels_FileChannelImpl_write__I, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "flush0", "()V", &Java_gnu_java_nio_channels_FileChannelImpl_flush, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "lock0", "(IIZ)Z", &Java_gnu_java_nio_channels_FileChannelImpl_lock, 0 },
+	{ "gnu/java/nio/channels/FileChannelImpl", "unlock0", "(II)V", &Java_gnu_java_nio_channels_FileChannelImpl_unlock, 0 },
 };
 
 struct JNINativeLibrary vmLibrary = {

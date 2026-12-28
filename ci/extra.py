@@ -670,6 +670,11 @@ patch('java/nio/charset/CharsetEncoder.java', [('''          onUnmappableCharact
 '''),
 ])
 drop('gnu/java/nio/charset/EncodingHelper.java')
+# Channels and readers with them (our own)
+for f in ('java/nio/channels/Channels', 'gnu/java/nio/ChannelInputStream', 'gnu/java/nio/ChannelOutputStream',
+          'gnu/java/nio/ChannelReader', 'gnu/java/nio/ChannelWriter', 'gnu/java/nio/InputStreamChannel',
+          'gnu/java/nio/OutputStreamChannel'):
+    roots.append(os.path.join(HERE, '..', 'classpath', f + '.java'))
 patch('java/nio/charset/spi/CharsetProvider.java', [('\n        || this instanceof gnu.java.nio.charset.iconv.IconvProvider', '')])
 # The interfaces for databases (drivers come with the programs)
 take('java/sql', root=True)

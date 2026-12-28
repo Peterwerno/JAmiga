@@ -116,6 +116,44 @@ JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_connect(JNIEnv *env, jclass clazz, 
 	return Call(env, &request, NET_CONNECT, socket);
 }
 
+JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_finishConnect(JNIEnv *env, jclass clazz, jint socket, jint timeout) {
+	struct NetRequest request;
+
+	request.timeout = timeout;
+	return Call(env, &request, NET_FINISH, socket);
+}
+
+JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_writeSome(JNIEnv *env, jclass clazz, jint socket, jbyteArray buffer, jint offset, jint length) {
+	struct NetRequest request;
+
+	request.timeout = -1;
+	return CallData(env, &request, NET_WRITE, socket, buffer, offset, length);
+}
+
+/* An int[] is an array of struct NetSelect */
+JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_select(JNIEnv *env, jclass clazz, jint id, jintArray sockets, jint count, jint timeout) {
+	struct NetRequest request;
+	jint *data = (*env)->GetIntArrayElements(env, sockets, NULL);
+	LONG result;
+
+	if(!data) return NET_ERROR_MEMORY;
+	request.timeout = timeout;
+	request.data = (UBYTE *)data;
+	request.length = count;
+	request.value = id;
+	result = Call(env, &request, NET_SELECT, 0);
+	(*env)->ReleaseIntArrayElements(env, sockets, data, 0);
+	return result;
+}
+
+JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_wake(JNIEnv *env, jclass clazz, jint id) {
+	struct NetRequest request;
+
+	request.timeout = 0;
+	request.value = id;
+	return Call(env, &request, NET_WAKE, 0);
+}
+
 JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_bind(JNIEnv *env, jclass clazz, jint socket, jint address, jint port) {
 	struct NetRequest request;
 

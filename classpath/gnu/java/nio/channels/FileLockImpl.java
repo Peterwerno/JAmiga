@@ -1,8 +1,8 @@
 /*
- * File:    java-nio/gnu_java_nio_VMPipe.h
+ * File:    classpath/gnu/java/nio/channels/FileLockImpl.java
  * Project: JAmiga
  *
- * Copyright (C) 2003-2004 Peter Werno
+ * Copyright (C) 2026 Peter Werno
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -22,18 +22,31 @@
  *
  */
 
-/*
- * This file contains structures and definitions for the native methods
- * of the class gnu.java.nio.VMPipe
+package gnu.java.nio.channels;
+
+import java.io.IOException;
+import java.nio.channels.ClosedChannelException;
+import java.nio.channels.FileLock;
+
+/**
+ * A locked part of a file
  */
+final class FileLockImpl extends FileLock
+{
+  FileLockImpl(FileChannelImpl channel, long position, long size, boolean shared)
+  {
+    super(channel, position, size, shared);
+  }
 
-#ifndef JAMIGA_GNU_JAVA_NIO_VMPIPE_H
-#define JAMIGA_GNU_JAVA_NIO_VMPIPE_H
+  public boolean isValid()
+  {
+    return ((FileChannelImpl) channel()).isValid(this);
+  }
 
-#include "jni.h"
-
-JNIEXPORT void JNICALL Java_gnu_java_nio_VMPipe_init(JNIEnv *env, jclass cls, jobject self, jobject provider);
-
-#endif /* JAMIGA_GNU_JAVA_NIO_VMPIPE_H */
-
-
+  public void release() throws IOException
+  {
+    if (! channel().isOpen())
+      throw new ClosedChannelException();
+    ((FileChannelImpl) channel()).release(this);
+  }
+}

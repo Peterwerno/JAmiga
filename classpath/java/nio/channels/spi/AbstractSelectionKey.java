@@ -1,8 +1,8 @@
 /*
- * File:    java-nio/gnu_java_nio_VMSelector.h
+ * File:    classpath/java/nio/channels/spi/AbstractSelectionKey.java
  * Project: JAmiga
  *
- * Copyright (C) 2003-2004 Peter Werno
+ * Copyright (C) 2026 Peter Werno
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -22,18 +22,40 @@
  *
  */
 
-/*
- * This file contains structures and definitions for the native methods
- * of the class gnu.java.nio.VMSelector
+package java.nio.channels.spi;
+
+import java.nio.channels.SelectionKey;
+
+/**
+ * A key that can be cancelled
  */
+public abstract class AbstractSelectionKey extends SelectionKey
+{
+  private volatile boolean cancelled;
 
-#ifndef JAMIGA_GNU_JAVA_NIO_VMSELECTOR_H
-#define JAMIGA_GNU_JAVA_NIO_VMSELECTOR_H
+  protected AbstractSelectionKey()
+  {
+  }
 
-#include "jni.h"
+  public final boolean isValid()
+  {
+    return ! cancelled;
+  }
 
-JNIEXPORT jint JNICALL Java_gnu_java_nio_VMSelector_select(JNIEnv *env, jclass cls, jintArray read, jintArray write, jintArray except, jlong timeout);
+  public final void cancel()
+  {
+    synchronized (this)
+      {
+        if (cancelled)
+          return;
+        cancelled = true;
+      }
+    ((AbstractSelector) selector()).cancel(this);
+  }
 
-#endif /* JAMIGA_GNU_JAVA_NIO_VMSELECTOR_H */
-
-
+  /** The selector was closed */
+  void invalidate()
+  {
+    cancelled = true;
+  }
+}

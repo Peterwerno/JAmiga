@@ -158,6 +158,7 @@ cut("java/net/Socket.java", "    try\n      {\n	if (getImpl() == null)\n	  retur
 # --- ServerSocket ---
 # The same; and a server that is started again gets its port at once.
 patch("java/net/ServerSocket.java", [
+    ("    if (! (endpoint instanceof InetSocketAddress))\n", "    if (endpoint == null)\n      endpoint = new InetSocketAddress(InetAddress.ANY_IF, 0);\n    if (! (endpoint instanceof InetSocketAddress))\n"),
     ("  private boolean bound;\n", "  private boolean bound;\n\n  private boolean closed;\n"),
     ("      impl = new PlainSocketImpl();\n\n    impl.create(true);\n",
      "      impl = new PlainSocketImpl();\n\n    impl.create(true);\n    impl.setOption(SocketOptions.SO_REUSEADDR, Boolean.TRUE);\n"),
@@ -171,6 +172,7 @@ patch("java/net/ServerSocket.java", [
 # without an address go there. A packet could not be used to receive a
 # longer one than the last.
 patch("java/net/DatagramSocket.java", [
+    ("    if (! (address instanceof InetSocketAddress))\n      throw new IllegalArgumentException(\"unsupported", "    if (address == null)\n      address = new InetSocketAddress(InetAddress.ANY_IF, 0);\n    if (! (address instanceof InetSocketAddress))\n      throw new IllegalArgumentException(\"unsupported"),
     ("""    getImpl().receive(p);
 """, """    int length = p.length;
     int max = p.maxlen;
@@ -220,6 +222,19 @@ for name in ("Socket", "ServerSocket", "DatagramSocket", "MulticastSocket"):
         s = f.read()
     s = s.replace('"socket is closed"', '"Socket is closed"').replace('"ServerSocket is closed"', '"Socket is closed"')
     s = s.replace('new IOException("not connected")', 'new SocketException("Socket is not connected")')
+    with open(path, "w", encoding="latin-1") as f:
+        f.write(s)
+
+# --- Sockets of channels (classpath/gnu/java/nio) ---
+# The channels do not use the sockets for their work
+for name, count in (("Socket", 1), ("ServerSocket", 1), ("DatagramSocket", 2)):
+    path = os.path.join(CP, "java/net", name + ".java")
+    with open(path, encoding="latin-1") as f:
+        s = f.read()
+    s, n = re.subn(r"! getChannel\(\)\.isBlocking\(\)\s*&& ! \(\(\w+\) get(Channel|Impl)\(\)\)\.isInChannelOperation\(\)\)",
+                   "! getChannel().isBlocking())", s)
+    assert n == count, name
+    s = s.replace("import gnu.java.nio.DatagramChannelImpl;\n", "")
     with open(path, "w", encoding="latin-1") as f:
         f.write(s)
 

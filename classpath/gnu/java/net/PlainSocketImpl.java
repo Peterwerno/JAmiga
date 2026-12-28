@@ -49,8 +49,9 @@ public final class PlainSocketImpl extends SocketImpl
   private final byte[] ahead = new byte[256];
   private int aheadStart;
   private volatile int aheadCount;
+  /** Belongs to a channel, which knows nothing of these bytes */
+  private boolean noAhead;
 
-  private boolean inChannelOperation;
   private InputStream in;
   private OutputStream out;
 
@@ -64,16 +65,6 @@ public final class PlainSocketImpl extends SocketImpl
     super.finalize();
   }
 
-  public boolean isInChannelOperation()
-  {
-    return inChannelOperation;
-  }
-
-  public void setInChannelOperation(boolean b)
-  {
-    inChannelOperation = b;
-  }
-
   public int getNativeFD()
   {
     return socket;
@@ -81,7 +72,9 @@ public final class PlainSocketImpl extends SocketImpl
 
   protected void create(boolean stream) throws IOException
   {
-    socket = Net.check(Net.socket(stream), Net.OTHER);
+    // (a channel has done it already)
+    if (socket < 0)
+      socket = Net.check(Net.socket(stream), Net.OTHER);
   }
 
   protected void connect(String host, int port) throws IOException
@@ -109,10 +102,15 @@ public final class PlainSocketImpl extends SocketImpl
     int a = Net.toInt(addr);
     // 0.0.0.0 is this computer, which not every stack knows
     Net.check(Net.connect(socket, a == 0 ? 0x7f000001 : a, port, timeout), Net.CONNECT);
-    address = addr;
+    connected(addr, port);
+  }
+
+  private void connected(InetAddress addr, int port) throws IOException
+  {
     this.port = port;
     localAddress = null;
     findLocalPort();
+    address = addr;
   }
 
   /** The stack chooses the port if the program did not */
@@ -142,11 +140,91 @@ public final class PlainSocketImpl extends SocketImpl
     if (result == -1000)
       throw new java.net.SocketTimeoutException("Accept timed out");
     Net.check(result, Net.OTHER);
-    PlainSocketImpl s = (PlainSocketImpl) impl;
-    s.socket = result;
-    s.address = Net.toAddress(from[0]);
-    s.port = from[1];
-    s.findLocalPort();
+    ((PlainSocketImpl) impl).accepted(result, from);
+  }
+
+  private void accepted(int newSocket, int[] from) throws IOException
+  {
+    socket = newSocket;
+    connected(Net.toAddress(from[0]), from[1]);
+  }
+
+  // For the channels of java.nio (gnu.java.nio). block = false: whatever cannot
+  // be done at once is not done
+
+  public void forChannel()
+  {
+    noAhead = true;
+  }
+
+  public void channelCreate() throws IOException
+  {
+    create(true);
+  }
+
+  /** Returns false if there is no connection yet */
+  public boolean channelAccept(PlainSocketImpl s, boolean block) throws IOException
+  {
+    int[] from = new int[2];
+    int result = Net.accept(socket, block ? 0 : -1, from);
+    if (result == Net.WOULD_BLOCK)
+      return false;
+    Net.check(result, Net.OTHER);
+    s.accepted(result, from);
+    return true;
+  }
+
+  /** Returns false if finishConnect() has to follow */
+  public boolean channelConnect(InetAddress addr, int port, boolean block) throws IOException
+  {
+    int a = Net.toInt(addr);
+    return connectResult(Net.connect(socket, a == 0 ? 0x7f000001 : a, port, block ? 0 : -1), addr, port);
+  }
+
+  public boolean channelFinish(InetAddress addr, int port, boolean block) throws IOException
+  {
+    return connectResult(Net.finishConnect(socket, block ? 0 : -1), addr, port);
+  }
+
+  private boolean connectResult(int result, InetAddress addr, int port) throws IOException
+  {
+    if (result == Net.WOULD_BLOCK)
+      return false;
+    Net.check(result, Net.CONNECT);
+    connected(addr, port);
+    return true;
+  }
+
+  /** Returns 0 if there is nothing to read, -1 at the end */
+  public int channelRead(byte[] buf, int offset, int len, boolean block) throws IOException
+  {
+    if (inputShutdown)
+      return -1;
+    int n = Net.read(socket, buf, offset, len, block ? 0 : -1);
+    if (n == Net.WOULD_BLOCK)
+      return 0;
+    return Net.check(n, Net.OTHER) == 0 ? -1 : n;
+  }
+
+  public int channelWrite(byte[] buf, int offset, int len, boolean block) throws IOException
+  {
+    if (block)
+      {
+        Net.check(Net.write(socket, buf, offset, len), Net.OTHER);
+        return len;
+      }
+    int n = Net.writeSome(socket, buf, offset, len);
+    return n == Net.WOULD_BLOCK ? 0 : Net.check(n, Net.OTHER);
+  }
+
+  public int channelAvailable() throws IOException
+  {
+    return available();
+  }
+
+  public void channelClose() throws IOException
+  {
+    close();
   }
 
   protected int available() throws IOException
@@ -284,6 +362,11 @@ public final class PlainSocketImpl extends SocketImpl
 
     public synchronized int read() throws IOException
     {
+      if (noAhead)
+        {
+          byte[] one = new byte[1];
+          return receive(one, 0, 1) < 0 ? -1 : one[0] & 0xff;
+        }
       if (aheadCount == 0 || socket < 0 || inputShutdown)
         {
           int n = receive(ahead, 0, ahead.length);
