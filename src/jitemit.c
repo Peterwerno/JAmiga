@@ -111,12 +111,13 @@ static const unsigned char opLength[256] = {
 	/* 0xF0 */ 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 };
 
-/* A value of the operand stack that is not in memory yet */
-enum { V_CONST, V_LOCAL, V_REG };
+/* A value of the operand stack that is not in memory yet. A double in an FPU
+   register takes two of them, V_FHI and behind it V_FLO. */
+enum { V_CONST, V_LOCAL, V_REG, V_FHI, V_FLO };
 
 struct Val {
 	unsigned char t;           /* V_... */
-	unsigned char r;           /* V_REG: data register */
+	unsigned char r;           /* V_REG: data register, V_FHI, V_FLO: FPU register */
 	int v;                     /* V_CONST: value, V_LOCAL: number of the local */
 };
 
@@ -180,6 +181,9 @@ struct Emit {
 	int pops;                  /* values this byte code popped from memory */
 	int tag[8];                /* Dn holds the value of this local, or -1 */
 	int atag[2];               /* An holds the address of the object in this local, or -1 */
+	int ftag[8];               /* FPn holds the double in this local (and the next), or -1 */
+	unsigned int fbusy;        /* FPU registers this byte code uses */
+	int nextFp;
 	unsigned int busy;         /* data registers this byte code uses */
 	unsigned int shared;       /* registers it popped more than once */
 	unsigned int abusy;
@@ -339,7 +343,7 @@ static int AllocReg(struct Emit *e) {
 /* Forget what the registers hold: at labels and after calls */
 static void ForgetRegs(struct Emit *e) {
 	int i;
-	for(i = 0; i < 8; i++) e->tag[i] = -1;
+	for(i = 0; i < 8; i++) e->tag[i] = e->ftag[i] = -1;
 	e->atag[0] = e->atag[1] = -1;
 	e->guardLocal = -1;
 }
@@ -449,6 +453,12 @@ static void LoadInto(struct Emit *e, int r, struct Val v) {
 static void PushMem(struct Emit *e, struct Val v) {
 	if(v.t == V_CONST && v.v == 0)
 		w16(e, 0x429B);                /* clr.l (a3)+ */
+	else if(v.t == V_FHI) {
+		w16(e, 0xF21B);                /* fmove.d FPn,(a3)+ */
+		w16(e, 0x7400 | (v.r << 7));
+	}
+	else if(v.t == V_FLO)
+		;                              /* (went with the high half) */
 	else
 		OpVal(e, 0x26C0, v);           /* move.l <v>,(a3)+ */
 	if(++e->sp > JIT_FLUSHSLOTS) e->inlErr = 1;
@@ -463,6 +473,7 @@ static void DropMem(struct Emit *e) {
 /* Writes the lowest n operands to memory. Leaves the registers alone. */
 static void FlushLow(struct Emit *e, int n) {
 	int i;
+	if(n > 0 && n < e->nvals && e->vals[n - 1].t == V_FHI) n++;
 	for(i = 0; i < n; i++) PushMem(e, e->vals[i]);
 	for(; i < e->nvals; i++) e->vals[i - n] = e->vals[i];
 	e->nvals -= n;
@@ -484,9 +495,12 @@ static void PushReg(struct Emit *e, int r) {
 	Push(e, MkReg(r));
 }
 
+static void FpToRegs(struct Emit *e, int f);
+
 static struct Val Pop(struct Emit *e) {
 	struct Val v;
 	if(e->nvals > 0) {
+		if(e->vals[e->nvals - 1].t == V_FLO) FpToRegs(e, e->vals[e->nvals - 1].r);
 		v = Simplify(e, e->vals[--e->nvals]);
 		if(v.t == V_REG) {
 			if(e->busy & (1u << v.r)) e->shared |= 1u << v.r;
@@ -554,14 +568,31 @@ static int Operands(int op) {
 	}
 }
 
+/* FPU registers that hold values of the operand stack */
+static unsigned int UsedFpRegs(struct Emit *e) {
+	unsigned int m = e->fbusy;
+	int i;
+	for(i = 0; i < e->nvals; i++)
+		if(e->vals[i].t == V_FHI) m |= 1u << e->vals[i].r;
+	return m;
+}
+
 /* Start of a byte code: makes sure it finds enough registers. The longest
    templates need three besides their operands, lmul four. */
 static void BeginOp(struct Emit *e, int op) {
 	unsigned int m;
 	int n, i, operands, limit = (op == OP_LMUL ? 4 : 5);
 	e->busy = e->shared = 0;
-	e->abusy = 0;
+	e->abusy = e->fbusy = 0;
 	e->pops = 0;
+	if(e->t->fpu) {
+		/* a byte code takes up to three FPU registers */
+		for(;;) {
+			for(n = 0, m = UsedFpRegs(e); m; m &= m - 1) n++;
+			if(n <= 5) break;
+			FlushLow(e, 1);
+		}
+	}
 	if(e->nvals > MAXVALS - 4) FlushLow(e, e->nvals - (MAXVALS - 4));
 	if(e->nvals <= limit) return;
 	operands = Operands(op);
@@ -791,6 +822,8 @@ static void KillLocal(struct Emit *e, int n) {
 		}
 	for(i = 0; i < 8; i++)
 		if(e->tag[i] == n) e->tag[i] = -1;
+	for(i = 0; i < 8; i++)
+		if(e->ftag[i] >= 0 && (e->ftag[i] == n || e->ftag[i] == n - 1)) e->ftag[i] = -1;
 	for(i = 0; i < 2; i++)
 		if(e->atag[i] == n) e->atag[i] = -1;
 	if(INLINED(n)) e->nonNullIn &= ~(1UL << (n - ILOCAL));
@@ -826,6 +859,375 @@ static void StoreMem(struct Emit *e, int k, int disp, struct Val v) {
 	}
 	OpVal(e, 0x2140 | (k << 9), v);
 	w16(e, disp);
+}
+
+/* ------------------------------------------------------------------- FPU */
+
+/*
+ * With an FPU (target->fpu) the results of double operations stay in FP0-FP7
+ * until something else needs them; ftag[] tells which local a register
+ * holds as well. Floats live in the data registers like an int, and only
+ * go through the FPU for one operation. JitEnterStub sets the FPU to double
+ * precision, so every result is rounded as Java wants it; float results are
+ * rounded once more when they leave, which gives the same as rounding once.
+ *
+ * Only what every FPU from the 68881 to that of the 68060 has in hardware is
+ * used: no fintrz, no fmovecr, no fsglmul.
+ */
+#define FP_MOVE 0x00
+#define FP_SQRT 0x04
+#define FP_NEG  0x1A
+#define FP_DIV  0x20
+#define FP_ADD  0x22
+#define FP_MUL  0x23
+#define FP_SUB  0x28
+#define FP_CMP  0x38
+#define FP_TST  0x3A
+
+/* Formats of operands in memory */
+#define FP_L 0x4000
+#define FP_S 0x4400
+#define FP_D 0x5400
+
+/* An operand. S_PAIR: the halves are two values anywhere */
+enum { S_FP, S_LOCAL, S_IMMS, S_IMMD, S_PAIR };
+
+struct FpSrc {
+	int kind;
+	int n;                     /* S_FP: register, S_LOCAL: local */
+	struct Val hi, lo;
+};
+
+static int AllocFp(struct Emit *e) {
+	unsigned int used = UsedFpRegs(e);
+	int i, r, found = -1;
+	for(i = 0; i < 8; i++) {
+		r = (e->nextFp + i) & 7;
+		if(used & (1u << r)) continue;
+		if(e->ftag[r] < 0) {
+			found = r;
+			break;
+		}
+		if(found < 0) found = r;
+	}
+	if(found < 0) {                              /* cannot happen, see BeginOp() */
+		e->err = 1;
+		return 0;
+	}
+	e->nextFp = (found + 1) & 7;
+	e->ftag[found] = -1;
+	e->fbusy |= 1u << found;
+	return found;
+}
+
+static void PushFp(struct Emit *e, int f) {
+	struct Val v = MkReg(f);
+	v.t = V_FHI;
+	Push(e, v);
+	v.t = V_FLO;
+	Push(e, v);
+}
+
+/* A double that a byte code wants in data registers after all: all values in
+   FPf move to two of them */
+static void FpToRegs(struct Emit *e, int f) {
+	int h = AllocReg(e), l = AllocReg(e), i;
+	w16(e, 0xF227); w16(e, 0x7400 | (f << 7));   /* fmove.d FPf,-(sp) */
+	w16(e, MOVE_L(h) | 0x1F);                    /* move.l (sp)+,Dh */
+	w16(e, MOVE_L(l) | 0x1F);
+	for(i = 0; i < e->nvals; i++) {
+		if(e->vals[i].r != f) continue;
+		if(e->vals[i].t == V_FHI) e->vals[i] = MkReg(h);
+		else if(e->vals[i].t == V_FLO) e->vals[i] = MkReg(l);
+	}
+	if(e->ftag[f] >= 0) {
+		e->tag[h] = e->ftag[f];
+		e->tag[l] = e->ftag[f] + 1;
+	}
+	e->fbusy |= 1u << f;                         /* (a stub may need it) */
+	/* Pop() marks what the byte code takes */
+	e->busy &= ~((1u << h) | (1u << l));
+}
+
+/* Takes the double on top if it is in an FPU register, else -1 */
+static int PopFp(struct Emit *e) {
+	int f;
+	if(!e->nvals || e->vals[e->nvals - 1].t != V_FLO) return -1;
+	f = e->vals[e->nvals - 1].r;
+	e->nvals -= 2;
+	e->fbusy |= 1u << f;
+	return f;
+}
+
+/* Is the double a float as well? Then in *s, as bits */
+static int FitsFloat(unsigned int hi, unsigned int lo, unsigned long *s) {
+	int exp = (int)((hi >> 20) & 0x7FF);
+	if(lo & 0x1FFFFFFF) return 0;
+	if(!exp && !(hi & 0xFFFFF) && !lo) {
+		*s = hi;
+		return 1;
+	}
+	if(exp <= 1023 - 127 || exp >= 1023 + 128) return 0;
+	*s = (hi & 0x80000000U) | ((unsigned int)(exp - 1023 + 127) << 23) | ((hi & 0xFFFFF) << 3) | (lo >> 29);
+	return 1;
+}
+
+/* Takes the double on top; writes code only if it is in memory */
+static struct FpSrc PopD(struct Emit *e) {
+	struct FpSrc s;
+	unsigned long bits;
+	int n;
+
+	s.n = PopFp(e);
+	s.kind = S_FP;
+	s.hi = s.lo = MkConst(0);
+	if(s.n >= 0) return s;
+	if(!e->nvals) {
+		s.n = AllocFp(e);
+		w16(e, 0xF223); w16(e, FP_D | (s.n << 7));   /* fmove.d -(a3),FPn */
+		e->pops += 2;
+		e->sp -= 2;
+		return s;
+	}
+	s.lo = Pop(e);
+	s.hi = Pop(e);
+	if(s.lo.t == V_CONST && s.hi.t == V_CONST) {
+		s.kind = S_IMMD;
+		if(FitsFloat((unsigned int)s.hi.v, (unsigned int)s.lo.v, &bits)) {
+			s.kind = S_IMMS;
+			s.hi.v = (int)bits;
+		}
+		return s;
+	}
+	n = LocalOf(e, s.hi);                        /* (every local is in memory, too) */
+	if(n >= 0 && LocalOf(e, s.lo) == n + 1) {
+		s.kind = S_LOCAL;
+		s.n = n;
+	}
+	else
+		s.kind = S_PAIR;
+	return s;
+}
+
+/* f<op>.d <s>,FPd. The first two values pushed for S_PAIR are its halves */
+static void FpOp(struct Emit *e, int op, struct FpSrc *s, int d) {
+	int ext = (d << 7) | op;
+	switch(s->kind) {
+		case S_FP:
+			w16(e, 0xF200); w16(e, (s->n << 10) | ext);
+			break;
+		case S_LOCAL:
+			w16(e, 0xF200 | LocalEA(s->n)); w16(e, FP_D | ext);
+			LocalDisp(e, s->n);
+			break;
+		case S_IMMS:
+			w16(e, 0xF23C); w16(e, FP_S | ext);
+			w32(e, (unsigned long)(long)s->hi.v);
+			break;
+		case S_IMMD:
+			w16(e, 0xF23C); w16(e, FP_D | ext);
+			w32(e, (unsigned long)(long)s->hi.v);
+			w32(e, (unsigned long)(long)s->lo.v);
+			break;
+		default:
+			OpVal(e, 0x2F00, s->lo);             /* move.l <lo>,-(sp) */
+			OpVal(e, 0x2F00, s->hi);
+			w16(e, 0xF21F); w16(e, FP_D | ext);  /* f<op>.d (sp)+,FPd */
+			break;
+	}
+}
+
+/* May the byte code change FPf, which it has popped? */
+static int OwnFp(struct Emit *e, int f) {
+	unsigned int used = UsedFpRegs(e);
+	int i;
+	for(i = 0; i < e->nvals; i++)
+		if(e->vals[i].t == V_FHI && e->vals[i].r == f) return 0;
+	if(e->ftag[f] < 0) return 1;
+	/* keep the copy of the local if there is room for it */
+	for(i = 0; i < 8; i++)
+		if(!(used & (1u << i)) && e->ftag[i] < 0) return 0;
+	return 1;
+}
+
+/* The operand in an FPU register. own: the byte code changes it */
+static int FpLoad(struct Emit *e, struct FpSrc *s, int own) {
+	int d;
+	if(s->kind == S_FP && (!own || OwnFp(e, s->n))) {
+		if(own) e->ftag[s->n] = -1;
+		return s->n;
+	}
+	d = AllocFp(e);
+	FpOp(e, FP_MOVE, s, d);
+	if(s->kind == S_LOCAL && !own) e->ftag[d] = s->n;
+	return d;
+}
+
+/* f<op>.<format> <v>,FPd for an int or a float */
+static void FpOpVal(struct Emit *e, int op, int format, struct Val v, int d) {
+	unsigned int ea = v.t == V_REG ? v.r : v.t == V_CONST ? EA_IMM : LocalEA(v.v);
+	w16(e, 0xF200 | ea);
+	w16(e, format | (d << 7) | op);
+	if(v.t == V_CONST) w32(e, (unsigned long)(long)v.v);
+	else if(v.t == V_LOCAL) LocalDisp(e, v.v);
+}
+
+/* FPf as a float into a data register, on the operand stack */
+static void PushFloat(struct Emit *e, int f) {
+	int r = AllocReg(e);
+	w16(e, 0xF200 | r); w16(e, 0x6400 | (f << 7));   /* fmove.s FPf,Dr */
+	PushReg(e, r);
+}
+
+/* fmove.d FPf,<local n> */
+static void StoreFp(struct Emit *e, int n, int f) {
+	KillLocal(e, n);
+	KillLocal(e, n + 1);
+	w16(e, 0xF200 | LocalEA(n)); w16(e, 0x7400 | (f << 7));
+	LocalDisp(e, n);
+	e->ftag[f] = n;
+}
+
+/* The conditions of fbcc for iflt, ... behind fcmpg/dcmpg; NaN: the result is 1 */
+static const unsigned char fpConditionG[6] = {
+	0x01, 0x0E, 0x04, 0x0B, 0x0A, 0x05           /* eq ne olt uge ugt ole */
+};
+/* fcmpl/dcmpl; NaN: -1 */
+static const unsigned char fpConditionL[6] = {
+	0x01, 0x0E, 0x0C, 0x03, 0x02, 0x0D           /* eq ne ult oge ogt ule */
+};
+/* The same with the operands exchanged */
+static const unsigned char fpSwapped[16] = {
+	0x00, 0x01, 0x04, 0x05, 0x02, 0x03, 0x06, 0x07, 0x08, 0x09, 0x0C, 0x0D, 0x0A, 0x0B, 0x0E, 0x0F
+};
+
+/* fcmp FPs,FPd, where FCMP needs help, see fpCompareStub */
+static void FpCompareFixed(struct Emit *e, int s, int d) {
+	w16(e, 0xF200); w16(e, (s << 10) | (d << 7) | FP_CMP);
+	w16(e, 0xF287); w16(e, 16);                  /* fbor.w behind it */
+	w16(e, 0xF227); w16(e, 0x7400 | (d << 7));   /* fmove.d FPd,-(sp) */
+	w16(e, 0xF227); w16(e, 0x7400 | (s << 7));
+	w16(e, 0x4EB9); w32(e, e->t->fpCompareStub); /* jsr */
+}
+
+/* Compares the two operands of fcmpl, fcmpg, dcmpl, dcmpg. The other operands
+   go to memory before if flush is set. Returns 1 if they were exchanged */
+static int FpCompare(struct Emit *e, int op, int flush) {
+	int d;
+	if(op >= 0x97) {
+		struct FpSrc b = PopD(e), a = PopD(e);
+		if(flush) Flush(e);
+		if(b.kind == S_IMMS && !b.hi.v) {
+			FpOp(e, FP_TST, &a, 0);
+			return 0;
+		}
+		if(e->t->fpCompareStub) {
+			d = FpLoad(e, &a, 0);
+			FpCompareFixed(e, FpLoad(e, &b, 0), d);
+			return 0;
+		}
+		if(b.kind == S_FP && a.kind != S_FP) {
+			FpOp(e, FP_CMP, &a, b.n);
+			return 1;
+		}
+		d = FpLoad(e, &a, 0);
+		FpOp(e, FP_CMP, &b, d);
+	}
+	else {
+		struct Val b = Pop(e), a = Pop(e);
+		if(flush) Flush(e);
+		if(b.t == V_CONST && !b.v) {
+			FpOpVal(e, FP_TST, FP_S, a, 0);
+			return 0;
+		}
+		d = AllocFp(e);
+		FpOpVal(e, FP_MOVE, FP_S, a, d);
+		if(e->t->fpCompareStub) {
+			int s = AllocFp(e);
+			FpOpVal(e, FP_MOVE, FP_S, b, s);
+			FpCompareFixed(e, s, d);
+		}
+		else
+			FpOpVal(e, FP_CMP, FP_S, b, d);
+	}
+	return 0;
+}
+
+/* Byte codes that EmitFpu() translates */
+static int IsFpuOp(int op) {
+	switch(op) {
+		case 0x62: case 0x63: case 0x66: case 0x67: case 0x6A: case 0x6B: case 0x6E: case 0x6F:
+		case 0x77: case 0x86: case 0x87: case 0x8D: case 0x90:
+		case 0x95: case 0x96: case 0x97: case 0x98:
+			return 1;
+	}
+	return 0;
+}
+
+static void EmitFpu(struct Emit *e, int op) {
+	int d, i, fop;
+
+	switch(op) {
+		case 0x62: case 0x66: case 0x6A: case 0x6E: {    /* fadd fsub fmul fdiv */
+			struct Val b = Pop(e), a = Pop(e);
+			fop = op == 0x62 ? FP_ADD : op == 0x66 ? FP_SUB : op == 0x6A ? FP_MUL : FP_DIV;
+			d = AllocFp(e);
+			FpOpVal(e, FP_MOVE, FP_S, a, d);
+			FpOpVal(e, fop, FP_S, b, d);
+			PushFloat(e, d);
+			break;
+		}
+		case 0x63: case 0x67: case 0x6B: case 0x6F: {    /* dadd dsub dmul ddiv */
+			struct FpSrc b = PopD(e), a = PopD(e);
+			fop = op == 0x63 ? FP_ADD : op == 0x67 ? FP_SUB : op == 0x6B ? FP_MUL : FP_DIV;
+			if((fop == FP_ADD || fop == FP_MUL) && b.kind == S_FP && OwnFp(e, b.n) &&
+			   !(a.kind == S_FP && OwnFp(e, a.n) && e->ftag[a.n] < 0)) {
+				struct FpSrc x = a;
+				a = b;
+				b = x;
+			}
+			d = FpLoad(e, &a, 1);
+			FpOp(e, fop, &b, d);
+			PushFp(e, d);
+			break;
+		}
+		case 0x77: {                                     /* dneg */
+			struct FpSrc a = PopD(e);
+			d = (a.kind == S_FP && OwnFp(e, a.n)) ? a.n : AllocFp(e);
+			e->ftag[d] = -1;
+			FpOp(e, FP_NEG, &a, d);
+			PushFp(e, d);
+			break;
+		}
+		case 0x86: case 0x87: case 0x8D: {               /* i2f i2d f2d */
+			struct Val a = Pop(e);
+			d = AllocFp(e);
+			FpOpVal(e, FP_MOVE, op == 0x8D ? FP_S : FP_L, a, d);
+			if(op == 0x86) PushFloat(e, d);
+			else PushFp(e, d);
+			break;
+		}
+		case 0x90: {                                     /* d2f */
+			struct FpSrc a = PopD(e);
+			PushFloat(e, FpLoad(e, &a, 0));
+			break;
+		}
+		default: {                                       /* fcmpl fcmpg dcmpl dcmpg */
+			int swapped = FpCompare(e, op, 0);
+			i = AllocReg(e);
+			d = (op & 1) ? 0x0C : 0x04;                  /* less: with NaN for fcmpl, dcmpl */
+			if(swapped) d = fpSwapped[d];
+			w16(e, 0xF280 | d); w16(e, 14);              /* fbcc.w less */
+			w16(e, 0xF281); w16(e, 6);                   /* fbeq.w equal */
+			MOVEQ(e, i, 1);
+			w16(e, 0x6006);                              /* bra.s done */
+			MOVEQ(e, i, 0);                              /* equal */
+			w16(e, 0x6002);                              /* bra.s done */
+			MOVEQ(e, i, -1);                             /* less */
+			PushReg(e, i);                               /* done */
+			break;
+		}
+	}
 }
 
 /* Shift by a constant 1-31. op: 0 left, 1 arithmetic right, 2 logical right */
@@ -1163,16 +1565,10 @@ static int IsHelperOp(int op) {
 		case 0x12: case 0x13: case 0x14:             /* ldc, ldc_w, ldc2_w */
 		case 0xB2: case 0xB3: case 0xB4: case 0xB5:  /* fields not resolved yet */
 		case 0xC5:                                   /* multianewarray */
-		case 0x62: case 0x63: case 0x66: case 0x67:  /* fadd dadd fsub dsub */
-		case 0x69: case 0x6A: case 0x6B:             /* lmul fmul dmul */
-		case 0x6D: case 0x6E: case 0x6F:             /* ldiv fdiv ddiv */
-		case 0x71: case 0x72: case 0x73:             /* lrem frem drem */
-		case 0x76: case 0x77:                        /* fneg dneg */
+		case 0x69: case 0x6D: case 0x71:             /* lmul ldiv lrem */
+		case 0x72: case 0x73:                        /* frem drem */
 		case 0x79: case 0x7B: case 0x7D:             /* lshl lshr lushr */
-		case 0x86: case 0x87: case 0x89: case 0x8A:  /* i2f i2d l2f l2d */
-		case 0x8B: case 0x8C: case 0x8D: case 0x8E:  /* f2i f2l f2d d2i */
-		case 0x8F: case 0x90:                        /* d2l d2f */
-		case 0x95: case 0x96: case 0x97: case 0x98:  /* fcmpl fcmpg dcmpl dcmpg */
+		case 0x89: case 0x8A: case 0x8C: case 0x8F:  /* l2f l2d f2l d2l */
 		case 0xBB: case 0xBC: case 0xBD:             /* new newarray anewarray */
 		case 0xBF: case 0xC0: case 0xC1:             /* athrow checkcast instanceof */
 		case 0xC2: case 0xC3:                        /* monitorenter monitorexit */
@@ -1181,6 +1577,19 @@ static int IsHelperOp(int op) {
 	return 0;
 }
 
+/* Slots of the result of the byte codes that have a mathStub */
+static int MathResult(int op) {
+	if(op < 0x86) return 1 + (op & 1);           /* fadd dadd ... */
+	return (op == 0x87 || op == 0x8D) ? 2 : 1;   /* i2d f2d */
+}
+
+static void CallMath(struct Emit *e, unsigned long stub, int result) {
+	Flush(e);
+	w16(e, 0x4EB9); w32(e, stub);                /* jsr stub */
+	ForgetRegs(e);
+	PushReg(e, 1);
+	if(result == 2) PushReg(e, 2);
+}
 
 /*
  * Direct entry: called by the call stubs (jsr) with the registers of the
@@ -1364,6 +1773,14 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 		case 0x26: case 0x27: case 0x28: case 0x29: n = op - 0x26; /* fall through */
 		case OP_LLOAD: case OP_DLOAD:
 		load2:
+			if(target->fpu && LocalVal(e, n).t == V_LOCAL && (op == OP_DLOAD || op >= OP_DLOAD_0)) {
+				struct Val v = LocalVal(e, n);
+				for(i = 0; i < 8 && e->ftag[i] != v.v; i++);
+				if(i < 8 && LocalVal(e, n + 1).t == V_LOCAL && LocalVal(e, n + 1).v == v.v + 1) {
+					PushFp(e, i);
+					break;
+				}
+			}
 			Push(e, Simplify(e, LocalVal(e, n)));
 			Push(e, Simplify(e, LocalVal(e, n + 1)));
 			break;
@@ -1381,6 +1798,13 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 		case 0x47: case 0x48: case 0x49: case 0x4A: n = op - 0x47; /* fall through */
 		case OP_LSTORE: case OP_DSTORE:
 		store2:
+			if((i = PopFp(e)) >= 0) {
+				if(LocalNum(e, n + 1) == LocalNum(e, n) + 1) {
+					StoreFp(e, LocalNum(e, n), i);
+					break;
+				}
+				PushFp(e, i);
+			}
 			b = Pop(e);
 			a = Pop(e);
 			/* a may be the local that b overwrites (lload n; lstore n+1) */
@@ -1414,6 +1838,10 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 		}
 
 		case OP_DUP2:                        /* a b -> a b a b */
+			if((i = PopFp(e)) >= 0) {
+				PushFp(e, i); PushFp(e, i);
+				break;
+			}
 			b = Pop(e); a = Pop(e);
 			Push(e, a); Push(e, b); Push(e, a); Push(e, b);
 			break;
@@ -1631,6 +2059,12 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 			b = Pop(e); a = Pop(e);
 			k = EmitElement(e, a, b, (op == OP_BALOAD) ? 0 : (op == OP_CALOAD || op == OP_SALOAD) ? 1 :
 			                (op == OP_LALOAD || op == OP_DALOAD) ? 3 : 2, s, &ext);
+			if(op == OP_DALOAD && target->fpu && !e->inl) {
+				i = AllocFp(e);
+				w16(e, 0xF230 | k); w16(e, FP_D | (i << 7)); w16(e, ext);   /* fmove.d d(Ak,Di.l),FPi */
+				PushFp(e, i);
+				break;
+			}
 			i = AllocReg(e);
 			switch(op) {
 				case OP_BALOAD:
@@ -1665,14 +2099,21 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 		case OP_LASTORE: case OP_DASTORE: {
 			/* aastore: the interpreter does not check the element type either */
 			struct Stub *s = NewStub(e, pc);
-			struct Val v = Pop(e), v2 = v;
+			int f = PopFp(e);
+			struct Val v = MkConst(0), v2 = v;
 			int two = (op == OP_LASTORE || op == OP_DASTORE), k;
 			unsigned int ext;
-			if(two) v = Pop(e);
+			if(f < 0) {
+				v2 = v = Pop(e);
+				if(two) v = Pop(e);
+			}
 			b = Pop(e); a = Pop(e);
 			k = EmitElement(e, a, b, (op == OP_BASTORE) ? 0 : (op == OP_CASTORE || op == OP_SASTORE) ? 1 :
 			                two ? 3 : 2, s, &ext);
-			if(op == OP_BASTORE) {
+			if(f >= 0) {
+				w16(e, 0xF230 | k); w16(e, 0x7400 | (f << 7)); w16(e, ext);   /* fmove.d FPf,d(Ak,Di.l) */
+			}
+			else if(op == OP_BASTORE) {
 				w16(e, 0x1180 | (k << 9) | ToReg(e, v)); w16(e, ext);   /* move.b Dv,d(Ak,Di.l) */
 			}
 			else if(op == OP_CASTORE || op == OP_SASTORE) {
@@ -1706,6 +2147,12 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 			pos = (int)f.addr;
 			s = NewStub(e, pc);
 			k = Deref(e, Pop(e), s);
+			if(f.type == 'D' && target->fpu && !e->inl) {
+				i = AllocFp(e);
+				w16(e, 0xF228 | k); w16(e, FP_D | (i << 7)); w16(e, pos);   /* fmove.d pos(Ak),FPi */
+				PushFp(e, i);
+				break;
+			}
 			i = AllocReg(e);
 			switch(f.type) {
 				case 'Z':                        /* 1 = true, as the interpreter does it */
@@ -1745,12 +2192,17 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 			struct JitField f;
 			struct Stub *s;
 			struct Val v2 = MkConst(0);
-			int k, two;
+			int k, two, fp;
 			if(!target->resolveField || !target->resolveField(e->ctx, (int)rd16u(p + 1), 0, &f) ||
 			   f.addr > 0x7FF0)
 				return 0;
 			two = (f.type == 'J' || f.type == 'D');
 			s = NewStub(e, pc);
+			if((fp = PopFp(e)) >= 0) {
+				k = Deref(e, Pop(e), s);
+				w16(e, 0xF228 | k); w16(e, 0x7400 | (fp << 7)); w16(e, (int)f.addr);
+				break;
+			}
 			if(two) v2 = Pop(e);
 			b = Pop(e); a = Pop(e);
 			k = Deref(e, a, s);
@@ -1764,6 +2216,12 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 			struct JitField f;
 			if(!target->resolveField || !target->resolveField(e->ctx, (int)rd16u(p + 1), 1, &f))
 				return 0;
+			if(f.type == 'D' && target->fpu && !e->inl) {
+				i = AllocFp(e);
+				w16(e, 0xF239); w16(e, FP_D | (i << 7)); w32(e, f.addr);    /* fmove.d a,FPi */
+				PushFp(e, i);
+				break;
+			}
 			i = AllocReg(e);
 			switch(f.type) {
 				case 'Z':
@@ -1801,6 +2259,10 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 			struct JitField f;
 			if(!target->resolveField || !target->resolveField(e->ctx, (int)rd16u(p + 1), 1, &f))
 				return 0;
+			if((i = PopFp(e)) >= 0) {
+				w16(e, 0xF239); w16(e, 0x7400 | (i << 7)); w32(e, f.addr);
+				break;
+			}
 			b = Pop(e);
 			switch(f.type) {
 				case 'Z':
@@ -1902,7 +2364,25 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 			EmitLongShift(e, op == OP_LSHL ? 0 : op == OP_LSHR ? 1 : 2, a, b, i);
 			break;
 
+		case 0x76:                               /* fneg */
+			i = ToOwnReg(e, Pop(e));
+			w16(e, 0x0A80 | i); w32(e, 0x80000000UL);            /* eori.l #$80000000,Di */
+			PushReg(e, i);
+			break;
+
 		default:
+			if(target->fpu && IsFpuOp(op)) {
+				EmitFpu(e, op);
+				break;
+			}
+			if(op == 0x77) {                     /* dneg */
+				b = Pop(e);
+				i = ToOwnReg(e, Pop(e));
+				w16(e, 0x0A80 | i); w32(e, 0x80000000UL);
+				PushReg(e, i);
+				Push(e, b);
+				break;
+			}
 			return 0;
 	}
 	return 1;
@@ -2027,7 +2507,7 @@ static int ScanMethod(struct Emit *e, const struct JitInline *in, unsigned char 
 			live = 1;
 		}
 		op = code[pc];
-		if(notInlined[op >> 3] & (1 << (op & 7))) return 0;
+		if((notInlined[op >> 3] & (1 << (op & 7))) && !(e->t->fpu && IsFpuOp(op))) return 0;
 		if(op < OP_ISTORE) continue;
 		if(op <= OP_ASTORE_3) {
 			if(op <= OP_ASTORE) {
@@ -2231,7 +2711,7 @@ static int InlineMethod(struct Emit *e, struct Inline *s, const struct JitInline
 	s->nlabels = 0;
 	e->inl = s;
 	e->busy = e->shared = 0;
-	e->abusy = 0;
+	e->abusy = e->fbusy = 0;
 	if(op != OP_INVOKESTATIC) {
 		n = LocalOf(e, s->bind[0]);
 		if(in->guard && !(n >= 0 && e->guardLocal == n && e->guardClass == in->guard)) {
@@ -2280,6 +2760,19 @@ static void BindArguments(struct Emit *e, struct Inline *s, const struct JitInli
 	for(i = in->args; i-- > 0; ) {
 		struct Val v;
 		e->busy = e->shared = 0;
+		e->fbusy = 0;
+		if((n = PopFp(e)) >= 0) {
+			/* a double: its halves side by side */
+			int hi = NewSlot(e), lo = NewSlot(e);
+			if(i < 1 || lo != hi + 1) {
+				e->inlErr = 1;
+				return;
+			}
+			s->bind[i] = MkLocal(lo);
+			s->bind[--i] = MkLocal(hi);
+			StoreFp(e, hi, n);
+			continue;
+		}
 		v = Pop(e);
 		n = LocalOf(e, v);
 		if(v.t == V_CONST) s->bind[i] = v;
@@ -2361,8 +2854,10 @@ static int InlineCall(struct Emit *e, int op, int cpIndex, const struct JitCall 
 	   call, but the rest depends on the inlined code */
 	e->nonNull = saved.nonNull;
 	e->guardLocal = -1;
-	for(i = 0; i < 8; i++)
+	for(i = 0; i < 8; i++) {
 		if(INLINED(e->tag[i])) e->tag[i] = -1;
+		e->ftag[i] = -1;                         /* (the call changes the FPU registers) */
+	}
 	for(i = 0; i < 2; i++)
 		if(e->atag[i] >= 0 && (INLINED(e->atag[i]) || !KnownNonNull(e, e->atag[i]))) e->atag[i] = -1;
 	e->usedSlots = 1;
@@ -2414,7 +2909,8 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 	e->nvals = 0;
 	e->pops = 0;
 	e->busy = e->shared = e->abusy = 0;
-	e->nextReg = e->nextAddr = 0;
+	e->nextReg = e->nextAddr = e->nextFp = 0;
+	e->fbusy = 0;
 	e->nonNull = 0;
 	e->thisSafe = target->isInstance;
 	e->ctx = target->ctx;
@@ -2476,7 +2972,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 		}
 		/* The interpreter can come in where no register is in use */
 		i = (e->nvals == 0 && e->atag[0] < 0 && e->atag[1] < 0);
-		for(n = 0; i && n < 8; n++) if(e->tag[n] >= 0) i = 0;
+		for(n = 0; i && n < 8; n++) if(e->tag[n] >= 0 || e->ftag[n] >= 0) i = 0;
 		entry[pc] = i ? (unsigned short)e->pos : JIT_NOENTRY;
 		native[pc] = 2;
 
@@ -2487,7 +2983,18 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 			goto done_op;
 		}
 
-		if(!EmitOp(e, code, pc, op, wide, n)) switch(op) {
+		if(target->fpu && op >= 0x95 && op <= 0x98 && pc + 3 < codeLength && !label[pc + 1] &&
+		   p[1] >= OP_IFEQ && p[1] <= OP_IFLE) {
+			/* a comparison followed by its branch */
+			i = ((op & 1) ? fpConditionL : fpConditionG)[p[1] - OP_IFEQ];
+			if(FpCompare(e, op, 1)) i = fpSwapped[i];
+			w16(e, 0xF280 | i);                      /* fbcc.w */
+			AddFixup(e, pc + 1 + rd16s(p + 2), 0);
+			nativeCount++;
+			native[pc] = native[pc + 1] = 3;
+			len = 4;
+		}
+		else if(!EmitOp(e, code, pc, op, wide, n)) switch(op) {
 			case OP_IFNULL: case OP_IFNONNULL:
 				a = Pop(e);
 				EmitCompare(e, op == OP_IFNULL ? CC_EQ : CC_NE, a, MkConst(0), pc + rd16s(p + 1));
@@ -2562,6 +3069,13 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 				goto do_return;
 
 			case OP_LRETURN: case OP_DRETURN:
+				if((i = PopFp(e)) >= 0) {
+					w16(e, 0xF227); w16(e, 0x7400 | (i << 7));   /* fmove.d FPi,-(sp) */
+					w16(e, 0x221F);                              /* move.l (sp)+,d1 */
+					w16(e, 0x241F);
+					MOVEQ(e, 0, 2);
+					goto do_return;
+				}
 				b = Pop(e); a = Pop(e);              /* b = low, a = high */
 				ResultLong(e, a, b);
 				MOVEQ(e, 0, 2);
@@ -2620,6 +3134,17 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 					handled = 0;
 					break;
 				}
+				if(c.intrinsic == JIT_SQRT && !target->fpu && target->sqrtStub) {
+					CallMath(e, target->sqrtStub, 2);
+					break;
+				}
+				if(c.intrinsic == JIT_SQRT && target->fpu) {
+					struct FpSrc x = PopD(e);
+					i = AllocFp(e);
+					FpOp(e, FP_SQRT, &x, i);
+					PushFp(e, i);
+					break;
+				}
 				if(!InlineCall(e, op, (int)rd16u(p + 1), &c, pc)) {
 					Flush(e);
 					EmitCall(e, op, &c, pc);
@@ -2631,6 +3156,10 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 			}
 
 			default:
+				if(op >= JIT_MATH_FIRST && op <= JIT_MATH_LAST && !wide && target->mathStub[op - JIT_MATH_FIRST]) {
+					CallMath(e, target->mathStub[op - JIT_MATH_FIRST], MathResult(op));
+					break;
+				}
 				if(target->opStub && !wide && IsHelperOp(op)) {
 					unsigned long stub = target->opStub, ref = 0;
 

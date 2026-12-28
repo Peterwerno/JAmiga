@@ -118,6 +118,7 @@ extern struct ExecBase *SysBase;
 int jitEnabled = 0;
 int jitThreshold = JIT_THRESHOLD;
 static int jitVerbose = 0;
+long jitFpu = 0;			// native code may use the FPU
 
 static struct JitTarget jitTarget;
 static struct SignalSemaphore jitSem;
@@ -203,6 +204,12 @@ extern char JitCallVirtual[], JitCallSpecial[], JitCallStatic[];
 extern char JitNewStub[], JitNewArrayStub[], JitAnewArrayStub[], JitEmptyStub[];
 extern char JitSyncStub[], JitEnterMonitor[], JitExitMonitor[], JitCopyStub[], JitThreadStub[], JitHashStub[];
 extern char JitNativeStub[], JitJniStub[];
+extern char JitFpCompare[];
+/* jitmath.S */
+void JitFAdd(void), JitDAdd(void), JitFSub(void), JitDSub(void), JitFMul(void), JitDMul(void), JitFDiv(void), JitDDiv(void);
+void JitI2F(void), JitI2D(void), JitF2I(void), JitF2D(void), JitD2I(void), JitD2F(void);
+void JitFCmpL(void), JitFCmpG(void), JitDCmpL(void), JitDCmpG(void), JitSqrt(void);
+long JitFpuEqual(void);			/* does the FPU find Infinity equal to Infinity? FS-UAE's does not */
 
 /* System.arraycopy() for native code, which has the five arguments on the
    operand stack. Only the plain cases (no exception, no check of every
@@ -319,6 +326,12 @@ __asm__(
 	"	move.l	64(sp),a5\n"
 	"	move.l	(a5),a6\n"
 	"	move.l	" JSTR(JIT_ENV_THREAD) "(a6),a6\n"
+	"	tst.l	_jitFpu\n"
+	"	beq	.Lje3\n"
+/* fmove.l #$80,fpcr: results rounded to double, to nearest, no traps. Each
+   task has its own FPCR */
+	"	.short	0xF23C,0x9000,0x0000,0x0080\n"
+	".Lje3:\n"
 	"	jsr	(a0)\n"
 	"	tst.l	d0\n"
 	"	bmi	.Lje2\n"		/* frame is up to date */
@@ -339,6 +352,33 @@ __asm__(
 	"	move.l	d0," F_PC "\n"
 	SAVE_SP
 	"	moveq	#-1,d0\n"
+	"	rts\n"
+
+	"	.globl	_JitFpuEqual, _JitFpCompare\n"
+	"_JitFpuEqual:\n"
+	"	.short	0xF23C,0x4400,0x7F80,0x0000\n"	/* fmove.s #Infinity,fp0 */
+	"	.short	0xF23C,0x4438,0x7F80,0x0000\n"	/* fcmp.s #Infinity,fp0 */
+	"	moveq	#1,d0\n"
+	"	.short	0xF281,0x0004\n"		/* fbeq.w */
+	"	moveq	#0,d0\n"
+	"	rts\n"
+/* See fpCompareStub in jitemit.h. Changes no data register */
+	"_JitFpCompare:\n"
+	"	move.l	d0,-(sp)\n"
+	"	move.l	8(sp),d0\n"
+	"	cmp.l	16(sp),d0\n"
+	"	bne	.Ljfcmp\n"
+	"	add.l	d0,d0\n"
+	"	cmp.l	#0xFFE00000,d0\n"
+	"	bne	.Ljfcmp\n"
+	"	move.l	12(sp),d0\n"
+	"	or.l	20(sp),d0\n"
+	"	bne	.Ljfcmp\n"
+	"	.short	0xF23C,0x443A,0x0000,0x0000\n"	/* ftst.s #0: equal */
+	".Ljfcmp:\n"
+	"	move.l	(sp)+,d0\n"
+	"	move.l	(sp),16(sp)\n"		/* the return address */
+	"	lea	16(sp),sp\n"
 	"	rts\n"
 
 /* checkcast, instanceof: A1 = the class entry. Null or the same class as
@@ -1025,13 +1065,7 @@ long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			LoadDataFromConstPool(env, method, frame, index, 2);
 			break;
 
-		case 0x62: SF(2) += SF(1); frame->stackPointer--; break;
-		case 0x63: SD(4) += SD(2); frame->stackPointer -= 2; break;
-		case 0x66: SF(2) -= SF(1); frame->stackPointer--; break;
-		case 0x67: SD(4) -= SD(2); frame->stackPointer -= 2; break;
 		case 0x69: SL(4) *= SL(2); frame->stackPointer -= 2; break;
-		case 0x6A: SF(2) = JaFMul(SF(2), SF(1)); frame->stackPointer--; break;
-		case 0x6B: SD(4) = JaDMul(SD(4), SD(2)); frame->stackPointer -= 2; break;
 		case 0x6D:	/* ldiv */
 			if(!SL(2)) RaiseException(env, "java/lang/ArithmeticException", NULL);
 			else {
@@ -1039,8 +1073,6 @@ long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 				frame->stackPointer -= 2;
 			}
 			break;
-		case 0x6E: SF(2) /= SF(1); frame->stackPointer--; break;
-		case 0x6F: SD(4) /= SD(2); frame->stackPointer -= 2; break;
 		case 0x71:	/* lrem */
 			if(!SL(2)) RaiseException(env, "java/lang/ArithmeticException", NULL);
 			else {
@@ -1050,8 +1082,6 @@ long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			break;
 		case 0x72: SF(2) = Jop_Frem(env, SF(2), SF(1)); frame->stackPointer--; break;
 		case 0x73: SD(4) = Jop_Drem(env, SD(4), SD(2)); frame->stackPointer -= 2; break;
-		case 0x76: SF(1) = -SF(1); break;
-		case 0x77: SD(2) = -SD(2); break;
 
 		case 0x79:	/* lshl */
 			a = frame->stack[--frame->stackPointer] & 0x3F;
@@ -1066,40 +1096,13 @@ long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			((unsigned long long *)&frame->stack[frame->stackPointer - 2])[0] >>= a;
 			break;
 
-		case 0x86: SF(1) = (float)((signed long)S(1)); break;
-		case 0x87:	/* i2d */
-			SD(1) = (double)((signed long)S(1));
-			frame->stackPointer++;
-			break;
 		case 0x89: SF(2) = JaL2F(SL(2)); frame->stackPointer--; break;
 		case 0x8A: SD(2) = JaL2D(SL(2)); break;
-		case 0x8B: S(1) = JaF2I(SF(1)); break;
 		case 0x8C:	/* f2l */
 			{ float f = SF(1); SL(1) = JaF2L(f); }
 			frame->stackPointer++;
 			break;
-		case 0x8D:	/* f2d */
-			SD(1) = (double)SF(1);
-			frame->stackPointer++;
-			break;
-		case 0x8E: S(2) = JaD2I(SD(2)); frame->stackPointer--; break;
 		case 0x8F: SL(2) = JaD2L(SD(2)); break;
-		case 0x90: SF(2) = (float)SD(2); frame->stackPointer--; break;
-
-		case 0x95: case 0x96:	/* fcmpl, fcmpg */
-			if(SF(2) > SF(1)) S(2) = 1;
-			else if(SF(2) < SF(1)) S(2) = 0xFFFFFFFF;
-			else if(SF(2) == SF(1)) S(2) = 0;
-			else S(2) = (ip[0] == 0x95) ? 0xFFFFFFFF : 1;
-			frame->stackPointer--;
-			break;
-		case 0x97: case 0x98:	/* dcmpl, dcmpg */
-			if(SD(4) > SD(2)) S(4) = 1;
-			else if(SD(4) < SD(2)) S(4) = 0xFFFFFFFF;
-			else if(SD(4) == SD(2)) S(4) = 0;
-			else S(4) = (ip[0] == 0x97) ? 0xFFFFFFFF : 1;
-			frame->stackPointer -= 3;
-			break;
 
 		case 0xB2:	/* getstatic, putstatic, getfield, putfield: field not resolved
 		      	   when the method was translated */
@@ -1303,6 +1306,16 @@ static unsigned long JitResolveClass(void *ctx, int cpIndex) {
 	return (unsigned long)JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_CLASS);
 }
 
+/* Math.sqrt() and StrictMath.sqrt(): fsqrt and JitSqrt round as they do */
+static int JitIsSqrt(void *ctx, struct ConstPoolRefContent *ref, struct ConstPoolNameAndTypeContent *nt) {
+	struct ConstPoolClassContent *cl = JitConstPool(ctx, ref->classIndex, CONSTPOOL_TYPE_CLASS);
+	char *clazz = cl ? JitConstPool(ctx, cl->nameIndex, CONSTPOOL_TYPE_UTF8) : NULL;
+	char *name = JitConstPool(ctx, nt->nameIndex, CONSTPOOL_TYPE_UTF8);
+
+	return clazz && name && !strcmp(name, "sqrt") &&
+	       (!strcmp(clazz, "java/lang/Math") || !strcmp(clazz, "java/lang/StrictMath"));
+}
+
 /* Slots of the arguments and the result of a call */
 static int JitResolveCall(void *ctx, int cpIndex, struct JitCall *call) {
 	struct ConstPoolRefContent *ref = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_METHODREF);
@@ -1316,6 +1329,8 @@ static int JitResolveCall(void *ctx, int cpIndex, struct JitCall *call) {
 	if(!p || *p != '(') return 0;
 	call->ref = (unsigned long)ref;
 	call->args = 0;
+	call->intrinsic = 0;
+	if(!strcmp(p, "(D)D") && JitIsSqrt(ctx, ref, nt)) call->intrinsic = JIT_SQRT;
 	for(p++; *p && *p != ')'; p++) {
 		call->args += (*p == 'J' || *p == 'D') ? 2 : 1;
 		while(*p == '[') p++;
@@ -1386,10 +1401,22 @@ static int JitResolveInline(void *ctx, int op, int cpIndex, struct JitInline *in
 	return 1;
 }
 
+/* What jitmath.S does for a byte code */
+static const struct { unsigned char op; void (*stub)(void); } jitMath[] = {
+	{ 0x62, JitFAdd }, { 0x63, JitDAdd }, { 0x66, JitFSub }, { 0x67, JitDSub },
+	{ 0x6A, JitFMul }, { 0x6B, JitDMul }, { 0x6E, JitFDiv }, { 0x6F, JitDDiv },
+	{ 0x86, JitI2F }, { 0x87, JitI2D }, { 0x8B, JitF2I }, { 0x8D, JitF2D }, { 0x8E, JitD2I }, { 0x90, JitD2F },
+	{ 0x95, JitFCmpL }, { 0x96, JitFCmpG }, { 0x97, JitDCmpL }, { 0x98, JitDCmpG }
+};
+
 void JitInit(void) {
 	char *var = getenv("JAMIGAJIT");
-	int force000 = 0, noInvoke = 0, noOps = 0, noInline = 0;
+	int force000 = 0, noFpu = 0, noInvoke = 0, noOps = 0, noInline = 0;
 	char *p;
+	unsigned int i;
+
+	// (the interpreter needs this without the JIT, too)
+	JaMathInit((SysBase->AttnFlags & (AFF_68020 | 1 << 7)) == AFF_68020);
 
 	// comma separated options, e.g. JAMIGAJIT=68000,64,v
 	for(p = var; p && *p; ) {
@@ -1400,6 +1427,8 @@ void JitInit(void) {
 			noInvoke = 1;
 		else if(!strncmp(p, "noinl", 5))	// every call with a frame of its own
 			noInline = 1;
+		else if(!strncmp(p, "nofpu", 5))	// as if there was no FPU
+			noFpu = 1;
 		else if(!strncmp(p, "noop", 4))		// no helper ops in native code
 			noOps = 1;
 		else if(*p == 'v')
@@ -1416,6 +1445,10 @@ void JitInit(void) {
 	jitTarget.cpu020 = (!force000 && (SysBase->AttnFlags & AFF_68020)) ? 1 : 0;
 	// the 68060 has no 32x32 -> 64 bit multiplication
 	jitTarget.mul64 = (jitTarget.cpu020 && !(SysBase->AttnFlags & (1 << 7))) ? 1 : 0;
+	// a 68881, 68882 (bits 4, 5) or the FPU of a 68040, 68060 (bit 6)
+	if(jitTarget.cpu020 && !noFpu && !noOps && (SysBase->AttnFlags & 0x70)) jitFpu = 1;
+	jitTarget.fpu = jitFpu;
+	jitTarget.fpCompareStub = (jitFpu && !JitFpuEqual()) ? (unsigned long)JitFpCompare : 0;
 	jitTarget.idivHelper = (unsigned long)&JitIDiv;
 	jitTarget.iremHelper = (unsigned long)&JitIRem;
 	jitTarget.arrayLengthOffset = offsetof(struct ArrayObjectInfo, arrayLength);
@@ -1432,6 +1465,9 @@ void JitInit(void) {
 		if(!noInline) jitTarget.resolveInline = JitResolveInline;
 		if(!noOps) {
 			jitTarget.opStub = (unsigned long)JitOpStub;
+			for(i = 0; i < sizeof(jitMath) / sizeof(jitMath[0]); i++)
+				jitTarget.mathStub[jitMath[i].op - JIT_MATH_FIRST] = (unsigned long)jitMath[i].stub;
+			jitTarget.sqrtStub = (unsigned long)JitSqrt;
 			jitTarget.castStub[0] = (unsigned long)JitCastStub;
 			jitTarget.castStub[1] = (unsigned long)JitInstanceStub;
 			jitTarget.resolveClass = JitResolveClass;

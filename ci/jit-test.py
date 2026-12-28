@@ -46,7 +46,8 @@ class JitField(ctypes.Structure):
 
 
 class JitCall(ctypes.Structure):
-    _fields_ = [("ref", ctypes.c_ulong), ("args", ctypes.c_int), ("result", ctypes.c_int)]
+    _fields_ = [("ref", ctypes.c_ulong), ("args", ctypes.c_int), ("result", ctypes.c_int),
+                ("intrinsic", ctypes.c_int)]
 
 
 class JitInline(ctypes.Structure):
@@ -64,7 +65,7 @@ RESOLVE_CALL = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_int, cty
 
 
 class JitTarget(ctypes.Structure):
-    _fields_ = [("cpu020", ctypes.c_int), ("mul64", ctypes.c_int),
+    _fields_ = [("cpu020", ctypes.c_int), ("mul64", ctypes.c_int), ("fpu", ctypes.c_int),
                 ("idivHelper", ctypes.c_ulong), ("iremHelper", ctypes.c_ulong),
                 ("arrayLengthOffset", ctypes.c_int), ("arrayDataOffset", ctypes.c_int),
                 ("resolveField", RESOLVE_FIELD), ("resolveConst", RESOLVE_CONST),
@@ -77,7 +78,9 @@ class JitTarget(ctypes.Structure):
                 ("castStub", ctypes.c_ulong * 2), ("resolveClass", ctypes.c_void_p),
                 ("syncStub", ctypes.c_ulong), ("syncClass", ctypes.c_ulong),
                 ("monitorStub", ctypes.c_ulong * 2),
-                ("newStub", ctypes.c_ulong * 3), ("resolveInline", RESOLVE_INLINE)]
+                ("newStub", ctypes.c_ulong * 3), ("mathStub", ctypes.c_ulong * 55), ("sqrtStub", ctypes.c_ulong),
+                ("fpCompareStub", ctypes.c_ulong),
+                ("resolveInline", RESOLVE_INLINE)]
 
 
 # ---------------------------------------------------------------- fake heap
@@ -170,6 +173,7 @@ def resolve_call(ctx, cp, c):
     if cp not in CALLS:
         return 0
     c[0].ref = 0xCA110000 + cp
+    c[0].intrinsic = 0
     c[0].args, c[0].result = CALLS[cp]
     return 1
 

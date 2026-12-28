@@ -20,7 +20,8 @@
  *
  * Peter Werno <pwerno@gmx.de>
  *
- * long <-> double/float conversions (l2d, l2f, d2l, f2l) on the IEEE bits.
+ * long <-> double/float conversions (l2d, l2f, d2l, f2l) on the IEEE bits, and
+ * the arithmetic of the interpreter: on 68k in jitmath.S, elsewhere in C.
  */
 
 #ifndef JAMIGA_JCONV_H
@@ -28,11 +29,25 @@
 
 signed long long JaD2L(double d);
 signed long long JaF2L(float f);
+double JaL2D(signed long long v);
+float JaL2F(signed long long v);
+
+double JaDAdd(double a, double b);
+double JaDSub(double a, double b);
+double JaDMul(double a, double b);
+double JaDDiv(double a, double b);
+float JaFAdd(float a, float b);
+float JaFSub(float a, float b);
+float JaFMul(float a, float b);
+float JaFDiv(float a, float b);
+signed long JaDCmp(double a, double b, signed long nan);	/* -1, 0, 1 or nan */
+signed long JaFCmp(float a, float b, signed long nan);
 signed long JaD2I(double d);
 signed long JaF2I(float f);
-double JaL2D(signed long long v);
-double JaDMul(double a, double b);
-float JaFMul(float a, float b);
-float JaL2F(signed long long v);
+double JaI2D(signed long i);
+float JaI2F(signed long i);
+double JaF2D(float f);
+float JaD2F(double d);
+void JaMathInit(long mul64);	/* 68k: nonzero = mulu.l and divu.l with 64 bits */
 
 #endif
