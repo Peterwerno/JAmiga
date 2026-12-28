@@ -1073,7 +1073,7 @@ long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			break;
 		case 0x89: SF(2) = JaL2F(SL(2)); frame->stackPointer--; break;
 		case 0x8A: SD(2) = JaL2D(SL(2)); break;
-		case 0x8B: S(1) = (signed long)SF(1); break;
+		case 0x8B: S(1) = JaF2I(SF(1)); break;
 		case 0x8C:	/* f2l */
 			{ float f = SF(1); SL(1) = JaF2L(f); }
 			frame->stackPointer++;
@@ -1082,7 +1082,7 @@ long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			SD(1) = (double)SF(1);
 			frame->stackPointer++;
 			break;
-		case 0x8E: S(2) = (signed long)SD(2); frame->stackPointer--; break;
+		case 0x8E: S(2) = JaD2I(SD(2)); frame->stackPointer--; break;
 		case 0x8F: SL(2) = JaD2L(SD(2)); break;
 		case 0x90: SF(2) = (float)SD(2); frame->stackPointer--; break;
 

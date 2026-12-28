@@ -26,7 +26,7 @@
  * AROS libraries (long)3.0 gave 2 and (double)3L 3.0000000004656613.
  * These work on the bits with integer operations only and round as Java
  * wants: to nearest even for l2d/l2f, toward zero with saturation (NaN
- * gives 0) for d2l/f2l.
+ * gives 0) for d2l/f2l and d2i/f2i.
  */
 
 #include "jconv.h"
@@ -78,6 +78,37 @@ signed long long JaF2L(float f) {
 	}
 	if(!exp) return 0;
 	return ToLong((int)(b.u >> 31), (u64)((b.u & 0x7fffff) | 0x800000), exp - 150);
+}
+
+/* d2i and f2i: a cast in C is only defined for numbers that fit. For NaN
+   the FPU gives what the processor likes (0, the smallest or the largest
+   int): GridBagLayout divides 0 by 0 and placed its components outside of
+   the window then. */
+static signed long ToInt(int neg, unsigned int mant, int e) {
+	/* value = mant * 2^e, 2^31 <= mant < 2^32 */
+	if(e >= 0) return neg ? (signed long)0x80000000 : 0x7fffffff;	/* >= 2^31 */
+	mant >>= -e;
+	return neg ? -(signed long)mant : (signed long)mant;
+}
+
+signed long JaD2I(double d) {
+	union { double d; unsigned int w[2]; } b;	/* big endian */
+	unsigned int exp;
+	b.d = d;
+	exp = (b.w[0] >> 20) & 0x7ff;
+	if(exp < 1023) return 0;	/* |d| < 1 */
+	if(exp == 0x7ff && ((b.w[0] & 0xfffff) | b.w[1])) return 0;	/* NaN */
+	return ToInt(b.w[0] >> 31, 0x80000000U | ((b.w[0] & 0xfffff) << 11) | (b.w[1] >> 21), (int)exp - 1054);
+}
+
+signed long JaF2I(float f) {
+	union JaFloatBits b;
+	unsigned int exp;
+	b.f = f;
+	exp = (b.u >> 23) & 0xff;
+	if(exp < 127) return 0;
+	if(exp == 0xff && (b.u & 0x7fffff)) return 0;
+	return ToInt(b.u >> 31, 0x80000000U | ((b.u & 0x7fffff) << 8), (int)exp - 158);
 }
 
 /* |v| rounded to bits significant bits: returns the mantissa

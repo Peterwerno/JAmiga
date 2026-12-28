@@ -130,6 +130,10 @@ public class Sprachtest {
         check("Math.sin/cos", Math.abs(Math.sin(Math.PI / 6) - 0.5) < 1e-9 && Math.abs(Math.cos(2.0) + 0.4161468365471424) < 1e-9);
         check("Math.pow/exp/log", Math.abs(Math.pow(2, 10) - 1024) < 1e-9 && Math.abs(Math.log(Math.exp(3.0)) - 3.0) < 1e-9);
         check("double -> int Cast", (int) 3.99 == 3 && (int) -3.99 == -3 && (long) 1e10 == 10000000000L);
+        double nan = d - d;
+        nan /= nan;
+        check("NaN -> int Cast", (int) nan == 0 && (int) (float) nan == 0 && (long) nan == 0L);
+        check("grosse Zahl -> int Cast", (int) (d * 1e20) == Integer.MAX_VALUE && (int) (d * -1e20) == Integer.MIN_VALUE && (int) (float) (d * 1e20) == Integer.MAX_VALUE);
         check("int -> double", (double) Integer.MAX_VALUE == 2147483647.0);
         check("NaN und Unendlich", Double.isNaN(0.0 / 0.0) && Double.isInfinite(1.0 / 0.0));
         check("Double.parseDouble", Double.parseDouble("-12.5e2") == -1250.0);
