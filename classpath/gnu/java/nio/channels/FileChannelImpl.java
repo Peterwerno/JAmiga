@@ -617,8 +617,9 @@ public final class FileChannelImpl extends FileChannel implements Buffers.NIOFil
     long position = getPosition();
     if (size < size0())
       {
-        known = 0;
         truncate0(size);
+        // (size0() goes back to the old position, which may be gone)
+        known = size;
       }
     setPosition(Math.min(position, size));
     return this;
