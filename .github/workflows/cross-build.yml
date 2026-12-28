@@ -329,6 +329,18 @@ jobs:
               -- src/java -cp jittest/ BigDecimalTest 2>&1 | grep -v 'mem_alloc\|WARNING' > decimal.txt
             diff jdk-decimal.txt decimal.txt
           done
+      - name: Regular expressions (ci/RegexTest.java)
+        run: |
+          # The same output as with the JDK (which needs a large stack for the long text)
+          javac -nowarn -encoding ISO-8859-1 -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/RegexTest.java
+          java -Xss16m -cp jittest RegexTest > jdk-regex.txt
+          grep -q '^DONE' jdk-regex.txt
+          for run in "68020 on" "68020 off" "68000 on"; do
+            set -- $run
+            timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ RegexTest 2>&1 | grep -v 'mem_alloc\|WARNING' > regex.txt
+            echo "== $run"; diff jdk-regex.txt regex.txt
+          done
       - name: Garbage collection when memory runs low (ci/GarbageTest.java)
         run: |
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/GarbageTest.java
