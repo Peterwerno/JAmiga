@@ -57,6 +57,9 @@ start; an A1200 without an accelerator takes ten minutes:
   Jext          text editor for programmers, about 12 MB
   jEdit         the largest text editor, about 16 MB
 
+  NetBeans      a complete development environment. For reasons of its license
+                it is not included; NetBeans.txt tells how to get it
+
 Games, with a window, too:
 
   Zork1 Zork2 Zork3   the three text adventures by Infocom. The mouse

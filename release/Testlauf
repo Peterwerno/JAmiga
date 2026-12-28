@@ -3,6 +3,11 @@
 FailAt 30
 Echo "JAmiga-Testlauf, bitte einige Minuten Geduld ..."
 Echo >Testbericht.txt "=== JAmiga-Testbericht"
+If NOT EXISTS Testbericht.txt
+  Echo "Testbericht.txt laesst sich hier nicht schreiben. Ist die Schublade"
+  Echo "schreibgeschuetzt?  Protect /JAmiga +rwed"
+  Quit 20
+EndIf
 Date >>Testbericht.txt
 Echo >>Testbericht.txt "=== System"
 Version >>Testbericht.txt

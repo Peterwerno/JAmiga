@@ -194,6 +194,9 @@ while read -r name line; do
   printf '.KEY args/F\n.BRA {\n.KET }\nCD Big/%s\n///java %s {args}\nCD //\n' "$name" "$line" > "$D/$name"
   SCRIPTS="$SCRIPTS JAmiga/Apps/$name"
 done < "$ROOT/release/apps/big.txt"
+# NetBeans: only the guide and what starts it
+"$ROOT/ci/netbeans.sh" "$D"
+SCRIPTS="$SCRIPTS JAmiga/Apps/NetBeans"
 for f in LIESMICH README; do
   sed "s/@VERSION@/$VERSION/g; s/@ARCHIVE@/$ARCHIVE/g; s/@SOURCES@/$SOURCES/g" "$ROOT/release/apps/$f.txt" |
     iconv -f UTF-8 -t ISO-8859-1 > "$D/$f"

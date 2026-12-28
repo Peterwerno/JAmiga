@@ -39,6 +39,9 @@ Geduld; mit einem A1200 ohne Turbokarte dauert er zehn Minuten:
   8 MB Fast-RAM: dort läuft nur ImageJ. In FS-UAE hilft ein A4000 mit
   Zorro-III-Speicher (zorro_iii_memory = 65536).
 
+  NetBeans      eine ganze Entwicklungsumgebung. Sie liegt wegen ihrer Lizenz
+                nicht bei; wie man sie bekommt, steht in NetBeans.txt
+
 Spiele:
   Zork1 Zork2 Zork3   die drei Textabenteuer von Infocom (englisch).
                 Der Mauszeiger muss beim Tippen im Fenster stehen.

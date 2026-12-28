@@ -149,6 +149,9 @@ PY
       printf '.KEY args/F\n.BRA {\n.KET }\nCD %s/Big/%s\nSYS:Programs/Farben 256 SYS:java %s {args}\nCD %s\n' "$A" "$name" "$line" "$A" > "$D/Apps/$name"
       SCRIPTS="$SCRIPTS Apps/$name"
     done < "$ROOT/release/apps/big.txt"
+    # NetBeans: only the guide and what starts it
+    "$ROOT/ci/netbeans.sh" "$D/Apps"
+    SCRIPTS="$SCRIPTS Apps/NetBeans"
   fi
 fi
 if [ -n "$AROS" ]; then

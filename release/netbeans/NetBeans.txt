@@ -1,0 +1,137 @@
+NetBeans IDE 3.5.1 mit JAmiga  (English text below)
+===================================================
+
+NetBeans 3.5.1 (2003) ist eine Entwicklungsumgebung für Java: Editor mit
+Farben, Projekte, Java-Compiler, Programme starten. Sie läuft mit JAmiga auf
+AmigaOS, AmigaOS 4.1 und MorphOS. NetBeans selbst liegt hier nicht dabei,
+weil dem Paket keine Lizenz beiliegt, die das Weitergeben erlaubt. So holt
+man es sich:
+
+Was man braucht
+  - JAmiga und die Programme (JAmiga-Apps) ab Version 0.0.15
+  - einen schnellen Amiga (68040, 68060, FS-UAE/WinUAE) mit 64 MB freiem
+    Fast-RAM, oder AmigaOS 4.1 oder MorphOS; Bildschirm ab 800x600
+  - 35 MB auf einem Laufwerk, das lange Dateinamen kann (siehe 3.)
+  - einen PC oder Mac mit Python 3 (python.org) zum Auspacken
+
+1. Holen
+  https://archive.org/details/tucows_290197_NetBeans_IDE
+  Dort die Datei NetBeansIDE-release351-win32.exe laden (30522863 Bytes,
+  SHA-1 aba0b184dec6968ae7bceea4bf14711d1f117a2c). Es ist das
+  Installationsprogramm für Windows. Es wird nicht gestartet, auch der
+  Mac braucht genau diese Datei.
+
+2. Auspacken auf dem PC oder Mac
+  Das Auspackskript nb-unpack.py liegt in dieser Schublade und auch hier:
+  https://github.com/Peterwerno/JAmiga/blob/main/release/netbeans/unpack.py
+  In der Eingabeaufforderung (Windows: "py" statt "python3"):
+
+    python3 nb-unpack.py NetBeansIDE-release351-win32.exe NetBeans
+
+  Das Skript prüft die Datei und legt den Ordner NetBeans an (30 MB). Es
+  lässt weg, was auf dem Amiga nicht hilft: Webserver Tomcat, JSP,
+  Debugger, Datenbanken, CVS, XML-Werkzeuge. Die Dateien selbst bleiben
+  unverändert.
+
+3. Auf den Amiga bringen, als Work:NetBeans
+  Etwa hundert Dateinamen haben mehr als 30 Buchstaben. Das normale
+  Dateisystem FFS schneidet sie ab, dann startet NetBeans nicht.
+  - FS-UAE/WinUAE: den Ordner einbinden, in dem NetBeans liegt. In FS-UAE:
+      hard_drive_1 = /Pfad/zum/Ordner
+      hard_drive_1_label = Work
+  - echter Amiga: Partition mit SFS oder PFS3, oder FFS mit langen Namen
+    (DOS\7, ab AmigaOS 3.1.4)
+  - AmigaOS 4.1 und MorphOS: SFS und die anderen Dateisysteme dort können
+    lange Namen. Den Ordner als ZIP übertragen, oder als CD-Abbild
+    (genisoimage -R -J -joliet-long -o nb.iso Ordner). Von einer CD kopierte
+    Dateien sind schreibgeschützt, danach also:
+      Protect Work:NetBeans +rwed
+      Protect Work:NetBeans/#? +rwed ALL QUIET
+
+4. Starten
+    CD Work:JAmiga/Apps
+    Execute NetBeans
+  Das Skript sucht NetBeans in Work:NetBeans und in Apps/Big/NetBeans.
+  Liegt es woanders:  Execute NetBeans DH1:Tools/NetBeans
+  Bis zum Fenster dauert es im emulierten 68060 und unter AmigaOS 4.1 etwa
+  eine Minute. Beim Beenden kommt die Shell erst nach bis zu einer Minute
+  zurück, so lange räumt NetBeans auf.
+
+Kurz ausprobiert
+  Strg+O öffnet eine Java-Datei, F9 übersetzt sie, F6 startet sie. Die
+  Ausgabe steht unten im Output Window.
+
+Gut zu wissen
+  - Einstellungen und Projekte stehen in NetBeans/user. Klemmt etwas, diese
+    Schublade löschen, dann beginnt NetBeans von vorn.
+  - Wer alle Module will: nb-unpack.py --all ... Der Start dauert dann viel
+    länger, und es kommen Meldungen, zum Beispiel über Tomcat.
+  - Es gibt keinen Debugger.
+
+
+NetBeans IDE 3.5.1 with JAmiga
+==============================
+
+NetBeans 3.5.1 (2003) is a development environment for Java: an editor with
+colours, projects, the Java compiler, running programs. It runs with JAmiga
+on AmigaOS, AmigaOS 4.1 and MorphOS. NetBeans itself is not included, because
+its package has no license that allows passing it on. This is how to get it:
+
+What you need
+  - JAmiga and the programs (JAmiga-Apps), version 0.0.15 or newer
+  - a fast Amiga (68040, 68060, FS-UAE/WinUAE) with 64 MB of free fast RAM,
+    or AmigaOS 4.1 or MorphOS; a screen of 800x600 or larger
+  - 35 MB on a drive that allows long file names (see 3.)
+  - a PC or Mac with Python 3 (python.org) for unpacking
+
+1. Get it
+  https://archive.org/details/tucows_290197_NetBeans_IDE
+  Download NetBeansIDE-release351-win32.exe there (30522863 bytes, SHA-1
+  aba0b184dec6968ae7bceea4bf14711d1f117a2c). It is the installer for
+  Windows. You do not start it; on a Mac you need this same file.
+
+2. Unpack it on the PC or Mac
+  The script nb-unpack.py is in this drawer and also here:
+  https://github.com/Peterwerno/JAmiga/blob/main/release/netbeans/unpack.py
+  In a terminal (Windows: "py" instead of "python3"):
+
+    python3 nb-unpack.py NetBeansIDE-release351-win32.exe NetBeans
+
+  It checks the file and makes the folder NetBeans (30 MB). It leaves out
+  what does not help on an Amiga: the web server Tomcat, JSP, the debugger,
+  databases, CVS, XML tools. The files themselves are not changed.
+
+3. Bring it to the Amiga, as Work:NetBeans
+  About a hundred file names have more than 30 letters. The normal file
+  system FFS cuts them off, and NetBeans does not start then.
+  - FS-UAE/WinUAE: mount the folder that contains NetBeans. In FS-UAE:
+      hard_drive_1 = /path/to/the/folder
+      hard_drive_1_label = Work
+  - real Amiga: a partition with SFS or PFS3, or FFS with long names (DOS\7,
+    AmigaOS 3.1.4 or newer)
+  - AmigaOS 4.1 and MorphOS: SFS and the other file systems there allow long
+    names. Transfer the folder as a ZIP, or as a CD image (genisoimage -R -J
+    -joliet-long -o nb.iso folder). Files copied from a CD are protected
+    against writing, so afterwards:
+      Protect Work:NetBeans +rwed
+      Protect Work:NetBeans/#? +rwed ALL QUIET
+
+4. Start it
+    CD Work:JAmiga/Apps
+    Execute NetBeans
+  The script looks for NetBeans in Work:NetBeans and in Apps/Big/NetBeans.
+  If it is somewhere else:  Execute NetBeans DH1:Tools/NetBeans
+  The window takes about a minute on an emulated 68060 and on AmigaOS 4.1.
+  When you quit, the Shell comes back after up to a minute, because NetBeans
+  cleans up.
+
+A quick try
+  Ctrl+O opens a Java file, F9 compiles it, F6 runs it. The output is at the
+  bottom, in the Output Window.
+
+Good to know
+  - Settings and projects are in NetBeans/user. If something is stuck, delete
+    this drawer, and NetBeans starts afresh.
+  - All modules: nb-unpack.py --all ... NetBeans then takes much longer to
+    start and prints messages, about Tomcat for example.
+  - There is no debugger.

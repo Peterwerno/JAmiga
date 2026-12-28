@@ -1,0 +1,33 @@
+.KEY dir
+.BRA {
+.KET }
+; Starts NetBeans IDE 3.5.1, see NetBeans.txt (it is not part of JAmiga).
+; CD into the drawer Apps, then  Execute NetBeans  or, with another place,
+; Execute NetBeans Work:Programs/NetBeans
+FailAt 21
+If "{dir}" EQ ""
+  If EXISTS Big/NetBeans/lib/ext/boot.jar
+    Assign NB: Big/NetBeans
+  Else
+    Assign >NIL: EXISTS Work:
+    If NOT WARN
+      If EXISTS Work:NetBeans/lib/ext/boot.jar
+        Assign NB: Work:NetBeans
+      EndIf
+    EndIf
+  EndIf
+Else
+  Assign NB: "{dir}"
+EndIf
+Assign >NIL: EXISTS NB:
+If WARN
+  Echo "NetBeans 3.5.1 is not in Work:NetBeans or Big/NetBeans, see NetBeans.txt"
+  Echo "NetBeans 3.5.1 fehlt in Work:NetBeans oder Big/NetBeans, siehe NetBeans.txt"
+  Quit 5
+EndIf
+Assign NL: NB:lib/ext
+Assign JH: /
+Stack 65536
+CD NB:
+JH:java -Dnetbeans.home=NB: -Dnetbeans.user=NB:user -Dnetbeans.full.hack=1 -Djdk.home=JH: -cp JH:Apps/nb.jar,NL:boot.jar,NL:xml-apis-1.0b2.jar,NL:crimson-1.1.3.jar,NL:regexp-1.2.jar,NL:xerces-2.0.2.jar org.netbeans.Main -nosplash
+CD JH:Apps
