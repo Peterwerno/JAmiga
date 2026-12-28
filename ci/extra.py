@@ -762,18 +762,20 @@ roots.append(os.path.join(HERE, '../classpath/java/rmi/MarshalledObject.java'))
 # ----- javax.naming -----
 
 # There is no provider for directory services: programs (NetBeans) have their
-# own Context, or get a NoInitialContextException
-for d in ('javax/naming', 'javax/naming/directory', 'javax/naming/event', 'javax/naming/spi'):
-    take(d, root=True)
-patch('javax/naming/spi/NamingManager.java', [
-    ('import gnu.classpath.VMStackWalker;\n', ''),
-    ('VMStackWalker.getClassContext()', """new SecurityManager()
+# own Context, or get a NoInitialContextException. It needs java.applet,
+# so it is left out without AWT
+if AWT:
+    for d in ('javax/naming', 'javax/naming/directory', 'javax/naming/event', 'javax/naming/spi'):
+        take(d, root=True)
+    patch('javax/naming/spi/NamingManager.java', [
+        ('import gnu.classpath.VMStackWalker;\n', ''),
+        ('VMStackWalker.getClassContext()', """new SecurityManager()
           {
             Class[] context()
             {
               return getClassContext();
             }
           }.context()"""),
-])
+    ])
 
 print('\n'.join(roots))
