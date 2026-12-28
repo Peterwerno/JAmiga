@@ -1,16 +1,16 @@
 # Roadmap
 
-As of December 2026; the newest release is 0.0.14. The steps come one after
+As of December 2026; the newest release is 0.0.15. The steps come one after
 the other. There are no dates, and points marked **open** are not decided.
 
 | Step | Result | Runs on |
 | --- | --- | --- |
-| 1 | Next release | classic Amiga, MorphOS, AmigaOS 4.1 (68k version) |
+| 1 | Release 0.0.15 (done) | classic Amiga, MorphOS, AmigaOS 4.1 (68k version) |
 | 2 | **JAmiga 1.4**: Java 1.4 is finished | the same three (68k version) |
 | 3 | PPC fork: native version with its own JIT | MorphOS, AmigaOS 4.1 |
 | 4 | Newer Java, for example Java 8 | open, see below |
 
-## 1. Next release
+## 1. Release 0.0.15 (done)
 
 - Larger programs: jEdit, Jext, FreeMind, GanttProject and ImageJ.
 - The corrections found with NetBeans 3.5.1, among them `Runtime.exec()` and

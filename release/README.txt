@@ -9,6 +9,27 @@ AmigaOS or on real PowerPC machines yet, which is what this package is for.
 Please save your work first, a crash is possible.
 
 
+New since 0.0.14
+----------------
+  - Five large programs in the archive JAmiga-Apps-@VERSION@.lha: the text
+    editors jEdit and Jext, FreeMind (mind maps), GanttProject (project
+    planning) and ImageJ (works on pictures). ImageJ needs about 3 MB of
+    free memory, the others 10 to 16 MB and a lot of patience at the start.
+  - Regular expressions (java.util.regex) are written anew and know
+    almost everything that Java 1.4 has (not CANON_EQ).
+  - Weak, soft and phantom references give their memory back when nobody
+    needs it any more. WeakHashMap loses unused entries.
+  - Runtime.exec() starts AmigaDOS commands. Programs with class loaders of
+    their own (plugins) run.
+  - File dialogs show the volumes, Return and Tab work in Swing as on other
+    computers. javac reports errors in the usual format.
+  - Fixed: a task switch could, very rarely, call a wrong method (in all
+    earlier versions). Dialogs could stay empty. More than 262144
+    objects were not possible. Also many faults in Swing with trees, menus,
+    scroll bars, tool tips and tabs.
+  - Tested with 68030, 68040 and 68060 in an emulator.
+
+
 New since 0.0.13
 ----------------
   - MorphOS: JAmiga now runs under MorphOS, too, as a 68k program with the
