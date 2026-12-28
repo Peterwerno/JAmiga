@@ -80,8 +80,16 @@ int main(void) {
     // As high as the Workbench: PAL or NTSC
     wb = LockPubScreen((CONST_STRPTR)"Workbench");
     if(wb) {
+        LONG there = GetBitMapAttr(wb->RastPort.BitMap, BMA_DEPTH);
         if(wb->Height < height) height = wb->Height;
         UnlockPubScreen(NULL, wb);
+        // It has enough colours itself (with a graphics card, for example)
+        if(there >= wanted) {
+            result = SystemTagList((CONST_STRPTR)args[1], NULL);
+            if(result == -1) PutStr((CONST_STRPTR)"Farben: Der Befehl l\344\337t sich nicht starten.\n");
+            FreeArgs(rd);
+            return result == -1 ? RETURN_FAIL : result;
+        }
     }
 
     // Chip memory may be short, too

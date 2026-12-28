@@ -89,7 +89,8 @@ void JAmiga_java_lang_VMSecurityManager_getClassContext(JNIEnv *env, struct Meth
 }
 
 /**
- * This method returns the current class loader
+ * This method returns the class loader of the program's class that called
+ * last, NULL if there are only classes of the VM's own loader
  *
  * Class:   java.lang.VMSecurityManager
  * Method:  currentClassLoader
@@ -114,7 +115,7 @@ void JAmiga_java_lang_VMSecurityManager_currentClassLoader(JNIEnv *env, struct M
                 }
             }
         }
-        start = start->prev;
+        start = start->caller;	// (not prev: RunMethod() clears it)
     }
 
     // If execution gets here, there is no real classloader

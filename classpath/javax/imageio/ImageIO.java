@@ -9,6 +9,8 @@ package javax.imageio;
 import java.awt.image.*;
 import java.io.*;
 import java.net.URL;
+import java.util.Iterator;
+import java.util.NoSuchElementException;
 import java.util.zip.*;
 import de.jamiga.intuition.BitMap;
 
@@ -249,6 +251,44 @@ public final class ImageIO {
 
     public static String[] getWriterMIMETypes() {
         return new String[] { "image/png" };
+    }
+
+    /**
+     * Programs ask with hasNext() whether pictures of this kind can be read.
+     * There are no ImageReader objects behind it, only read(): next() fails.
+     */
+    public static Iterator getImageReadersBySuffix(String suffix) {
+        return readers(READ, suffix);
+    }
+
+    public static Iterator getImageReadersByFormatName(String name) {
+        return readers(READ, name);
+    }
+
+    public static Iterator getImageReadersByMIMEType(String type) {
+        return readers(READ_TYPES, type);
+    }
+
+    private static Iterator readers(String[] known, String wanted) {
+        if (wanted == null) throw new IllegalArgumentException();
+        boolean found = false;
+        for (int i = 0; i < known.length; i++)
+            if (known[i].equalsIgnoreCase(wanted)) found = true;
+        final boolean more = found;
+        return new Iterator() {
+            public boolean hasNext() {
+                return more;
+            }
+
+            public Object next() {
+                if (more) throw new UnsupportedOperationException("use ImageIO.read()");
+                throw new NoSuchElementException();
+            }
+
+            public void remove() {
+                throw new UnsupportedOperationException();
+            }
+        };
     }
 
     public static void scanForPlugins() {}

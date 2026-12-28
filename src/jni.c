@@ -519,25 +519,60 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
 /* Native methods of java.lang.VMProcess */
-        {
+	{
 		"java/lang/VMProcess",
-		"nativeSpawn",
-		"([Ljava/lang/String;[Ljava/lang/String;Ljava/io/File;)V",
-		&JAmiga_java_lang_VMProcess_nativeSpawn,
+		"nativeOpen",
+		"()I",
+		&JAmiga_java_lang_VMProcess_nativeOpen,
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
 	{
 		"java/lang/VMProcess",
-		"nativeReap",
-		"()Z",
-		&JAmiga_java_lang_VMProcess_nativeReap,
+		"nativeServe",
+		"(I[B)I",
+		&JAmiga_java_lang_VMProcess_nativeServe,
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
 	{
 		"java/lang/VMProcess",
-		"nativeKill",
-		"(J)V",
-		&JAmiga_java_lang_VMProcess_nativeKill,
+		"nativeFeed",
+		"(I[BII)Z",
+		&JAmiga_java_lang_VMProcess_nativeFeed,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
+		"java/lang/VMProcess",
+		"nativeFree",
+		"(I)V",
+		&JAmiga_java_lang_VMProcess_nativeFree,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
+		"java/lang/VMProcess",
+		"nativeHold",
+		"(IZ)V",
+		&JAmiga_java_lang_VMProcess_nativeHold,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
+		"java/lang/VMProcess",
+		"nativeBreak",
+		"(I)V",
+		&JAmiga_java_lang_VMProcess_nativeBreak,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
+		"java/lang/VMProcess",
+		"nativeRun",
+		"(ILjava/lang/String;Ljava/lang/String;[Ljava/lang/String;)I",
+		&JAmiga_java_lang_VMProcess_nativeRun,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
+		"java/lang/VMProcess",
+		"nativeFind",
+		"(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+		&JAmiga_java_lang_VMProcess_nativeFind,
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
 /* Native methods of java.lang.VMRuntime */

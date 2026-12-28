@@ -24,6 +24,7 @@ import shutil
 import sys
 
 OLD, NEW, HAVE, SRC = sys.argv[1:5]
+HERE = os.path.dirname(os.path.abspath(__file__))
 AWT = os.path.exists(os.path.join(HAVE, 'java/awt/Component.class'))
 roots = []
 
@@ -752,8 +753,29 @@ if AWT:
 
 # ----- java.rmi -----
 
-# Only the exceptions: programs (JDOM) look for them
+# Only the exceptions: programs (JDOM) look for them. MarshalledObject is in
+# classpath/java/rmi.
 for f in ('RemoteException', 'NotBoundException', 'AlreadyBoundException', 'NoSuchObjectException', 'Remote'):
     take('java/rmi/%s.java' % f, root=True)
+roots.append(os.path.join(HERE, '../classpath/java/rmi/MarshalledObject.java'))
+
+# ----- javax.naming -----
+
+# There is no provider for directory services: programs (NetBeans) have their
+# own Context, or get a NoInitialContextException. It needs java.applet,
+# so it is left out without AWT
+if AWT:
+    for d in ('javax/naming', 'javax/naming/directory', 'javax/naming/event', 'javax/naming/spi'):
+        take(d, root=True)
+    patch('javax/naming/spi/NamingManager.java', [
+        ('import gnu.classpath.VMStackWalker;\n', ''),
+        ('VMStackWalker.getClassContext()', """new SecurityManager()
+          {
+            Class[] context()
+            {
+              return getClassContext();
+            }
+          }.context()"""),
+    ])
 
 print('\n'.join(roots))

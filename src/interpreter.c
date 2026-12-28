@@ -892,9 +892,10 @@ double Jop_Drem(JNIEnv *env, double value1, double value2) {
 }
 
 /* The methods found last by LookupVirtualMethod(). An entry is written under
-   Forbid(), so a reader only has to check that it did not change meanwhile. */
+   Forbid(), so a reader only has to check that it did not change meanwhile:
+   volatile, or the compiler reads the method only once, after the class. */
 #define METHOD_CACHE_SLOTS 512
-static struct {
+static volatile struct {
     struct ClassInfo *clazz;
     int entityID;
     struct MethodInfo *method;
@@ -3195,7 +3196,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					frame->stack[frame->stackPointer-1] = (signed long)(((float *)&frame->stack[frame->stackPointer-1])[0]);
+					frame->stack[frame->stackPointer-1] = JaF2I(((float *)&frame->stack[frame->stackPointer-1])[0]);
 				}
 				frame->pc++;
 				break;
@@ -3230,7 +3231,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					frame->stack[frame->stackPointer-2] = (signed long)(((double *)&frame->stack[frame->stackPointer-2])[0]);
+					frame->stack[frame->stackPointer-2] = JaD2I(((double *)&frame->stack[frame->stackPointer-2])[0]);
 					frame->stackPointer--;
 				}
 				frame->pc++;

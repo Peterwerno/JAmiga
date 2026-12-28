@@ -266,6 +266,11 @@ public class IntuiToolkit extends ClasspathToolkit {
         return new Dimension(Screen.workbenchScreen.getWidth(), Screen.workbenchScreen.getHeight());
     }
     
+    /** Windows should not hide the title bar of the screen (as high as that of a window) */
+    public Insets getScreenInsets(GraphicsConfiguration gc) {
+        return new Insets(Screen.workbenchScreen.getWindowBorders()[1], 0, 0, 0);
+    }
+
     private java.awt.datatransfer.Clipboard clipboard;
 
     public synchronized java.awt.datatransfer.Clipboard getSystemClipboard() {

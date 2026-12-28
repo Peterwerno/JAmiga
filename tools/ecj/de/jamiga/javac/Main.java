@@ -31,6 +31,8 @@ import java.util.zip.ZipFile;
 
 import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.compiler.InvalidInputException;
+import org.eclipse.jdt.internal.compiler.CompilationResult;
+import org.eclipse.jdt.internal.compiler.ICompilerRequestor;
 import org.eclipse.jdt.internal.compiler.IProblemFactory;
 import org.eclipse.jdt.internal.compiler.batch.ClasspathJar;
 import org.eclipse.jdt.internal.compiler.batch.FileSystem;
@@ -113,6 +115,61 @@ public final class Main extends org.eclipse.jdt.internal.compiler.batch.Main
   public IProblemFactory getProblemFactory()
   {
     return new Problems();
+  }
+
+  /**
+   * Errors as Sun's javac prints them, which editors and IDEs understand
+   * ("Hallo.java:3: message", the line, and a "^" below the place).
+   */
+  public ICompilerRequestor getBatchRequestor()
+  {
+    return new ICompilerRequestor()
+      {
+        public void acceptResult(CompilationResult result)
+        {
+          if (result.lineSeparatorPositions != null)
+            lineCount += result.lineSeparatorPositions.length;
+          if (result.hasProblems() || result.hasTasks())
+            {
+              char[] source = result.compilationUnit == null ? null : result.compilationUnit.getContents();
+              IProblem[] problems = result.getAllProblems();
+              for (int i = 0; i < problems.length; i++)
+                if (problems[i] != null)
+                  print(problems[i], source);
+              err.flush();
+            }
+          outputClassFiles(result);
+        }
+      };
+  }
+
+  private void print(IProblem problem, char[] source)
+  {
+    globalProblemsCount++;
+    if (problem.isError())
+      globalErrorsCount++;
+    else
+      globalWarningsCount++;
+    String file = new String(problem.getOriginatingFileName());
+    // (tools/javac.c gives "Work:x" as "Work:./x" to ECJ)
+    int dot = file.indexOf(":./");
+    if (dot > 0)
+      file = file.substring(0, dot + 1) + file.substring(dot + 3);
+    err.println(file + ":" + problem.getSourceLineNumber() + ": "
+                + (problem.isError() ? "" : "warning: ") + problem.getMessage());
+    int at = problem.getSourceStart();
+    if (source == null || at < 0 || at >= source.length)
+      return;
+    int start = at, end = at;
+    while (start > 0 && source[start - 1] != '\n' && source[start - 1] != '\r')
+      start--;
+    while (end < source.length && source[end] != '\n' && source[end] != '\r')
+      end++;
+    err.println(new String(source, start, end - start));
+    StringBuffer mark = new StringBuffer();
+    for (int i = start; i < at; i++)
+      mark.append(source[i] == '\t' ? '\t' : ' ');
+    err.println(mark.append('^'));
   }
 
   /**

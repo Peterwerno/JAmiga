@@ -464,6 +464,10 @@ rep("  public SampleModel getSampleModel()\n", """  /**
   public SampleModel getSampleModel()
 """)
 rep("ColorModel model = getColorModel();", "ColorModel model = ColorModel.getRGBdefault();  // see getRGB()")
+# a consumer takes itself off the list when it has the picture (PixelGrabber)
+old = "          Iterator i = consumers.iterator();\n"
+assert s.count(old) == 1
+s = s.replace(old, "          Iterator i = ((HashSet) consumers.clone()).iterator();\n")
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
@@ -2790,6 +2794,36 @@ change(props, [("""    return getProperty(key, null);
 """)])
 PY2
 
+# ClassLoader.definePackage(): version and vendor were mixed up, so NetBeans
+# and others saw "NetBeans" as the version of a package.
+# FontMetrics.getStringBounds() was missing.
+python3 - "$CP/java/lang/ClassLoader.java" "$CP/java/awt/FontMetrics.java" <<'PY2'
+import sys
+def patch(p, reps):
+    s = open(p, encoding='latin-1').read()
+    for old, new in reps:
+        assert s.count(old) == 1, (p, old)
+        s = s.replace(old, new)
+    open(p, 'w', encoding='latin-1').write(s)
+patch(sys.argv[1], [("""                                  String specVendor, String specVersion,
+                                  String implTitle, String implVendor,
+                                  String implVersion, URL sealed)
+""", """                                  String specVersion, String specVendor,
+                                  String implTitle, String implVersion,
+                                  String implVendor, URL sealed)
+""")])
+patch(sys.argv[2], [("""// Generic FontRenderContext used when getLineMetrics is called with a
+""", """/** The place that a text takes, relative to the start of its base line. */
+public java.awt.geom.Rectangle2D
+getStringBounds(String text, Graphics g)
+{
+  return new java.awt.geom.Rectangle2D.Float(0, -getAscent(), stringWidth(text), getHeight());
+}
+
+// Generic FontRenderContext used when getLineMetrics is called with a
+""")])
+PY2
+
 # Class.forName(name) only loaded the class: static { ... } blocks (drivers
 # that register themselves) did not run until the first use.
 python3 - "$CP/java/lang/Class.java" <<'PY2'
@@ -2963,6 +2997,19 @@ rep("""  private String normalizePath(String p)
   {
     for (int i = p.indexOf (":/"); i >= 0; i = p.indexOf (":/"))
       p = p.substring (0, i + 1) + p.substring (i + 2);
+    // The path of a URL: "file:/Work:dir/file"
+    if (p.startsWith ("/") && p.indexOf (':') > 1 && p.lastIndexOf ('/', p.indexOf (':')) == 0)
+      p = p.substring (1);
+""")
+rep("""    path = normalizePath(uri.getPath());
+""", """    // "file:Work:dir/file" has no path for a URI
+    String p = uri.getPath();
+    path = normalizePath(p == null ? uri.getSchemeSpecificPart() : p);
+""")
+rep("""    if (separatorChar == '\\\\')
+      abspath = separatorChar + abspath;
+""", """    if (abspath.indexOf (':') >= 0)
+      abspath = separatorChar + abspath;
 """)
 rep("""	    if (dirPath.charAt(dirPath.length() - 1) == separatorChar
 		|| name.length() == 0)""", """	    if (dirPath.charAt(dirPath.length() - 1) == separatorChar
@@ -3043,6 +3090,9 @@ rep("""	int pos = PlatformHelper.lastIndexOfSeparator(path);
 	if (PlatformHelper.endWithSeparator(path))
 	  return "";
 """)
+# The mounted volumes, not "/"
+i = s.index("  static File[] listRoots()\n")
+s = s[:i] + "  static native File[] listRoots();\n" + s[s.index("  }\n", i) + 4:]
 open(p, 'w', encoding='latin-1').write(s)
 PY2
 
@@ -3128,6 +3178,12 @@ i = s.index('       case TC_ENUM:')
 s = s[:i] + s[s.index('       default:', i):]
 s = s.replace('new IllegalArgumentException(e)', 'new IllegalArgumentException(e.toString())')
 open(p, 'w', encoding='latin-1').write(s)
+# As in the JDK, only primitive types must be the same: the class of the other
+# fields can be unknown to the loader, or loaded by another one
+patch('java/io/ObjectInputStream.java', '''		if (stream_field.getType() != real_field.getType())
+''', '''		if ((stream_field.isPrimitive() || real_field.isPrimitive())
+		    && stream_field.getTypeCode() != real_field.getTypeCode())
+''')
 p = sys.argv[1] + '/java/io/ObjectOutputStream.java'
 s = open(p, encoding='latin-1').read()
 i = s.index('	    if (osc.isEnum())')
@@ -3434,6 +3490,53 @@ patch('gnu/java/nio/FileLockImpl.java', '''    ch.unlock(position(), size());
 ''')
 PY
 
+# NetBeans looks for the private field "context" of AccessControlContext.
+python3 - "$CP" <<'PY2'
+import sys
+p = sys.argv[1] + '/java/security/AccessControlContext.java'
+s = open(p, encoding='latin-1').read()
+assert s.count("protectionDomains") > 5
+open(p, 'w', encoding='latin-1').write(s.replace("    protectionDomains = ", "    this.context = ").replace("protectionDomains", "context"))
+PY2
+
+# new URL(jarUrl, "../dir/file"): the ".." stayed in the name of the entry
+python3 - "$CP/gnu/java/net/protocol/jar/Handler.java" <<'PY2'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+old = """        setURL (url, "jar", url.getHost(), url.getPort(), file, null);
+        return;
+"""
+assert s.count(old) == 1
+s = s.replace(old, """        int top = file.lastIndexOf ("!/") + 1;
+        for (int i = file.indexOf ("/./", top); i >= 0; i = file.indexOf ("/./", top))
+          file = file.substring (0, i) + file.substring (i + 2);
+        for (int i = file.indexOf ("/../", top + 1); i >= 0; i = file.indexOf ("/../", top + 1))
+          file = file.substring (0, Math.max (top, file.lastIndexOf ('/', i - 1))) + file.substring (i + 3);
+""" + old)
+open(p, 'w', encoding='latin-1').write(s)
+PY2
+
+# AccessController.checkPermission() refused everything: the VM does not say
+# which classes are on the stack, and no protection domain was no permission
+python3 - "$CP/vm/reference/java/security/VMAccessController.java" <<'PY2'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+old = "    inGetContext.set(Boolean.TRUE);\n\n    Object[][] stack = getStack();\n"
+assert s.count(old) == 1
+s = s.replace(old, """    Object[][] stack = getStack();
+    if (stack[0].length == 0)
+      {
+        LinkedList given = (LinkedList) contexts.get();
+        AccessControlContext acc = given == null ? null : (AccessControlContext) given.getFirst();
+        return acc == null ? DEFAULT_CONTEXT : acc;
+      }
+    inGetContext.set(Boolean.TRUE);
+""")
+open(p, 'w', encoding='latin-1').write(s)
+PY2
+
 # Class.getProtectionDomain() knew nothing about classes from the class path,
 # and getResource("") did not give the drawer of the package
 python3 - "$CP/java/lang/Class.java" <<'PY2'
@@ -3456,12 +3559,16 @@ s = s[:a] + '''  private String resourcePath(String resourceName)
 open(p, 'w', encoding='latin-1').write(s)
 PY2
 
+# Runtime.exec(): our own class
+rm "$CP/vm/reference/java/lang/VMProcess.java"
+
 # Source roots: Classpath library, reference VM classes, JAmiga classes.
 SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
 OUT=$ROOT/classpath-build
 rm -rf "$OUT"; mkdir -p "$OUT"
 # Start from the core packages; javac pulls in whatever they reference.
 ROOTS=$(cd "$CP" && ls java/lang/*.java java/io/*.java java/util/*.java gnu/classpath/*.java gnu/java/io/encode/*.java gnu/java/io/decode/*.java gnu/java/security/provider/*.java 2>/dev/null | sed "s|^|$CP/|")
+ROOTS="$ROOTS $ROOT/classpath/java/lang/VMProcess.java"
 ROOTS="$ROOTS $(ls "$CP"/vm/reference/java/lang/*.java "$CP"/vm/reference/java/io/*.java 2>/dev/null || true)"
 if [ "${WITH_AWT:-0}" = 1 ]; then
   # Texts in several lines: Classpath only has the names of the methods
@@ -3513,7 +3620,7 @@ ROOTS="$ROOTS $CP/java/util/regex/PatternSyntaxException.java $(ls "$ROOT"/class
 rm "$CP"/java/lang/ref/*.java
 ROOTS="$ROOTS $(ls "$ROOT"/classpath/java/lang/ref/*.java)"
 # Not used by the library itself, but by programs
-ROOTS="$ROOTS $CP/java/math/BigDecimal.java"
+ROOTS="$ROOTS $CP/java/math/BigDecimal.java $CP/java/lang/reflect/UndeclaredThrowableException.java"
 # ZIP, GZIP and JAR streams, and the URLs for URLClassLoader (by name, too)
 ROOTS="$ROOTS $(ls "$CP"/java/util/zip/*.java "$CP"/java/util/jar/*.java "$CP"/gnu/java/net/protocol/file/*.java "$CP"/gnu/java/net/protocol/jar/*.java)"
 # Keys and certificates, for programs with https (extra.zip)

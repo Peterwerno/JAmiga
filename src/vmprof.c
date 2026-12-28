@@ -42,6 +42,7 @@ int vmProfOn = 0;
 int vmProfClasses = 0;
 int vmProfNatives = 0;
 int vmProfMethods = 0;
+int vmProfObjects = 0;
 int vmProfSamples = 0;
 
 #if (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
@@ -67,7 +68,7 @@ static int profCurrent = PROF_RUN;
 static ULONG profTicks[PROF_COUNT];
 static ULONG profSwitches[PROF_COUNT];
 static struct Task *profTask = NULL;
-static BPTR profOut = 0;	/* the main task's output: other tasks' Printf() output is lost */
+BPTR profOut = 0;	/* the main task's output: other tasks' Printf() output is lost */
 static ULONG profStart;
 static const char *ProfTaskName(void);
 
@@ -261,6 +262,7 @@ void VmProfInit(void) {
 	vmProfNatives = (var[0] == 'n');	// JAMIGAPROF=natives: slow native calls too
 	vmProfClasses = (var[0] == 'c') || vmProfNatives;	// JAMIGAPROF=classes: list loaded classes
 	vmProfMethods = (var[0] == 'm');
+	vmProfObjects = (var[0] == 'o');
 	vmProfSamples = (var[0] == 's' || var[0] == 't');
 	if(var[0] == 't') {
 		chains = AllocVec(CHAINS_MAX * sizeof(*chains), MEMF_PUBLIC | MEMF_CLEAR);
