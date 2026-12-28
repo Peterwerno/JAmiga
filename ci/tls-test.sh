@@ -9,8 +9,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 if [ "${1:-}" = math ]; then
   S=$ROOT/java-ssl
   W=$(mktemp -d)
-  gcc -O1 -Wall -fsanitize=address,undefined -DBR_LE_UNALIGNED=0 -I"$S" -I"$S/bearssl/inc" -I"$S/bearssl/src" -o "$W/tlsmath" \
-    "$ROOT/ci/tlsmath.c" "$S"/tls.c "$S"/curves.c "$S"/cipher.c "$S"/bignum.c "$S"/bearssl/src/*.c
+  gcc -O1 -Wall -fsanitize=address,undefined -DBR_LE_UNALIGNED=0 -I"$S" -I"$S/picotls" -I"$S/bearssl/inc" -I"$S/bearssl/src" -o "$W/tlsmath" \
+    "$ROOT/ci/tlsmath.c" "$S"/tls.c "$S"/tls13.c "$S"/picotls/picotls.c "$S"/curves.c "$S"/cipher.c "$S"/bignum.c "$S"/bearssl/src/*.c
   "$W/tlsmath" > "$W/here.txt"
   test "$(wc -l < "$W/here.txt")" -eq 178
   for run in "68000" "68020" "68020 fast"; do
@@ -27,9 +27,10 @@ S=$ROOT/java-ssl
 mkdir -p "$W"
 cat > "$W/Makefile" <<M
 CFLAGS = -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \\
-  -DBR_LE_UNALIGNED=0 -DBR_USE_URANDOM=0 -I$S -I$S/bearssl/inc -I$S/bearssl/src
-vpath %.c $S:$S/bearssl/src:$ROOT/ci
-tlstest: tls.o curves.o bignum.o cipher.o tlstest.o $(cd "$S/bearssl/src" && ls ./*.c | sed 's|^\./||; s|c$|o|' | tr '\n' ' ')
+  -DBR_LE_UNALIGNED=0 -DBR_USE_URANDOM=0 -I$S -isystem $S/picotls -I$S/bearssl/inc -I$S/bearssl/src
+vpath %.c $S:$S/picotls:$S/bearssl/src:$ROOT/ci
+picotls.o: CFLAGS += -w
+tlstest: tls.o tls13.o picotls.o curves.o bignum.o cipher.o tlstest.o $(cd "$S/bearssl/src" && ls ./*.c | sed 's|^\./||; s|c$|o|' | tr '\n' ' ')
 	\$(CC) \$(CFLAGS) \$^ -o \$@
 M
 make -s -j"$(nproc)" -C "$W"
@@ -56,7 +57,34 @@ for n in 0 1 2 3 4 5 6 7 8 9; do
   t "^hello TLSv1.2" $n /hello $P
   t "bytes ok" $n /echo -b 70000 $P
   t "resumed" $n /connection -s $P
+  # without the offer of TLS 1.3
+  t "^hello TLSv1.2" $n /hello -v 1 $P
+  t "resumed" $n /connection -v 1 -s $P
 done
+t "version 0304 cipher 1303 curve 29" 23 /hello
+t "version 0304 cipher 1301 curve 29" 24 /hello
+t "version 0304 cipher 1302 curve 29" 25 /hello
+t "version 0304 cipher .* curve 23" 27 /hello
+t "version 0304 cipher .* curve 24" 28 /hello -p
+for n in 20 23 24 25 26 27 28; do
+  P=; [ $n = 28 ] && P=-p
+  t "^hello TLSv1.3" $n /hello $P
+  t "^hello TLSv1.3" $n /hello -v 2 $P
+  t "bytes ok" $n /echo -b 70000 $P
+  t "^300... bytes, error 0" $n "/data?300000" $P
+  t "resumed" $n /connection -s $P
+  t "resumed" $n /connection -s -v 2 $P
+  t "0 bytes, error 27" $n /hello -w $P
+done
+t "0 bytes, error 296" 28 /hello
+t "^hello TLSv1.2" 26 /hello -v 1
+t "0 bytes, error 326" 23 /hello -v 1
+t "0 bytes, error 326" 0 /hello -v 2
+t "0 bytes, error 2048" 29 /hello
+t "[1-9][0-9]* bytes, error 7" 30 "/data?100000"
+t "0 bytes, error 27" 0 /hello -w
+t "0 bytes, error 27" 0 /hello -w -v 1
+t "0 bytes, error 27" 1 /hello -w
 t "0 bytes, error 296" 2 /hello
 t "^[0-9]* bytes, error 0" 0 "/data?300000"
 t "^100... bytes" 1 "/data?100000"
@@ -72,9 +100,10 @@ t "verify: -" 16 /hello
 t "verify: -60" 17 /hello
 t "verify: -1004" 18 /hello
 t "wrong name" 19 /hello
-t "0 bytes, error 326" 20 /hello
 t "end without close" 21 /hello
 t "0 bytes, error 3" 22 /hello
+t "0 bytes, error 3" 22 /hello -v 1
+t "0 bytes, error 10[0-9][0-9]" 22 /hello -v 2
 t "wrong name" 0 /hello -n localhos
 t "wrong name" 0 /hello -n a.b.test.example
 t "^hello" 0 /hello -n a.TEST.example

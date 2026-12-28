@@ -33,8 +33,9 @@ import javax.net.ssl.SSLSessionContext;
  */
 final class TlsSession implements SSLSession
 {
-  /** In the order of java-ssl/tls.c */
+  /** The first three are for TLS 1.3; in the order of java-ssl/tls13.c and tls.c */
   static final String[] SUITES = {
+    "TLS_CHACHA20_POLY1305_SHA256", "TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384",
     "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256", "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
     "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
     "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384", "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
@@ -44,6 +45,7 @@ final class TlsSession implements SSLSession
     "TLS_RSA_WITH_AES_128_CBC_SHA256", "TLS_RSA_WITH_AES_256_CBC_SHA256"
   };
   private static final int[] NUMBERS = {
+    0x1303, 0x1301, 0x1302,
     0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xc023, 0xc027, 0xc024, 0xc028, 0x9c, 0x9d, 0x3c, 0x3d
   };
 
@@ -52,6 +54,8 @@ final class TlsSession implements SSLSession
   final int port;
   /** From Tls.session(): ID (32), its length, version (at 34), suite, keys */
   private final byte[] data;
+  /** TLS 1.3: from Tls.ticket() */
+  private byte[] ticket;
   /** Of the server, as they came */
   private final byte[][] chain;
   private Certificate[] certificates;
@@ -71,10 +75,38 @@ final class TlsSession implements SSLSession
     this.chain = chain;
   }
 
-  /** null, or what Tls.start() needs to go on with this session */
+  private boolean isModern()
+  {
+    return data[34] == 3 && data[35] == 4;
+  }
+
+  /** The next connection can go on with this session */
+  synchronized boolean isUsable()
+  {
+    return valid && (isModern() ? ticket != null : data[32] == 32);
+  }
+
+  /** null, or what Tls.start() needs to go on with TLS 1.2 */
   synchronized byte[] resume()
   {
-    return valid && data[32] == 32 ? data : null;
+    return isUsable() && ! isModern() ? data : null;
+  }
+
+  /** null, or what Tls.start() needs to go on with TLS 1.3 */
+  synchronized byte[] ticket()
+  {
+    return isUsable() ? ticket : null;
+  }
+
+  synchronized void setTicket(byte[] data)
+  {
+    ticket = data;
+  }
+
+  /** This suite is for TLS 1.3 */
+  static boolean isModern(String suite)
+  {
+    return suite.indexOf("_WITH_") < 0;
   }
 
   synchronized void use()
@@ -119,7 +151,7 @@ final class TlsSession implements SSLSession
 
   public String getProtocol()
   {
-    return "TLSv1.2";
+    return isModern() ? "TLSv1.3" : data[34] == 3 && data[35] == 3 ? "TLSv1.2" : "NONE";
   }
 
   public byte[] getId()

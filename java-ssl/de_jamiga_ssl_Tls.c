@@ -42,6 +42,7 @@ extern struct ExecBase *SysBase;
 
 /* Added to the states of BearSSL: TlsConnected() */
 #define STATE_CONNECTED	0x100
+#define STATE_TICKET	0x200		/* TlsTicket() has a new one */
 
 /* All connections, to give back those of a program that has ended */
 static struct Tls *connections;
@@ -109,13 +110,19 @@ JNIEXPORT void JNICALL Java_de_jamiga_ssl_Tls_allCurves(JNIEnv *env, jclass claz
 	if(tls) TlsAllCurves(tls);
 }
 
-JNIEXPORT void JNICALL Java_de_jamiga_ssl_Tls_start(JNIEnv *env, jclass clazz, jint handle, jbyteArray session) {
+JNIEXPORT void JNICALL Java_de_jamiga_ssl_Tls_start(JNIEnv *env, jclass clazz, jint handle, jint versions, jbyteArray session, jbyteArray ticket) {
 	struct Tls *tls = Get(handle);
 	br_ssl_session_parameters parameters;
 	int resume = session && (*env)->GetArrayLength(env, session) == sizeof(parameters);
 
 	if(resume) (*env)->GetByteArrayRegion(env, session, 0, sizeof(parameters), (jbyte *)&parameters);
-	if(tls) TlsStart(tls, resume ? &parameters : NULL);
+	if(tls) {
+		jbyte *data = ticket ? (*env)->GetByteArrayElements(env, ticket, NULL) : NULL;
+
+		TlsVersions(tls, versions);
+		TlsStart(tls, resume ? &parameters : NULL, (unsigned char *)data, data ? (*env)->GetArrayLength(env, ticket) : 0);
+		if(data) (*env)->ReleaseByteArrayElements(env, ticket, data, 0);
+	}
 	memset(&parameters, 0, sizeof(parameters));
 }
 
@@ -123,7 +130,7 @@ JNIEXPORT jint JNICALL Java_de_jamiga_ssl_Tls_state(JNIEnv *env, jclass clazz, j
 	struct Tls *tls = Get(handle);
 
 	if(!tls) return BR_SSL_CLOSED;
-	return TlsState(tls) | (TlsConnected(tls) ? STATE_CONNECTED : 0);
+	return TlsState(tls) | (TlsConnected(tls) ? STATE_CONNECTED : 0) | (tls->newTicket ? STATE_TICKET : 0);
 }
 
 JNIEXPORT jint JNICALL Java_de_jamiga_ssl_Tls_error(JNIEnv *env, jclass clazz, jint handle) {
@@ -262,6 +269,16 @@ JNIEXPORT jbyteArray JNICALL Java_de_jamiga_ssl_Tls_session(JNIEnv *env, jclass 
 	struct Tls *tls = Get(handle);
 
 	return tls ? Bytes(env, &tls->client.eng.session, sizeof(br_ssl_session_parameters)) : NULL;
+}
+
+JNIEXPORT jbyteArray JNICALL Java_de_jamiga_ssl_Tls_ticket(JNIEnv *env, jclass clazz, jint handle) {
+	struct Tls *tls = Get(handle);
+	size_t length;
+	const unsigned char *ticket = tls ? TlsTicket(tls, &length) : NULL;
+
+	if(!ticket) return NULL;
+	tls->newTicket = 0;
+	return Bytes(env, ticket, length);
 }
 
 JNIEXPORT jbyteArray JNICALL Java_de_jamiga_ssl_Tls_makeRoot(JNIEnv *env, jclass clazz, jbyteArray certificate) {

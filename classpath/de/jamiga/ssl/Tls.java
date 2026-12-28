@@ -21,7 +21,7 @@
 package de.jamiga.ssl;
 
 /**
- * TLS 1.2 from javassl.library (java-ssl/tls.h): bytes from the network go
+ * TLS 1.2 and 1.3 from javassl.library (java-ssl/tls.h): bytes from the network go
  * in, bytes for the network come out. A connection is a number, 0 is none.
  * Two threads must not use the same one at the same time.
  */
@@ -37,6 +37,12 @@ final class Tls
   static final int READ = 16;
   /** The handshake is done; verify() or trust() comes next */
   static final int CONNECTED = 0x100;
+  /** ticket() has a new one */
+  static final int TICKET = 0x200;
+
+  // versions for start(), a sum
+  static final int VERSION_12 = 1;
+  static final int VERSION_13 = 2;
 
   static
   {
@@ -56,12 +62,17 @@ final class Tls
   /** Computes the keys, so that the server need not wait for it later */
   static native void prepare(int tls);
 
-  /** Begins the handshake; session is an older one from session() or null */
-  static native void start(int tls, byte[] session);
+  /**
+   * Begins the handshake.
+   *
+   * @param session TLS 1.2: an older one from session(), or null
+   * @param ticket TLS 1.3: an older one from ticket(), or null
+   */
+  static native void start(int tls, int versions, byte[] session, byte[] ticket);
 
   static native int state(int tls);
 
-  /** 0 or an error of BearSSL */
+  /** 0 or an error of BearSSL or picotls, see TlsSocket.problem() */
   static native int error(int tls);
 
   /** Returns how many bytes were taken */
@@ -113,8 +124,11 @@ final class Tls
   /** Certificate number n as it came, or null */
   static native byte[] certificate(int tls, int n);
 
-  /** The keys of this session, for start() */
+  /** The keys of this session, for start(). With TLS 1.3 only what was agreed */
   static native byte[] session(int tls);
+
+  /** TLS 1.3: the latest that the server has sent to go on later, or null */
+  static native byte[] ticket(int tls);
 
   /** Root entries for a certificate, or null if it is not usable */
   static native byte[] makeRoot(byte[] certificate);

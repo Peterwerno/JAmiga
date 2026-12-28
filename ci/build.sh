@@ -52,8 +52,8 @@ case "$TARGET" in
       fi
     done
     # Tests the assembler routines for https (ci/tls-test.sh math)
-    if (cd "$ROOT/java-ssl" && gcc -O2 -Wall -noixemul -s -I. -Ibearssl/inc -Ibearssl/src -o ../build/tlsmath ../ci/tlsmath.c \
-        tls.o curves.o cipher.o bignum.o bignum68k.o cipher68k.o bearssl/src/*.o) >> "$LOG" 2>&1; then
+    if (cd "$ROOT/java-ssl" && gcc -O2 -Wall -noixemul -s -I. -Ipicotls -Ibearssl/inc -Ibearssl/src -o ../build/tlsmath ../ci/tlsmath.c \
+        tls.o tls13.o picotls/picotls.o curves.o cipher.o bignum.o bignum68k.o cipher68k.o bearssl/src/*.o) >> "$LOG" 2>&1; then
       echo "OK   ci/tlsmath" | tee -a "$ROOT/out/summary-$TARGET.txt"
     else
       echo "FAIL ci/tlsmath" | tee -a "$ROOT/out/summary-$TARGET.txt"
@@ -64,7 +64,7 @@ esac
 # utility.library, which they do not open, and crash. They have their
 # own for these five (math32.c).
 if [ "${TARGET#m68k-}" != "$TARGET" ] &&
-   "$TARGET-nm" "$ROOT"/jamiga/jamint/*.o "$ROOT"/java-net/*.o "$ROOT"/java-ssl/*.o "$ROOT"/java-ssl/bearssl/src/*.o "$ROOT"/java-sound/*.o | grep -oE ' U ___[a-z]+[sd]i[34]$' | grep -vE '___((u?div|u?mod|mul)si|(mul|ashl|lshr|ashr)di)3$'; then
+   "$TARGET-nm" "$ROOT"/jamiga/jamint/*.o "$ROOT"/java-net/*.o "$ROOT"/java-ssl/*.o "$ROOT"/java-ssl/picotls/*.o "$ROOT"/java-ssl/bearssl/src/*.o "$ROOT"/java-sound/*.o | grep -oE ' U ___[a-z]+[sd]i[34]$' | grep -vE '___((u?div|u?mod|mul)si|(mul|ashl|lshr|ashr)di)3$'; then
   echo "FAIL jamiga/jamint, java-net, java-ssl or java-sound: arithmetic of libnix" | tee -a "$ROOT/out/summary-$TARGET.txt"
   status=1
 fi

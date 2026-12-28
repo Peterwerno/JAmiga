@@ -14,7 +14,7 @@ import javax.net.ssl.*;
  */
 public class SslTest
 {
-  static final String[] TESTS = { "https", "bad", "again", "redirect", "post", "proxy", "sockets", "context", "session" };
+  static final String[] TESTS = { "https", "bad", "modern", "again", "redirect", "post", "proxy", "sockets", "context", "session" };
 
   static int port;
 
@@ -147,10 +147,87 @@ public class SslTest
     check("weak", get(17, "/hello"), handshake + "The key of a certificate is too short");
     check("usage", get(18, "/hello"), handshake + "The certificate of the server is not meant for this");
     check("common name", get(19, "/hello"), "java.io.IOException: HTTPS hostname wrong:  should be <localhost>");
-    check("TLS 1.3", get(20, "/hello"), handshake + "Received fatal alert: protocol_version*");
     check("ends at once", get(21, "/hello"), "java*");
     check("no TLS", get(22, "/hello"), handshake + "Unsupported or unrecognized SSL message*");
     check("https to http", get(40, "/hello"), "hello plain");
+  }
+
+  /** TLS 1.3 */
+  static void modern() throws Exception
+  {
+    String handshake = "javax.net.ssl.SSLHandshakeException: ";
+    int[] servers = { 23, 24, 25 };
+    String[] suites = { "TLS_CHACHA20_POLY1305_SHA256", "TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384" };
+    for (int i = 0; i < servers.length; i++)
+      {
+        HttpsURLConnection c = (HttpsURLConnection) open(servers[i], "/data?40000");
+        byte[] b = bytes(c.getInputStream());
+        check("data " + servers[i], Boolean.valueOf(Arrays.equals(b, pattern(40000))), Boolean.TRUE);
+        check("suite " + servers[i], c.getCipherSuite(), suites[i]);
+      }
+    HttpURLConnection c = open(24, "/echo");
+    c.setDoOutput(true);
+    c.getOutputStream().write(pattern(30000));
+    check("post", text(c), "POST 30000 bytes ok");
+    check("only TLS 1.3", get(20, "/hello"), "hello TLSv1.3");
+    check("both versions", get(26, "/hello"), "hello TLSv1.3");
+    check("P-256", get(27, "/hello"), "hello TLSv1.3");
+    check("P-384", get(28, "/hello"), "hello TLSv1.3");
+    check("cut", new Integer(bytes(open(24, "/cut").getInputStream()).length), new Integer(5000));
+    get(24, "/stale");
+    String next = get(24, "/connection");
+    check("a new one with the ticket", next.substring(next.indexOf(' ') + 1), "resumed");
+    check("downgrade", get(29, "/hello"), handshake + "The server chose TLS 1.2, but knows TLS 1.3*");
+    c = open(30, "/data?60000");
+    c.getInputStream();
+    try
+      {
+        bytes(c.getInputStream());
+        System.out.println("FAILED damage");
+      }
+    catch (IOException e)
+      {
+        check("damage", e.toString(), "javax.net.ssl.SSLException: Damaged data from the server");
+      }
+
+    SSLSocketFactory f = (SSLSocketFactory) SSLSocketFactory.getDefault();
+    SSLSocket s = (SSLSocket) f.createSocket("localhost", port + 26);
+    check("protocols", Arrays.asList(s.getSupportedProtocols()).toString(), "[TLSv1.3, TLSv1.2]");
+    s.startHandshake();
+    check("protocol", s.getSession().getProtocol(), "TLSv1.3");
+    check("talk", talk(s, "/hello"), "hello TLSv1.3");
+    s = (SSLSocket) f.createSocket("localhost", port + 26);
+    s.setEnabledProtocols(new String[] { "TLSv1.2" });
+    check("only TLS 1.2 enabled", talk(s, "/hello"), "hello TLSv1.2");
+    s = (SSLSocket) f.createSocket("localhost", port);
+    s.setEnabledProtocols(new String[] { "TLSv1.3" });
+    try
+      {
+        s.startHandshake();
+        System.out.println("FAILED only TLS 1.3 enabled");
+      }
+    catch (SSLHandshakeException e)
+      {
+        check("only TLS 1.3 enabled", e.getMessage(), "Received fatal alert: protocol_version*");
+      }
+    s = (SSLSocket) f.createSocket("localhost", port);
+    s.setEnabledProtocols(new String[] { "TLSv1.3" });
+    s.setEnabledCipherSuites(new String[] { "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256" });
+    try
+      {
+        s.startHandshake();
+        System.out.println("FAILED nothing enabled");
+      }
+    catch (SSLHandshakeException e)
+      {
+        check("nothing enabled", e.getMessage(), "No appropriate protocol*");
+      }
+    System.setProperty("https.protocols", "SSLv3,TLSv1.2");
+    // (not the connection that is still there)
+    c = open(26, "/hello");
+    ((HttpsURLConnection) c).setSSLSocketFactory(new de.jamiga.ssl.TlsContext().getSocketFactory());
+    check("https.protocols", text(c), "hello TLSv1.2");
+    System.getProperties().remove("https.protocols");
   }
 
   /** The second request takes the same connection, another program's a session */

@@ -408,8 +408,19 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `https:` URLs with `HttpsURLConnection`, `SSLSocket`, `SSLSocketFactory`,
   `SSLContext` and own `X509TrustManager`s. `javassl.library` contains a part
   of BearSSL 0.6 (`java-ssl/bearssl`), a TLS 1.2 client with ECDHE or RSA and
-  ChaCha20-Poly1305 or AES, and knows nothing about sockets: bytes go in and
-  out (`tls.h`). Java does the rest, and none of it is loaded without https.
+  ChaCha20-Poly1305 or AES, and the protocol of TLS 1.3 from picotls
+  (`java-ssl/picotls`, `tls13.c`). It knows nothing about sockets: bytes go in
+  and out (`tls.h`). Java does the rest, and none of it is loaded without
+  https.
+  - *Versions:* the first message offers TLS 1.3 and 1.2 at once. The answer
+    of the server decides if picotls goes on or BearSSL, so nothing is sent
+    twice. An answer with TLS 1.2 from a server that knows TLS 1.3 ends the
+    connection, as somebody must have changed the message (RFC 8446, 4.1.3).
+    TLS 1.3 has X25519, P-256 and P-384 (the last only in a second try, as
+    with TLS 1.2), signatures with ECDSA and RSA-PSS, and further
+    connections with a ticket of the server.
+    `-Dhttps.protocols=TLSv1.2` or `TLSv1.3` chooses one, and
+    `SSLSocket.setEnabledProtocols()` does the same.
   - *Speed:* the arithmetic for curves and RSA (`bignum68k.S`, `curves.c`)
     and the checksums Poly1305 and GHASH (`cipher68k.S`) are JAmiga's own,
     in assembler for the 68000 and the 68020, chosen at run time. An A1200
@@ -425,6 +436,12 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
     a further connection to the same server goes on with the old session,
     and `HttpsURLConnection` keeps up to three connections open for the next
     request (30 s; property `http.keepAlive`).
+    TLS 1.3 takes as long as TLS 1.2 for the first connection (4 to 6 s on
+    an A1200 and 39 s on an A500 with a server in the same network and a short
+    chain of certificates), and as long for the data. Only a further
+    connection to the same server is slower, since it needs new keys: 1.6
+    instead of 0.45 s on an A1200, 17 instead of 1.8 s on an A500.
+    `-Dhttps.protocols=TLSv1.2` helps there.
   - *Certificates:* signatures, dates, `CA` flags, key usage, RSA from 2048
     bits on, no SHA-1. `HttpsURLConnection` also checks the name (only
     `subjectAltName`), `SSLSocket` does not, as in the JDK. The roots are
@@ -439,8 +456,7 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   - *Different from the JDK:* a redirection from `http:` to `https:` is
     followed, since most servers today have no other answer.
     `https.proxyHost` and `https.proxyPort` work as usual (`CONNECT`).
-  - *Missing:* TLS 1.3 (a server that knows nothing else refuses the
-    connection), `SSLServerSocket`, certificates of the client, revocation
+  - *Missing:* `SSLServerSocket`, certificates of the client, revocation
     lists, `KeyStore` files.
   - *Tests:* `ci/tls-test.sh` (this computer) and `ci/ssl-test.sh` (FS-UAE,
     `ci/SslTest.java`) talk to the good and bad servers of
