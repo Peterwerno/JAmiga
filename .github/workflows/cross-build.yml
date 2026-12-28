@@ -449,6 +449,7 @@ jobs:
           diff gui-out/prefs-jdk.txt gui-out/prefs.txt
           grep -q '^font Serif 1 14' gui-out/serial.txt
           grep -q '^ALL OK' gui-out/image.txt
+          grep -q '^ALL OK' gui-out/anim.txt
           grep -q '^ALL OK' gui-out/keys.txt
           grep -q '^ALL OK' gui-out/oldevents.txt
           grep -q '^ALL OK' gui-out/html.txt

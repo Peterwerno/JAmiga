@@ -514,6 +514,11 @@ patch('../../gnu/java/awt/ClasspathToolkit.java', [
 """)])
 
 patch('Component.java', [
+# frames of an animation: not for a component that is gone
+("""    return (flags & (ALLBITS | ABORT | ERROR)) == 0;
+""", """    return (flags & (ALLBITS | ABORT | ERROR)) == 0
+           && ((flags & FRAMEBITS) == 0 || isShowing ());
+"""),
 # the peer of the window sets the pointer of the mouse
 ("""      case FocusEvent.FOCUS_GAINED:
       case FocusEvent.FOCUS_LOST:

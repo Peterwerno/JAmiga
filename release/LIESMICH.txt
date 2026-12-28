@@ -354,7 +354,6 @@ Bekannte Grenzen
     MIDI-Interface (MIDI-Dateien spielt ein Synthesizer mit berechneten
     Klängen)
   - Fließkomma-Rechnung ist langsam
-  - AWT: animierte GIFs zeigen nur das erste Bild
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert
   - Swing: HTML ohne JavaScript
   - Graphics2D: keine geglätteten Kanten, keine halbe Transparenz

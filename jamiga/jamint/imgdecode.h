@@ -73,4 +73,36 @@ struct ImageSink {
 /* A file that ends too early still is IMG_OK when some of it can be shown */
 int ImgDecode(const UBYTE *data, ULONG length, struct ImageSink *sink);
 
+/*
+ * The frames of an animated GIF, one after the other. ImgDecode() shows only
+ * the first one.
+ */
+struct GifState {			// all 0 before the first frame
+    LONG next;				// where the file goes on
+    LONG delay;				// how long the frame is shown, 1/100 s
+    LONG x1, y1, x2, y2;		// what has changed (x2, y2 exclusive)
+    LONG left, top, right, bottom;	// the frame, ...
+    LONG dispose;			// ... and how it is taken away
+};
+
+/*
+ * Counts the frames without unpacking them
+ *
+ * @param loops (int *) receives how often they are shown, 0: for ever
+ * @param restores (BOOL *) receives whether ImgGifNext() needs "saved"
+ * @return 0 when it is not a GIF
+ */
+int ImgGifFrames(const UBYTE *data, ULONG length, int *loops, BOOL *restores);
+
+/*
+ * Draws the next frame over the one before
+ *
+ * @param canvas (ULONG *) width * height (of the whole picture) times
+ *                         0xAARRGGBB
+ * @param saved (ULONG *) as large as canvas, or NULL
+ * @return IMG_OK, IMG_ERROR (no more frames, or damaged) or IMG_NO_MEMORY.
+ *         Only after IMG_OK something has changed.
+ */
+int ImgGifNext(const UBYTE *data, ULONG length, struct GifState *s, ULONG *canvas, ULONG *saved, int width, int height);
+
 #endif /* JAMIGA_IMGDECODE_H */

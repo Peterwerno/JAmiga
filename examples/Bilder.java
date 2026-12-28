@@ -4,8 +4,9 @@
  * Shows the pictures of a drawer (GIF, PNG, JPEG and IFF ILBM) in the
  * colours of the Workbench screen, in several sizes. "Ball" lets a ball
  * with a transparent background bounce over the picture (drawn into an
- * image first, so that nothing flickers). The text field and the buttons
- * next to it use the clipboard, which the Amiga's other programs share.
+ * image first, so that nothing flickers), and animated GIFs move. The text
+ * field and the buttons next to it use the clipboard, which the Amiga's
+ * other programs share.
  *
  * Usage: Bilder [drawer or picture]
  *
@@ -37,6 +38,9 @@ public class Bilder extends Frame implements ActionListener, ItemListener, Clipb
         Image picture, half, buffer;
         long started;
         boolean known;
+        /** An animated GIF, and where its frames are drawn first */
+        boolean moving;
+        Image frame;
         Thread thread;
         int x = 10, y = 10, dx = 5, dy = 3;
 
@@ -49,7 +53,7 @@ public class Bilder extends Frame implements ActionListener, ItemListener, Clipb
             if (half != null) half.flush();
             half = null;
             started = 0;
-            known = false;
+            known = moving = false;
             picture = i;
             repaint();
         }
@@ -58,11 +62,12 @@ public class Bilder extends Frame implements ActionListener, ItemListener, Clipb
         public boolean imageUpdate(Image i, int flags, int x, int y, int w, int h) {
             if (i == picture) {
                 if ((flags & ImageObserver.ERROR) != 0) status.setText("Kein lesbares Bild");
-                else if ((flags & ImageObserver.ALLBITS) != 0 && !known) {
+                else if ((flags & (ImageObserver.ALLBITS | ImageObserver.FRAMEBITS)) != 0 && !known) {
                     known = true;
                     status.setText(i.getWidth(null) + " x " + i.getHeight(null) + ", " + (System.currentTimeMillis() - started) + " ms");
                 }
             }
+            if ((flags & ImageObserver.FRAMEBITS) != 0 && (i == picture || i == half)) moving = true;
             return super.imageUpdate(i, flags, x, y, w, h);
         }
 
@@ -93,10 +98,25 @@ public class Bilder extends Frame implements ActionListener, ItemListener, Clipb
             else if (buffer != null) g.drawImage(buffer, 0, 0, null);
         }
 
-        /** With the ball the whole view is drawn anyway: do not clear it */
+        /**
+         * With the ball the whole view is drawn anyway: do not clear it.
+         * The frames of an animation would flicker if it was cleared.
+         */
         public void update(Graphics g) {
-            if (thread == null) super.update(g);
-            else paint(g);
+            if (thread != null) paint(g);
+            else if (!moving) super.update(g);
+            else {
+                Dimension d = getSize();
+                if (frame == null || frame.getWidth(null) != d.width || frame.getHeight(null) != d.height) {
+                    if (frame != null) frame.flush();
+                    frame = createImage(d.width, d.height);
+                }
+                Graphics f = frame.getGraphics();
+                f.clearRect(0, 0, d.width, d.height);
+                draw(f);
+                f.dispose();
+                g.drawImage(frame, 0, 0, null);
+            }
         }
 
         void setBall(boolean on) {

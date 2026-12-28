@@ -993,6 +993,117 @@ JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeDecodePixels(JN
 }
 
 /**
+ * This method tells how much memory the Amiga has left.
+ * (Runtime.freeMemory() only knows the limit of the Java heap.)
+ *
+ * Class:   de_jamiga_int_BitMap
+ * Method:  nativeAvailable
+ * Type:    ()I
+ */
+JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeAvailable(JNIEnv *env, jclass clazz) {
+    ULONG n = AvailMem(MEMF_ANY);
+    return n > 0x7FFFFFFF ? 0x7FFFFFFF : n;
+}
+
+/**
+ * This method looks for the frames of an animated GIF
+ *
+ * Class:   de_jamiga_int_BitMap
+ * Method:  nativeFrames
+ * Type:    ([BI[I)I
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the BitMap class
+ * @param data (jbyteArray) the file
+ * @param length (jint) its length
+ * @param info (jintArray) receives how often they are shown (0: for ever)
+ *                         and whether nativeNextFrame() needs "saved"
+ * @return their number, 0 when it is not a GIF
+ */
+JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeFrames(JNIEnv *env, jclass clazz, jbyteArray data, jint length, jintArray info) {
+    jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
+    int frames, loops;
+    BOOL restores;
+    jint values[2];
+
+    if(!bytes) return 0;
+    frames = ImgGifFrames((const UBYTE *)bytes, length, &loops, &restores);
+    (*env)->ReleaseByteArrayElements(env, data, bytes, 0);
+    values[0] = loops;
+    values[1] = restores;
+    (*env)->SetIntArrayRegion(env, info, 0, 2, values);
+    return frames;
+}
+
+/**
+ * This method draws the next frame of an animated GIF over the one before
+ *
+ * Class:   de_jamiga_int_BitMap
+ * Method:  nativeNextFrame
+ * Type:    ([BI[I[I[III)I
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the BitMap class
+ * @param data (jbyteArray) the file
+ * @param length (jint) its length
+ * @param state (jintArray) a struct GifState
+ * @param canvas (jintArray) width * height times 0xAARRGGBB
+ * @param saved (jintArray) the same size, may be NULL
+ * @param width (jint) the size from nativeSize()
+ * @param height (jint)
+ * @return IMG_OK, IMG_ERROR (no more frames) or IMG_NO_MEMORY
+ */
+JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeNextFrame(JNIEnv *env, jclass clazz, jbyteArray data, jint length, jintArray state, jintArray canvas, jintArray saved, jint width, jint height) {
+    struct GifState s;
+    jint size = UMUL16(width, height), *pixels, *old = NULL;
+    jbyte *bytes;
+    int result = IMG_ERROR;
+
+    if((*env)->GetArrayLength(env, canvas) < size || (saved && (*env)->GetArrayLength(env, saved) < size)) return IMG_ERROR;
+    (*env)->GetIntArrayRegion(env, state, 0, sizeof(s) / sizeof(jint), (jint *)&s);
+    if((*env)->ExceptionOccurred(env)) return IMG_ERROR;
+    bytes = (*env)->GetByteArrayElements(env, data, NULL);
+    pixels = (*env)->GetIntArrayElements(env, canvas, NULL);
+    if(saved) old = (*env)->GetIntArrayElements(env, saved, NULL);
+    if(bytes && pixels) result = ImgGifNext((const UBYTE *)bytes, length, &s, (ULONG *)pixels, (ULONG *)old, width, height);
+    if(old) (*env)->ReleaseIntArrayElements(env, saved, old, 0);
+    if(pixels) (*env)->ReleaseIntArrayElements(env, canvas, pixels, 0);
+    if(bytes) (*env)->ReleaseByteArrayElements(env, data, bytes, 0);
+    if(result == IMG_OK) (*env)->SetIntArrayRegion(env, state, 0, sizeof(s) / sizeof(jint), (jint *)&s);
+    return result;
+}
+
+/**
+ * This method makes a picture look like another one of the same size;
+ * neither of them is offscreen
+ *
+ * Class:   de_jamiga_int_BitMap
+ * Method:  nativeCopy
+ * Type:    (II)Z
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the BitMap class
+ * @param ptr (jint) the picture
+ * @param from (jint) the other one
+ * @return false when out of memory
+ */
+JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeCopy(JNIEnv *env, jclass clazz, jint ptr, jint from) {
+    struct JavaBitMap *m = (struct JavaBitMap *)ptr, *f = (struct JavaBitMap *)from;
+
+    if(!m->planes || !f->planes || m->size != f->size || m->rowBytes != f->rowBytes) return JNI_FALSE;
+    if(f->mask) {
+        if(!NeedMask(m)) return JNI_FALSE;
+        CopyMem(f->mask, m->mask, f->planeSize);
+    }
+    else if(m->mask) {
+        FreeVec(m->mask);
+        m->mask = NULL;
+    }
+    CopyMem(f->planes, m->planes, f->size);
+    return JNI_TRUE;
+}
+
+/**
  * This method prepares a picture for nativePixels()
  *
  * Class:   de_jamiga_int_BitMap

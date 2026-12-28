@@ -341,7 +341,6 @@ Known limits
     four sounds heard at a time; no recording, no MP3, no MIDI interface (a
     synthesizer with calculated sounds plays MIDI files)
   - floating point is slow
-  - AWT: animated GIFs show only their first picture
   - AWT uses the colours of the Workbench screen; pictures are dithered
   - Swing: HTML without JavaScript
   - Graphics2D: no smooth edges, no partial transparency

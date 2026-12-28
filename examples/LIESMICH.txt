@@ -45,6 +45,7 @@ Bilder und Zwischenablage:
   Bilder        zeigt die Bilder einer Schublade (GIF, PNG, JPEG, IFF) in
                 den Farben der Workbench. Unter der Liste stellst du die
                 Größe ein, "Ball" lässt einen Ball über das Bild fliegen.
+                Kugel.gif ist animiert.
                 "Kopieren" und "Einfügen" benutzen die Zwischenablage, die
                 alle Amiga-Programme teilen. In Textfeldern geht das auch
                 mit rechter Amiga-Taste (oder Ctrl) + X, C, V; A markiert

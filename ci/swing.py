@@ -1662,6 +1662,32 @@ patch('javax/swing/plaf/basic/BasicScrollPaneUI.java', [
                      rect, SwingConstants.HORIZONTAL, wheel));
 """)])
 
+# The size of an empty text component can be negative for a moment. That made
+# the minimum of the scroll bar negative for good, and then a view smaller
+# than the window went to its right end, sometimes.
+patch('javax/swing/plaf/basic/BasicScrollPaneUI.java', [
+    ("""    JScrollBar hsb = scrollpane.getHorizontalScrollBar();
+    hsb.setMaximum(vp.getViewSize().width);
+    hsb.setValue(vp.getViewPosition().x);
+    hsb.setVisibleAmount(vp.getExtentSize().width);
+""", """    JScrollBar hsb = scrollpane.getHorizontalScrollBar();
+    int width = Math.max(0, vp.getViewSize().width);
+    int x = Math.min(vp.getExtentSize().width, width);
+    hsb.setValues(Math.max(0, Math.min(vp.getViewPosition().x, width - x)),
+                  x, 0, width);
+"""),
+    ("""    JScrollBar vsb = scrollpane.getVerticalScrollBar();
+    vsb.setMaximum(vp.getViewSize().height);
+    vsb.setValue(vp.getViewPosition().y);
+    vsb.setVisibleAmount(vp.getExtentSize().height);
+""", """    JScrollBar vsb = scrollpane.getVerticalScrollBar();
+    int height = Math.max(0, vp.getViewSize().height);
+    int y = Math.min(vp.getExtentSize().height, height);
+    vsb.setValues(Math.max(0, Math.min(vp.getViewPosition().y, height - y)),
+                  y, 0, height);
+"""),
+])
+
 patch('javax/swing/plaf/basic/BasicScrollBarUI.java', [
     ('Button.getPreferredSize().getWidth();', 'Button.getPreferredSize().width;', 2),
     ('Button.getPreferredSize().getHeight();', 'Button.getPreferredSize().height;', 2),
@@ -2986,6 +3012,31 @@ s, n = re.subn(r'( +)preferenceChanged\(null, maxLineLength != oldMaxLength, (li
 assert n == 3
 write('javax/swing/text/PlainView.java', s)
 
+# They got to know when an icon was loaded or its next frame came, but were
+# not drawn again
+patch('javax/swing/JLabel.java', [
+    ("""    Icon currIcon = isEnabled() ? icon : disabledIcon;
+
+    // XXX: Is this the correct way to check for image equality?
+    if (currIcon != null && currIcon instanceof ImageIcon)
+      return (((ImageIcon) currIcon).getImage() == img);
+
+    return false;
+""", """    Icon i = isEnabled() || disabledIcon == null ? icon : disabledIcon;
+    return i instanceof ImageIcon && ((ImageIcon) i).getImage() == img
+           && super.imageUpdate(img, infoflags, x, y, w, h);
+"""),
+])
+patch('javax/swing/AbstractButton.java', [
+    ("""    return current_icon == img;
+""", """    Icon[] all = { default_icon, pressed_icon, disabledIcon, selectedIcon,
+                   disabledSelectedIcon, rolloverIcon, rolloverSelectedIcon };
+    for (int i = 0; i < all.length; i++)
+      if (all[i] instanceof ImageIcon && ((ImageIcon) all[i]).getImage() == img)
+        return super.imageUpdate(img, infoflags, x, y, w, h);
+    return false;
+"""),
+])
 patch('javax/swing/JLabel.java', [
     ("      setDisplayedMnemonicIndex(text.toUpperCase().indexOf(displayedMnemonic));\n",
      """      setDisplayedMnemonicIndex(displayedMnemonic == 0 ? -1

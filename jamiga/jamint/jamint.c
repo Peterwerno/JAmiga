@@ -1057,6 +1057,34 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     },
     {
         "de/jamiga/intuition/BitMap",
+        "nativeAvailable",
+        "()I",
+        &Java_de_jamiga_intuition_BitMap_nativeAvailable,
+        0
+    },
+    {
+        "de/jamiga/intuition/BitMap",
+        "nativeFrames",
+        "([BI[I)I",
+        &Java_de_jamiga_intuition_BitMap_nativeFrames,
+        0
+    },
+    {
+        "de/jamiga/intuition/BitMap",
+        "nativeNextFrame",
+        "([BI[I[I[III)I",
+        &Java_de_jamiga_intuition_BitMap_nativeNextFrame,
+        0
+    },
+    {
+        "de/jamiga/intuition/BitMap",
+        "nativeCopy",
+        "(II)Z",
+        &Java_de_jamiga_intuition_BitMap_nativeCopy,
+        0
+    },
+    {
+        "de/jamiga/intuition/BitMap",
         "nativeStart",
         "(IIIZ)Z",
         &Java_de_jamiga_intuition_BitMap_nativeStart,
