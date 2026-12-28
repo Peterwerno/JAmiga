@@ -542,7 +542,10 @@ public class NioTest
     m.put((byte) '-').put(0, (byte) 'Q');
     m.slice().put(text("BROWN"));
     m.force();
-    System.out.println(read(f));
+    byte[] all = new byte[(int) c.size()];
+    raf.readFully(all);
+    raf.seek(0);
+    System.out.println(new String(all, "ISO-8859-1"));
     // changes can be seen by the channel, and those of the channel by the buffer
     m.putInt(11, 0x2a2a2a2a);
     ByteBuffer b = ByteBuffer.allocate(8);
