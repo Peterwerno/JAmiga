@@ -16,6 +16,9 @@ Neu seit 0.0.14
     Texteditoren jEdit und Jext, FreeMind (Gedankenkarten), GanttProject
     (Projektplanung) und ImageJ (Bildbearbeitung). ImageJ braucht etwa 3 MB
     freien Speicher, die anderen 10 bis 16 MB und viel Geduld beim Start.
+  - Sogar die Entwicklungsumgebung NetBeans 3.5.1 läuft, mit 64 MB Fast-RAM
+    und schnellem Prozessor. Sie ist nicht dabei; wie du sie bekommst und
+    einrichtest, steht in Apps/NetBeans.txt.
   - Reguläre Ausdrücke (java.util.regex) sind neu geschrieben und
     können jetzt fast alles, was Java 1.4 kennt (ohne CANON_EQ).
   - Weak, Soft und Phantom References geben ihren Speicher frei, wenn ihn
@@ -356,7 +359,8 @@ Bekannte Grenzen
   - Swing: HTML ohne JavaScript
   - Graphics2D: keine geglätteten Kanten, keine halbe Transparenz
   - AmigaOS 4.1: NetBeans öffnet beim Start selten einmal kein Fenster
-    und hängt (bisher nur in einem Testaufbau in QEMU gesehen)
+    und hängt (bisher nur in einem Testaufbau in QEMU gesehen, Ursache
+    unbekannt). Dann hilft ein Neustart des Emulators.
 
 
 Quelltext und Lizenz

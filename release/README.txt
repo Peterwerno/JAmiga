@@ -15,6 +15,9 @@ New since 0.0.14
     editors jEdit and Jext, FreeMind (mind maps), GanttProject (project
     planning) and ImageJ (works on pictures). ImageJ needs about 3 MB of
     free memory, the others 10 to 16 MB and a lot of patience at the start.
+  - Even the development environment NetBeans 3.5.1 runs, with 64 MB of fast
+    RAM and a fast processor. It is not included; Apps/NetBeans.txt tells
+    how to get it and how to set it up.
   - Regular expressions (java.util.regex) are written anew and know
     almost everything that Java 1.4 has (not CANON_EQ).
   - Weak, soft and phantom references give their memory back when nobody
@@ -343,7 +346,8 @@ Known limits
   - Swing: HTML without JavaScript
   - Graphics2D: no smooth edges, no partial transparency
   - AmigaOS 4.1: once in a while NetBeans opens no window when it starts
-    and hangs (so far only seen in one test set-up in QEMU)
+    and hangs (so far only seen in one test set-up in QEMU, cause unknown).
+    Restarting the emulator helps then.
 
 
 Source code and license
