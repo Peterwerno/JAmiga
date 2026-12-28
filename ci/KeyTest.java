@@ -272,6 +272,19 @@ public class KeyTest {
         check("key of a menu item stays", f2.equals(item.getAccelerator()) && !item.isEnabled());
 
         // The focus comes when the component is gone
+        final StringBuffer commands = new StringBuffer();
+        JTextField address = new JTextField("text");
+        address.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) { commands.append(e.getActionCommand()).append(' '); }
+        });
+        address.postActionEvent();
+        Action accept = address.getActionMap().get(JTextField.notifyAction);
+        accept.actionPerformed(new ActionEvent(address, ActionEvent.ACTION_PERFORMED, null));
+        address.setActionCommand("open");
+        address.postActionEvent();
+        accept.actionPerformed(new ActionEvent(address, ActionEvent.ACTION_PERFORMED, null));
+        check("commands of a text field: " + commands, commands.toString().equals("text text open open "));
+
         JTextField gone = new JTextField();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().dispatchEvent(
             new FocusEvent(gone, FocusEvent.FOCUS_GAINED));
