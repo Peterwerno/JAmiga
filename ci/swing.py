@@ -3343,3 +3343,12 @@ patch('javax/swing/KeyboardManager.java', [
 
     for (Iterator i"""),
 ])
+
+# A look of a program (NetBeans) may bring its own title bar
+patch('javax/swing/plaf/metal/MetalInternalFrameUI.java', [
+    ("""    MetalInternalFrameTitlePane title = (MetalInternalFrameTitlePane) northPane;
+    title.setPalette(isPalette);
+""", """    if (northPane instanceof MetalInternalFrameTitlePane)
+      ((MetalInternalFrameTitlePane) northPane).setPalette(isPalette);
+"""),
+])

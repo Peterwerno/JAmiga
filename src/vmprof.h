@@ -53,6 +53,8 @@ unsigned long VmProfMs(unsigned long ticks);
 struct MethodInfo;
 void VmProfNativeDone(struct MethodInfo *m, const char *cls, unsigned long startTicks);
 extern int vmProfMethods;	/* JAMIGAPROF=methods: count calls per method */
+extern long profOut;	/* (BPTR) the output of the main task */
+extern int vmProfObjects;	/* JAMIGAPROF=objects: what is in the memory, see ProfObjects() */
 void VmProfReportMethods(void *javaVM);
 void VmProfResetMethods(void *javaVM);	/* in gc.c */
 

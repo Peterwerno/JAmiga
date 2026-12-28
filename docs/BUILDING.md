@@ -157,6 +157,9 @@ output to a file and run `ci/samples.py <file> out/java.syms`.
 `JAMIGAPROF=tree` looks every 10 ms and notes the whole chain of callers:
 `ci/samples.py` then also lists each Java method with everything it calls,
 and prints a tree (needs 1 MB more).
+`JAMIGAPROF=objects` prints which classes have the most bytes in objects
+after a round of the garbage collector, each time they have grown by a
+quarter.
 
 You can run `ci/gui-test.sh` on Linux the same way; on a Mac use FS-UAE
 with `ci/fs-uae/jamiga.fs-uae` and your own kickstart. `accuracy = -1`

@@ -41,16 +41,19 @@
 // cost 16 bytes each and are allocated in segments of 32 KB as they are
 // needed. Before, the table took 1 MB up front, a third of the memory a
 // HelloWorld needed. An object with two fields takes 40 bytes with its
-// handle, so 65536 handles were used up before 4 MB were. Override with -D.
+// handle, so 65536 handles were used up before 4 MB were. NetBeans has more
+// than 200000 objects when it has started. Override with -D.
 #ifndef JAMIGA_HEAP_ENTRIES
-#define JAMIGA_HEAP_ENTRIES             262144
+#define JAMIGA_HEAP_ENTRIES             1048576
 #endif
 #define HEAP_SEG_SHIFT                  11
 #define HEAP_SEG_ENTRIES                (1 << HEAP_SEG_SHIFT)
 #define HEAP_SEG_BYTES                  (HEAP_SEG_ENTRIES * 16)
 #define HEAP_SEGMENTS                   (JAMIGA_HEAP_ENTRIES >> HEAP_SEG_SHIFT)
-// Finds the segment of an address, see IsEntry()
-#define HEAP_MAP_SIZE                   512
+// Finds the segment of an address, see IsEntry(): one table per 16 MB of the
+// address space, allocated when the first segment lies there
+#define HEAP_MAP_RANGE(address)         (((unsigned long)(address) >> 24) & 255)
+#define HEAP_MAP_SIZE                   ((1L << 24) / HEAP_SEG_BYTES)
 #define HEAP_MAP_SLOT(address)          (((unsigned long)(address) / HEAP_SEG_BYTES) % HEAP_MAP_SIZE)
 #define JAMIGA_HEAP_GC_THRESHOLD        (JAMIGA_HEAP_ENTRIES / 4 * 3)
 
@@ -94,7 +97,7 @@ struct JavaHeapDescriptor {
 	int totalSize;
 	int remainingHeap;
 	struct JavaHeapEntry *segments[HEAP_SEGMENTS];	// each aligned to HEAP_SEG_BYTES
-	struct JavaHeapEntry *segmentMap[HEAP_MAP_SIZE];
+	struct JavaHeapEntry **segmentMap[256];
 	void *segmentMemory[HEAP_SEGMENTS];		// as allocated, if not just the segment
 	int entryLimit;     // entries in the segments
 	int entryCount;     // entries that have been in use so far
