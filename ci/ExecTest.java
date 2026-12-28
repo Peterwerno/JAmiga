@@ -106,7 +106,7 @@ public class ExecTest
     s = read(p.getInputStream());
     check("long line " + s.length(), s.endsWith("[argument59]\n"));
 
-    File dir = new File("T:");
+    File dir = new File(cp);
     p = r.exec(new String[] { "Echo", "$ExecVar" }, new String[] { "ExecVar=value" }, dir);
     s = read(p.getInputStream());
     check("variable " + s.trim(), s.equals("value\n"));
