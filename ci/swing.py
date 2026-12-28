@@ -2849,6 +2849,80 @@ patch('javax/swing/JScrollBar.java', [
 ] + [('AdjustmentEvent.TRACK, %s);' % n, 'AdjustmentEvent.TRACK, getValue());')
      for n in ('extent', 'minimum', 'maximum', 'newValue')])
 
+# A new title or picture of a tab needs a new layout. Without it the tabs kept
+# the width of the old one and were cut off.
+patch('javax/swing/JTabbedPane.java', [
+    ("""    ((Page) tabs.elementAt(index)).setTitle(title);
+""", """    Page page = (Page) tabs.elementAt(index);
+    String old = page.getTitle();
+    page.setTitle(title);
+    if (title == null ? old != null : ! title.equals(old))
+      {
+        revalidate();
+        repaint();
+      }
+"""),
+    ("""    ((Page) tabs.elementAt(index)).setIcon(icon);
+""", """    Page page = (Page) tabs.elementAt(index);
+    Icon old = page.getIcon();
+    page.setIcon(icon);
+    if (icon != old)
+      {
+        revalidate();
+        repaint();
+      }
+"""),
+] + [('    ((Page) tabs.elementAt(index)).set%s;\n' % c, '    ((Page) tabs.elementAt(index)).set%s;\n    repaint();\n' % c)
+     for c in ('Enabled(enabled)', 'Background(background)', 'Foreground(foreground)')])
+
+# Tabs in several rows: the last tab of a row may move to the next one, but
+# never the only one. 0.92 took it from the wrong row, all tabs came into one
+# row, and they were cut off.
+P = 'javax/swing/plaf/basic/BasicTabbedPaneUI.java'
+s = read(P)
+a = s.index('    protected void normalizeTabRuns(')
+b = s.index('\n    }\n', a) + 7
+s = s[:a] + """    protected void normalizeTabRuns(int tabPlacement, int tabCount, int start,
+                                    int max)
+    {
+      boolean rows = tabPlacement == SwingUtilities.TOP
+        || tabPlacement == SwingUtilities.BOTTOM;
+      for (int run = runCount - 1; run > 0; run--)
+        {
+          int last = lastTabInRun(tabCount, run);
+          int size = 0;
+          for (int i = tabRuns[run]; i <= last; i++)
+            size += rows ? rects[i].width : rects[i].height;
+          int before = 0;
+          for (int i = tabRuns[run - 1]; i < tabRuns[run]; i++)
+            before += rows ? rects[i].width : rects[i].height;
+          while (tabRuns[run] - 1 > tabRuns[run - 1])
+            {
+              Rectangle r = rects[tabRuns[run] - 1];
+              int tab = rows ? r.width : r.height;
+              if (start + size + tab > max || size + tab > before)
+                break;
+              tabRuns[run]--;
+              size += tab;
+              before -= tab;
+            }
+          int pos = start;
+          for (int i = tabRuns[run]; i <= last; i++)
+            if (rows)
+              {
+                rects[i].x = pos;
+                pos += rects[i].width;
+              }
+            else
+              {
+                rects[i].y = pos;
+                pos += rects[i].height;
+              }
+        }
+    }
+""" + s[b:]
+write(P, s)
+
 # Tool tips: one at a time, never below the pointer, and gone when the pointer
 # leaves the component. A tip that covered its button stayed for ever.
 patch('javax/swing/ToolTipManager.java', [
