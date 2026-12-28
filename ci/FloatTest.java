@@ -27,6 +27,8 @@
  *
  *   FloatTest check   prints results as bits; must be the same as with the
  *                     JDK (not with the AROS libraries on a 68000)
+ *   FloatTest threads five threads that calculate at the same time (order of
+ *                     the lines may differ)
  *   FloatTest time    microseconds for each operation
  */
 public class FloatTest {
@@ -387,8 +389,57 @@ public class FloatTest {
         System.out.println("matrix: " + (System.currentTimeMillis() - t) + " ms " + (int) r);
     }
 
+    /* Many values in registers for a long time, different for each start */
+    static double work(int start, int n) {
+        double a = start, b = 1 / a, c = a + b, d = 0;
+        float f = start;
+        for (int i = 1; i < n; i++) {
+            d = d * 0.5 + (a * b - c) / (c + i * b) + Math.sqrt(a + i);
+            f = f * 0.75f + i;
+            a = a + b * f;
+            if (a > 1e6) a = a / c;
+        }
+        return a + c + d + f;
+    }
+
+    static int wrong;
+    static final Object lock = new Object();
+
+    /** Threads that calculate at the same time must not disturb each other */
+    static void threads() {
+        Thread[] t = new Thread[5];
+        for (int i = 0; i < t.length; i++) {
+            final int start = i + 3;
+            t[i] = new Thread() {
+                public void run() {
+                    double first = work(start, 3000);
+                    for (int k = 0; k < 40; k++) {
+                        double x = work(start, 3000);
+                        if (x != first) {
+                            synchronized (lock) { wrong++; }
+                            System.out.println("thread " + start + ": " + Long.toHexString(Double.doubleToLongBits(x))
+                                    + " not " + Long.toHexString(Double.doubleToLongBits(first)));
+                        }
+                    }
+                    synchronized (lock) {
+                        System.out.println("thread " + start + " " + Long.toHexString(Double.doubleToLongBits(first)));
+                    }
+                }
+            };
+        }
+        for (int i = 0; i < t.length; i++) t[i].start();
+        for (int i = 0; i < t.length; i++) {
+            try {
+                t[i].join();
+            } catch (InterruptedException e) {
+            }
+        }
+        System.out.println(wrong == 0 ? "ALL OK" : wrong + " wrong");
+    }
+
     public static void main(String[] args) {
         if (args.length > 0 && args[0].equals("time")) time();
+        else if (args.length > 0 && args[0].equals("threads")) threads();
         else check();
     }
 }

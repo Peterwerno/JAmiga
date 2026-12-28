@@ -50,6 +50,7 @@ jobs:
             build/BreakRun
             build/javac
             build/tlsmath
+            build/fpmath
       - name: Fail if the build failed
         if: steps.build.outcome == 'failure'
         run: exit 1
@@ -71,7 +72,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install amitools greenlet machine68k
-      - name: Test the JIT code generator (68000 and 68020 in machine68k)
+      - name: Test the JIT code generator (68000, 68020 and 68040 in machine68k)
         run: python3 ci/jit-test.py --random 400
       - name: Build GNU Classpath 0.12
         run: |
@@ -209,6 +210,25 @@ jobs:
               --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ JitTest 2>&1 | grep -v mem_alloc > jittest.txt
             echo "== $run"; grep -v '^ok' jittest.txt
             grep -q '^ALL OK' jittest.txt
+          done
+      - name: Floating point (ci/fpmath.c, ci/FloatTest.java)
+        run: |
+          # The routines for Amigas without an FPU, compared with this machine
+          gcc -O2 -Wall -o fpmath-here ci/fpmath.c -lm
+          ./fpmath-here 20000 > fpmath-here.txt
+          for run in "68000 0" "68020 0" "68020 1"; do
+            set -- $run
+            timeout 300 vamos -C $1 $([ $2 = 0 ] || echo "--set-var MUL64=1") -- build/fpmath 20000 2>&1 | grep -v 'mem_alloc\|WARNING' > fpmath.txt
+            echo "== $run"; diff fpmath-here.txt fpmath.txt
+          done
+          # The same output as with the JDK
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/FloatTest.java
+          java -cp jittest FloatTest check > jdk-float.txt
+          for run in "68020 on" "68020 off" "68020 68000" "68000 on"; do
+            set -- $run
+            timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ FloatTest check 2>&1 | grep -v 'mem_alloc\|WARNING' > float.txt
+            echo "== $run"; diff jdk-float.txt float.txt
           done
       - name: Cost of synchronized methods and blocks (ci/SyncTest.java)
         run: |

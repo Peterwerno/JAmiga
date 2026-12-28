@@ -36,6 +36,7 @@ double JaDAdd(double a, double b);
 double JaDSub(double a, double b);
 double JaDMul(double a, double b);
 double JaDDiv(double a, double b);
+double JaSqrt(double d);
 float JaFAdd(float a, float b);
 float JaFSub(float a, float b);
 float JaFMul(float a, float b);

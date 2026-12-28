@@ -58,6 +58,13 @@ case "$TARGET" in
     else
       echo "FAIL ci/tlsmath" | tee -a "$ROOT/out/summary-$TARGET.txt"
       status=1
+    fi
+    # Tests the floating point routines (src/jitmath.S)
+    if gcc -O2 -Wall -noixemul -s -o "$ROOT/build/fpmath" "$ROOT/ci/fpmath.c" "$ROOT/src/jitmath.o" -lm >> "$LOG" 2>&1; then
+      echo "OK   ci/fpmath" | tee -a "$ROOT/out/summary-$TARGET.txt"
+    else
+      echo "FAIL ci/fpmath" | tee -a "$ROOT/out/summary-$TARGET.txt"
+      status=1
     fi ;;
 esac
 # jamint.library, javanet.library, javassl.library and javasound.library must not use libnix's 32 bit multiply and divide: they call

@@ -362,6 +362,32 @@ __asm__(
 	"	.short	0xF281,0x0004\n"		/* fbeq.w */
 	"	moveq	#0,d0\n"
 	"	rts\n"
+/* See JitFpuTest(). A0 = two doubles, A1 = struct FpuResult */
+	"	.globl	_JitFpuCalc\n"
+	"_JitFpuCalc:\n"
+	"	move.l	4(sp),a0\n"
+	"	move.l	8(sp),a1\n"
+	"	.short	0xF201,0xB000\n"		/* fmove.l fpcr,d1 */
+	"	.short	0xF23C,0x9000,0x0000,0x0080\n"
+	"	.short	0xF210,0x5400,0xF228,0x5422,0x0008,0xF219,0x7400\n"	/* a + b */
+	"	.short	0xF210,0x5400,0xF228,0x5428,0x0008,0xF219,0x7400\n"	/* a - b */
+	"	.short	0xF210,0x5400,0xF228,0x5423,0x0008,0xF219,0x7400\n"	/* a * b */
+	"	.short	0xF210,0x5400,0xF228,0x5420,0x0008,0xF219,0x7400\n"	/* a / b */
+	"	.short	0xF200,0x6400\n"		/* fmove.s fp0,d0 */
+	"	.short	0xF210,0x5404,0xF219,0x7400\n"	/* fsqrt */
+	"	move.l	d0,(a1)+\n"
+	"	.short	0xF210,0x5400,0xF228,0x5438,0x0008\n"	/* fcmp.d b,a */
+	"	moveq	#1,d0\n"
+	"	.short	0xF282,18\n"			/* fbogt.w */
+	"	moveq	#0,d0\n"
+	"	.short	0xF281,12\n"			/* fbeq.w */
+	"	moveq	#-1,d0\n"
+	"	.short	0xF284,6\n"			/* fbolt.w */
+	"	moveq	#2,d0\n"
+	"	nop\n"
+	"	move.l	d0,(a1)+\n"
+	"	.short	0xF201,0x9000\n"		/* fmove.l d1,fpcr */
+	"	rts\n"
 /* See fpCompareStub in jitemit.h. Changes no data register */
 	"_JitFpCompare:\n"
 	"	move.l	d0,-(sp)\n"
@@ -1409,6 +1435,34 @@ static const struct { unsigned char op; void (*stub)(void); } jitMath[] = {
 	{ 0x95, JitFCmpL }, { 0x96, JitFCmpG }, { 0x97, JitDCmpL }, { 0x98, JitDCmpG }
 };
 
+struct FpuResult { double add, sub, mul, div, sqrt; float quot; long cmp; };
+void JitFpuCalc(const double *ab, struct FpuResult *r);
+
+/* Calculates as Java wants it? Emulations (MorphOS, AmigaOS 4, emulators)
+   may have an FPU that rounds in another way; then our own routines work */
+static long JitFpuTest(void) {
+	static const double v[][2] = {
+		{ 1.0 / 3, 0.1 }, { 1e10, -2.5 }, { 0.1, 0.1 }, { 123456789.125, 1e-7 }, { 3.0, 7.0 }, { 1e200, 3e90 }
+	};
+	static const unsigned long nan[4] = { 0x7FF80000, 0, 0x3FF00000, 0 };
+	struct FpuResult f, m;
+	unsigned int i;
+
+	for(i = 0; i < sizeof(v) / sizeof(v[0]); i++) {
+		JitFpuCalc(v[i], &f);
+		m.add = JaDAdd(v[i][0], v[i][1]);
+		m.sub = JaDSub(v[i][0], v[i][1]);
+		m.mul = JaDMul(v[i][0], v[i][1]);
+		m.div = JaDDiv(v[i][0], v[i][1]);
+		m.sqrt = JaSqrt(v[i][0]);
+		m.quot = JaD2F(m.div);
+		m.cmp = JaDCmp(v[i][0], v[i][1], 2);
+		if(memcmp(&f, &m, sizeof(f))) return 0;
+	}
+	JitFpuCalc((const double *)nan, &f);
+	return f.cmp == 2;
+}
+
 void JitInit(void) {
 	char *var = getenv("JAMIGAJIT");
 	int force000 = 0, noFpu = 0, noInvoke = 0, noOps = 0, noInline = 0;
@@ -1446,7 +1500,7 @@ void JitInit(void) {
 	// the 68060 has no 32x32 -> 64 bit multiplication
 	jitTarget.mul64 = (jitTarget.cpu020 && !(SysBase->AttnFlags & (1 << 7))) ? 1 : 0;
 	// a 68881, 68882 (bits 4, 5) or the FPU of a 68040, 68060 (bit 6)
-	if(jitTarget.cpu020 && !noFpu && !noOps && (SysBase->AttnFlags & 0x70)) jitFpu = 1;
+	if(jitTarget.cpu020 && !noFpu && !noOps && (SysBase->AttnFlags & 0x70)) jitFpu = JitFpuTest();
 	jitTarget.fpu = jitFpu;
 	jitTarget.fpCompareStub = (jitFpu && !JitFpuEqual()) ? (unsigned long)JitFpCompare : 0;
 	jitTarget.idivHelper = (unsigned long)&JitIDiv;
@@ -1478,6 +1532,7 @@ void JitInit(void) {
 			jitTarget.newStub[2] = (unsigned long)JitAnewArrayStub;
 		}
 	}
+	if(jitVerbose) printf("JIT: FPU %s\n", jitFpu ? "used" : "not used");
 	if(jitCacheMax <= 0) {
 		// 1/8 of the free memory, 96 KB to 1 MB; with much memory 1/16 of it,
 		// at most 8 MB (NetBeans needs more than 1 MB). Only used as needed
