@@ -63,6 +63,12 @@ vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs \
   --set-var JAMIGALIBPATH=jam:build/libs/ -- src/java HelloWorld
 ```
 
+**Address 0:** AmigaOS 4.1 stops a program that reads or writes near
+address 0 (a NULL pointer in the VM); classic systems and MorphOS let it
+pass, so the other tests do not notice. `python3 ci/lowmem.py`, with the
+arguments of vamos, reports each such access with its place in the program
+and its callers; `out/java.syms` tells the functions.
+
 **The `javac` command:** `tools/javac.c` translates the options of Sun's
 `javac` and starts the Eclipse compiler ECJ 2.1 with `java`. `ci/ecj.sh`
 builds `ecj.jar`: ECJ without its IDE parts plus the start class in

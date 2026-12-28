@@ -1195,7 +1195,9 @@ jint J_ThrowNew(JNIEnv *env, jclass clazz, const char *message) {
 jthrowable J_ExceptionOccurred(JNIEnv *env) {
 	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
 
-	return thrd->exception;
+	// (no thread yet: the first classes are loaded while the VM starts.
+	// AmigaOS 4.1 stops a program that reads at address 0.)
+	return thrd ? thrd->exception : NULL;
 }
 
 /**
@@ -1222,7 +1224,8 @@ void J_ExceptionDescribe(JNIEnv *env) {
  */
 void J_ExceptionClear(JNIEnv *env) {
 	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
-	thrd->exception = NULL;
+
+	if(thrd) thrd->exception = NULL;
 }
 
 /**

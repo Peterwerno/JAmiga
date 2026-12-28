@@ -100,6 +100,14 @@ jobs:
             -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java HelloWorld 2>&1 | grep -v mem_alloc | tee hello.txt
           grep -q 'Hallo Peter' hello.txt
+      - name: Nothing touches address 0, which stops a program on AmigaOS 4.1 (ci/lowmem.py)
+        run: |
+          mkdir -p lowmem
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d lowmem ci/StartTest.java ci/ObjectTest.java
+          LOW="timeout 600 python3 ci/lowmem.py -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ -- src/java"
+          echo "Peter" | $LOW HelloWorld
+          $LOW -cp lowmem/ StartTest
+          $LOW -cp lowmem/ ObjectTest check
       - name: System properties, encodings and class loaders (ci/StartTest.java)
         run: |
           mkdir -p starttest
