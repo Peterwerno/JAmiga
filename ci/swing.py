@@ -3682,6 +3682,16 @@ patch('javax/swing/JTextField.java', [
             button.doClick();
 """),
 ])
+# The listeners get the command of setActionCommand(): Return in the address of
+# the example Browser opened the file dialog
+patch('javax/swing/JTextField.java', [
+    ("    ActionEvent event = new ActionEvent(this, 0, getText());\n",
+     """    ActionEvent event = new ActionEvent(this, ActionEvent.ACTION_PERFORMED,
+      actionCommand != null ? actionCommand : getText());
+"""),
+    ("    ActionEvent event = new ActionEvent(this, 0, command);\n",
+     "    ActionEvent event = new ActionEvent(this, ActionEvent.ACTION_PERFORMED, command);\n"),
+])
 # null takes the property away
 patch('javax/swing/text/AbstractDocument.java', [
     ("    properties.put(key, value);\n", """    if (value == null)
