@@ -2,8 +2,9 @@
 #
 # Tests the 68k code generator of the JIT (src/jitemit.c) on the build host:
 # the generator is built as a host shared library, its output runs in the
-# machine68k emulator (from amitools) as 68000 and as 68020, and the result
-# is compared with a small reference interpreter written in Python.
+# machine68k emulator (from amitools) as 68000, as 68020 and as 68040 with its
+# FPU, and the result is compared with a small reference interpreter written in
+# Python.
 #
 # usage: ci/jit-test.py [--seed N] [--random N] [-v]
 #
@@ -11,12 +12,14 @@
 
 import argparse
 import ctypes
+import math
 import os
 import random
 import struct
 import subprocess
 import sys
 import tempfile
+from fractions import Fraction
 
 from amitools.vamos.machine import Machine
 
@@ -89,20 +92,22 @@ class JitTarget(ctypes.Structure):
 HEAP = 0x50000
 HEAPSIZE = 0x1000
 IVAR_OFF, ALEN_OFF, ASTART_OFF = 12, 28, 32
-OBJ = HEAP + 0x100              # object with 9 instance slots at OBJ + 24
+OBJ = HEAP + 0x100              # object with 11 instance slots at OBJ + 24
 ARRAYS = {}                     # handle -> (address, element size, length)
 HANDLES = {}                    # ldc cp index -> handle (test only)
 STATICS = HEAP + 0x800
-FTYPES = "IZBCSFJL"
+FTYPES = "IZBCSFJLD"
 IFIELDS = {}                    # cp -> (type, pos)
 SFIELDS = {}                    # cp -> (type, address)
 pos = 0
 for k, ty in enumerate(FTYPES):
     IFIELDS[1 + k] = (ty, pos)
-    pos += 8 if ty == "J" else 4
+    pos += 8 if ty in "JD" else 4
     SFIELDS[20 + k] = (ty, STATICS + 8 * k)
 CONSTS = {40: 0x12345678, 41: 0xFFFF8000, 42: 0x3F800000}
 CONSTS2 = {43: 0x123456789ABCDEF0, 44: 5, 45: 0xFFFFFFFF, 46: 0xFFFFFFFF00000000}
+DOUBLES = {80: 0.1, 81: 2.5, 82: -1e10, 83: float("inf"), 84: 123456789.0, 85: 1 / 3}
+CONSTS2.update((k, struct.unpack(">Q", struct.pack(">d", v))[0]) for k, v in DOUBLES.items())
 UNRESOLVED = (30, 31, 49)
 CLASS = 0x00C1A550              # first long of the object
 CALLS = {60: (0, 0), 61: (1, 1), 62: (2, 1), 63: (3, 2), 64: (1, 0), 65: (2, 2)}   # cp -> (argument slots, result slots)
@@ -225,6 +230,101 @@ def build_lib():
 
 # ---------------------------------------------------------------- reference
 
+NAN = float("nan")
+# The high halves and the low half of a NaN: that of the stubs, those of the FPU
+# (any NaN is right, but programs may take it apart)
+NANS = [(0x7FF80000, 0, 0x7FC00000), (0x7FFFFFFF, M32, 0x7FFFFFFF), (M32, M32, M32)]
+nan = [NANS[0]]
+
+
+def from_double(hi, lo):
+    return struct.unpack(">d", struct.pack(">II", hi & M32, lo & M32))[0]
+
+
+def to_double(v):
+    return list(nan[0][:2]) if v != v else list(struct.unpack(">II", struct.pack(">d", v)))
+
+
+def from_float(v):
+    return struct.unpack(">f", struct.pack(">I", v & M32))[0]
+
+
+def to_float(v):
+    if v != v:
+        return nan[0][2]
+    try:
+        return struct.unpack(">I", struct.pack(">f", v))[0]
+    except OverflowError:
+        return 0xFF800000 if v < 0 else 0x7F800000
+
+
+# Set when a result had to be rounded. The FPU of machine68k ignores the
+# precision in FPCR and rounds extended numbers again when they are stored, so
+# these programs are not compared there (ci/FloatTest.java does it elsewhere).
+rounded = [False]
+
+
+def arith(kind, a, b):
+    """kind: 0 add, 1 sub, 2 mul, 3 div"""
+    v = arith2(kind, a, b)
+    if math.isfinite(a) and math.isfinite(b) and not (kind == 3 and b == 0):
+        x, y = Fraction(a), Fraction(b)
+        exact = x + y if kind == 0 else x - y if kind == 1 else x * y if kind == 2 else x / y
+        if not math.isfinite(v) or Fraction(v) != exact:
+            rounded[0] = True
+    return v
+
+
+def arith2(kind, a, b):
+    if kind == 3:
+        if b == 0:
+            sign = math.copysign(1, a) * math.copysign(1, b)
+            return NAN if a == 0 or a != a else sign * float("inf")
+        return a / b
+    return a + b if kind == 0 else a - b if kind == 1 else a * b
+
+
+def to_int(v):
+    return 0 if v != v else max(-(1 << 31), min((1 << 31) - 1, int(v) if abs(v) < 1e300 else (1 << 40) * (1 if v > 0 else -1)))
+
+
+FLOATOPS = {0x62, 0x63, 0x66, 0x67, 0x6A, 0x6B, 0x6E, 0x6F, 0x77, 0x86, 0x87, 0x8B, 0x8D, 0x8E, 0x90, 0x95, 0x96, 0x97, 0x98}
+
+
+def float_op(op, S):
+    if op in (0x62, 0x66, 0x6A, 0x6E):
+        b = from_float(S.pop())
+        a = from_float(S.pop())
+        S.append(to_float(arith((op - 0x62) >> 2, a, b)))
+    elif op in (0x63, 0x67, 0x6B, 0x6F):
+        b = from_double(*S[-2:])
+        a = from_double(*S[-4:-2])
+        S[-4:] = to_double(arith((op - 0x63) >> 2, a, b))
+    elif op == 0x77:
+        S[-2] ^= 0x80000000
+    elif op == 0x86:
+        S[-1] = to_float(float(s32(S[-1])))
+    elif op == 0x87:
+        S[-1:] = to_double(float(s32(S[-1])))
+    elif op == 0x8B:
+        S[-1] = to_int(from_float(S[-1]))
+    elif op == 0x8D:
+        S[-1:] = to_double(from_float(S[-1]))
+    elif op == 0x8E:
+        S[-2:] = [to_int(from_double(*S[-2:]))]
+    elif op == 0x90:
+        S[-2:] = [to_float(from_double(*S[-2:]))]
+    else:
+        if op < 0x97:
+            b = from_float(S.pop())
+            a = from_float(S.pop())
+        else:
+            b = from_double(*S[-2:])
+            a = from_double(*S[-4:-2])
+            del S[-4:]
+        S.append(1 if a > b else -1 if a < b else 0 if a == b else 1 if op in (0x96, 0x98) else -1)
+
+
 def jdiv(a, b):
     q = abs(a) // abs(b)
     if (a < 0) != (b < 0):
@@ -260,7 +360,7 @@ SUPPORTED = set(range(0x00, 0x12)) | {0x14, 0x69, 0x76, 0x79, 0x7B, 0x7D, 0xB6, 
     set(range(0x57, 0x60)) | {0x12, 0x13, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x4F, 0x50, 0x51, 0x52,
                               0x54, 0x55, 0x56, 0xB2, 0xB3, 0xB4, 0xB5, 0xBE} | {0x60, 0x64, 0x68, 0x6C, 0x70, 0x74, 0x78, 0x7A, 0x7C, 0x7E, 0x80, 0x82, 0x84,
                               0x85, 0x88, 0x91, 0x92, 0x93} | set(range(0x99, 0xA8)) | {0xC6, 0xC7, 0xAA, 0xAB} | \
-    {0x53, 0x61, 0x65, 0x75, 0x7F, 0x81, 0x83, 0x94}
+    {0x53, 0x61, 0x65, 0x75, 0x7F, 0x81, 0x83, 0x94} | FLOATOPS
 
 
 def call_result(idx, args):
@@ -379,6 +479,8 @@ def reference(code, locals_, stack, heap, pc=0, single=False, max_steps=100000):
             S.append(s32(-s32(S.pop())))
         elif op == 0x76:
             S.append(S.pop() ^ 0x80000000)
+        elif op in FLOATOPS:
+            float_op(op, S)
         elif op in (0x79, 0x7B, 0x7D):
             n = S.pop() & 63
             lo = S.pop(); hi = S.pop()
@@ -578,9 +680,10 @@ class Runner:
     small ones that call back into Python; they destroy every register the
     real ones may change."""
 
-    def __init__(self, lib, cpu):
+    def __init__(self, lib, cpu, stub):
         self.lib = lib
         self.cpu = cpu
+        self.fpstub = stub      # use fpCompareStub
         self.m = Machine.from_name(cpu, 1024)
         self.mem = self.m.get_mem()
         self.traps = self.m.get_traps()
@@ -595,10 +698,13 @@ class Runner:
         # tst.l d0; bne.s +2; rts; addq.l #4,sp; moveq #-1,d0; rts
         tail = [0x4A80, 0x6602, 0x4E75, 0x588F, 0x70FF, 0x4E75]
         self.op = self._stub(self._op, tail)
+        self.math = self._stub(self._math, [0x4E75])
+        self.compare = self._stub(self._compare, [0x4E74, 16])      # (rtd)
         self.calls = [self._stub(self._call(op), tail) for op in (0xB6, 0xB7, 0xB8, 0xB9)]
         # jitEnter: movem.l d2-d7/a2-a6,-(sp); arguments; jsr (a0);
         # movem.l d1-d2/a3,RESULT; movem.l (sp)+,...; rts
-        self.enter = self._stub(None, [0x48E7, 0x3F3E, 0x206F, 0x0030, 0x246F, 0x0034, 0x266F, 0x0038,
+        self.enter = self._stub(None, [0x48E7, 0x3F3E] + ([0xF23C, 0x9000, 0, 0x80] if cpu == "68040" else []) +
+                               [0x206F, 0x0030, 0x246F, 0x0034, 0x266F, 0x0038,
                                        0x286F, 0x003C, 0x4E90, 0x48F9, 0x0806, 0x0000, RESULT, 0x4CDF, 0x7CFC, 0x4E75])
 
     def _stub(self, fn, words):
@@ -654,6 +760,26 @@ class Runner:
                 self.mem.w32(STACK + 4 * i, v)
             cpu.w_reg(11, STACK + 4 * len(S))
 
+    def _math(self, opcode, pc):
+        """The stubs of jitmath.S; which one it is says the byte code behind the last"""
+        cpu = self.m.get_cpu()
+        ret = self.mem.r32(cpu.r_sp())
+        op = self.mathops[ret - CODE - 6]
+        n = (cpu.r_reg(11) - STACK) // 4
+        S = [self.mem.r32(STACK + 4 * i) for i in range(n)]
+        two = op in (0x63, 0x67, 0x6B, 0x6F, 0x87, 0x8D)
+        float_op(op, S)
+        self._clobber(list(range(8)) + [8, 9])
+        cpu.w_reg(11, STACK + 4 * (len(S) - (2 if two else 1)))
+        for i, v in enumerate(S[-2:] if two else S[-1:]):
+            cpu.w_reg(1 + i, v & M32)
+
+    def _compare(self, opcode, pc):
+        sp = self.m.get_cpu().r_sp()
+        a = from_double(self.mem.r32(sp + 12), self.mem.r32(sp + 16))
+        b = from_double(self.mem.r32(sp + 4), self.mem.r32(sp + 8))
+        assert a != a or b != b, "fpCompareStub without NaN"
+
     def _call(self, op):
         def handler(opcode, pc):
             cpu = self.m.get_cpu()
@@ -675,7 +801,13 @@ class Runner:
     def run(self, code, locals_, stack, heap, verbose=False, instance=False, stop=False, inline=True):
         lib = self.lib
         t = JitTarget()
-        t.cpu020 = t.mul64 = 1 if self.cpu == "68020" else 0
+        t.cpu020 = t.mul64 = 1 if self.cpu != "68000" else 0
+        t.fpu = 1 if self.cpu == "68040" else 0
+        if self.fpstub:
+            t.fpCompareStub = self.compare
+        # one address each, replaced by that of the stub below
+        for o in FLOATOPS if not t.fpu else (0x8B, 0x8E):
+            t.mathStub[o - 0x62] = 0x3A7B0000 + o
         t.idivHelper, t.iremHelper = self.idiv, self.irem
         t.arrayLengthOffset, t.arrayDataOffset = ALEN_OFF, 40
         t.resolveField, t.resolveConst, t.resolveCall = RF, RC, RL
@@ -696,6 +828,11 @@ class Runner:
         self.size = n
         self.code = code
         blob = out.raw[:n]
+        self.mathops = {}
+        for i in range(0, n - 4, 2):
+            if blob[i:i + 5] == bytes([0x4E, 0xB9, 0x3A, 0x7B, 0]):
+                self.mathops[i] = blob[i + 5]
+                blob = blob[:i + 2] + self.math.to_bytes(4, "big") + blob[i + 6:]
         self.loops = st.loopCount
         if stop:                # what JitOpenLoops() in the VM does
             blob = bytearray(blob)
@@ -810,6 +947,7 @@ BIN = [0x60, 0x64, 0x68, 0x6C, 0x70, 0x78, 0x7A, 0x7C, 0x7E, 0x80, 0x82]
 
 # Locals with references, first local with an int (0 is "this" in a method
 # that is called with an object)
+FLOATS = 0.04            # how often rnd_program() calls rnd_float()
 REFS = {-1: 5, 0: 6, 1: 7}
 LOW = 0
 
@@ -879,6 +1017,99 @@ def heap_op(r, a):
     else:
         a.op(0x13, 0, cp)
     return 1
+
+
+def rnd_float(r, a, label, depth):
+    """Float and double operations. Returns the change of the stack depth, and
+    a label for that depth if there is a branch"""
+    def double():
+        k = r.random()
+        if k < 0.35:
+            a.op(0x15, r.randrange(NLOCALS), 0x87)              # iload, i2d
+        elif k < 0.6:
+            a.op(0x14, 0, r.choice(list(DOUBLES)))
+        elif k < 0.7:
+            a.op(r.choice([0x0E, 0x0F]))
+        elif k < 0.8:
+            single()
+            a.op(0x8D)
+        elif k < 0.9 and saved:
+            a.op(0x18, r.choice(saved))
+        else:
+            a.op(0x15, r.randrange(NLOCALS), 0x87, 0x5C)        # i2d, dup2
+            a.op(r.choice([0x63, 0x6B, 0x67]))
+
+    def single():
+        k = r.random()
+        if k < 0.5:
+            a.op(0x15, r.randrange(NLOCALS), 0x86)
+        elif k < 0.8:
+            a.op(r.choice([0x0B, 0x0C, 0x0D]))
+        else:
+            a.op(0x14, 0, r.choice(list(DOUBLES)), 0x90)
+
+    saved = []
+    if r.random() < 0.25:                                       # float
+        single()
+        for _ in range(r.randrange(4)):
+            single()
+            a.op(r.choice([0x62, 0x66, 0x6A, 0x6E]))
+            if r.random() < 0.2:
+                a.op(0x76)
+        k = r.random()
+        if k < 0.3:
+            single()
+            a.op(r.choice([0x95, 0x96]))
+            if r.random() < 0.7:
+                a.br(r.randrange(0x99, 0x9F), label)
+                return 0, 0
+        elif k < 0.6:
+            a.op(0x8B)
+        return 1, None
+    n = 1
+    double()
+    for _ in range(r.randrange(8)):
+        k = r.random()
+        if k < 0.4 and n < 6:
+            double()
+            n += 1
+        elif k < 0.75 and n > 1:
+            a.op(r.choice([0x63, 0x67, 0x6B, 0x6F]))
+            n -= 1
+        elif k < 0.8:
+            a.op(0x77)
+        elif k < 0.85:
+            a.op(0x5C, 0x63)
+        elif k < 0.95 and LOW < NINTS - 1:
+            v = r.randrange(LOW, NINTS - 1)
+            saved = [x for x in saved if abs(x - v) > 1] + [v]
+            a.op(*(r.choice([[], [0x5C]]) + [0x39, v]))
+            if a.code[-3] != 0x5C or len(a.code) < 3:
+                a.op(0x18, v)
+        elif -1 in REFS:
+            a.op(0x12, 54 + 1, 0x10, r.randrange(4), 0x31)      # daload
+            n += 1
+    while n > 1:
+        a.op(r.choice([0x63, 0x67, 0x6B, 0x6F]))
+        n -= 1
+    k = r.random()
+    if k < 0.3:
+        double()
+        a.op(r.choice([0x97, 0x98]))
+        if r.random() < 0.7:
+            a.br(r.randrange(0x99, 0x9F), label)
+            return 0, 0
+        return 1, None
+    if k < 0.4:
+        a.op(0x8E)
+        return 1, None
+    if k < 0.5:
+        a.op(0x90)
+        return 1, None
+    if k < 0.6:
+        a.op(0xB3, 0, 28)
+        return 0, None
+    return 2, None
 
 
 def rnd_callee(r, idx):
@@ -1044,6 +1275,13 @@ def rnd_program(r, length, callee=None, calls=0.03):
             else:
                 n = r.randrange(LOW, NINTS - 1)
                 a.op(0x85, 0x37, n, 0x16, r.choice([n, n, max(n - 1, 0)]), 0x88)
+        elif c < 0.84 + FLOATS:
+            l = "L%d" % lab
+            lab += 1
+            d, br = rnd_float(r, a, l, depth)
+            depth += d
+            if br is not None:
+                pending.append((l, depth))
         elif c < 0.93:
             depth += heap_op(r, a)
         elif c < 0.97:
@@ -1227,6 +1465,14 @@ def loop_programs():
     return progs
 
 
+def nan_matters(code, L0, S0, H0):
+    """The program stores a NaN or takes one apart, so its bits show"""
+    seen = []
+    for nan[0] in NANS[1:] + NANS[:1]:
+        seen.append(reference(code, L0, S0, H0))
+    return seen[0] != seen[2] or seen[1] != seen[2]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=1)
@@ -1236,9 +1482,9 @@ def main():
     lib = build_lib()
     r = random.Random(args.seed)
     fails = 0
-    total = stopped = inlined = 0
-    for cpu in ("68000", "68020"):
-        run = Runner(lib, cpu)
+    total = stopped = inlined = left = nans = 0
+    for cpu, stub in (("68000", 0), ("68020", 0), ("68040", 0), ("68040", 1)):
+        run = Runner(lib, cpu, stub)
         cases = [(name, c, None) for name, c in loop_programs()]
         for i in range(args.random):
             if i % 2:
@@ -1259,10 +1505,14 @@ def main():
                 for k in range(3):
                     L0[NINTS + k] = 0 if r.random() < 0.07 else HANDLES[50 + k]
             S0 = [rnd_val(r) & M32 for _ in range(r.randrange(0, 3))]
-            total += 1
+            rounded[0] = False
             before = run.gaveup
             try:
                 want = reference(code, L0, S0, H0)
+                if rounded[0] and cpu == "68040":
+                    left += 1
+                    continue
+                total += 1
                 pc, L, S, H, st, entry = run.run(code, L0, S0, H0, verbose=args.v and name in ("sumloop",))
                 if pc == "return":
                     n = {0xAD: 2, 0xAF: 2, 0xB1: 0}.get(code[want[0]], 1)
@@ -1286,6 +1536,9 @@ def main():
                         got = reference(code, L, S, H, pc=pc)
                         if code[got[0]] in range(0xAC, 0xB2) and want[0] == "return":
                             got = ("return", got[1], got[2][len(got[2]) - len(want[2]):] if want[2] else [], got[3])
+                if got != want and cpu == "68040" and nan_matters(code, L0, S0, H0):
+                    nans += 1
+                    continue
                 if got != want:
                     fails += 1
                     print("FAIL %s %s: code %s" % (cpu, name, " ".join("%02x" % b for b in code)))
@@ -1299,8 +1552,8 @@ def main():
             except Exception as ex:
                 fails += 1
                 print("ERROR %s %s: %s; code %s" % (cpu, name, ex, " ".join("%02x" % b for b in code)))
-    print("jit-test: %d cases, %d failed, %d with loops, %d with inlined calls" %
-          (total, fails, stopped, inlined))
+    print("jit-test: %d cases, %d failed, %d with loops, %d with inlined calls, "
+          "%d left out (rounding), %d with other bits in a NaN" % (total, fails, stopped, inlined, left, nans))
     return 1 if fails else 0
 
 

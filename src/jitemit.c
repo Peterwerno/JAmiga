@@ -515,6 +515,16 @@ static struct Val Pop(struct Emit *e) {
 	return v;
 }
 
+/* Takes a value that nobody needs */
+static void Drop(struct Emit *e) {
+	if(!e->nvals) {
+		DropMem(e);
+		return;
+	}
+	if(e->vals[e->nvals - 1].t == V_FLO) FpToRegs(e, e->vals[e->nvals - 1].r);
+	e->nvals--;
+}
+
 /* The value in a register, not to be changed */
 static int ToReg(struct Emit *e, struct Val v) {
 	int r;
@@ -1819,11 +1829,11 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 				e->sp -= 2;
 				break;
 			}
+			if(PopFp(e) >= 0) break;
 			e->nvals--;
 			/* fall through */
 		case OP_POP:
-			if(e->nvals > 0) e->nvals--;
-			else DropMem(e);
+			Drop(e);
 			break;
 
 		case OP_DUP:
@@ -2015,8 +2025,7 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 
 		case OP_L2I:                             /* hi lo -> lo */
 			a = Pop(e);
-			if(e->nvals > 0) e->nvals--;
-			else DropMem(e);
+			Drop(e);
 			Push(e, a);
 			break;
 
