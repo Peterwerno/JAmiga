@@ -96,6 +96,9 @@ JHotDraw, a hex editor, a database, telnet ...) and compiles two of them.
 `ci/big-apps.sh <the same folder>` fetches five large ones (jEdit, Jext,
 FreeMind, GanttProject, ImageJ) and compiles ImageJ; all but ImageJ need about
 10 to 16 MB of fast RAM. Each has a drawer in `Apps/Big` (`release/apps/big.txt`).
+`ci/netbeans.sh` adds the start script and the guide for NetBeans 3.5.1
+(`release/netbeans/`). NetBeans itself has no license that allows passing it on;
+`release/netbeans/unpack.py` takes it out of its installer.
 `Farben 256 Bilder` (`tools/Farben.c`) shows a program in 256 colours; for this
 the emulator needs the AGA chips (A1200) and 2 MB chip RAM. The image starts
 `tools/ChipRev.c` first: AROS switches AGA on late, which distorts screens

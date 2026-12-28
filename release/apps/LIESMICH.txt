@@ -58,6 +58,9 @@ Geduld; mit einem A1200 ohne Turbokarte dauert er zehn Minuten:
   Jext          Texteditor für Programmierer, etwa 12 MB
   jEdit         der größte Texteditor, etwa 16 MB
 
+  NetBeans      eine ganze Entwicklungsumgebung. Sie liegt wegen ihrer Lizenz
+                nicht bei; wie man sie bekommt, steht in NetBeans.txt
+
 Spiele, auch mit Fenster:
 
   Zork1 Zork2 Zork3   die drei Textabenteuer von Infocom (englisch). Der
