@@ -2828,8 +2828,78 @@ patch('javax/swing/plaf/basic/BasicScrollBarUI.java', [
         return;
       x = Math.min(x, t.x);
       y = Math.min(y, t.y);
-      scrollbar.repaint(x, y, Math.max(right, t.x + t.width) - x,
-                        Math.max(bottom, t.y + t.height) - y);
+      // The Metal look draws a shadow one point below the thumb
+      scrollbar.repaint(x, y, Math.max(right, t.x + t.width) - x + 1,
+                        Math.max(bottom, t.y + t.height) - y + 1);
+"""),
+])
+
+# Listeners get the value that the model has, not the one asked for: one line
+# above the top was -1, and the output window of NetBeans became empty
+patch('javax/swing/JScrollBar.java', [
+    ("""      model.setValue(value);
+      fireAdjustmentValueChanged(AdjustmentEvent.ADJUSTMENT_VALUE_CHANGED,
+                                 AdjustmentEvent.TRACK, value);
+""", """      int old = getValue();
+      model.setValue(value);
+      if (getValue() != old)
+        fireAdjustmentValueChanged(AdjustmentEvent.ADJUSTMENT_VALUE_CHANGED,
+                                   AdjustmentEvent.TRACK, getValue());
+"""),
+] + [('AdjustmentEvent.TRACK, %s);' % n, 'AdjustmentEvent.TRACK, getValue());')
+     for n in ('extent', 'minimum', 'maximum', 'newValue')])
+
+# Tool tips: one at a time, never below the pointer, and gone when the pointer
+# leaves the component. A tip that covered its button stayed for ever.
+patch('javax/swing/ToolTipManager.java', [
+    ("""    currentPoint = event.getPoint();
+
+    currentComponent = (Component) event.getSource();
+""", """    hideTip();
+    currentPoint = event.getPoint();
+
+    currentComponent = (Component) event.getSource();
+"""),
+    ("""    if (getContentPaneDeepestComponent(event) == currentComponent)
+      return;
+
+    currentPoint = event.getPoint();
+    currentComponent = null;
+""", """    if (event.getSource() != currentComponent)
+      return;
+
+    currentPoint = event.getPoint();
+    currentComponent = null;
+"""),
+    ("""  void showTip()
+  {
+""", """  void showTip()
+  {
+    hideTip();
+"""),
+    ("""    p.translate(cP.x, cP.y);
+    adjustLocation(p, pane, dims);
+""", """    Point o = pane.getLocationOnScreen();
+    p = new Point(p.x + cP.x - o.x, p.y + cP.y - o.y);
+    adjustLocation(p, pane, dims);
+    p.translate(o.x, o.y);
+"""),
+    ("""    if (p.y + d.height < c.getHeight())
+      p.y += d.height;
+    if (p.y + d.height > c.getHeight())
+      p.y -= d.height;
+""", """    if (p.y + 2 * d.height <= c.getHeight())
+      p.y += d.height;
+    else
+      p.y -= d.height;
+"""),
+    ("    popup.show();\n", "    popup.show();\n    insideTimer.restart();\n"),
+    ("""    if (popup != null)
+      popup.hide();
+""", """    Popup old = popup;
+    popup = null;
+    if (old != null)
+      old.hide();
 """),
 ])
 
