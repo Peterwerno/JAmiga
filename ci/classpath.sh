@@ -3562,12 +3562,16 @@ s = s[:a] + '''  private String resourcePath(String resourceName)
 open(p, 'w', encoding='latin-1').write(s)
 PY2
 
+# Runtime.exec(): our own class
+rm "$CP/vm/reference/java/lang/VMProcess.java"
+
 # Source roots: Classpath library, reference VM classes, JAmiga classes.
 SP="$CP:$CP/vm/reference:$CP/external/sax:$CP/external/w3c_dom:$ROOT/classpath"
 OUT=$ROOT/classpath-build
 rm -rf "$OUT"; mkdir -p "$OUT"
 # Start from the core packages; javac pulls in whatever they reference.
 ROOTS=$(cd "$CP" && ls java/lang/*.java java/io/*.java java/util/*.java gnu/classpath/*.java gnu/java/io/encode/*.java gnu/java/io/decode/*.java gnu/java/security/provider/*.java 2>/dev/null | sed "s|^|$CP/|")
+ROOTS="$ROOTS $ROOT/classpath/java/lang/VMProcess.java"
 ROOTS="$ROOTS $(ls "$CP"/vm/reference/java/lang/*.java "$CP"/vm/reference/java/io/*.java 2>/dev/null || true)"
 if [ "${WITH_AWT:-0}" = 1 ]; then
   # Texts in several lines: Classpath only has the names of the methods

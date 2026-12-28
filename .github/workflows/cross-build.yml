@@ -416,6 +416,7 @@ jobs:
           if grep '^ERROR: [nh]' gui-out/break-*.txt; then exit 1; fi
           grep -q '^hook ends' gui-out/break-hookmain.txt
           diff gui-out/net-jdk.txt gui-out/net.txt
+          tail -1 gui-out/exec.txt | grep -x 'ALL OK'
           diff gui-out/extra-jdk.txt gui-out/extra.txt
           diff gui-out/prefs-jdk.txt gui-out/prefs.txt
           grep -q '^font Serif 1 14' gui-out/serial.txt

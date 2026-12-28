@@ -377,6 +377,16 @@ static char *DefaultLibraryPath(char *buf, int size) {
     return "LIBS:";
 }
 
+/* The drawer of the java command */
+static char *JavaHome(char *buf, int size) {
+#if JA_TARGETOS == JA_CLASSIC
+    BPTR dir = GetProgramDir();
+
+    if(dir && NameFromLock(dir, (STRPTR)buf, size)) return buf;
+#endif
+    return "Java:";
+}
+
 /**
  * The files of the class library, for sun.boot.class.path: programs that
  * contain a Java compiler or parser (NetBeans) look there for the classes.
@@ -438,7 +448,7 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     AddProperty(env, props, "java.version", "1.4.2");
     AddProperty(env, props, "java.vendor", "JAmiga");
     AddProperty(env, props, "java.vendor.url", "https://jamiga.de/");
-    AddProperty(env, props, "java.home", "Java:");
+    AddProperty(env, props, "java.home", JavaHome(pathBuf, sizeof(pathBuf)));
     AddProperty(env, props, "java.vm.specification.version", "1.4");
     AddProperty(env, props, "java.vm.specification.vendor", "Sun Microsystems");
     AddProperty(env, props, "java.vm.specification.name", "Java");
