@@ -3390,8 +3390,28 @@ patch('javax/swing/SwingUtilities.java', [
 """),
 ])
 
-# Return in the file name means "Open"
+# Return in the file name means "Open", and the file name has the focus when
+# the dialog opens, as in the JDK
 patch('javax/swing/plaf/metal/MetalFileChooserUI.java', [
     ("    fileTextField = new JTextField();\n",
-     "    fileTextField = new JTextField();\n    fileTextField.addActionListener(getApproveSelectionAction());\n"),
+     """    fileTextField = new JTextField()
+      {
+        public void addNotify()
+        {
+          super.addNotify();
+          final java.awt.Window window = SwingUtilities.getWindowAncestor(this);
+          if (window != null)
+            window.addWindowListener(new java.awt.event.WindowAdapter()
+              {
+                public void windowActivated(java.awt.event.WindowEvent event)
+                {
+                  window.removeWindowListener(this);
+                  selectAll();
+                  requestFocus();
+                }
+              });
+        }
+      };
+    fileTextField.addActionListener(getApproveSelectionAction());
+"""),
 ])
