@@ -38,6 +38,7 @@ void JAmiga_java_lang_VMProcess_nativeOpen(JNIEnv *env, struct MethodFrame *fram
 void JAmiga_java_lang_VMProcess_nativeServe(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMProcess_nativeFeed(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMProcess_nativeHold(JNIEnv *env, struct MethodFrame *frame);
+void JAmiga_java_lang_VMProcess_nativeFree(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMProcess_nativeBreak(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMProcess_nativeRun(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMProcess_nativeFind(JNIEnv *env, struct MethodFrame *frame);

@@ -168,8 +168,7 @@ void JAmiga_java_lang_VMProcess_nativeOpen(JNIEnv *env, struct MethodFrame *fram
  * Method:  nativeServe
  * Type:    (I[B)I
  * STATICMETHOD
- * @return the number of bytes, or -1 when both handles are closed; the Child
- *         is gone then
+ * @return the number of bytes, or -1 when both handles are closed
  */
 void JAmiga_java_lang_VMProcess_nativeServe(JNIEnv *env, struct MethodFrame *frame) {
 	struct Child *child = (struct Child *)frame->locals[0];
@@ -177,8 +176,8 @@ void JAmiga_java_lang_VMProcess_nativeServe(JNIEnv *env, struct MethodFrame *fra
 	jsize size = (*env)->GetArrayLength(env, buffer);
 	struct DosPacket *packet;
 	struct Message *message;
-	struct Chunk *chunk;
 	LONG n, result = 0;
+	int ticks = 0;
 	BYTE sigBit = AllocSignal(-1);
 
 	if(sigBit < 0) {
@@ -224,7 +223,12 @@ void JAmiga_java_lang_VMProcess_nativeServe(JNIEnv *env, struct MethodFrame *fra
 		}
 		message = GetMsg(&child->port);
 		if(!message) {
-			Wait((1L << sigBit) | SIGBREAKF_CTRL_E);
+			// A program that is just starting can lose the Ctrl-C
+			if(child->broken || jamigaStopping) {
+				Delay(5);
+				if(++ticks % 20 == 0) BreakChild(child);
+			}
+			else Wait((1L << sigBit) | SIGBREAKF_CTRL_E);
 			continue;
 		}
 		packet = (struct DosPacket *)message->mn_Node.ln_Name;
@@ -243,6 +247,10 @@ void JAmiga_java_lang_VMProcess_nativeServe(JNIEnv *env, struct MethodFrame *fra
 				child->open--;
 				ReplyPkt(packet, DOSTRUE, 0);
 				break;
+			case ACTION_SEEK:
+				// (0 would be a position)
+				ReplyPkt(packet, -1, ERROR_OBJECT_WRONG_TYPE);
+				break;
 			default:
 				ReplyPkt(packet, DOSFALSE, ERROR_ACTION_NOT_KNOWN);
 		}
@@ -253,14 +261,27 @@ void JAmiga_java_lang_VMProcess_nativeServe(JNIEnv *env, struct MethodFrame *fra
 	child->port.mp_SigTask = NULL;
 	Permit();
 	if(sigBit != SIGB_SINGLE) FreeSignal(sigBit);
-	if(result < 0) {
-		while((chunk = child->first) != NULL) {
-			child->first = chunk->next;
-			FreeVec(chunk);
-		}
-		FreeMem(child, sizeof(struct Child));
-	}
 	frame->stack[frame->stackPointer++] = result;
+}
+
+/**
+ * After the last nativeServe(): other threads may still use the Child until
+ * the object forgets it, so this is called with the object locked
+ *
+ * Class:   java.lang.VMProcess
+ * Method:  nativeFree
+ * Type:    (I)V
+ * STATICMETHOD
+ */
+void JAmiga_java_lang_VMProcess_nativeFree(JNIEnv *env, struct MethodFrame *frame) {
+	struct Child *child = (struct Child *)frame->locals[0];
+	struct Chunk *chunk;
+
+	while((chunk = child->first) != NULL) {
+		child->first = chunk->next;
+		FreeVec(chunk);
+	}
+	FreeMem(child, sizeof(struct Child));
 }
 
 /**

@@ -115,6 +115,12 @@ jobs:
           timeout 300 vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp starttest/ StartTest 2>&1 | grep -v mem_alloc | tee starttest.txt
           grep -q '^ALL OK' starttest.txt
+          # classes.zip has a HelloWorld too; that of the user goes first
+          mkdir -p own
+          echo 'class HelloWorld { public static void main(String[] a) { System.out.println("my own"); } }' > own/HelloWorld.java
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d own own/HelloWorld.java
+          timeout 300 vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+            -- src/java -cp own/ HelloWorld 2>&1 | grep '^my own'
       - name: Picture files (ci/imgtest.py) and java.awt.image (ci/ImageClassTest.java)
         run: |
           pip install pillow

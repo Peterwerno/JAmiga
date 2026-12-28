@@ -1809,10 +1809,9 @@ patch('javax/swing/plaf/basic/BasicButtonListener.java', [
         if (root != null && button instanceof JButton
             && ((JButton) button).isDefaultCapable())
           {
-            if (root.getClientProperty("firstDefaultButton") == null
-                && root.getDefaultButton() != null)
-              root.putClientProperty("firstDefaultButton", root.getDefaultButton());
+            root.putClientProperty("focusDefaultButton", Boolean.TRUE);
             root.setDefaultButton((JButton) button);
+            root.putClientProperty("focusDefaultButton", null);
           }
       }
   }
@@ -1835,6 +1834,17 @@ patch('javax/swing/plaf/basic/BasicButtonListener.java', [
 ])
 patch('javax/swing/plaf/basic/BasicButtonListener.java', [
     ('import javax.swing.JComponent;\n', 'import javax.swing.JButton;\nimport javax.swing.JComponent;\nimport javax.swing.JRootPane;\n'),
+])
+# (what the program sets last is the button to go back to)
+patch('javax/swing/JRootPane.java', [
+    ("""  public void setDefaultButton(JButton newButton)
+  {
+""", """  public void setDefaultButton(JButton newButton)
+  {
+    if (getClientProperty("focusDefaultButton") == null
+        && (newButton == null || newButton.isDefaultCapable()))
+      putClientProperty("firstDefaultButton", newButton);
+"""),
 ])
 patch('javax/swing/JOptionPane.java', [
     ("""    dialog.setLocationRelativeTo(parentComponent);
@@ -2306,6 +2316,8 @@ end_of('javax/swing/JRootPane.java', """
   {
     if (on == (scroller != null))
       return;
+    // A button that leaves its window is no longer the default button
+    JButton button = getDefaultButton();
     if (on)
       {
         layeredPane.remove(contentPane);
@@ -2326,6 +2338,7 @@ end_of('javax/swing/JRootPane.java', """
         s.setViewportView(null);
         layeredPane.add(contentPane, JLayeredPane.FRAME_CONTENT_LAYER);
       }
+    setDefaultButton(button);
   }
 
   /** After pack() of the window: makes it fit on the screen */
@@ -2875,6 +2888,29 @@ end_of('javax/swing/plaf/basic/BasicMenuItemUI.java', """
 patch('javax/swing/Popup.java', [
     ("          panel.setLayout(new FlowLayout(0, 0, 0));\n", "          panel.setLayout(new java.awt.BorderLayout());\n"),
     ("import java.awt.FlowLayout;\n", ""),
+    # the menu that opens last is above the others
+    ("      layeredPane.add(panel, JLayeredPane.POPUP_LAYER);\n", "      layeredPane.add(panel, JLayeredPane.POPUP_LAYER, 0);\n"),
+])
+
+# A menu within a menu is as wide as the other items (it stood in the middle,
+# and its own menu opened too far to the left)
+patch('javax/swing/plaf/basic/BasicMenuUI.java', [
+    ("    return c.getPreferredSize();\n", """    if (! ((JMenu) c).isTopLevelMenu())
+      return null;
+    return c.getPreferredSize();
+"""),
+])
+# Programs draw key names at the size of the font, which can be more than the
+# height of the font that the system has
+patch('javax/swing/plaf/basic/BasicMenuItemUI.java', [
+    ("""    // Respect the insets of the menu item.
+    Insets i = m.getInsets();
+""", """    if (pref.height > 0)
+      pref.height = Math.max(pref.height, m.getFont().getSize());
+
+    // Respect the insets of the menu item.
+    Insets i = m.getInsets();
+"""),
 ])
 
 # ----- less work until a window opens (round 44) -----
@@ -3413,5 +3449,193 @@ patch('javax/swing/plaf/metal/MetalFileChooserUI.java', [
         }
       };
     fileTextField.addActionListener(getApproveSelectionAction());
+"""),
+])
+
+# File dialogs on AmigaOS: a volume ("Work:") is a root, its name is the path,
+# and the box above the files offers all volumes, as in the JDK on Windows
+patch('javax/swing/filechooser/FileSystemView.java', [
+    ("""    File[] roots = File.listRoots();
+    if (roots == null)
+      return null;
+    return roots[0];
+""", "    return f;\n"),
+    ("""    File[] roots = File.listRoots();
+    if (roots == null || dir == null)
+      return false;
+    String filename = dir.getAbsolutePath();
+    for (int i = 0; i < roots.length; i++)
+      if (roots[i].getAbsolutePath().equals(filename))
+	return true;
+    return false;
+""", "    return dir != null && dir.getPath().endsWith(\":\");\n"),
+])
+patch('javax/swing/plaf/metal/MetalFileChooserUI.java', [
+    ("""      selectedIndex = items.indexOf(selectedDirectory);
+""", """      // the volumes before and behind the one of this drawer
+      File[] roots = fsv.getRoots();
+      int depth = items.size();
+      int first = 0;
+      boolean found = false;
+      for (int i = 0; roots != null && i < roots.length; i++)
+        {
+          if (depth > 0 && roots[i].getPath().equalsIgnoreCase(((File) items.get(first)).getPath()))
+            found = true;
+          else if (found)
+            items.add(roots[i]);
+          else
+            items.add(first++, roots[i]);
+        }
+      selectedIndex = depth > 0 ? first + depth - 1 : -1;
+"""),
+    ("      return Math.max(index, 0);\n", """      int depth = 0;
+      for (File f = index >= 0 && index < items.size() ? (File) items.get(index) : null;
+           f != null && (f = f.getParentFile()) != null; )
+        depth++;
+      return depth;
+"""),
+])
+
+# Return in a text field that does nothing with it is for the default button
+patch('javax/swing/JTextField.java', [
+    ("          textField.fireActionPerformed();\n", """          JRootPane root = textField.getRootPane();
+          JButton button = root == null ? null : root.getDefaultButton();
+          if (button == null || textField.getActionListeners().length > 0)
+            textField.fireActionPerformed();
+          else
+            button.doClick();
+"""),
+])
+# null takes the property away
+patch('javax/swing/text/AbstractDocument.java', [
+    ("    properties.put(key, value);\n", """    if (value == null)
+      properties.remove(key);
+    else
+      properties.put(key, value);
+"""),
+])
+
+# A file chooser can be a part of a window of the program (the wizards of
+# NetBeans): "Open", "Cancel" and a double click closed that window, and the
+# program did not get the drawer. Only the dialog of showDialog() is closed.
+patch('javax/swing/JFileChooser.java', [
+    ("    JDialog dialog = new JDialog(toUse);\n", """    JDialog dialog = new JDialog(toUse);
+    putClientProperty("JFileChooser.dialog", dialog);
+"""),
+])
+patch('javax/swing/plaf/basic/BasicFileChooserUI.java', [
+    ("""    Window owner = SwingUtilities.windowForComponent(filechooser);
+    if (owner instanceof JDialog)
+""", """    Object owner = filechooser.getClientProperty("JFileChooser.dialog");
+    if (owner instanceof JDialog)
+"""),
+    # a drawer is a selection if the program asked for one
+    ("""	  selectedDir = file;
+	  filechooser.setSelectedFile(null);
+""", """	  selectedDir = file;
+	  filechooser.setSelectedFile(filechooser.isDirectorySelectionEnabled() ? file : null);
+"""),
+])
+# setControlButtonsAreShown() is for "Open" and "Cancel", not for the row at
+# the top; and who chooses a drawer sees its name after going there
+patch('javax/swing/plaf/metal/MetalFileChooserUI.java', [
+    ("      Window owner = SwingUtilities.windowForComponent(fc);\n",
+     '      Object owner = fc.getClientProperty("JFileChooser.dialog");\n'),
+    ("""          if (filechooser.getControlButtonsAreShown())
+            {
+              topPanel.add(controls, BorderLayout.EAST);
+            }
+          else
+            topPanel.remove(controls);
+          topPanel.revalidate();
+          topPanel.repaint();
+          topPanel.doLayout();
+""", """          if (filechooser.getControlButtonsAreShown())
+            bottomPanel.add(buttonPanel);
+          else
+            bottomPanel.remove(buttonPanel);
+          bottomPanel.revalidate();
+          bottomPanel.repaint();
+"""),
+    ("    bottomPanel.add(buttonPanel, BorderLayout.SOUTH);\n", """    this.buttonPanel = buttonPanel;
+    if (fc.getControlButtonsAreShown())
+      bottomPanel.add(buttonPanel);
+"""),
+    ("""          setDirectory(currentDirectory);
+          boolean hasParent""", """          setDirectory(currentDirectory);
+          if (filechooser.isDirectorySelectionEnabled()
+              && ! filechooser.isFileSelectionEnabled())
+            setFileName(currentDirectory.getPath());
+          boolean hasParent"""),
+])
+
+# In an editor with several lines Tab is a character; Control and Tab goes on
+# to the next component
+end_of('javax/swing/text/JTextComponent.java', """
+  public java.util.Set getFocusTraversalKeys(int id)
+  {
+    if (! isEditable() || areFocusTraversalKeysSet(id)
+        || ! (this instanceof javax.swing.JTextArea || this instanceof javax.swing.JEditorPane)
+        || (id != java.awt.KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS
+            && id != java.awt.KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS))
+      return super.getFocusTraversalKeys(id);
+    int modifiers = java.awt.event.InputEvent.CTRL_DOWN_MASK;
+    if (id == java.awt.KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS)
+      modifiers |= java.awt.event.InputEvent.SHIFT_DOWN_MASK;
+    return java.util.Collections.singleton(java.awt.AWTKeyStroke.getAWTKeyStroke(
+      java.awt.event.KeyEvent.VK_TAB, modifiers));
+  }
+""")
+
+# An editor of a tree may have no renderer (NetBeans)
+patch('javax/swing/tree/DefaultTreeCellEditor.java', [
+    ("""  {
+    renderer.getTreeCellRendererComponent(tree, value, isSelected, expanded, 
+                                          leaf, row, true);
+""", """  {
+    if (renderer == null)
+      {
+        offset = 0;
+        return;
+      }
+    renderer.getTreeCellRendererComponent(tree, value, isSelected, expanded, 
+                                          leaf, row, true);
+"""),
+    ("""        if (isLeaf)
+          renderer.setIcon(renderer.getLeafIcon());
+""", """        if (renderer == null)
+          ;
+        else if (isLeaf)
+          renderer.setIcon(renderer.getLeafIcon());
+"""),
+    ("        editingIcon = renderer.getIcon();\n", "        editingIcon = renderer == null ? null : renderer.getIcon();\n"),
+    ("    else\n      this.font = renderer.getFont();\n", "    else if (renderer != null)\n      this.font = renderer.getFont();\n"),
+    # (their node is only asked if it can be renamed when there is a path)
+    ("""  { 
+    if (editingComponent == null)
+""", """  { 
+    if (lastPath == null && event instanceof MouseEvent)
+      return false;
+    if (editingComponent == null)
+"""),
+])
+
+# Esc in a file dialog is "Cancel" as in the JDK, wherever the focus is
+patch('javax/swing/JFileChooser.java', [
+    ("""    dialog.setModal(true);
+    dialog.invalidate();
+""", """    dialog.getRootPane().registerKeyboardAction(new ActionListener()
+      {
+        public void actionPerformed(ActionEvent e)
+        {
+          cancelSelection();
+          Object own = getClientProperty("JFileChooser.dialog");
+          if (own instanceof JDialog)
+            ((JDialog) own).dispose();
+        }
+      }, KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
+      JComponent.WHEN_IN_FOCUSED_WINDOW);
+    dialog.setModal(true);
+    dialog.invalidate();
 """),
 ])

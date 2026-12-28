@@ -3090,6 +3090,9 @@ rep("""	int pos = PlatformHelper.lastIndexOfSeparator(path);
 	if (PlatformHelper.endWithSeparator(path))
 	  return "";
 """)
+# The mounted volumes, not "/"
+i = s.index("  static File[] listRoots()\n")
+s = s[:i] + "  static native File[] listRoots();\n" + s[s.index("  }\n", i) + 4:]
 open(p, 'w', encoding='latin-1').write(s)
 PY2
 

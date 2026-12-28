@@ -26,6 +26,7 @@
  * This file implements the memory management and garbage collection
  */
 
+#include <stdio.h>
 #include <string.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
@@ -1242,6 +1243,7 @@ void StopAllTasks(struct JNIInvokeInterface *vm) {
     int count;
     struct ObjectInfo *lock;
 
+    jamigaEnding = 1;
     JAmigaLock(&(heap->lock));
 
     for(i=0; i<heap->entryCount; i++) {
@@ -1306,6 +1308,30 @@ int CountAllTasks(struct JNIInvokeInterface *vm) {
 }
 
 /**
+ * Shows which threads do not end, and where they are
+ */
+static void ShowWaitingThreads(struct JNIInvokeInterface *vm) {
+    struct JavaHeapDescriptor *heap = vm->reserved0;
+    struct JavaHeapEntry *e;
+    struct VMThread *thrd;
+    struct MethodFrame *frame;
+    struct ClassInfo *cl;
+    int i, n;
+
+    JAmigaLock(&(heap->lock));
+    for(i=0; (e = NextThread(heap, &i)); ) {
+        thrd = (struct VMThread *)e->address;
+        if(!thrd || !thrd->systemTask || thrd->systemTask == FindTask(NULL)) continue;
+        fprintf(stderr, "java: waiting for the end of the thread %s\n", thrd->systemTask->tc_Node.ln_Name);
+        for(n=0, frame = thrd->currentFrame; n<12 && frame && frame->runningMethod; n++, frame = frame->caller) {
+            cl = (struct ClassInfo *)GetHeapAddress(vm, frame->runningMethod->clazz);
+            fprintf(stderr, "   at %s.%s (pc %d)\n", cl ? (char *)cl->className : "?", frame->runningMethod->name, frame->pc);
+        }
+    }
+    JAmigaUnlock(&(heap->lock));
+}
+
+/**
  * This method waits, until all "other" tasks have been ended
  *
  * @param vm (struct JNIInvokeInterface *)
@@ -1329,6 +1355,7 @@ void WaitForAllTasks(struct JNIInvokeInterface *vm) {
         // happened for a second. What an ended thread or main has locked
         // is free for the others
         busy = (count == last) ? busy + 1 : 0;
+        if(busy == 100) ShowWaitingThreads(vm);
         last = count;
         if(busy >= 10 && busy % 5 == 0) JaEndBusyThreads((JavaVM *)&vm->reserved1);
         if(ticks > 3 && ticks % 5 == 0) JaFreeLocks((JavaVM *)&vm->reserved1, 1);

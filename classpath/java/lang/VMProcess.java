@@ -149,7 +149,10 @@ final class VMProcess extends Process
   private synchronized boolean add(byte[] buffer, int n)
   {
     if (n < 0)
-      child = 0;
+      {
+        nativeFree(child);
+        child = 0;
+      }
     else if (! outputClosed)
       {
         if (length + n > data.length)
@@ -340,6 +343,8 @@ final class VMProcess extends Process
   private static native int nativeOpen();
 
   private static native int nativeServe(int child, byte[] buffer);
+
+  private static native void nativeFree(int child);
 
   private static native boolean nativeFeed(int child, byte[] buffer, int offset, int length);
 

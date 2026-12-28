@@ -30,6 +30,19 @@ public class ExecTest
       System.exit(7);
     else if (args[0].equals("copy"))
       System.out.print(read(System.in).toUpperCase());
+    else if (args[0].equals("ask"))
+      {
+        System.out.print("Name? ");
+        System.out.println("Hello " + (char) System.in.read());
+      }
+    else if (args[0].equals("sleep"))
+      try
+        {
+          Thread.sleep(1000000);
+        }
+      catch (InterruptedException e)
+        {
+        }
     else if (args[0].equals("much"))
       for (int i = 0; i < 20000; i++)
         System.out.println("line " + i);
@@ -69,6 +82,24 @@ public class ExecTest
     w.close();
     s = read(p.getInputStream());
     check("input", s.equals("SOME\nINPUT\n"));
+
+    // The question has to come before the answer
+    p = r.exec(join(me, "ask", new String[0]));
+    byte[] b = new byte[6];
+    new DataInputStream(p.getInputStream()).readFully(b);
+    p.getOutputStream().write("J\n".getBytes());
+    s = new String(b) + read(p.getInputStream());
+    check("question and answer: " + s.trim(), s.equals("Name? Hello J\n"));
+
+    // Also while the program is still starting
+    for (int i = 0; i < 4; i++)
+      {
+        p = r.exec(join(me, "sleep", new String[0]));
+        Thread.sleep(200 * i);
+        p.destroy();
+        p.waitFor();
+      }
+    check("destroy early", true);
 
     p = r.exec(join(me, "much", new String[0]));
     Thread.sleep(3000);

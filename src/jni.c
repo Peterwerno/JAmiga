@@ -542,6 +542,13 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 	},
 	{
 		"java/lang/VMProcess",
+		"nativeFree",
+		"(I)V",
+		&JAmiga_java_lang_VMProcess_nativeFree,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
+		"java/lang/VMProcess",
 		"nativeHold",
 		"(IZ)V",
 		&JAmiga_java_lang_VMProcess_nativeHold,

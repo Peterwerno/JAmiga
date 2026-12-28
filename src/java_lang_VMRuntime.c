@@ -212,6 +212,7 @@ JNIEnv *jamigaMainEnv = NULL;
 volatile int jamigaExitRequested = 0;
 volatile int jamigaExitCode = 0;
 volatile int jamigaStopping = 0;
+volatile int jamigaEnding = 0;
 
 /**
  * Ends the VM: stops the other threads, runs the exit finalizers, frees
@@ -249,6 +250,35 @@ void JaExitVM(JNIEnv *env, int code) {
 }
 
 /**
+ * The VM ends its threads by interrupting them. In the JDK they just stop, so
+ * a wait() or sleep() of the program must not throw an exception, which many
+ * programs report as an error. The classes of the library get it, because
+ * some have to close something (a device, for example).
+ *
+ * @param env (JNIEnv *) the thread's environment
+ * @param frame (struct MethodFrame *) the native method that has waited
+ * @return 1 if the thread must end here
+ */
+int JaEndsHere(JNIEnv *env, struct MethodFrame *frame) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct ClassInfo *cl;
+    const char *name;
+
+    if(jamigaStopping) return 1;
+    if(!jamigaEnding || FindTask(NULL) == jamigaMainTask) return 0;
+    for(frame = frame->caller; frame; frame = frame->caller) {
+        if(!frame->runningMethod || !frame->runningMethod->clazz) continue;
+        cl = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)frame->runningMethod->clazz);
+        if(!cl) return 0;
+        name = (const char *)cl->className;
+        if(!strncmp(name, "java/lang/", 10)) continue;
+        return strncmp(name, "java/", 5) && strncmp(name, "javax/", 6) &&
+               strncmp(name, "gnu/", 4) && strncmp(name, "de/jamiga/", 10);
+    }
+    return 0;
+}
+
+/**
  * After an interrupted wait: ends the current thread if the VM is about to
  * exit and the thread did not end after the first interrupts
  *
@@ -257,7 +287,7 @@ void JaExitVM(JNIEnv *env, int code) {
 void JaEndThread(JNIEnv *env) {
     struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
 
-    if(jamigaStopping && thrd && thrd->exitJump && FindTask(NULL) != jamigaMainTask)
+    if((jamigaStopping || jamigaEnding) && thrd && thrd->exitJump && FindTask(NULL) != jamigaMainTask)
         longjmp(*(jmp_buf *)thrd->exitJump, 1);
 }
 
