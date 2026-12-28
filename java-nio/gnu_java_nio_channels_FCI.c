@@ -463,15 +463,11 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.14\n");
  */
 JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_seek(JNIEnv *env, jobject obj, jlong newPosition) {
     BPTR file = GetFile(env, obj);
-    LONG old;
 
     if(!file) return;
 
     FlushWritten(env, obj, file);
-    // Behind the end Seek() must fail, but that of the file system of AROS
-    // does not and stays somewhere: so look after each way forward
-    old = Seek(file, (int)newPosition, OFFSET_BEGINNING);
-    if(old < 0 || (old < (int)newPosition && Seek(file, 0, OFFSET_CURRENT) != (int)newPosition)) {
+    if(Seek(file, (int)newPosition, OFFSET_BEGINNING) < 0) {
 JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.16\n");
         ThrowException(env, "java/io/IOException", NULL);
     }

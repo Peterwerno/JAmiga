@@ -235,24 +235,21 @@ public final class FileChannelImpl extends FileChannel implements Buffers.NIOFil
     return behind >= 0 ? behind : position0();
   }
 
+  /** The file has at least this size */
+  private long known;
+
   private void setPosition(long position) throws IOException
   {
-    if (position <= Integer.MAX_VALUE)
+    // Behind the end Seek() fails, but not that of AROS: it goes there,
+    // and something is read. So this looks before
+    if (position <= known || position <= (known = size0()))
       {
         behind = -1;
         special = mapped;
-        try
-          {
-            seek0(position);
-            return;
-          }
-        catch (IOException e)
-          {
-            if (position <= size0())
-              throw e;
-          }
+        seek0(position);
+        return;
       }
-    seek0(size0());
+    seek0(known);
     behind = position;
     special = true;
   }
@@ -619,7 +616,10 @@ public final class FileChannelImpl extends FileChannel implements Buffers.NIOFil
       MappedRegion.force(this);
     long position = getPosition();
     if (size < size0())
-      truncate0(size);
+      {
+        known = 0;
+        truncate0(size);
+      }
     setPosition(Math.min(position, size));
     return this;
   }
