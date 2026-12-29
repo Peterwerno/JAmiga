@@ -162,7 +162,125 @@ for path, want, most, mean in files:
         print('FAIL', name, 'largest difference', top, 'mean', total / len(a))
         bad += 1
 print('%d pictures, %d wrong' % (len(files), bad))
-small = [f[0] for f in files if '101x67' in f[0]]
+
+# ----- animated GIFs -----
+
+def animated(path, w, h, frames, loops, delays, r):
+    """frames: x, y, picture (P), transparent index or None, disposal"""
+    def lzw(values, bits):
+        # Only codes for single pixels, with a clear code before they get longer
+        clear, codes, out, acc, have = 1 << bits, [], bytearray(), 0, 0
+        for i, v in enumerate(values):
+            if i % ((1 << bits) - 2) == 0:
+                codes.append(clear)
+            codes.append(v)
+        for c in codes + [clear + 1]:
+            acc |= c << have
+            have += bits + 1
+            while have >= 8:
+                out.append(acc & 255)
+                acc >>= 8
+                have -= 8
+        out.append(acc & 255)
+        return bytes([bits]) + b''.join(bytes([len(out[i:i + 255])]) + out[i:i + 255] for i in range(0, len(out), 255)) + b'\0'
+    data = b'GIF89a' + struct.pack('<HHBBB', w, h, 0xF7, 0, 0) + bytes(r.randrange(256) for i in range(768))
+    if loops is not None:
+        data += b'\x21\xFF\x0BNETSCAPE2.0\x03\x01' + struct.pack('<H', loops) + b'\0'
+    data += b'\x21\xFE\x05hello\0'
+    for (x, y, im, transparent, dispose), delay in zip(frames, delays):
+        own = r.random() < 0.5
+        inter = r.random() < 0.4
+        data += b'\x21\xF9\x04' + struct.pack('<BHB', dispose << 2 | (transparent is not None), delay, transparent or 0) + b'\0'
+        data += b'\x2C' + struct.pack('<HHHHB', x, y, im.width, im.height, (0x87 if own else 0) | (0x40 if inter else 0))
+        if own:
+            data += bytes(im.getpalette()[:768])
+        px, rows = im.tobytes(), range(im.height)
+        if inter:
+            rows = [*rows[0::8], *rows[4::8], *rows[2::4], *rows[1::2]]
+        data += lzw(b''.join(px[k * im.width:(k + 1) * im.width] for k in rows), 8)
+    with open(path, 'wb') as f:
+        f.write(data + b';')
+
+def expected(path):
+    """The frames put over each other by the book"""
+    im = Image.open(path)
+    w, h = im.size
+    canvas, result, before = Image.new('RGBA', (w, h)), [], None
+    for i in range(im.n_frames):
+        x, y, part, dispose, delay = parts[path][i]
+        old = canvas.copy()
+        canvas.paste(part, (x, y), part)
+        result.append((delay, canvas.copy()))
+        if dispose == 2:
+            canvas.paste((0, 0, 0, 0), (x, y, x + part.width, y + part.height))
+        elif dispose == 3:
+            canvas = old
+    return result
+
+parts = {}
+moving = []
+r = random.Random(7)
+for k in range(24):
+    w, h = r.randrange(1, 60), r.randrange(1, 60)
+    frames, delays = [], []
+    for i in range(r.randrange(2, 9)):
+        fw, fh = r.randrange(1, w + 1), r.randrange(1, h + 1)
+        x, y = r.randrange(w - fw + 1), r.randrange(h - fh + 1)
+        if i == 0 and k % 2:
+            x, y, fw, fh = 0, 0, w, h
+        part = Image.new('P', (fw, fh))
+        part.putpalette([r.randrange(256) for j in range(768)])
+        part.putdata([r.randrange(6) for j in range(fw * fh)])
+        frames.append((x, y, part, r.choice((None, 0, 3)), r.randrange(4) if k > 3 else k))
+        delays.append(r.randrange(200))
+    path = os.path.join(WORK, 'anim-%d.gif' % k)
+    loops = r.choice((None, 0, 1, 5))
+    animated(path, w, h, frames, loops, delays, r)
+    # The same pictures once more, with the palette that is really used
+    data = open(path, 'rb').read()
+    at, colours = 13 + 768 + (19 if loops is not None else 0) + 9, data[13:13 + 768]
+    parts[path] = []
+    for (x, y, part, transparent, dispose), delay in zip(frames, delays):
+        flags = data[at + 8 + 9]
+        table = data[at + 18:at + 18 + 768] if flags & 0x80 else colours
+        at += 18 + (768 if flags & 0x80 else 0) + 1
+        while data[at]:
+            at += 1 + data[at]
+        at += 1
+        rgba = Image.new('RGBA', part.size)
+        rgba.putdata([(0, 0, 0, 0) if v == transparent else (*table[3 * v:3 * v + 3], 255) for v in part.getdata()])
+        parts[path].append((x, y, rgba, dispose, delay))
+    moving.append((path, 1 if loops is None else loops + 1 if loops else 0, expected(path)))
+# And those that Pillow writes
+base = photo(80, 50)
+turning = [base.rotate(20 * i).quantize(64) for i in range(8)]
+path = os.path.join(WORK, 'anim-pillow-101x67.gif')
+turning[0].save(path, save_all=True, append_images=turning[1:], duration=70, loop=0)
+im = Image.open(path)
+want = []
+for i in range(im.n_frames):
+    im.seek(i)
+    want.append((7, im.convert('RGBA')))
+moving.append((path, 0, want))
+for path, loops, want in moving:
+    # Twice, see Frames() in imgtest.c
+    data = subprocess.run([EXE, '-frames', path], stdout=subprocess.PIPE).stdout
+    w, h = want[0][1].size
+    ok = data[:16] == struct.pack('>IIII', len(want), loops, w, h)
+    data, n = data[16:], 4 + 4 * w * h
+    ok = ok and len(data) == 2 * len(want) * n
+    for i, (delay, im) in enumerate(want + want):
+        if not ok:
+            break
+        a, b = data[i * n:(i + 1) * n], im.tobytes()
+        ok = a[:4] == struct.pack('>I', delay) and all(
+            (a[j + 4] == 0 and b[j + 3] == 0) or (a[j + 5:j + 8] == b[j:j + 3] and a[j + 4] == b[j + 3]) for j in range(0, len(b), 4))
+    if not ok:
+        print('FAIL', os.path.basename(path))
+        bad += 1
+print('%d animated GIFs' % len(moving))
+
+small = [m[0] for m in moving[4:10]] + [f[0] for f in files if '101x67' in f[0]]
 size = (len(small) + 3) // 4
 jobs = [subprocess.Popen([EXE, '-fuzz', '400'] + small[i:i + size]) for i in range(0, len(small), size)]
 for j in jobs:

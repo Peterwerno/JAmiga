@@ -92,11 +92,29 @@ public class BitMap implements Drawable {
         bytes = 0;
     }
 
+    /** How many commands of a DrawList need it, and whether close() waits for them */
+    private int uses;
+    private boolean closing;
+
+    /** It is not freed until unuse(); returns the pointer for the list, 0: closed */
+    synchronized int use() {
+        if(ptr != 0) uses++;
+        return ptr;
+    }
+
+    synchronized void unuse() {
+        if(--uses == 0 && closing) close();
+    }
+
     /** Frees the memory. Nothing is drawn after that. */
     public void close() {
         if(rastPort != null) rastPort.close();
         synchronized(this) {
             if(ptr == 0) return;
+            if(uses > 0) {
+                closing = true;
+                return;
+            }
             nativeFree(ptr);
             ptr = 0;
             release();
@@ -155,6 +173,49 @@ public class BitMap implements Drawable {
     public static int[] decodePixels(byte[] data, int length, int width, int height) {
         int[] pixels = new int[width * height];
         return nativeDecodePixels(data, length, pixels, width, height) ? pixels : null;
+    }
+
+    /** How many bytes of memory the Amiga has left */
+    public static int available() {
+        return nativeAvailable();
+    }
+
+    /**
+     * Counts the frames of a GIF
+     *
+     * @param info (int[]) receives how often they are shown (0: for ever)
+     *             and whether nextFrame() needs "saved" (not 0)
+     * @return their number, 0 when it is not a GIF
+     */
+    public static int frames(byte[] data, int length, int[] info) {
+        return nativeFrames(data, length, info);
+    }
+
+    /** The size of "state", and what is in it after nextFrame() */
+    public static final int STATE = 11, DELAY = 1, X1 = 2, Y1 = 3, X2 = 4, Y2 = 5;
+
+    /**
+     * Draws the next frame of a GIF over the one before
+     *
+     * @param state (int[]) all 0 before the first frame. DELAY: how long the
+     *        frame is shown (1/100 s), X1 to Y2: what has changed (X2 and
+     *        Y2 are the first pixel after it)
+     * @param canvas (int[]) receives the colours, 0xAARRGGBB
+     * @param saved (int[]) of the same size, or null, see frames()
+     * @return OK, ERROR (no more frames) or NO_MEMORY
+     */
+    public static int nextFrame(byte[] data, int length, int[] state, int[] canvas, int[] saved, int width, int height) {
+        return nativeNextFrame(data, length, state, canvas, saved, width, height);
+    }
+
+    /** Copies another picture of the same size; neither is offscreen */
+    public boolean copy(BitMap from) {
+        // (only the thread for animations locks two of them)
+        synchronized(this) {
+            synchronized(from) {
+                return ptr != 0 && from.ptr != 0 && nativeCopy(ptr, from.ptr);
+            }
+        }
     }
 
     /**
@@ -224,6 +285,10 @@ public class BitMap implements Drawable {
     private static native boolean nativeSize(byte[] data, int length, int[] size);
     private static native int nativeDecode(int ptr, byte[] data, int length, boolean smooth, int[] pixels);
     private static native boolean nativeDecodePixels(byte[] data, int length, int[] pixels, int width, int height);
+    private static native int nativeAvailable();
+    private static native int nativeFrames(byte[] data, int length, int[] info);
+    private static native int nativeNextFrame(byte[] data, int length, int[] state, int[] canvas, int[] saved, int width, int height);
+    private static native boolean nativeCopy(int ptr, int from);
     private static native boolean nativeStart(int ptr, int width, int height, boolean smooth);
     private static native void nativeFinish(int ptr);
     private static native void nativePixels(int ptr, int x, int y, int w, int h, int[] colours, byte[] indices, int[] palette, int offset, int scan);

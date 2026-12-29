@@ -373,8 +373,8 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   the hook of asl.library; the one of AROS/68k (50.11) calls that hook with
   the wrong registers, so all files are shown there. Try them with
   `examples/Zeichenbrett.java`.
-- **Images** (`IntuiImage`, `BitMap`, `jamiga/jamint/imgdecode.c`): GIF
-  (first frame), PNG, JPEG (baseline and progressive) and IFF ILBM are
+- **Images** (`IntuiImage`, `BitMap`, `jamiga/jamint/imgdecode.c`): GIF,
+  PNG, JPEG (baseline and progressive) and IFF ILBM are
   decoded in C, row by row, and go straight into bitplanes in the colours
   of the default public screen (error diffusion). Only the planes and a
   mask stay in memory, in fast RAM; drawing copies the visible part
@@ -385,9 +385,22 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   again, except the first time if the image was not drawn yet and the
   pixels take less than an eighth of the free memory: then they are kept
   from loading, as programs such as JIU only want these. `java.awt.image` of Classpath 0.12 needed many corrections
-  (`ci/classpath.sh`). Missing: further frames of animated GIFs, CMYK
-  JPEGs. Screens of graphics
-  cards are untested.
+  (`ci/classpath.sh`). Missing: CMYK JPEGs.
+- **Animated GIFs** (`Animation`, `ImgGifNext()` in `imgdecode.c`): one
+  thread for all images unpacks a frame into an array of colours, and what
+  has changed goes into a copy of the bitplanes of the frame before. If a
+  quarter of the free memory is enough for the bitplanes of all frames, they
+  are kept, and from the second round on nothing is unpacked any more. The
+  next frame waits until the one before has been drawn: out of sight an
+  animation costs no time, and a slow Amiga is not flooded with
+  `repaint()`. Background and picture appear at once, so nothing flickers:
+  pictures of files go into the `DrawList` of a Swing repaint, and a
+  component of the AWT that shows an animation is painted through a
+  `Recorder` as well. On a graphics card with more than 8 bits
+  `drawlist.c` draws such a list into a bitmap first. Offscreen images are
+  still drawn at once, because a program can change them right after that.
+  `getSource()` has only the first frame, so filtered images do not move;
+  `getScaledInstance()` does.
 - **Graphics2D** (`IntuiWindowGfx`, `Drawing2D`): shapes, thick and dashed
   lines, gradients, textures, XOR, and coordinates that are moved, scaled
   or turned, for text and pictures too. Lines and plain rectangles go to
@@ -665,7 +678,8 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   program. Text fields know right Amiga or Ctrl with X, C, V and A.
 - **Tests for both:** `ci/imgtest.py` (decoders on the host, against
   Pillow, with damaged files), `ci/ImageClassTest.java` (same output as the
-  JDK), `ci/ImageTest.java` (draws and reads back, in FS-UAE);
+  JDK), `ci/ImageTest.java` (draws and reads back, in FS-UAE),
+  `ci/AnimTest.java` (animated GIFs, in FS-UAE);
   `ci/KeyTest.java` types into text fields of Swing and opens windows larger
   than the screen;
   `examples/Bilder.java` to try them.

@@ -40,6 +40,9 @@ public class IntuiImage extends Image implements ImageConsumer {
     /** The picture, null while there is none */
     private BitMap bitMap;
 
+    /** Shows one frame after the other, null when there is only one */
+    private Animation animation;
+
     /** The pixels of a file, until they were asked for or it was drawn */
     private int[] pixels;
 
@@ -167,14 +170,18 @@ public class IntuiImage extends Image implements ImageConsumer {
     /** Frees the memory; the image is loaded again when it is needed */
     public void flush() {
         BitMap old;
+        Animation a;
         synchronized(this) {
             if(offscreen || loading) return;
             old = bitMap;
             bitMap = null;
+            a = animation;
+            animation = null;
             pixels = null;
             state = 0;
             width = height = -1;
         }
+        if(a != null) a.close(null);
         if(old != null) old.close();
     }
 
@@ -227,7 +234,39 @@ public class IntuiImage extends Image implements ImageConsumer {
     /** The picture to draw, null when there is none yet */
     BitMap picture() {
         pixels = null;
-        return bitMap;
+        BitMap b = bitMap;
+        Animation a = animation;
+        if(a != null) a.drawn();
+        return b;
+    }
+
+    /* ----- called by the animation ----- */
+
+    boolean isObserved() {
+        return !observers.isEmpty();
+    }
+
+    boolean isAnimatedBy(Animation a) {
+        return animation == a;
+    }
+
+    /** The next frame */
+    void show(Animation a, BitMap frame) {
+        synchronized(this) {
+            if(animation != a) return;
+            bitMap = frame;
+        }
+        update(ImageObserver.FRAMEBITS);
+    }
+
+    /** That was the last one, it stays */
+    void finished(Animation a) {
+        synchronized(this) {
+            if(animation != a) return;
+            animation = null;
+        }
+        a.close(bitMap);
+        update(ImageObserver.ALLBITS);
     }
 
     /** Loads the image now */
@@ -335,8 +374,17 @@ public class IntuiImage extends Image implements ImageConsumer {
         }
         setSize(size[0], size[1]);
         BitMap m = new BitMap(width, height, false);
+        Animation a = Animation.of(this, b, n, size[0], size[1], smooth, m);
+        if(a != null) {
+            synchronized(this) {
+                bitMap = m;
+                animation = a;
+            }
+            done(ImageObserver.FRAMEBITS);
+            return;
+        }
         int[] p = null;
-        if(wantWidth == 0 && (long)size[0] * size[1] * 4 <= Runtime.getRuntime().freeMemory() / 8) {
+        if(wantWidth == 0 && (long)size[0] * size[1] * 4 <= BitMap.available() / 8) {
             try {
                 p = new int[size[0] * size[1]];
             }
@@ -394,6 +442,8 @@ public class IntuiImage extends Image implements ImageConsumer {
         }
         for(int i = 0; i < list.size(); i++) {
             ImageObserver o = (ImageObserver)list.elementAt(i);
+            if((flags & ImageObserver.FRAMEBITS) != 0 && animation != null && o instanceof Component)
+                IntuiComponentPeer.showsAnimation((Component)o);
             boolean more;
             try {
                 more = o.imageUpdate(this, flags, 0, 0, width, height);

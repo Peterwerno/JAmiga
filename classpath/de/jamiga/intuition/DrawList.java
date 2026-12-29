@@ -16,7 +16,7 @@ package de.jamiga.intuition;
 public final class DrawList {
     // The layout of the list, the same as in jamiga/jamint/drawlist.c
     private static final int HEAD = 11, COMMAND = 5;
-    private static final int FILL = 1, BEVEL = 2, TEXT = 3, LINE = 4, GHOST = 5, CLIP = 6, ORIGIN = 7, FONT = 8;
+    private static final int FILL = 1, BEVEL = 2, TEXT = 3, LINE = 4, GHOST = 5, CLIP = 6, ORIGIN = 7, FONT = 8, PICTURE = 9;
 
     /** Flags for text(): where it goes in its box, a line below it, and
      *  whether characters that do not fit are left out */
@@ -26,6 +26,9 @@ public final class DrawList {
     int commands;
     String[] texts = new String[16];
     private int size, strings;
+    /** Those that the commands draw; they are not freed until release() */
+    private BitMap[] pictures = new BitMap[4];
+    private int nPictures;
     /** What font() has set */
     private Font font;
     private int style;
@@ -41,6 +44,7 @@ public final class DrawList {
      * @param y2 (int)
      */
     public void start(int originX, int originY, int x1, int y1, int x2, int y2) {
+        release();
         int[] l = list;
         l[0] = originX;
         l[1] = originY;
@@ -137,6 +141,37 @@ public final class DrawList {
         this.font = font;
         this.style = style;
         add(FONT, font == null ? 0 : font.textFontPtr, style, 0, 0);
+    }
+
+    /**
+     * A part of a picture, in this size or another one
+     *
+     * @param x1 (int) the corners in the picture; the second one is the
+     *                 first pixel after it (x2 < x1: mirrored)
+     * @return false when it cannot be drawn by a list
+     */
+    public boolean picture(BitMap b, int x1, int y1, int x2, int y2, int x, int y, int width, int height) {
+        // A program could change one to draw into until the list is drawn
+        if(b.getRastPort() != null) return false;
+        int ptr = b.use();
+        if(ptr == 0) return false;
+        if(nPictures == pictures.length) {
+            BitMap[] longer = new BitMap[2 * nPictures];
+            System.arraycopy(pictures, 0, longer, 0, nPictures);
+            pictures = longer;
+        }
+        pictures[nPictures++] = b;
+        add(PICTURE, ptr, x1, y1, x2);
+        add(y2, x, y, width, height);
+        return true;
+    }
+
+    /** The list was drawn, or never will be */
+    public void release() {
+        while(nPictures > 0) {
+            pictures[--nPictures].unuse();
+            pictures[nPictures] = null;
+        }
     }
 
     /** The commands that follow are relative to this place in the RastPort */

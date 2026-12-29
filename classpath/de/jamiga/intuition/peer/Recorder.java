@@ -58,6 +58,7 @@ final class Recorder {
 
     /** The end, without drawing */
     void drop() {
+        list.release();
         IntuiWindowGfx.giveList(list);
         list = null;
     }
@@ -114,6 +115,14 @@ final class Recorder {
         if(!clip(g, Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by))) return;
         list.line(pen, ax, ay, bx, by);
         empty = false;
+    }
+
+    /** A part of a picture, see DrawList.picture() */
+    boolean picture(IntuiWindowGfx g, BitMap b, int sx1, int sy1, int sx2, int sy2, int x, int y, int width, int height) {
+        if(!clip(g, x, y, x + width - 1, y + height - 1)) return true;
+        if(!list.picture(b, sx1, sy1, sx2, sy2, x, y, width, height)) return false;
+        empty = false;
+        return true;
     }
 
     /** A text with its upper left corner at x, y; its letters are between left and right */

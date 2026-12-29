@@ -814,6 +814,7 @@ public class IntuiWindowGfx extends Graphics2D {
         if(x1 < 0) x1 = 0;
         if(y1 < 0) y1 = 0;
         if(x1 > x2 || y1 > y2) return;
+        if(recording() && recorder.picture(this, b, 0, 0, b.getWidth(), b.getHeight(), x, y, b.getWidth(), b.getHeight())) return;
         flush();
         rastPort.drawBitMap(b, x1 - x, y1 - y, x1, y1, x2 - x1 + 1, y2 - y1 + 1);
     }
@@ -923,6 +924,7 @@ public class IntuiWindowGfx extends Graphics2D {
         }
         if(sx1 == sx2 || sy1 == sy2 || dx1 >= dx2 || dy1 >= dy2) return;
         if(color != null) fillPen(penOf(color), Math.max(0, dx1), Math.max(0, dy1), dx2 - 1, dy2 - 1);
+        if(recording() && recorder.picture(this, b, sx1, sy1, sx2, sy2, dx1, dy1, dx2 - dx1, dy2 - dy1)) return;
         int x1 = 0, y1 = 0, x2 = drawable.getWidth() - 1, y2 = drawable.getHeight() - 1;
         if(clipped) {
             if(x1 < clipX1) x1 = clipX1;
