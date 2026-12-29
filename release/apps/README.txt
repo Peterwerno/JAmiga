@@ -119,8 +119,11 @@ buttons; the changes are in the drawer zplet-reversi-jamiga there. jEdit,
 Jext and FreeMind come without files for other computers, files with names
 of more than 30 letters, the class documentation of jEdit and the Python
 library of Jext; ImageJ was compiled from its source without QuickTime and
-TWAIN (2026-12-28, drawer big-jamiga). Their license texts are with each
-program in Apps/Big, that of GanttProject is in its JAR. The other JARs are the unchanged originals. Zork is a trademark of its owner.
+TWAIN (2026-12-28, drawer big-jamiga). In jEdit three classes were changed for
+the paths of the Amiga (2026-12-29, jedit-paths.py in the same drawer). Their
+license texts are with each program in Apps/Big, that of GanttProject is in
+its JAR. The other JARs are the unchanged originals. Zork is a trademark of
+its owner.
 
 The sources of JIU, HSolitaire, Jeppers, JHotDraw, JTA, ZPlet, Reversi,
 jEdit, Jext, FreeMind and GanttProject are in the file

@@ -17,7 +17,7 @@
 
 char *version = "JAMIGA V" JAMIGA_VERSION_NUMBER " (C) 2003-2026 P.Werno";
 
-// For the AmigaOS Version command (major.revision only: 0.0.16 -> 0.16)
+// For the AmigaOS Version command (major.revision only: 0.0.17 -> 0.17)
 __attribute__((used)) static const char versionTag[] =
     "$VER: java 0.16 (" JAMIGA_VERSION_DATE ") JAmiga " JAMIGA_VERSION_NUMBER;
 

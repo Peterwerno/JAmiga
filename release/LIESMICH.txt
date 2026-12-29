@@ -10,6 +10,30 @@ dafür ist dieses Paket da.
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 
+Neu seit 0.0.16
+---------------
+  - MorphOS: Fenster mit Bildern sind wieder vollständig. In 0.0.16
+    fehlten Teile davon, zum Beispiel in NetBeans und jEdit. Außerdem
+    rechnete JAmiga unter MorphOS ab und zu falsch, wenn es zwei Zahlen
+    vom Typ long verglich; jEdit meldete deshalb Fehler in seinen Makros.
+  - Verschlüsselung: javax.crypto und KeyStore mit den Verfahren von
+    Java 1.4 (AES, DES, Blowfish, RSA und andere), dazu das
+    Beispielprogramm Tresor
+  - Verzeichnisse im Netz: javax.naming mit LDAP, dazu die
+    Beispielprogramme LdapSuche und AdressServer
+  - Methoden in anderen Programmen und auf anderen Rechnern aufrufen:
+    java.rmi, auch zusammen mit Java auf einem PC, mit den Befehlen rmic,
+    rmiregistry und rmid und dem Beispielprogramm Plauderei
+  - Startet JAmiga von einer schreibgeschützten Platte oder CD, speichern
+    Programme ihre Einstellungen in RAM: statt mit einem Fehler
+    abzubrechen.
+  - jEdit: Der Dialog zum Öffnen zeigt alle Laufwerke und wechselt in
+    Schubladen. Nach der Tab-Taste kommen die nächsten Buchstaben an.
+  - GanttProject: Der Reiter "Resources" zeigt die Personen. Eine Aufgabe
+    umzubenennen oder neben sie zu klicken führt nicht mehr zu
+    Fehlermeldungen.
+
+
 Neu seit 0.0.15
 ---------------
   - NetBeans 3.5.1 holen: Das Skript NetBeansHolen im Archiv
@@ -203,7 +227,7 @@ Was du brauchst
     mit Fenster, 6 MB für Swing (Beispiel Adressen), mehr ist besser. Mit
     zu wenig Speicher öffnet sich das Fenster nicht oder bleibt leer. Ein
     A1200 ohne Speichererweiterung reicht nicht.
-  - etwa 12 MB Platz auf der Festplatte
+  - etwa 13 MB Platz auf der Festplatte
 
 Ein A1200 mit 14 MHz braucht für HelloWorld etwa 4 Sekunden, für ein
 Programm mit Fenster etwa 10 Sekunden (im Emulator gemessen). Ein 68000
@@ -339,6 +363,18 @@ JAmiga läuft dort als 68k-Programm, wie auf einem klassischen Amiga.
     und stellt es. In QEMU kann es nach jedem Neustart falsch sein.
 
 
+MorphOS
+-------
+JAmiga läuft auch dort als 68k-Programm.
+  - Netzwerk: Auf der Live-CD ist es nach jedem Start ausgeschaltet. In den
+    Einstellungen für das Netzwerk eth1 mit DHCP einschalten und auf
+    "Benutzen" klicken. Ohne diesen Schritt gehen auch Programme nicht, die
+    nur auf dem eigenen Rechner miteinander sprechen, zum Beispiel
+    Plauderei und LdapSuche ("Cannot assign requested address").
+  - Die Live-CD ist schreibgeschützt. Was Programme in RAM: speichern, ist
+    nach dem Ausschalten weg.
+
+
 Eigene Programme
 ----------------
 Auf dem Amiga übersetzt sie der Befehl javac, für Java bis 1.4:
@@ -371,8 +407,8 @@ Schneller geht es auf einem PC oder Mac mit JDK 8:
 
 Programme mit Fenster brauchen  -bootclasspath classes.zip:swing.zip
 (unter Windows ein Strichpunkt statt des Doppelpunkts). Für XML,
-java.util.prefs, java.beans, java.sql, javax.sound und javax.net.ssl
-kommt extra.zip dazu.
+java.util.prefs, java.beans, java.sql, java.rmi, javax.sound,
+javax.crypto, javax.naming und javax.net.ssl kommt extra.zip dazu.
 
 Hallo.class auf den Amiga kopieren und dort in der Shell starten:
 
