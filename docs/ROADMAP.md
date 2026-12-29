@@ -1,16 +1,18 @@
 # Roadmap
 
-As of December 2026; the newest release is 0.0.15. The steps come one after
+As of December 2026; the newest release is 0.0.16. The steps come one after
 the other. There are no dates, and points marked **open** are not decided.
 
 | Step | Result | Runs on |
 | --- | --- | --- |
-| 1 | Release 0.0.15 (done) | classic Amiga, MorphOS, AmigaOS 4.1 (68k version) |
+| 1 | Releases 0.0.15 and 0.0.16 (done) | classic Amiga, MorphOS, AmigaOS 4.1 (68k version) |
 | 2 | **JAmiga 1.4**: Java 1.4 is finished | the same three (68k version) |
 | 3 | PPC fork: native version with its own JIT | MorphOS, AmigaOS 4.1 |
 | 4 | Newer Java, for example Java 8 | open, see below |
 
-## 1. Release 0.0.15 (done)
+## 1. Releases 0.0.15 and 0.0.16 (done)
+
+0.0.15:
 
 - Larger programs: jEdit, Jext, FreeMind, GanttProject and ImageJ.
 - The corrections found with NetBeans 3.5.1, among them `Runtime.exec()` and
@@ -18,6 +20,14 @@ the other. There are no dates, and points marked **open** are not decided.
   release.
 - The faults found in testing on 28 December 2026: the menus of Jext, an empty
   dialog in the address book example and messages from jEdit.
+
+0.0.16:
+
+- The first four points of JAmiga 1.4 below are done with it: `java.nio` and
+  `javax.imageio` are new, regular expressions and weak references came with
+  0.0.15.
+- Fast floating point, https with TLS 1.3, animated GIFs, recording from a MIDI
+  interface and from a sampler.
 
 ## 2. JAmiga 1.4
 

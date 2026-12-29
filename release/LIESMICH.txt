@@ -10,6 +10,29 @@ dafür ist dieses Paket da.
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 
+Neu seit 0.0.15
+---------------
+  - Fließkomma-Rechnung: JAmiga rechnet jetzt selbst und benutzt eine FPU,
+    wenn eine da ist. Ohne FPU sind + - * / und Wurzeln auf einem A1200
+    vier- bis sechsmal so schnell (im Emulator gemessen).
+  - https mit TLS 1.3. Server, die es nicht kennen, erreicht JAmiga
+    weiter mit TLS 1.2.
+  - Animierte GIFs laufen, in AWT, in Swing und im Browser.
+  - Bilder lesen und speichern mit javax.imageio: PNG, JPEG und BMP in
+    beide Richtungen, GIF und IFF nur lesen. Dazu das Beispielprogramm
+    Bildwandler
+  - MIDI-Interface am seriellen Anschluss: spielen und aufnehmen, dazu das
+    Beispielprogramm MidiAufnahme. Mit einem echten Instrument ist das
+    noch nicht erprobt.
+  - Tonaufnahme mit einem Sampler am Parallelport (nur klassische
+    Amigas), dazu das Beispielprogramm Tonaufnahme. Mit einem echten
+    Sampler ist das noch nicht erprobt.
+  - java.nio ist für Java 1.4 vollständig, mit Selector,
+    ServerSocketChannel, Pipe und FileChannel.map.
+  - Behobener Fehler: Unter AmigaOS 4.1 scheiterte die Suche nach einem
+    Rechnernamen oft mit UnknownHostException.
+
+
 Neu seit 0.0.14
 ---------------
   - Fünf große Programme im Archiv JAmiga-Apps-@VERSION@.lha: die
@@ -56,7 +79,7 @@ Neu seit 0.0.13
 Neu seit 0.0.12
 ---------------
   - https: Java-Programme öffnen verschlüsselte Adressen und Verbindungen
-    (HttpsURLConnection, SSLSocket) mit TLS 1.3 und 1.2 und prüfen das
+    (HttpsURLConnection, SSLSocket) mit TLS 1.2 und prüfen dabei das
     Zertifikat des Servers. Die Beispielprogramme Holen und Browser
     können es auch.
   - Programme starten schneller, vor allem mit Swing: Auf einem A1200 mit
@@ -363,7 +386,12 @@ Bekannte Grenzen
     8000 Hz auf einem A500 und 22050 Hz auf einem A1200
   - MIDI: berechnete Klänge; Interfaces nur am seriellen Anschluss, kein
     CAMD
-  - Fließkomma-Rechnung ist langsam
+  - https mit TLS 1.3: Jede weitere Verbindung zum selben Server dauert
+    länger als mit TLS 1.2, auf einem A500 etwa 17 statt 2 Sekunden. Mit
+    java -Dhttps.protocols=TLSv1.2  bleibt JAmiga bei TLS 1.2. Unter
+    MorphOS ist TLS 1.3 noch nicht erprobt
+  - Fließkomma-Rechnung bleibt ohne FPU viel langsamer als die mit ganzen
+    Zahlen
   - AWT benutzt die Farben der Workbench; Bilder werden gerastert
   - Swing: HTML ohne JavaScript
   - Graphics2D: keine geglätteten Kanten, keine halbe Transparenz
