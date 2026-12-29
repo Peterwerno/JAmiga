@@ -45,7 +45,7 @@ final class Marshal {
         return null;    // void
     }
 
-    private static void appendType(StringBuffer s, Class type) {
+    static void appendType(StringBuffer s, Class type) {
         while(type.isArray()) {
             s.append('[');
             type = type.getComponentType();

@@ -49,6 +49,8 @@ jobs:
             build/libs/
             build/BreakRun
             build/javac
+            build/rmic
+            build/rmiregistry
             build/tlsmath
             build/fpmath
       - name: Fail if the build failed

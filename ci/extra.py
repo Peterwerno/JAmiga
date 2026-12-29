@@ -1058,7 +1058,7 @@ if AWT:
 # own (de.jamiga.rmi and the classes in classpath/java/rmi): the server of 0.92
 # called the wrong object when two were exported, never freed an object and
 # never let the VM end.
-for d in ('java/rmi', 'java/rmi/registry', 'java/rmi/server', 'java/rmi/dgc'):
+for d in ('java/rmi', 'java/rmi/registry', 'java/rmi/server', 'java/rmi/dgc', 'java/rmi/activation'):
     take(d, root=True)
     for f in sorted(os.listdir(os.path.join(OWN, d))):
         if f.endswith('.java'):
@@ -1066,9 +1066,20 @@ for d in ('java/rmi', 'java/rmi/registry', 'java/rmi/server', 'java/rmi/dgc'):
                 drop(d + '/' + f)
             roots.append(os.path.join(OWN, d, f))
 # (loaded by name)
-for f in ('Loader', 'RegistryImpl', 'UnicastRef2', 'UnicastServerRef2'):
+for f in ('Loader', 'RegistryImpl', 'UnicastRef2', 'UnicastServerRef2', 'Rmic', 'Rmid'):
     roots.append(os.path.join(OWN, 'de/jamiga/rmi/%s.java' % f))
 patch('java/rmi/RemoteException.java', [('"; nested exception is:\\n\\t"', '"; nested exception is: \\n\\t"', 2)])
+patch('java/rmi/activation/ActivationException.java', [('"; nested exception is:\\n\\t"', '"; nested exception is: \\n\\t"', 2)])
+# The names of the fields as the JDK writes them
+patch('java/rmi/activation/ActivationDesc.java', [
+    ('ActivationGroupID groupid;', 'ActivationGroupID groupID;'), ('String classname;', 'String className;'),
+    ('this.groupid = groupID;', 'this.groupID = groupID;'), ('this.classname = className;', 'this.className = className;'),
+    ('return groupid;', 'return groupID;'), ('return classname;', 'return className;'),
+    ('eq(groupid, that.groupid)', 'eq(groupID, that.groupID)'), ('eq(classname, that.classname)', 'eq(className, that.className)'),
+    ('hash(groupid) ^ hash(classname)', 'hash(groupID) ^ hash(className)'),
+    ('ActivationGroup.currentGroupID()', 'ActivationGroup.groupID()', 2)])
+patch('java/rmi/activation/ActivationGroupDesc.java', [('this(DefaultActivationGroup.class.getName(), null,', 'this(null, null,'),
+    ('import gnu.java.rmi.activation.DefaultActivationGroup;\n', '')])
 # As in the JDK, and without asking the TCP/IP stack for a name
 cut('java/rmi/server/UID.java', '    int hostIpHash;\n', '  }\n  \n    /**', '''    return new Object().hashCode() ^ (int) (System.currentTimeMillis() * 0x9E3779B1L)
            ^ (int) Runtime.getRuntime().freeMemory();

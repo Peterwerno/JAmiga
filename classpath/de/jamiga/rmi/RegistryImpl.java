@@ -29,8 +29,14 @@ public class RegistryImpl extends RemoteServer implements Registry {
     private final Hashtable names = new Hashtable();
 
     public RegistryImpl(int port, RMIClientSocketFactory client, RMIServerSocketFactory server) throws RemoteException {
-        Target t = Target.export(this, new ObjID(ObjID.REGISTRY_ID), port, client, server, false, true);
+        Target t = Target.export(this, new ObjID(ObjID.REGISTRY_ID), port, client, server, false, true, null);
         ref = new UnicastServerRef(t.endpoint, t.id);
+    }
+
+    /** A registry that knows one object from the start */
+    RegistryImpl(int port, String name, Remote obj) throws RemoteException {
+        names.put(name, obj);
+        ref = new UnicastServerRef(Target.export(this, new ObjID(ObjID.REGISTRY_ID), port, null, null, false, true, null).endpoint, new ObjID(ObjID.REGISTRY_ID));
     }
 
     /** The stub for a registry somewhere else */
@@ -43,7 +49,7 @@ public class RegistryImpl extends RemoteServer implements Registry {
         if(name == null) throw new NullPointerException();
     }
 
-    private static void checkAccess(String method) throws AccessException {
+    static void checkAccess(String method) throws AccessException {
         if(!Listener.clientIsLocal()) {
             String host = "?";
             try {
@@ -51,7 +57,7 @@ public class RegistryImpl extends RemoteServer implements Registry {
             }
             catch(java.rmi.server.ServerNotActiveException e) {
             }
-            throw new AccessException("Registry." + method + " disallowed; origin " + host + " is non-local host");
+            throw new AccessException(method + " disallowed; origin " + host + " is non-local host");
         }
     }
 
@@ -63,7 +69,7 @@ public class RegistryImpl extends RemoteServer implements Registry {
     }
 
     public void bind(String name, Remote obj) throws RemoteException, AlreadyBoundException {
-        checkAccess("bind");
+        checkAccess("Registry.bind");
         check(name);
         synchronized(names) {
             if(names.containsKey(name)) throw new AlreadyBoundException(name);
@@ -72,13 +78,13 @@ public class RegistryImpl extends RemoteServer implements Registry {
     }
 
     public void rebind(String name, Remote obj) throws RemoteException {
-        checkAccess("rebind");
+        checkAccess("Registry.rebind");
         check(name);
         names.put(name, obj);
     }
 
     public void unbind(String name) throws RemoteException, NotBoundException {
-        checkAccess("unbind");
+        checkAccess("Registry.unbind");
         check(name);
         if(names.remove(name) == null) throw new NotBoundException(name);
     }

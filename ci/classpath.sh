@@ -42,6 +42,18 @@ grep -nE "^ *[A-Za-z]+ [A-Za-z_]+ *=" "$CFG"
 # javalangreflect.library (loading it printed "Cannot open Library")
 sed -i '/System.loadLibrary("javalangreflect");/d' "$CP/java/lang/reflect/Array.java"
 
+# java.io.PrintWriter: checkError() after close() reported an error
+python3 - "$CP/java/io/PrintWriter.java" <<'PY'
+import sys
+s = open(sys.argv[1], encoding='latin-1').read()
+for old, new in (("  private boolean error;\n", "  private boolean error;\n\n  private boolean closed;\n"),
+                 ("    flush();\n    return error;\n", "    if (! closed)\n      flush();\n    return error;\n"),
+                 ("	out.close();\n", "	closed = true;\n	out.close();\n")):
+    assert s.count(old) == 1, old
+    s = s.replace(old, new)
+open(sys.argv[1], 'w', encoding='latin-1').write(s)
+PY
+
 # java.io.PrintStream: every print() went PrintWriter -> encoder ->
 # ForwardStream -> PrintStream.write(), which flushed the whole chain before
 # and after each piece, so a println() made two console writes and about

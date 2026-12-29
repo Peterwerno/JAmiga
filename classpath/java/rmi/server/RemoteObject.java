@@ -78,16 +78,7 @@ public abstract class RemoteObject implements Remote, Serializable {
             ref = (RemoteRef)in.readObject();
             return;
         }
-        // All Javas write only the last part of the name
-        try {
-            ref = (RemoteRef)Class.forName("de.jamiga.rmi." + name).newInstance();
-        }
-        catch(InstantiationException e) {
-            throw new ClassNotFoundException(name, e);
-        }
-        catch(IllegalAccessException e) {
-            throw new ClassNotFoundException(name, e);
-        }
+        ref = de.jamiga.rmi.ActivatableRef.newRef(name);
         ref.readExternal(in);
     }
 }

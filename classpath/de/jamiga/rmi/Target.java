@@ -15,6 +15,7 @@ import java.rmi.NoSuchObjectException;
 import java.rmi.Remote;
 import java.rmi.RemoteException;
 import java.rmi.StubNotFoundException;
+import java.rmi.activation.ActivationID;
 import java.rmi.dgc.VMID;
 import java.rmi.server.ExportException;
 import java.rmi.server.ObjID;
@@ -110,8 +111,9 @@ final class Target {
      * Makes an object callable.
      *
      * @param permanent for the registry: others need not hold it, and the VM may end
+     * @param activation null, or its name for rmid
      */
-    static Target export(Remote obj, ObjID id, int port, RMIClientSocketFactory client, RMIServerSocketFactory server, boolean stubClass, boolean permanent) throws RemoteException {
+    static Target export(Remote obj, ObjID id, int port, RMIClientSocketFactory client, RMIServerSocketFactory server, boolean stubClass, boolean permanent, ActivationID activation) throws RemoteException {
         synchronized(byId) {
             if(find(obj) != null) throw new ExportException("object already exported");
             if(byId.containsKey(id)) throw new ExportException("internal error: ObjID already in use");
@@ -120,8 +122,13 @@ final class Target {
         Listener listener = Listener.get(port, server);
         try {
             Target t = new Target(id, new Endpoint(null, listener.port(), client), listener, permanent);
-            if(permanent) t.stub = new RegistryImpl_Stub(UnicastRef.create(t.endpoint, id));
-            else t.findStub(obj.getClass(), stubClass);
+            RemoteRef ref = UnicastRef.create(t.endpoint, id);
+            if(permanent) t.stub = new RegistryImpl_Stub(ref);
+            else {
+                if(activation != null) ref = new ActivatableRef(activation, ref);
+                t.stub = stub(obj.getClass(), ref, stubClass);
+                if(t.stub instanceof RemoteStub) t.skeleton = skeleton(obj.getClass());
+            }
             synchronized(byId) {
                 if(find(obj) != null) throw new ExportException("object already exported");
                 t.key = new Key(obj, t);
@@ -149,7 +156,7 @@ final class Target {
     // ----- stubs -----
 
     /** The class that says "implements" with a remote interface: rmic makes the stub for this one */
-    private static Class remoteClass(Class c) {
+    static Class remoteClass(Class c) {
         for(; c != null; c = c.getSuperclass()) {
             Class[] i = c.getInterfaces();
             for(int k = 0; k < i.length; k++) if(Remote.class.isAssignableFrom(i[k])) return c;
@@ -168,15 +175,24 @@ final class Target {
         }
     }
 
-    private void findStub(Class c, boolean stubClass) throws RemoteException {
-        RemoteRef ref = UnicastRef.create(endpoint, id);
+    private static Skeleton skeleton(Class c) throws StubNotFoundException {
+        Class s = helper(remoteClass(c), "_Skel");
+        try {
+            return s == null ? null : (Skeleton)s.newInstance();
+        }
+        catch(Exception e) {
+            throw new StubNotFoundException("Can't create instance of skeleton class: " + s.getName(), e);
+        }
+    }
+
+    /** A stub for objects of the class c */
+    static Remote stub(Class c, RemoteRef ref, boolean stubClass) throws StubNotFoundException {
         Class remote = remoteClass(c);
         if(remote == null) throw new StubNotFoundException("object does not implement a remote interface: " + c.getName());
         Class stubs = stubClass || !"true".equals(System.getProperty("java.rmi.server.ignoreStubClasses")) ? helper(remote, "_Stub") : null;
         if(stubs == null) {
             if(stubClass) throw new StubNotFoundException("Stub class not found: " + remote.getName() + "_Stub (made by rmic)");
-            stub = proxy(c, ref);
-            return;
+            return proxy(c, ref);
         }
         try {
             Constructor k = null;
@@ -186,13 +202,10 @@ final class Target {
             catch(NoSuchMethodException e) {
                 // Java 1.1
             }
-            if(k != null) stub = (RemoteStub)k.newInstance(new Object[] {ref});
-            else {
-                stub = (RemoteStub)stubs.newInstance();
-                StubRef.set((RemoteStub)stub, ref);
-            }
-            Class s = helper(remote, "_Skel");
-            if(s != null) skeleton = (Skeleton)s.newInstance();
+            if(k != null) return (RemoteStub)k.newInstance(new Object[] {ref});
+            RemoteStub stub = (RemoteStub)stubs.newInstance();
+            StubRef.set(stub, ref);
+            return stub;
         }
         catch(InvocationTargetException e) {
             throw new StubNotFoundException("Exception creating instance of stub class: " + stubs.getName(), (Exception)e);

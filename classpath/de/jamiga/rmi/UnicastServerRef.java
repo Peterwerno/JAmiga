@@ -37,7 +37,7 @@ public class UnicastServerRef extends UnicastRef implements ServerRef {
      * @return the stub
      */
     public static Remote export(Remote obj, int port, RMIClientSocketFactory client, RMIServerSocketFactory server, boolean stubClass) throws RemoteException {
-        return Target.export(obj, new ObjID(), port, client, server, stubClass, false).stub;
+        return Target.export(obj, new ObjID(), port, client, server, stubClass, false, null).stub;
     }
 
     /** The reference for the field "ref" of an object that was exported */

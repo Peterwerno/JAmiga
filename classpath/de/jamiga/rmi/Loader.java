@@ -45,7 +45,7 @@ public class Loader extends RMIClassLoaderSpi {
         }
         catch(ClassNotFoundException e) {
             if(System.getSecurityManager() == null)
-                throw new ClassNotFoundException(name + " (no security manager: RMI class loader disabled)", e);
+                throw new ClassNotFoundException(name + " (no security manager: RMI class loader disabled)", e.getException());
         }
         return Class.forName(name, false, getClassLoader(codebase));
     }
