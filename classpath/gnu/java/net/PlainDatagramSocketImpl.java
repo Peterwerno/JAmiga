@@ -60,7 +60,34 @@ public final class PlainDatagramSocketImpl extends DatagramSocketImpl
 
   protected void create() throws SocketException
   {
-    socket = Net.checkSocket(Net.socket(false), Net.OTHER);
+    // (a channel has done it already)
+    if (socket < 0)
+      socket = Net.checkSocket(Net.socket(false), Net.OTHER);
+  }
+
+  // For the channels of java.nio (gnu.java.nio)
+
+  public void channelCreate() throws IOException
+  {
+    create();
+  }
+
+  /** Returns the length of the packet, or -1 if there is none and it must not wait */
+  public int channelReceive(byte[] buf, int offset, int len, boolean block, int[] from) throws IOException
+  {
+    int n = Net.receive(socket, buf, offset, len, block ? 0 : -1, false, from);
+    return n == Net.WOULD_BLOCK ? -1 : Net.check(n, Net.OTHER);
+  }
+
+  public void channelSend(byte[] buf, int offset, int len, InetAddress addr, int port) throws IOException
+  {
+    int a = Net.toInt(addr);
+    Net.check(Net.sendTo(socket, buf, offset, len, a == 0 ? 0x7f000001 : a, port), Net.OTHER);
+  }
+
+  public void channelClose()
+  {
+    close();
   }
 
   protected void bind(int port, InetAddress addr) throws SocketException

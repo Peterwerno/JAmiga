@@ -72,6 +72,7 @@ java/nio/channels/ReadableByteChannel.class
 java/nio/channels/WritableByteChannel.class
 java/nio/channels/GatheringByteChannel.class
 java/nio/channels/ScatteringByteChannel.class
+gnu/java/nio/Buffers$NIOFile.class
 java/io/PrintStream.class
 java/io/FilterOutputStream.class
 java/io/OutputStream.class

@@ -323,10 +323,10 @@ static const char *const swingNames[] = {
 	"javax/swing/", "javax/accessibility/", "gnu/javax/swing/", "de/jamiga/swing/", NULL
 };
 static const char *const extraNames[] = {
-	"java/awt/print/", "java/beans/", "java/nio/charset/", "java/rmi/", "java/sql/", "java/text/Coll", "java/text/DictionaryC", "java/text/RuleB",
+	"java/awt/print/", "java/beans/", "java/nio/channels/Channels", "java/nio/charset/", "java/rmi/", "java/sql/", "java/text/Coll", "java/text/DictionaryC", "java/text/RuleB",
 	"java/util/logging/", "java/util/prefs/", "javax/naming/", "javax/net/", "javax/print/", "javax/security/cert/", "javax/sound/", "javax/sql/", "javax/xml/", "org/w3c/", "org/xml/",
 	"gnu/java/beans/", "gnu/java/io/ClassLoaderO", "gnu/java/lang/ArrayH", "gnu/java/lang/ClassH",
-	"gnu/java/net/protocol/https/", "gnu/java/nio/charset/", "gnu/java/util/prefs/", "gnu/javax/sound/", "gnu/xml/",
+	"gnu/java/net/protocol/https/", "gnu/java/nio/Channel", "gnu/java/nio/InputS", "gnu/java/nio/OutputS", "gnu/java/nio/charset/", "gnu/java/util/prefs/", "gnu/javax/sound/", "gnu/xml/",
 	"de/jamiga/prefs/", "de/jamiga/sound/", "de/jamiga/ssl/", "de/jamiga/xml/", "de/jamiga/xpath/", "de/jamiga/xslt/", NULL
 };
 

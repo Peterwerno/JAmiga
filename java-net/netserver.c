@@ -72,6 +72,14 @@ struct Entry {
 	APTR	owner;		/* the program */
 };
 
+/* A NET_WAKE that came before its NET_SELECT. Some are never fetched,
+   because that thread has already seen it; new ones take their places */
+#define MAX_WOKEN	64
+struct Woken {
+	APTR	owner;
+	LONG	id;
+};
+
 /* What the process works with, in its stack */
 struct Server {
 	struct Library	*base;		/* bsdsocket.library */
@@ -79,6 +87,8 @@ struct Server {
 	struct MinList	waiting;	/* requests that cannot be done yet */
 	LONG		error;		/* errno, written by the library */
 	struct Entry	entries[MAX_SOCKETS];
+	struct Woken	woken[MAX_WOKEN];
+	LONG		nextWoken;
 };
 
 /* the calls below take the library from the variable "server" */
@@ -196,6 +206,18 @@ static LONG Option(struct Server *server, LONG descriptor, struct NetRequest *r)
 	return 0;
 }
 
+/* Has a connect() ended, well or not? */
+static int ConnectEnded(struct Server *server, LONG descriptor) {
+	ULONG sets[2][MAX_SOCKETS / 32];
+	struct timeval timeout;
+	int i;
+
+	for(i = 0; i < MAX_SOCKETS / 32; i++) sets[0][i] = sets[1][i] = 0;
+	sets[0][descriptor >> 5] = sets[1][descriptor >> 5] = 1UL << (descriptor & 31);
+	timeout.tv_sec = timeout.tv_usec = 0;
+	return WaitSelect(descriptor + 1, NULL, (APTR)sets[0], (APTR)sets[1], (APTR)&timeout, NULL) > 0;
+}
+
 /**
  * Does what a request asks for, as far as that is possible now
  *
@@ -228,6 +250,10 @@ static int Try(struct Server *server, struct NetRequest *r, int ready) {
 			}
 			break;
 
+		case NET_FINISH:
+			r->done = 1;
+			if(!ready) ready = ConnectEnded(server, s);
+			/* fall through */
 		case NET_CONNECT:
 			if(!r->done) {
 				SetAddress(&name, r->address, r->port);
@@ -286,6 +312,7 @@ static int Try(struct Server *server, struct NetRequest *r, int ready) {
 				if(rc == 0) return 0;
 				r->done += rc;
 			}
+			if(rc >= 0) rc = r->done;
 			break;
 
 		case NET_SENDTO:
@@ -345,6 +372,56 @@ static void Answer(struct NetRequest *r) {
 	ReplyMsg(&r->message);
 }
 
+/* Ends a NET_SELECT with nothing ready */
+static void AnswerNothing(struct NetRequest *r) {
+	struct NetSelect *item = (struct NetSelect *)r->data;
+	LONG i;
+
+	for(i = 0; i < r->length; i++) item[i].ops = 0;
+	r->result = 0;
+	Answer(r);
+}
+
+/* Does a NET_SELECT wait for this socket? */
+static int Selects(struct NetRequest *r, LONG socket) {
+	struct NetSelect *item = (struct NetSelect *)r->data;
+	LONG i;
+
+	if(r->command != NET_SELECT) return 0;
+	for(i = 0; i < r->length; i++) if(item[i].socket == socket) return 1;
+	return 0;
+}
+
+/* NET_WAKE */
+static void Wake(struct Server *server, struct NetRequest *r) {
+	struct NetRequest *w, *next;
+	struct Woken *woken;
+
+	r->result = 0;
+	for(w = (struct NetRequest *)server->waiting.mlh_Head; (next = (struct NetRequest *)w->message.mn_Node.ln_Succ) != NULL; w = next) {
+		if(w->command != NET_SELECT || w->owner != r->owner || w->value != r->value) continue;
+		Remove((struct Node *)w);
+		AnswerNothing(w);
+		return;
+	}
+	woken = &server->woken[server->nextWoken];
+	server->nextWoken = (server->nextWoken + 1) % MAX_WOKEN;
+	woken->owner = r->owner;
+	woken->id = r->value;
+}
+
+/* Was there a NET_WAKE for this NET_SELECT before? */
+static int WasWoken(struct Server *server, struct NetRequest *r) {
+	int i, found = 0;
+
+	for(i = 0; i < MAX_WOKEN; i++) {
+		if(server->woken[i].id != r->value || server->woken[i].owner != r->owner) continue;
+		server->woken[i].id = 0;
+		found = 1;
+	}
+	return found;
+}
+
 /* A new request. Returns 1 for NET_QUIT */
 static int Take(struct Server *server, struct NetRequest *r) {
 	struct NetRequest *w, *next;
@@ -368,7 +445,12 @@ static int Take(struct Server *server, struct NetRequest *r) {
 	if(r->command == NET_CANCEL || r->command == NET_CLOSE) {
 		// (if the cancelled one is no longer here, it was answered before)
 		for(w = (struct NetRequest *)server->waiting.mlh_Head; (next = (struct NetRequest *)w->message.mn_Node.ln_Succ) != NULL; w = next) {
-			if(r->command == NET_CANCEL ? (UBYTE *)w != r->data : w->socket != r->socket) continue;
+			if(r->command == NET_CLOSE && Selects(w, r->socket)) {
+				Remove((struct Node *)w);
+				AnswerNothing(w);
+				continue;
+			}
+			if(r->command == NET_CANCEL ? (UBYTE *)w != r->data : w->command == NET_SELECT || w->socket != r->socket) continue;
 			Remove((struct Node *)w);
 			w->result = r->command == NET_CANCEL ? NET_ERROR_CANCELLED : NET_ERROR_CLOSED;
 			Answer(w);
@@ -379,7 +461,20 @@ static int Take(struct Server *server, struct NetRequest *r) {
 			return 0;
 		}
 	}
-	if(Try(server, r, 0)) Answer(r);
+	if(r->command == NET_WAKE) {
+		Wake(server, r);
+		Answer(r);
+		return 0;
+	}
+	if(r->command == NET_SELECT && WasWoken(server, r)) {
+		AnswerNothing(r);
+		return 0;
+	}
+	if(r->command != NET_SELECT && Try(server, r, 0)) Answer(r);
+	else if(r->command != NET_SELECT && r->timeout < 0) {
+		r->result = r->command == NET_WRITE && r->done ? r->done : NET_ERROR_WOULDBLOCK;
+		Answer(r);
+	}
 	else {
 		if(r->timeout > 0 && !r->hasDeadline) {
 			r->deadline = Ticks() + (r->timeout + 19) / 20;
@@ -390,6 +485,55 @@ static int Take(struct Server *server, struct NetRequest *r) {
 	return 0;
 }
 
+/* The sockets of a NET_SELECT go into the sets, or their bits in the sets
+   are what is ready. Returns 0 if one of them is closed */
+static int AddSelect(struct Server *server, struct NetRequest *r, ULONG sets[3][MAX_SOCKETS / 32], LONG *count) {
+	struct NetSelect *item = (struct NetSelect *)r->data;
+	struct Entry *entry;
+	LONG i, d;
+	ULONG bit;
+
+	for(i = 0; i < r->length; i++) {
+		entry = FindEntry(server, item[i].socket);
+		if(!entry) return 0;
+		d = entry->descriptor;
+		bit = 1UL << (d & 31);
+		if(item[i].ops & NET_READY_READ) sets[0][d >> 5] |= bit;
+		if(item[i].ops & (NET_READY_WRITE | NET_READY_CONNECT)) sets[1][d >> 5] |= bit;
+		if(item[i].ops & NET_READY_CONNECT) sets[2][d >> 5] |= bit;
+		if(d >= *count) *count = d + 1;
+	}
+	return 1;
+}
+
+/* Returns whether something is ready, only then ops of all are changed */
+static int CheckSelect(struct Server *server, struct NetRequest *r, ULONG sets[3][MAX_SOCKETS / 32]) {
+	struct NetSelect *item = (struct NetSelect *)r->data;
+	struct Entry *entry;
+	LONG i, d, ready, pass, found = 0;
+	ULONG bit;
+
+	for(pass = 0; pass < 2; pass++) {
+		for(i = 0; i < r->length; i++) {
+			ready = 0;
+			entry = FindEntry(server, item[i].socket);
+			if(entry) {
+				d = entry->descriptor;
+				bit = 1UL << (d & 31);
+				if(sets[0][d >> 5] & bit) ready |= NET_READY_READ;
+				if(sets[1][d >> 5] & bit) ready |= NET_READY_WRITE | NET_READY_CONNECT;
+				if(sets[2][d >> 5] & bit) ready |= NET_READY_CONNECT;
+				ready &= item[i].ops;
+			}
+			if(pass) item[i].ops = ready;
+			else if(ready) found++;
+		}
+		if(!found) return 0;
+	}
+	r->result = found;
+	return 1;
+}
+
 /* Waits for a request or a socket, and does what is possible then */
 static void WaitForWork(struct Server *server) {
 	ULONG sets[3][MAX_SOCKETS / 32];
@@ -398,17 +542,32 @@ static void WaitForWork(struct Server *server) {
 	struct Entry *entry;
 	struct timeval timeout;
 	LONG rc, d, count = 0, left, least = -1;
-	int i, reading, ready;
+	int i, reading, ready, poll = 0;
 
 	for(i = 0; i < MAX_SOCKETS / 32; i++) sets[0][i] = sets[1][i] = sets[2][i] = 0;
 	for(w = (struct NetRequest *)server->waiting.mlh_Head; (next = (struct NetRequest *)w->message.mn_Node.ln_Succ) != NULL; w = next) {
+		if(w->command == NET_SELECT) {
+			if(!AddSelect(server, w, sets, &count)) {
+				Remove((struct Node *)w);
+				AnswerNothing(w);
+				continue;
+			}
+			// (selectNow())
+			if(w->timeout < 0) poll = 1;
+			if(!w->hasDeadline) continue;
+			if(!now) now = Ticks();
+			left = w->deadline - now;
+			if(left < 0) left = 0;
+			if(least < 0 || left < least) least = left;
+			continue;
+		}
 		entry = FindEntry(server, w->socket);
 		if(!entry) continue;
 		d = entry->descriptor;
 		reading = w->command == NET_READ || w->command == NET_ACCEPT || w->command == NET_RECEIVE;
 		sets[reading ? 0 : 1][d >> 5] |= 1UL << (d & 31);
 		// (some stacks report a connect() that failed only here)
-		if(w->command == NET_CONNECT) sets[2][d >> 5] |= 1UL << (d & 31);
+		if(w->command == NET_CONNECT || w->command == NET_FINISH) sets[2][d >> 5] |= 1UL << (d & 31);
 		if(d >= count) count = d + 1;
 		if(w->hasDeadline) {
 			if(!now) now = Ticks();
@@ -428,11 +587,27 @@ static void WaitForWork(struct Server *server) {
 		// not 0: the time is over only when the clock has moved on
 		if(!least) timeout.tv_usec = 1000;
 	}
+	if(poll) {
+		least = 0;
+		timeout.tv_sec = timeout.tv_usec = 0;
+	}
 	server->error = 0;
 	rc = WaitSelect(count, (APTR)sets[0], (APTR)sets[1], (APTR)sets[2], least >= 0 ? (APTR)&timeout : NULL, &signals);
 	// After an error the sets say nothing: try all, one has a bad socket
 	now = Ticks();
 	for(w = (struct NetRequest *)server->waiting.mlh_Head; (next = (struct NetRequest *)w->message.mn_Node.ln_Succ) != NULL; w = next) {
+		if(w->command == NET_SELECT) {
+			if(rc > 0 && CheckSelect(server, w, sets)) {
+				Remove((struct Node *)w);
+				Answer(w);
+			}
+			// (after an error the program finds the bad socket itself)
+			else if((rc < 0 && server->error != E_INTR) || w->timeout < 0 || (w->hasDeadline && (LONG)(now - w->deadline) >= 0)) {
+				Remove((struct Node *)w);
+				AnswerNothing(w);
+			}
+			continue;
+		}
 		entry = FindEntry(server, w->socket);
 		ready = rc < 0 && server->error != E_INTR;
 		if(rc > 0 && entry) {
@@ -474,6 +649,8 @@ static void ServerProcess(void) {
 		server->entries[i].descriptor = -1;
 		server->entries[i].uses = 0;
 	}
+	for(i = 0; i < MAX_WOKEN; i++) server->woken[i].id = 0;
+	server->nextWoken = 0;
 	server->base = OpenLibrary((STRPTR)"bsdsocket.library", 3);
 	server->port = server->base ? CreateMsgPort() : NULL;
 
@@ -583,6 +760,8 @@ LONG NetCall(struct NetRequest *r, void (*poll)(void *), void *data) {
 		FreeSignal(bit);
 		if((signals & SIGBREAKF_CTRL_E) && poll) poll(data);
 		if(r->result != NET_ERROR_CANCELLED) return r->result;
+		// (perhaps Thread.interrupt(): SelectorImpl looks and comes back)
+		if(r->command == NET_SELECT) return 0;
 	}
 }
 

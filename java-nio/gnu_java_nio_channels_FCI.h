@@ -47,11 +47,11 @@ JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_available(JNIE
 JNIEXPORT jlong JNICALL Java_gnu_java_nio_channels_FileChannelImpl_implPosition(JNIEnv *env, jobject obj);
 JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_seek(JNIEnv *env, jobject obj, jlong newPosition);
 JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_implTruncate(JNIEnv *env, jobject obj, jlong size);
-JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_unlock(JNIEnv *env, jobject obj, jlong pos, jlong len);
+JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_flush(JNIEnv *env, jobject obj);
 JNIEXPORT jlong JNICALL Java_gnu_java_nio_channels_FileChannelImpl_size(JNIEnv *env, jobject obj);
 JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_implCloseChannel(JNIEnv *env, jobject obj);
-JNIEXPORT jobject JNICALL Java_gnu_java_nio_channels_FileChannelImpl_mapImpl(JNIEnv *env, jobject obj, jchar mode, jlong position, jint size);
-JNIEXPORT jboolean JNICALL Java_gnu_java_nio_channels_FileChannelImpl_lock(JNIEnv *env, jobject obj, jlong position, jlong size, jboolean shared, jboolean wait);
+JNIEXPORT jboolean JNICALL Java_gnu_java_nio_channels_FileChannelImpl_lock(JNIEnv *env, jobject obj, jint position, jint size, jboolean shared);
+JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_unlock(JNIEnv *env, jobject obj, jint position, jint size);
 
 #endif /* JAMIGA_GNU_JAVA_NIO_CHANNELS_FILECHANNELIMPL_H */
 

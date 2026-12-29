@@ -29,6 +29,7 @@
 
 #include <proto/exec.h>
 #include <proto/dos.h>
+#include <dos/record.h>
 
 #include "gnu_java_nio_channels_FCI.h"
 #include "amigapath.h"
@@ -56,15 +57,13 @@ extern struct ExecBase *SysBase;
 static jfieldID native_fd_fieldID;
 static jfieldID mode_fieldID;
 
-/**
- * Returns the fd "id" from an FileChannelImpl object
- *
- * @param env (JNIEnv *) the environment
- * @param obj (jobject) the object
- * @return the fd (int)
- */
-static jint get_native_fd(JNIEnv *env, jobject obj) {
-    return (*env)->GetIntField(env, obj, native_fd_fieldID);
+/* The file of a FileChannelImpl; without one 0, and an exception is thrown */
+static BPTR GetFile(JNIEnv *env, jobject obj) {
+    jint file = (*env)->GetIntField(env, obj, native_fd_fieldID);
+
+    if(file && file != -1) return (BPTR)file;
+    ThrowException(env, IO_EXCEPTION, "stream not open");
+    return 0;
 }
 
 /*
@@ -192,7 +191,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.2\n");
  * This method writes something to a (file) stream
  *
  * Class:   gnu_java_nio_channels_FCI
- * Method:  write
+ * Method:  write0
  * Type:    (I)V
  *
  * @param env (JNIEnv *) the environment
@@ -200,21 +199,9 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.2\n");
  * @param value (jint) the value to write
  */
 JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_write__I(JNIEnv *env, jobject obj, jint value) {
-    jclass clazz_fc;
-    jfieldID field;
+    BPTR myStream = GetFile(env, obj);
 
-    // Obtaining stream
-    BPTR myStream = 0;
-
-    clazz_fc = (*env)->GetObjectClass(env, obj);
-    field = (*env)->GetFieldID(env, clazz_fc, "fd", "I");
-    myStream = (BPTR)((*env)->GetIntField(env, obj, field));
-
-    if(!myStream || ((int)myStream == -1)) {
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.3\n");
-        ThrowException(env, "java/io/IOException", "stream not open");
-        return;
-    }
+    if(!myStream) return;
 
     // (this was FPrintf(), which lost every 0 and '%')
     FPutC(myStream, value & 0xFF);
@@ -225,7 +212,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.3\n");
  * This method writes an array of bytes to a (file) stream
  *
  * Class:   gnu_java_nio_channels_FCI
- * Method:  write
+ * Method:  write0
  * Type:    ([BII)V
  *
  * @param env (JNIEnv *) the environment
@@ -237,21 +224,9 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.3\n");
 JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_write___3BII(JNIEnv *env, jobject obj, jbyteArray buffer, jint offset, jint length) {
     jint arrLen = (*env)->GetArrayLength(env, buffer);
     jbyte *content;
-    jclass clazz_fc;
-    jfieldID field;
+    BPTR myStream = GetFile(env, obj);
 
-    // Obtaining stream
-    BPTR myStream = 0;
-
-    clazz_fc = (*env)->GetObjectClass(env, obj);
-    field = (*env)->GetFieldID(env, clazz_fc, "fd", "I");
-    myStream = (BPTR)((*env)->GetIntField(env, obj, field));
-
-    if(!myStream || ((int)myStream == -1)) {
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.4\n");
-        ThrowException(env, "java/io/IOException", "stream not open");
-        return;
-    }
+    if(!myStream) return;
 
     if((offset < 0) || (length < 0) || (offset+length > arrLen)) {
 JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.5\n");
@@ -340,7 +315,7 @@ static int ReadInput(JNIEnv *env, BPTR file, void *buffer, int length) {
  * This method reads a single byte from a stream
  *
  * Class:   gnu_java_nio_channels_FCI
- * Method:  read
+ * Method:  read0
  * Type:    ()I
  *
  * @param env (JNIEnv *) the environment
@@ -348,17 +323,11 @@ static int ReadInput(JNIEnv *env, BPTR file, void *buffer, int length) {
  * @return the byte that was read (jint)
  */
 JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_read(JNIEnv *env, jobject obj) {
-    jclass clazz_fc = (*env)->GetObjectClass(env, obj);
-    jfieldID field = (*env)->GetFieldID(env, clazz_fc, "fd", "I");
-    BPTR file = (BPTR)((*env)->GetIntField(env, obj, field));
+    BPTR file = GetFile(env, obj);
     int read=-1;
     unsigned char result;
 
-    if(!file) {
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.7\n");
-        ThrowException(env, "java/io/IOException", "stream not open");
-        return -1;
-    }
+    if(!file) return -1;
 
     FlushWritten(env, obj, file);
     read = ReadInput(env, file, &result, 1);
@@ -373,7 +342,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.7\n");
  * This method reads a number of bytes into an array
  *
  * Class:   gnu_java_nio_channels_FCI
- * Method:  read
+ * Method:  read0
  * Type:    ([BII)J
  *
  * @param env (JNIEnv *) the environment
@@ -384,18 +353,12 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.7\n");
  * @return the number of actual bytes read (jlong)
  */
 JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_read2(JNIEnv *env, jobject obj, jbyteArray arr, jint offset, jint length) {
-    jclass clazz_fc = (*env)->GetObjectClass(env, obj);
-    jfieldID field = (*env)->GetFieldID(env, clazz_fc, "fd", "I");
-    BPTR file = (BPTR)((*env)->GetIntField(env, obj, field));
+    BPTR file = GetFile(env, obj);
     jbyte *buffer;
     jint retVal = 0;
     int arrayLen = (*env)->GetArrayLength(env, arr);
 
-    if(!field) {
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.8\n");
-        ThrowException(env, "java/io/IOException", "stream not open");
-        return -1;
-    }
+    if(!file) return -1;
 
     if(offset < 0 || length < 0 || (offset + length) > arrayLen) {
 JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.9\n");
@@ -429,7 +392,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.9\n");
  * a stream
  *
  * Class:   gnu_java_nio_channels_FCI
- * Method:  available
+ * Method:  available0
  * Type:    ()I
  *
  * @param env (JNIEnv *) the environment
@@ -439,13 +402,9 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.9\n");
 JNIEXPORT jint JNICALL Java_gnu_java_nio_channels_FileChannelImpl_available(JNIEnv *env, jobject obj) {
     int current;
     int length;
-    BPTR file = (BPTR)get_native_fd(env, obj);
+    BPTR file = GetFile(env, obj);
 
-    if(!file) {
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.10\n");
-        ThrowException(env, "java/io/IOException", "stream not open");
-        return 0;
-    }
+    if(!file) return 0;
 
     FlushWritten(env, obj, file);
     // Move to EOF and find out current position by that. Consoles and
@@ -466,7 +425,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.10\n");
  * This method returns the current position in a stream
  *
  * Class:   gnu_java_nio_channels_FCI
- * Method:  implPosition
+ * Method:  position0
  * Type:    ()J
  *
  * @param env (JNIEnv *) the environment
@@ -475,13 +434,9 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.10\n");
  */
 JNIEXPORT jlong JNICALL Java_gnu_java_nio_channels_FileChannelImpl_implPosition(JNIEnv *env, jobject obj) {
     int current;
-    BPTR file = (BPTR)get_native_fd(env, obj);
+    BPTR file = GetFile(env, obj);
 
-    if(!file) {
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.13\n");
-        ThrowException(env, "java/io/IOException", "stream not open");
-        return 0;
-    }
+    if(!file) return 0;
 
     FlushWritten(env, obj, file);
     current = Seek(file, 0, OFFSET_CURRENT);
@@ -499,7 +454,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.14\n");
  * This method sets the current position within a stream
  *
  * Class:   gnu_java_nio_channels_FCI
- * Method:  seek
+ * Method:  seek0
  * Type:    (J)V
  *
  * @param env (JNIEnv *) the environment
@@ -507,13 +462,9 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.14\n");
  * @param newPosition (jlong) the new position
  */
 JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_seek(JNIEnv *env, jobject obj, jlong newPosition) {
-    BPTR file = (BPTR)get_native_fd(env, obj);
+    BPTR file = GetFile(env, obj);
 
-    if(!file) {
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.15\n");
-        ThrowException(env, "java/io/IOException", "stream not open");
-        return;
-    }
+    if(!file) return;
 
     FlushWritten(env, obj, file);
     if(Seek(file, (int)newPosition, OFFSET_BEGINNING) < 0) {
@@ -526,7 +477,7 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.16\n");
  * This method sets the filesize
  *
  * Class:   gnu_java_nio_channels_FCI
- * Method:  implTruncate
+ * Method:  truncate0
  * Type:    (J)V
  *
  * @param env (JNIEnv *) the environment
@@ -534,13 +485,9 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.16\n");
  * @param size (jlong) the new size of the file
  */
 JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_implTruncate(JNIEnv *env, jobject obj, jlong size) {
-    BPTR file = (BPTR)get_native_fd(env, obj);
+    BPTR file = GetFile(env, obj);
 
-    if(!file) {
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.17\n");
-        ThrowException(env, "java/io/IOException", "stream not open");
-        return;
-    }
+    if(!file) return;
 
     FlushWritten(env, obj, file);
     if(SetFileSize(file, (int)size, OFFSET_BEGINNING) < 0) {
@@ -550,27 +497,10 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.18\n");
 }
 
 /**
- * The following method should unlock a file in a certain region.
- *
- * Class:   gnu_java_nio_channels_FCI
- * Method:  unlock
- * Type:    (JJ)V
- *
- * @param env (JNIEnv *) the environment
- * @param obj (jobject) the "this" object
- * @param pos (jlong) the start position
- * @param len (jlong) the length
- */
-JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_unlock(JNIEnv *env, jobject obj, jlong pos, jlong len) {
-    // COME BACK !!!!
-    return;
-}
-
-/**
  * This method returns the size of the file
  *
  * Class:   gnu_java_nio_channels_FCI
- * Method:  size
+ * Method:  size0
  * Type:    ()J
  *
  * @param env (JNIEnv *) the environment
@@ -578,15 +508,11 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_unlock(JNIEnv 
  * @return the length/size of the file (jlong)
  */
 JNIEXPORT jlong JNICALL Java_gnu_java_nio_channels_FileChannelImpl_size(JNIEnv *env, jobject obj) {
-    BPTR file = (BPTR)get_native_fd(env, obj);
+    BPTR file = GetFile(env, obj);
     int current;
     int length;
 
-    if(!file) {
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.19\n");
-        ThrowException(env, "java/io/IOException", "stream not open");
-        return (jlong)0;
-    }
+    if(!file) return (jlong)0;
 
     FlushWritten(env, obj, file);
     current = Seek(file, 0, OFFSET_END);
@@ -610,14 +536,14 @@ JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.21\n");
  * This method closes the stream
  *
  * Class:   gnu_java_nio_channels_FCI
- * Method:  implCloseChannel
+ * Method:  close0
  * Type:    ()V
  *
  * @param env (JNIEnv *) the environment
  * @param obj (jobject) the "this" object
  */
 JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_implCloseChannel(JNIEnv *env, jobject obj) {
-    BPTR file = (BPTR)get_native_fd(env, obj);
+    BPTR file = (BPTR)(*env)->GetIntField(env, obj, native_fd_fieldID);
     jclass cls = (*env)->FindClass(env, "de/jamiga/io/IOInfo");
     jfieldID field = (*env)->GetStaticFieldID(env, cls, "STDIN", "I");
     BPTR stdio = (BPTR)((*env)->GetStaticIntField(env, cls, field));
@@ -636,45 +562,47 @@ JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_implCloseChann
 }
 
 /**
- * This method returns a mapped byte buffer.... COME BACK !!!!
- * I have *NO IDEA* what this is for !!!!
+ * Writes what is still in the buffer of dos.library
  *
  * Class:   gnu_java_nio_channels_FCI
- * Method:  mapImpl
- * Type:    (CJI)Ljava/nio/MappedByteBuffer;
- *
- * @param env (JNIEnv *) the environment
- * @param obj (jobject) the "this" object
- * @param mode (jchar)
- * @param position (jlong)
- * @param size (jint)
- * @return the mapped byte buffer (jobject)
+ * Method:  flush0
+ * Type:    ()V
  */
-JNIEXPORT jobject JNICALL Java_gnu_java_nio_channels_FileChannelImpl_mapImpl(JNIEnv *env, jobject obj, jchar mode, jlong position, jint size) {
-    // COME BACK !!!!
-JA_DEBUGTRACE("java.nio.channels.FileChannelImpl.exception.23\n");
-    ThrowException(env, "java/io/IOException", "not implemented!");
-    return NULL;
+JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_flush(JNIEnv *env, jobject obj) {
+    BPTR file = GetFile(env, obj);
+
+    if(file) FlushWritten(env, obj, file);
 }
 
 /**
- * This method should lock a certain position within a file
+ * Locks a part of a file, if no other program has done so. These locks only
+ * tell other programs that ask for one, too. Not every file system knows them:
+ * then there is nothing to ask, and the lock is given.
  *
  * Class:   gnu_java_nio_channels_FCI
- * Method:  lock
- * Type:    (JJZZ)Z
+ * Method:  lock0
+ * Type:    (IIZ)Z
  *
- * @param env (JNIEnv *) the environment
- * @param obj (jobject) the "this" object
- * @param position (jlong)
- * @param size (jlong)
- * @param shared (jboolean)
- * @param Wait (jboolean)
- * @return a success/failure flag (jboolean)
+ * @return JNI_FALSE: another program has it
  */
-JNIEXPORT jboolean JNICALL Java_gnu_java_nio_channels_FileChannelImpl_lock(JNIEnv *env, jobject obj, jlong position, jlong size, jboolean shared, jboolean wait) {
-    // COME BACK !!!!
-    return JNI_TRUE;
+JNIEXPORT jboolean JNICALL Java_gnu_java_nio_channels_FileChannelImpl_lock(JNIEnv *env, jobject obj, jint position, jint size, jboolean shared) {
+    BPTR file = GetFile(env, obj);
+    LONG error;
+
+    if(!file) return JNI_FALSE;
+    SetIoErr(0);
+    if(LockRecord(file, position, size, shared ? REC_SHARED_IMMED : REC_EXCLUSIVE_IMMED, 0)) return JNI_TRUE;
+    error = IoErr();
+    return error != ERROR_LOCK_COLLISION && error != ERROR_LOCK_TIMEOUT;
 }
 
+/**
+ * Class:   gnu_java_nio_channels_FCI
+ * Method:  unlock0
+ * Type:    (II)V
+ */
+JNIEXPORT void JNICALL Java_gnu_java_nio_channels_FileChannelImpl_unlock(JNIEnv *env, jobject obj, jint position, jint size) {
+    BPTR file = GetFile(env, obj);
 
+    if(file) UnLockRecord(file, position, size);
+}

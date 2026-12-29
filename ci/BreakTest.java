@@ -136,6 +136,19 @@ public class BreakTest {
         }
         // waiting for the network (needs a TCP/IP stack)
         if (mode.equals("accept")) { ServerSocket s = new ServerSocket(0); ready(); s.accept(); }
+        // java.nio: only the first two work without one
+        if (mode.equals("select")) { java.nio.channels.Selector s = java.nio.channels.Selector.open(); ready(); s.select(); System.out.println("ERROR: ends"); }
+        if (mode.equals("pipe")) { java.nio.channels.Pipe p = java.nio.channels.Pipe.open(); ready(); p.source().read(java.nio.ByteBuffer.allocate(1)); }
+        if (mode.equals("selectnet")) {
+            java.nio.channels.Selector s = java.nio.channels.Selector.open();
+            java.nio.channels.ServerSocketChannel c = java.nio.channels.ServerSocketChannel.open();
+            c.socket().bind(null);
+            c.configureBlocking(false);
+            c.register(s, 16);
+            ready();
+            s.select();
+            System.out.println("ERROR: ends");
+        }
         if (mode.equals("socket")) {
             ServerSocket s = new ServerSocket(0);
             Socket a = new Socket("127.0.0.1", s.getLocalPort());

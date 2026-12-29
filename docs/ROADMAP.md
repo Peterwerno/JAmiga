@@ -33,8 +33,9 @@ about 22000 methods and fields are missing. The order below is a proposal:
    [BUILDING.md](BUILDING.md)).
 2. **Weak references:** done, the garbage collector knows weak, soft and
    phantom references (see [BUILDING.md](BUILDING.md)).
-3. **`java.nio`:** `Selector`, `ServerSocketChannel`, `Pipe` and
-   `FileChannel.map` are missing.
+3. **`java.nio`:** done, with `Selector`, `ServerSocketChannel`, `Pipe` and
+   `FileChannel.map` nothing of Java 1.4 is missing there (see
+   [BUILDING.md](BUILDING.md)).
 4. **`javax.imageio`:** only `ImageIO.read` and `ImageIO.write` for PNG work;
    the readers, writers and streams are missing.
 5. **`javax.crypto`** and a `KeyStore` provider.

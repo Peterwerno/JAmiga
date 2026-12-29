@@ -397,13 +397,41 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   thread that asks. Without a TCP/IP stack there is a `SocketException`; a
   program that does not use the network does not load any of this.
   When a program ends, the process closes what the program has left open.
-  Missing: IPv6, socket channels of `java.nio`.
+  Missing: IPv6.
   `ci/NetTest.java` needs no connection to the outside and prints the same as
   the JDK. In FS-UAE set `bsdsocket_library = 1`: programs then use the
   network of the host, with Internet. vAmiga has no network, but the hard disk
   image contains AROSTCP (`Programs/Netzwerk`), with which NetTest,
   `examples/WebServer.java` and `examples/Holen.java` talk to each other over
   127.0.0.1.
+- **`java.nio`** (`classpath/java/nio`, `classpath/gnu/java/nio`, `ci/nio.py`,
+  `java-nio`): of GNU Classpath only the abstract classes of the channels and
+  `java.nio.charset` are left.
+  - Buffers: all bytes are in Java arrays, those of direct and mapped buffers,
+    too: native code can use the arrays of the VM without a copy, so there is
+    nothing to win with memory of its own. `ByteBufferImpl` is the only class
+    for bytes; `asIntBuffer()` and its friends give views (`IntViewBufferImpl`
+    ...). `ci/nio.py` makes the classes for the other six types from one
+    template each.
+  - `FileChannel.map()`: AmigaOS has no virtual memory, so the part of the file
+    is read into memory, and for `READ_WRITE` what was changed is written back
+    by `force()`, before the channel reads, writes or is closed, when no buffer
+    is left, and when the program ends (`MappedRegion`). A map of a large file
+    needs as much memory. Another program sees changes only after that.
+  - `FileLock` uses `LockRecord()`. File systems that do not know it give every
+    lock; within a program locks are always checked.
+  - `Pipe` is a ring of 8 KB in Java, without the network. A `Selector` with
+    pipes only does not need a TCP/IP stack either.
+  - Socket channels use the network process (above). Timeout -1 means: do not
+    wait. `NET_SELECT` gives the process a list of sockets, it answers when one
+    of them is ready, or with 0 after a timeout, `NET_WAKE` (`wakeup()`, or a
+    pipe of the same selector gets data) or when one of them is closed. A wakeup
+    that comes before the `NET_SELECT` is remembered.
+  - `Thread.interrupt()` closes the channel in which the thread waits, or wakes
+    its selector (`Interrupts`).
+  - `ci/NioTest.java` prints the same as the JDK. `NioTest single` runs in vamos,
+    all of it in FS-UAE; `NioTest check` compares with the output of the JDK
+    itself (in `examples.jar`), `check offline` without the network.
 - **https** (`java-ssl`, `de.jamiga.ssl`, `gnu.java.net.protocol.https`):
   `https:` URLs with `HttpsURLConnection`, `SSLSocket`, `SSLSocketFactory`,
   `SSLContext` and own `X509TrustManager`s. `javassl.library` contains a part
