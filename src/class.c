@@ -333,7 +333,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
     int len;
     int instPos, clPos;
     int attr;
-    int codeIdx = 0, constValueIdx = 0;	// pool indices of "Code" and "ConstantValue"
+    int codeIdx = 0, constValueIdx = 0, throwsIdx = 0;	// pool indices of "Code", "ConstantValue" and "Exceptions"
     HEAPHANDLE help;
 
     for(;;) {
@@ -690,6 +690,20 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			    bufReader += attr;
 			    instPos--;
 			}
+		    }
+		    else if(attr == throwsIdx || (!throwsIdx && !strcmp("Exceptions", retVal->constPool[attr].content) && (throwsIdx = attr))) {
+			struct ThrowsInfo *info;
+
+			readLongFromClass(&bufReader);
+			attr = readWordFromClass(&bufReader);
+			info = ClassMemAlloc(sizeof(struct ThrowsInfo) + sizeof(info->classes[0]) * attr);
+			if(!info) break;
+			info->name = retVal->methods[i].name;
+			info->type = retVal->methods[i].type;
+			info->count = attr;
+			for(instPos=0; instPos<attr; instPos++) info->classes[instPos] = readWordFromClass(&bufReader);
+			info->next = retVal->throwsInfo;
+			retVal->throwsInfo = info;
 		    }
 		    else {
 			attr = readLongFromClass(&bufReader);

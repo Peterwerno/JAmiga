@@ -122,6 +122,22 @@ Miami oder Roadshow; ohne ihn melden die Programme das nur):
                   LdapSuche ldap://127.0.0.1:3890/o=JAmiga Amiga
                 Auch ein Mac kann das (Adresse des Amigas einsetzen):
                   ldapsearch -x -H ldap://192.168.0.5:3890 -b o=JAmiga
+  Plauderei     mehrere Leute schreiben sich in Fenstern. Das erste Programm
+                öffnet den Raum, die anderen kommen dazu. Zwei Fenster auf
+                demselben Amiga:
+                  Run Plauderei Anna
+                  Plauderei Bert
+                Dafür sind 8 MB Fast-RAM zu knapp: das zweite Fenster
+                bleibt dann oft leer. Mit 16 MB geht es.
+                Von einem anderen Rechner aus kommt hinter den Namen seine
+                Adresse:  Plauderei Carla 192.168.0.5 . Auch ein PC oder
+                Mac mit Java kann mitmachen oder den Raum öffnen:
+                  java -cp examples.jar Plauderei Doris 192.168.0.5
+                Kennt sich der Rechner mit dem Raum selbst nur als
+                127.0.0.1, bekommt er vor dem Programmnamen
+                  -Djava.rmi.server.hostname=192.168.0.5
+  RmiTest       prüft Aufrufe zwischen Programmen (java.rmi) und vergleicht
+                mit den Ergebnissen des JDK
   NetTest       prüft Sockets, UDP und http innerhalb des Amigas
   NioTest       prüft java.nio: Puffer, Dateien im Speicher (map), Pipe,
                 Selector und Netzwerkkanäle, und vergleicht mit den
