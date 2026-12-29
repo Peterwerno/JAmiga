@@ -368,6 +368,25 @@ jobs:
               --set-var JAMIGAJIT=$2 -- src/java -cp extratest/ NioTest single 2>&1) | grep -v 'mem_alloc\|WARNING' > nio.txt
             echo "== $run"; diff jdk-nio.txt nio.txt
           done
+      - name: javax.imageio (ci/ImageIOTest.java; JPEG is tested in FS-UAE)
+        run: |
+          # The same output as with the JDK. vamos does not reuse the memory
+          # that a program gives back, so it gets more
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip:awt/extra.zip -d awt/extratest ci/ImageIOTest.java
+          (cd awt && java -Djava.awt.headless=true -cp extratest ImageIOTest > ../jdk-imageio.txt)
+          grep -q '^DONE' jdk-imageio.txt
+          for jit in 0 1; do
+            (cd awt && timeout 600 vamos -C 68020 -m 131072 -H disable -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              --set-var JAMIGAJIT=$jit -- src/java -cp extratest/ ImageIOTest 2>&1) | grep -v 'mem_alloc\|WARNING' > imageio.txt
+            echo "== 68020 $jit"; diff jdk-imageio.txt imageio.txt
+          done
+          # (a 68000 has 16 MB at most, too little for the other parts)
+          for part in params streams registry listeners; do
+            (cd awt && java -Djava.awt.headless=true -cp extratest ImageIOTest $part > ../jdk-imageio.txt
+              timeout 600 vamos -C 68000 -m 15000 -H disable -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              -- src/java -cp extratest/ ImageIOTest $part 2>&1) | grep -v 'mem_alloc\|WARNING' > imageio.txt
+            echo "== 68000 $part"; diff jdk-imageio.txt imageio.txt
+          done
       - name: java.math.BigDecimal (ci/BigDecimalTest.java)
         run: |
           # The same output as with the JDK
@@ -477,6 +496,7 @@ jobs:
           grep -q '^hook ends' gui-out/break-hookmain.txt
           diff gui-out/net-jdk.txt gui-out/net.txt
           diff gui-out/nio-jdk.txt gui-out/nio.txt
+          grep -q 'wrong: ALL OK$' gui-out/imageio.txt
           tail -1 gui-out/exec.txt | grep -x 'ALL OK'
           diff gui-out/extra-jdk.txt gui-out/extra.txt
           diff gui-out/prefs-jdk.txt gui-out/prefs.txt

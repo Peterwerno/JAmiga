@@ -37,8 +37,8 @@ HAVE_AWT=$(python3 -c "import sys, zipfile; print(int('java/awt/Frame.class' in 
 BOOT=$ROOT/classes.zip:$ROOT/extra.zip
 [ "$HAVE_AWT" = 1 ] && BOOT=$BOOT:$ROOT/swing.zip
 SRC="$SRC $ROOT/ci/SoundTest.java $ROOT/ci/MidiTest.java $ROOT/ci/FloatTest.java"
-# java.beans needs AWT
-[ "$HAVE_AWT" = 1 ] && SRC="$SRC $ROOT/ci/ExtraTest.java"
+# java.beans and pictures need AWT
+[ "$HAVE_AWT" = 1 ] && SRC="$SRC $ROOT/ci/ExtraTest.java $ROOT/ci/ImageIOTest.java"
 for f in "$ROOT"/examples/*.java; do
   if [ "$HAVE_AWT" = 1 ] || ! grep -q '^import javax*\.\(awt\|swing\)' "$f"; then SRC="$SRC $f"; fi
 done
@@ -50,6 +50,7 @@ grep -v '^warning\|^Note:\|^[0-9]* warning' "$TMP.log" || true
 rm -f "$TMP.log"
 # What "NioTest check" compares with
 (cd "$TMP" && java -cp . NioTest > NioTest.txt && tail -1 NioTest.txt | grep -q ', 0 failed$')
+[ "$HAVE_AWT" = 0 ] || (cd "$TMP" && java -Djava.awt.headless=true -cp . ImageIOTest > ImageIOTest.txt && tail -1 ImageIOTest.txt | grep -q '^DONE$')
 (cd "$TMP" && python3 - "$OUT/examples.jar" <<'PY'
 import os, sys, zipfile
 with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_STORED) as z:

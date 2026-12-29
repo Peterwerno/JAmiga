@@ -19,6 +19,7 @@ import org.w3c.dom.*;
  * ImageIOTest                all but JPEG files, whose decoder needs a real system
  * ImageIOTest files [dir]    writes files, JPEG too
  * ImageIOTest check [dir]    reads them (with the JDK) and says how good they are
+ * ImageIOTest compare        compares with the lines of the JDK in examples.jar, then "jpeg"
  * ImageIOTest jpeg           reads and writes JPEG in memory, for the Amiga
  */
 public class ImageIOTest {
@@ -212,7 +213,22 @@ public class ImageIOTest {
     /** The JDK has errors in its BMP reader, so what it does there is not looked at */
     static final boolean JDK = System.getProperty("java.vm.name").indexOf("OpenJDK") >= 0 || System.getProperty("java.vm.name").indexOf("HotSpot") >= 0;
 
-    static void print(String s) { System.out.println(s); }
+    /** With "compare": the lines of the JDK, which are in the JAR */
+    static BufferedReader expected;
+    static int lines, wrong;
+
+    static void print(String s) {
+        if(expected == null) { System.out.println(s); return; }
+        BufferedReader mine = new BufferedReader(new StringReader(s));
+        try {
+            for(String l = mine.readLine(); l != null; l = mine.readLine()) {
+                String e = expected.readLine();
+                if(!l.equals(e)) { wrong++; System.out.println("JAmiga: " + l); System.out.println("JDK:    " + e); }
+                if(++lines % 100 == 0) System.out.println(lines + " lines, " + wrong + " wrong");
+            }
+        } catch(IOException e) { throw new Error(e.toString()); }
+    }
+
 
     static boolean colour(BufferedImage im) { return im.getColorModel() instanceof IndexColorModel || im.getRaster().getNumBands() > 1; }
 
@@ -653,7 +669,7 @@ public class ImageIOTest {
     static BufferedImage image(int type, int w, int h) {
         BufferedImage im = new BufferedImage(w, h, type);
         for(int y = 0; y < h; y++) for(int x = 0; x < w; x++) {
-            int r = 128 + (int)(100 * Math.sin(x / 9.0)), g = y * 255 / h, b = (x + y) * 255 / (w + h), a = im.getColorModel().hasAlpha() ? x * 255 / w : 255;
+            int r = 28 + Math.abs((x * 11 + 100) % 400 - 200), g = y * 255 / h, b = (x + y) * 255 / (w + h), a = im.getColorModel().hasAlpha() ? x * 255 / w : 255;
             if(im.getRaster().getNumBands() == 1) im.getRaster().setSample(x, y, 0, r);
             else im.setRGB(x, y, a << 24 | r << 16 | g << 8 | b);
         }
@@ -884,13 +900,25 @@ public class ImageIOTest {
         else if(what.equals("jpeg")) jpegs();
         else if(what.equals("time")) time(dir);
         else {
-            boolean all = what.equals("all");
+            boolean all = what.equals("all"), compare = what.equals("compare");
+            if(compare) {
+                InputStream in = ImageIOTest.class.getResourceAsStream("ImageIOTest.txt");
+                if(in == null) { print("no ImageIOTest.txt to compare with"); return; }
+                expected = new BufferedReader(new InputStreamReader(in, "ISO-8859-1"));
+                all = true;
+            }
             if(all || what.equals("params")) { params(); types(); format(); }
             if(all || what.equals("streams")) streams();
             if(all || what.equals("registry")) registry();
             if(all || what.equals("pictures")) pictures();
             if(all || what.equals("listeners")) listeners();
             if(all || what.equals("writing")) writing();
+            if(compare) {
+                print("DONE");
+                expected = null;
+                jpegs();
+                print(lines + " lines compared with the JDK, " + wrong + " wrong" + (wrong == 0 ? ": ALL OK" : ""));
+            }
         }
         print("DONE");
     }
