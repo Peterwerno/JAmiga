@@ -390,11 +390,13 @@ class PageGraphics extends Graphics2D implements PrinterGraphics, PaperGraphics 
     }
 
     public void fill(Shape s) {
+        if(out == Output.NOTHING) return;
         if(!closed) paper(toPaper(s));
     }
 
     /** Fills a shape on the paper with the current colour or pattern */
     private void paper(Shape s) {
+        if(out == Output.NOTHING) return;
         if(paint instanceof Color) {
             int c = argb((Color)paint);
             if(c >>> 24 != 0) out.fill(s, c, clip);
@@ -403,6 +405,7 @@ class PageGraphics extends Graphics2D implements PrinterGraphics, PaperGraphics 
     }
 
     public void draw(Shape s) {
+        if(out == Output.NOTHING) return;
         if(closed) return;
         if(!(stroke instanceof BasicStroke)) {
             fill(stroke.createStrokedShape(s));
@@ -617,6 +620,7 @@ class PageGraphics extends Graphics2D implements PrinterGraphics, PaperGraphics 
     }
 
     private void text(Font f, String s, double x, double y, float[] places) {
+        if(out == Output.NOTHING) return;
         if(closed || s.length() == 0) return;
         AffineTransform t = letters(f, at, x, y);
         int number = Outlines.number(f);
@@ -742,6 +746,7 @@ class PageGraphics extends Graphics2D implements PrinterGraphics, PaperGraphics 
     private static java.lang.ref.WeakReference lastPicture;
 
     private void image(Image image, int x, int y, int w, int h, AffineTransform t, Color back) {
+        if(out == Output.NOTHING) return;
         if(closed) return;
         // Only what can be seen
         AffineTransform on = new AffineTransform(at);

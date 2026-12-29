@@ -31,6 +31,18 @@ import java.awt.geom.AffineTransform;
 abstract class Output {
     static final Shape[] NONE = new Shape[0];
 
+    /** Draws nothing: to ask a program if there is a page */
+    static final Output NOTHING = new Output() {
+        void fill(Shape s, int argb, Shape[] clip) {
+        }
+
+        void text(int font, String s, AffineTransform t, float[] x, int argb, Shape[] clip) {
+        }
+
+        void image(Picture p, AffineTransform t, Shape[] clip) {
+        }
+    };
+
     /** Fills a shape with a colour (0xAARRGGBB) */
     abstract void fill(Shape s, int argb, Shape[] clip);
 

@@ -304,6 +304,25 @@ public class PrintTest {
             check("text " + i + ": " + count(b, "%%Page: ") + " pages", count(b, "%%Page: ") == 3 && b.size() == size && count(b, "(line 69)") == 1);
         }
 
+        // Each page is asked for before it is drawn, as with the JDK. This program
+        // (like jEdit) draws the page before again when it is asked for a new one
+        b.reset();
+        PrinterJob twice = PrinterJob.getPrinterJob();
+        twice.setPrintService(stream(b, "application/postscript"));
+        twice.setPrintable(new Printable() {
+            private int last;
+
+            public int print(Graphics g, PageFormat f, int page) {
+                if(page > last) g.drawString("page " + last, 100, 100);
+                last = page;
+                if(page > 2) return NO_SUCH_PAGE;
+                g.drawString("page " + page, 100, 100);
+                return PAGE_EXISTS;
+            }
+        });
+        twice.print();
+        check("asked first " + count(b, "%%Page: "), count(b, "%%Page: ") == 3 && count(b, "(page ") == 3);
+
         // A job that is cancelled while it prints
         b.reset();
         final PrinterJob job = PrinterJob.getPrinterJob();

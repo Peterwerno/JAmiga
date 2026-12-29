@@ -18,6 +18,7 @@ import java.awt.event.*;
 import java.awt.geom.*;
 import java.awt.print.*;
 import java.io.*;
+import java.util.Locale;
 import javax.print.*;
 import javax.print.attribute.*;
 import javax.print.attribute.standard.*;
@@ -287,6 +288,8 @@ public class Drucken extends Frame implements ActionListener, Runnable {
     }
 
     public static void main(String[] args) throws Exception {
+        // This program speaks German, so the dialogs do too
+        Locale.setDefault(Locale.GERMANY);
         long start = System.currentTimeMillis();
         String first = args.length == 0 ? "" : args[0];
         if(first.equals("-text")) text(args[1]);

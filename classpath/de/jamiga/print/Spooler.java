@@ -112,6 +112,9 @@ final class Spooler {
                     // (isPast() ends it after the last page that is wanted)
                     if(!settings.contains(i + 1)) continue;
                     Page p = new Page(pages, i);
+                    // As with the JDK a program is asked for each page before it is drawn.
+                    // Some (jEdit) count on it: the first call may belong to the page before
+                    if(!p.draw(Output.NOTHING, new AffineTransform())) break;
                     for(int k = 0; k < (settings.collate ? 1 : settings.copies) && there; k++) {
                         check();
                         there = to.page(p, p.format);
