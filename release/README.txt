@@ -9,6 +9,32 @@ AmigaOS or on real PowerPC machines yet, which is what this package is for.
 Please save your work first, a crash is possible.
 
 
+New since 0.0.15
+----------------
+  - Getting NetBeans 3.5.1: the script NetBeansHolen in the archive
+    JAmiga-Apps-@VERSION@.lha loads the development environment from the
+    network and unpacks it on the Amiga, see Apps/NetBeans.txt. It still
+    needs 64 MB of fast RAM and a fast processor.
+  - Floating point: JAmiga now calculates itself and uses an FPU if there
+    is one. Without an FPU, + - * / and square roots are four to six times
+    as fast on an A1200 (measured in an emulator).
+  - https with TLS 1.3. Servers that do not know it are still reached with
+    TLS 1.2.
+  - Animated GIFs run, in AWT, in Swing and in Browser.
+  - Reading and saving pictures with javax.imageio: PNG, JPEG and BMP in
+    both directions, GIF and IFF only for reading. With the example program
+    Bildwandler
+  - MIDI interface at the serial port: play and record, with the example
+    program MidiAufnahme. Not tried with a real instrument yet.
+  - Sound recording from a sampler at the parallel port (classic Amigas
+    only), with the example program Tonaufnahme. Not tried with a real
+    sampler yet.
+  - java.nio is complete for Java 1.4, with Selector, ServerSocketChannel,
+    Pipe and FileChannel.map.
+  - Fixed: under AmigaOS 4.1 looking up the name of a computer often failed
+    with an UnknownHostException.
+
+
 New since 0.0.14
 ----------------
   - Five large programs in the archive JAmiga-Apps-@VERSION@.lha: the text
@@ -54,9 +80,8 @@ New since 0.0.13
 New since 0.0.12
 ----------------
   - https: Java programs open encrypted addresses and connections
-    (HttpsURLConnection, SSLSocket) with TLS 1.3 and 1.2 and check the
-    certificate of the server. The example programs Holen and Browser can
-    do it, too.
+    (HttpsURLConnection, SSLSocket) with TLS 1.2 and check the certificate
+    of the server. The example programs Holen and Browser can do it, too.
   - Programs start faster, above all with Swing: on an A1200 at 14 MHz
     Adressen is ready after about 40 instead of 64 seconds, a simple window
     after 10 instead of 13 (measured in an emulator).
@@ -172,7 +197,7 @@ Requirements
     a window, 6 MB for Swing (example Adressen), more is better. With too
     little memory the window does not open or stays empty. An A1200 without
     a memory expansion is not enough.
-  - about 11 MB of hard disk space
+  - about 12 MB of hard disk space
 
 An A1200 at 14 MHz takes about 4 seconds for HelloWorld and about 10
 seconds for a program with a window (measured in an emulator). A 68000 at
@@ -350,7 +375,11 @@ Known limits
     Recording only from a sampler at the parallel port, 8 bits, mono, about
     8000 Hz on an A500 and 22050 Hz on an A1200
   - MIDI: calculated sounds; interfaces only at the serial port, no CAMD
-  - floating point is slow
+  - https with TLS 1.3: each further connection to the same server takes
+    longer than with TLS 1.2, on an A500 about 17 instead of 2 seconds.
+    java -Dhttps.protocols=TLSv1.2  keeps JAmiga at TLS 1.2. Not tried
+    under MorphOS yet
+  - Floating point stays much slower than whole numbers without an FPU
   - AWT uses the colours of the Workbench screen; pictures are dithered
   - Swing: HTML without JavaScript
   - Graphics2D: no smooth edges, no partial transparency
