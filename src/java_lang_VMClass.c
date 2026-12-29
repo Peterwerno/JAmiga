@@ -33,6 +33,7 @@
 #include "interpreter.h"
 #include "class.h"
 #include "gc.h"
+#include "java_lang_reflect_Meth.h"
 
 /**
  * Checks, if a certain object is an instance of a certain class
@@ -431,6 +432,7 @@ struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)c
     jobject paramObj;
     jmethodID methodID = (*env)->GetMethodID(env, conCls, "<init>", "(Ljava/lang/Class;I)V");
     jfieldID fieldID = (*env)->GetFieldID(env, conCls, "parameterTypes", "[Ljava/lang/Class;");
+    jfieldID throwsID = (*env)->GetFieldID(env, conCls, "exceptionTypes", "[Ljava/lang/Class;");
     int count=0, i, params;
     char *param;
 
@@ -527,6 +529,11 @@ struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)c
                 param++;
             }
             (*env)->SetObjectField(env, conObj, fieldID, paramArr);
+            if(clInfo->throwsInfo) {
+                paramArr = GetExceptionTypes(env, clInfo, &clInfo->methods[i]);
+                if(!paramArr) return;
+                (*env)->SetObjectField(env, conObj, throwsID, paramArr);
+            }
             (*env)->SetObjectArrayElement(env, arr, count, conObj);
             count++;
         }

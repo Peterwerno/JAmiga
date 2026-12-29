@@ -226,6 +226,38 @@ void JAmiga_java_lang_reflect_Method_getParameterTypes(JNIEnv *env, struct Metho
     }
 }
 
+/*
+ * The classes in the throws clause of a method or constructor, NULL (with an
+ * exception) if one of them cannot be found.
+ */
+jobjectArray GetExceptionTypes(JNIEnv *env, struct ClassInfo *clInfo, struct MethodInfo *method) {
+    jclass clazz = (*env)->FindClass(env, "java/lang/Class");
+    struct ThrowsInfo *info = clInfo->throwsInfo;
+    jobjectArray arr;
+    int i;
+
+    while(info && (info->name != method->name || info->type != method->type)) info = info->next;
+    arr = (*env)->NewObjectArray(env, info ? info->count : 0, clazz, NULL);
+    if(!arr || !info) return arr;
+    for(i=0; i<info->count; i++) {
+        unsigned long refused = osMemRefused;
+        int idx = info->classes[i];
+        const char *name;
+
+        if(idx <= 0 || idx >= clInfo->constPoolCount || clInfo->constPool[idx].type != CONSTPOOL_TYPE_CLASS) continue;
+        idx = ((struct ConstPoolClassContent *)clInfo->constPool[idx].content)->nameIndex;
+        if(idx <= 0 || idx >= clInfo->constPoolCount || clInfo->constPool[idx].type != CONSTPOOL_TYPE_UTF8) continue;
+        name = (const char *)clInfo->constPool[idx].content;
+        clazz = JaFindClass(env, clInfo->loader, name);
+        if(!clazz) {
+            JaRaiseNoClass(env, name, refused);
+            return NULL;
+        }
+        (*env)->SetObjectArrayElement(env, arr, i, clazz);
+    }
+    return arr;
+}
+
 /**
  * returns an array that contains all declared exceptions that
  * this method may throw.
@@ -238,11 +270,13 @@ void JAmiga_java_lang_reflect_Method_getParameterTypes(JNIEnv *env, struct Metho
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_reflect_Method_getExceptionTypes(JNIEnv *env, struct MethodFrame *frame) {
-    jclass clazz = (*env)->FindClass(env, "java/lang/Class");
-    jobjectArray arr = (*env)->NewObjectArray(env, 0, clazz, NULL);
+    struct MethodInfo *method = FindMethodInfo(env, (jobject)frame->locals[0], frame);
+    struct ClassInfo *clInfo;
 
-    // COME BACK !!!! (for the time being, assume no exceptions)
-    frame->stack[frame->stackPointer++] = (unsigned long)arr;
+    if(method) {
+        clInfo = (struct ClassInfo *)GetHeapAddress(NULL, method->clazz);
+        frame->stack[frame->stackPointer++] = (unsigned long)GetExceptionTypes(env, clInfo, method);
+    }
 }
 
 /**

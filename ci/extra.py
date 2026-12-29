@@ -1054,11 +1054,33 @@ if AWT:
 
 # ----- java.rmi -----
 
-# Only the exceptions: programs (JDOM) look for them. MarshalledObject is in
-# classpath/java/rmi.
-for f in ('RemoteException', 'NotBoundException', 'AlreadyBoundException', 'NoSuchObjectException', 'Remote'):
-    take('java/rmi/%s.java' % f, root=True)
-roots.append(os.path.join(HERE, '../classpath/java/rmi/MarshalledObject.java'))
+# The interfaces and exceptions come from 0.92. What does the work is JAmiga's
+# own (de.jamiga.rmi and the classes in classpath/java/rmi): the server of 0.92
+# called the wrong object when two were exported, never freed an object and
+# never let the VM end.
+for d in ('java/rmi', 'java/rmi/registry', 'java/rmi/server', 'java/rmi/dgc'):
+    take(d, root=True)
+    for f in sorted(os.listdir(os.path.join(OWN, d))):
+        if f.endswith('.java'):
+            if os.path.exists(os.path.join(SRC, d, f)):
+                drop(d + '/' + f)
+            roots.append(os.path.join(OWN, d, f))
+# (loaded by name)
+for f in ('Loader', 'RegistryImpl', 'UnicastRef2', 'UnicastServerRef2'):
+    roots.append(os.path.join(OWN, 'de/jamiga/rmi/%s.java' % f))
+patch('java/rmi/RemoteException.java', [('"; nested exception is:\\n\\t"', '"; nested exception is: \\n\\t"', 2)])
+# As in the JDK, and without asking the TCP/IP stack for a name
+cut('java/rmi/server/UID.java', '    int hostIpHash;\n', '  }\n  \n    /**', '''    return new Object().hashCode() ^ (int) (System.currentTimeMillis() * 0x9E3779B1L)
+           ^ (int) Runtime.getRuntime().freeMemory();
+''')
+cut('java/rmi/server/UID.java', '    int max = Character.MAX_RADIX;\n', None, '''    return Integer.toString(unique, 16) + ":" + Long.toString(time, 16) + ":"
+           + Integer.toString(count, 16);
+  }
+''')
+patch('java/rmi/server/UID.java', [('    unique = wellKnownId;\n', '    count = wellKnownId;\n')])
+patch('java/rmi/server/ObjID.java', [
+    ('    return (objNum + ":" + space);\n',
+     '    return "[" + (space.equals(new UID((short) 0)) ? "0:0:0" : space.toString()) + ", " + objNum + "]";\n')])
 
 # ----- javax.naming -----
 

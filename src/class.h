@@ -201,6 +201,8 @@ struct ClassInfo {
 	unsigned short arrayFlags;
 	unsigned short elementsMixed;
 	HEAPHANDLE volatile elementClass;
+
+	struct ThrowsInfo *throwsInfo;	// one for each method with a throws clause
 };
 
 // Structure(s) that store information about fields
@@ -222,6 +224,14 @@ struct ExceptionTableInfo {
 	unsigned short endPC;
 	unsigned short handlerPC;
 	unsigned short catchType;
+};
+
+// The throws clause of a method (reflection only)
+struct ThrowsInfo {
+	struct ThrowsInfo *next;
+	const char *name, *type;	// those of the method (the methods get sorted)
+	unsigned short count;
+	unsigned short classes[1];	// constant pool indices
 };
 
 // (short instead of int where the class file format has no more: there are
