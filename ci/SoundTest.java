@@ -38,6 +38,8 @@ import javax.sound.midi.ShortMessage;
 import javax.sound.midi.Track;
 import javax.sound.sampled.AudioFileFormat;
 import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.LineUnavailableException;
+import javax.sound.sampled.TargetDataLine;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.BooleanControl;
@@ -69,6 +71,8 @@ public class SoundTest
       amiga();
     else if (what.equals("tones"))
       tones();
+    else if (what.equals("record"))
+      record();
     else
       play();
   }
@@ -83,6 +87,131 @@ public class SoundTest
           s.append(' ');
       }
     return s.toString();
+  }
+
+  // ----- record -----
+
+  /**
+   * Records from the parallel port, with or without a sampler: is there one
+   * sample after the other for the whole time? Prints how loud and how high
+   * it is, for a sampler with a tone
+   */
+  static void record() throws Exception
+  {
+    if (AudioSystem.getMixer(null).getTargetLineInfo().length == 0)
+      {
+        System.out.println("no port for a sampler");
+        System.out.println("DONE");
+        return;
+      }
+    AudioFormat[] f = { new AudioFormat(8000, 8, 1, true, true), new AudioFormat(8000, 16, 1, true, false),
+                        new AudioFormat(8000, 8, 2, false, true), new AudioFormat(6000, 16, 1, true, true),
+                        new AudioFormat(16000, 8, 1, true, true) };
+    for (int i = 0; i < f.length; i++)
+      {
+        int rate = (int) f[i].getSampleRate();
+        int size = f[i].getFrameSize();
+        TargetDataLine line = AudioSystem.getTargetDataLine(f[i]);
+        line.open(f[i], rate * size);
+        check("buffer", line.getBufferSize(), rate * size, rate * size);
+        byte[] b = new byte[rate * size];
+        // (an A500 loads and compiles for a moment)
+        line.start();
+        line.read(b, 0, rate / 5 * size);
+        line.stop();
+        line.flush();
+        int before = line.getFramePosition();
+        long time = System.currentTimeMillis();
+        line.start();
+        int n = line.read(b, 0, b.length);
+        time = System.currentTimeMillis() - time;
+        check(f[i] + ": bytes", n, b.length, b.length);
+        check("time in ms", time, 960, 1080);
+        check("position", line.getFramePosition() - before, rate, 5 * rate / 2);
+        line.stop();
+        // What is left, and then nothing any more
+        int left = line.available();
+        byte[] rest = new byte[2 * rate * size];
+        check("the rest", line.read(rest, 0, rest.length), left, left + left / 50 + 8 * size);
+        check("after stop()", line.read(rest, 0, size), 0, 0);
+        line.close();
+        check("after close()", line.read(rest, 0, size), 0, 0);
+        int high = f[i].isBigEndian() ? 0 : size / f[i].getChannels() - 1;
+        int sign = f[i].getEncoding().equals(AudioFormat.Encoding.PCM_UNSIGNED) ? 128 : 0;
+        int most = 0;
+        int first = -1;
+        int last = -1;
+        int waves = -1;
+        for (int k = size + high; k < n; k += size)
+          {
+            int v = (byte) (b[k] ^ sign);
+            most = Math.max(most, Math.abs(v));
+            if (v >= 0 && (byte) (b[k - size] ^ sign) < 0)
+              {
+                if (first < 0)
+                  first = k / size;
+                last = k / size;
+                waves++;
+              }
+          }
+        System.out.println("        up to " + most + (waves > 0 ? ", " + waves * rate / (last - first) + " Hz" : ""));
+      }
+    // One at a time
+    TargetDataLine one = AudioSystem.getTargetDataLine(f[0]);
+    one.open(f[0]);
+    boolean refused = false;
+    try
+      {
+        AudioSystem.getTargetDataLine(f[0]).open(f[0]);
+      }
+    catch (LineUnavailableException e)
+      {
+        refused = true;
+      }
+    check("only one at a time", refused);
+    // A thread that waits comes back when the line is closed
+    final TargetDataLine line = one;
+    final int[] result = { -1 };
+    Thread t = new Thread()
+      {
+        public void run()
+        {
+          result[0] = line.read(new byte[80000], 0, 80000);
+        }
+      };
+    one.start();
+    t.start();
+    Thread.sleep(500);
+    one.close();
+    t.join(3000);
+    check("close() ends read()", result[0], 1, 20000);
+    // Into a file
+    File file = new File("aufnahme-test.wav");
+    final TargetDataLine again = AudioSystem.getTargetDataLine(f[1]);
+    again.open(f[1]);
+    new Thread()
+      {
+        public void run()
+        {
+          try
+            {
+              while (again.getFramePosition() < 12000)
+                Thread.sleep(50);
+            }
+          catch (InterruptedException e)
+            {
+            }
+          again.stop();
+        }
+      }.start();
+    again.start();
+    AudioSystem.write(new AudioInputStream(again), AudioFileFormat.Type.WAVE, file);
+    again.close();
+    AudioInputStream in = AudioSystem.getAudioInputStream(file);
+    check("a file with " + in.getFormat(), in.getFrameLength(), 11000, 30000);
+    in.close();
+    file.delete();
+    System.out.println(failed == 0 ? "DONE" : failed + " FAILED");
   }
 
   // ----- files -----

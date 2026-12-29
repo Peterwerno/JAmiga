@@ -36,6 +36,8 @@
 
 #include "de_jamiga_sound_Audio.h"
 #include "soundserver.h"
+#include "midiport.h"
+#include "recorder.h"
 
 /* opened by the library */
 extern struct ExecBase *SysBase;
@@ -62,6 +64,8 @@ APTR Owner(JavaVM *vm) {
 JNIEXPORT void JNICALL Java_de_jamiga_sound_Audio_unload(JavaVM *vm, void *reserved) {
 	SoundForget(Owner(vm));
 	ForgetSynths(Owner(vm));
+	ForgetMidi(Owner(vm));
+	ForgetRecorder(Owner(vm));
 }
 
 LONG Call(JNIEnv *env, struct SoundRequest *request, LONG command, LONG number) {

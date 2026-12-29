@@ -558,7 +558,21 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   There the voices keep all 16 bits (`Voice.low`) and up to 48 kHz, and the
   synthesizer has a finer way to mix (`SynthRenderFine()`): 8 bits are a
   noise that the Paula hides better.
-  Missing: recording (`TargetDataLine`), MP3
+  **Recording** (`java-sound/de_jamiga_sound_Recorder.c`, `AmigaRecorder`):
+  a `TargetDataLine` reads a sampler at the parallel port, 8 bits and one
+  channel (of a stereo sampler the left one). A timer of the CIA B gives the
+  rate. Its interrupt has a vector of its own before that of Exec, because
+  the way through `cia.resource` alone takes all the time of a 68000 at 4000
+  samples a second; the other interrupts of the CIA are handed on. `open()`
+  measures how long the interrupt takes and chooses a rate that leaves about
+  half of the processor: about 8000 Hz on an A500, 22050 Hz on an A1200. Other
+  rates and formats are made of that. Nothing tells if there is a sampler.
+  MorphOS and AmigaOS 4 have no line to record with: that would need AHI.
+  Test: `SoundTest record`, with or without a sampler. The sampler of FS-UAE
+  3 is empty; to hear a tone let `sampler_getsample()` in `od-fs/stubs.cpp`
+  return one and set `win32_samplersoundcard` to 0. FS-UAE 5 records from the
+  host. Example: `examples/Tonaufnahme.java`.
+  Missing: MP3
   (a decoder as a plug-in is found through `META-INF/services`, but too slow
   for these processors).
   `ci/SoundTest.java files` prints the same as the JDK; `ci/sound-test.sh`
@@ -585,13 +599,38 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   second. Listeners and receivers of a program get a message when it is
   heard. After `start()` the sounds are calculated first, up to 3 seconds on
   an A1200 and 14 on an A500; until then the position does not move.
-  Missing: devices for a MIDI interface at the serial port, loading of sound
-  banks (SF2, DLS), reverb and chorus.
-  `ci/synthtest.c` tests the sounds on the machine that builds,
+  Recording: the sequencer puts what its receiver gets into the tracks that
+  are enabled for it. It goes on after the end of the sequence (an empty one
+  does, too, other than with the JDK) by the clock of the machine.
+  Missing: loading of sound banks (SF2, DLS), reverb and chorus.
+  Tests of the synthesizer and the sequencer: `ci/synthtest.c` tests the
+  sounds on the machine that builds,
   `ci/MidiTest.java` the rest: `read` and `order` print the same as the JDK,
   `check` tests the timing, `tones` is for `ci/soundcheck.py --midi`, `time`
   measures. Example: `examples/MidiSpieler.java`; `ci/music.py` wrote its
   pieces.
+- **MIDI interface** (`java-sound/de_jamiga_sound_MidiPort.c`, `MidiPort`,
+  `MidiInput`, `MidiOutput`): two devices, "Serial MIDI In" and "Serial MIDI
+  Out", at 31250 baud. On classic Amigas they use the serial port of the
+  Paula directly (`misc.resource`, interrupts RBF and TBE), so they need no
+  `serial.device` (the ROM of AROS has none), and each byte gets the time of
+  the E clock when it arrives. A thread cuts the bytes into messages and
+  hands on how old they are, so a recording does not depend on how busy the
+  machine is. MorphOS and AmigaOS 4 have no Paula: there, or if the property
+  `de.jamiga.midi.device` names one (`de.jamiga.midi.unit` for the unit), they
+  use a device like `serial.device`. That way is not tested yet.
+  Test without an instrument: connect the output with the input. FS-UAE does
+  it with `ci/midiloop.py`; `MidiTest port` sends and checks what comes back, `MidiTest record`
+  checks the recording, `MidiTest monitor <s>` prints what comes in. vAmiga
+  from 4.5 on can also connect the serial port with the MIDI of the Mac.
+  Its "Loopback" cable does not work for this (5.1, and the sources of 7.0b1):
+  `UART::serviceTxdEvent()` leaves TXD low after the stop bit, so the receiver
+  gets zeros without an end and misses the next start bit. With the line high
+  there, all of `MidiTest port` is OK in the core of vAmiga. A line that is
+  held low can also come from an interface without power: `Receive()` drops
+  zeros without a stop bit, else they were notes that kept a fast thread busy.
+  Example: `examples/MidiAufnahme.java`.
+  Missing: CAMD, so no USB interfaces.
 - **Fonts** (`Face`): the names and sizes of Java are mapped to the bitmap
   fonts in `FONTS:`, bold and italic are made from the plain ones. Up to 13
   points the font of the Workbench is used.

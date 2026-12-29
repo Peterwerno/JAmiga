@@ -35,10 +35,10 @@ LIBFLAGS = -lm
 DDIR = ../build/libs/
 LIBNAME = javasound.library
 
-$(DDIR)$(LIBNAME): javasound.o de_jamiga_sound_Audio.o de_jamiga_sound_Synth.o soundserver.o synth.o synthbank.o math32.o
+$(DDIR)$(LIBNAME): javasound.o de_jamiga_sound_Audio.o de_jamiga_sound_Synth.o de_jamiga_sound_MidiPort.o de_jamiga_sound_Recorder.o soundserver.o synth.o synthbank.o math32.o
 	gcc $(LFLAGS) -o $@ *.o $(LIBFLAGS)
 
-javasound.o: javasound.c de_jamiga_sound_Audio.h de_jamiga_sound_Synth.h soundserver.h
+javasound.o: javasound.c de_jamiga_sound_Audio.h de_jamiga_sound_Synth.h de_jamiga_sound_MidiPort.h de_jamiga_sound_Recorder.h midiport.h recorder.h soundserver.h
 	gcc $(CFLAGS) -o $@ javasound.c
 
 de_jamiga_sound_Audio.o: de_jamiga_sound_Audio.c de_jamiga_sound_Audio.h soundserver.h
@@ -46,6 +46,12 @@ de_jamiga_sound_Audio.o: de_jamiga_sound_Audio.c de_jamiga_sound_Audio.h soundse
 
 de_jamiga_sound_Synth.o: de_jamiga_sound_Synth.c de_jamiga_sound_Synth.h de_jamiga_sound_Audio.h soundserver.h synth.h
 	gcc $(CFLAGS) -o $@ de_jamiga_sound_Synth.c
+
+de_jamiga_sound_MidiPort.o: de_jamiga_sound_MidiPort.c de_jamiga_sound_MidiPort.h de_jamiga_sound_Audio.h soundserver.h midiport.h
+	gcc $(CFLAGS) -o $@ de_jamiga_sound_MidiPort.c
+
+de_jamiga_sound_Recorder.o: de_jamiga_sound_Recorder.c de_jamiga_sound_Recorder.h de_jamiga_sound_Audio.h soundserver.h midiport.h recorder.h
+	gcc $(CFLAGS) -o $@ de_jamiga_sound_Recorder.c
 
 synth.o: synth.c synth.h
 	gcc $(CFLAGS) -o $@ synth.c
