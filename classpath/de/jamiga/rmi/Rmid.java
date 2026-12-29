@@ -113,7 +113,10 @@ public final class Rmid implements ActivationSystem, Activator, ActivationMonito
         registry = new RegistryImpl(NAME, system, port);
     }
 
-    /** One object can have one number only, so there are three */
+    /**
+     * One object can have one number only, so there are three. Only programs
+     * on this computer may tell rmid what to start.
+     */
     private static final class Part implements ActivationSystem {
         final Rmid rmid;
 
@@ -122,42 +125,52 @@ public final class Rmid implements ActivationSystem, Activator, ActivationMonito
         }
 
         public ActivationID registerObject(ActivationDesc desc) throws ActivationException, RemoteException {
+            RegistryImpl.checkAccess("ActivationSystem.registerObject");
             return rmid.registerObject(desc);
         }
 
         public void unregisterObject(ActivationID id) throws ActivationException, RemoteException {
+            RegistryImpl.checkAccess("ActivationSystem.unregisterObject");
             rmid.unregisterObject(id);
         }
 
         public ActivationGroupID registerGroup(ActivationGroupDesc desc) throws ActivationException, RemoteException {
+            RegistryImpl.checkAccess("ActivationSystem.registerGroup");
             return rmid.registerGroup(desc);
         }
 
         public ActivationMonitor activeGroup(ActivationGroupID id, ActivationInstantiator group, long incarnation) throws ActivationException, RemoteException {
+            RegistryImpl.checkAccess("ActivationSystem.activeGroup");
             return rmid.activeGroup(id, group, incarnation);
         }
 
         public void unregisterGroup(ActivationGroupID id) throws ActivationException, RemoteException {
+            RegistryImpl.checkAccess("ActivationSystem.unregisterGroup");
             rmid.unregisterGroup(id);
         }
 
         public void shutdown() throws RemoteException {
+            RegistryImpl.checkAccess("ActivationSystem.shutdown");
             rmid.shutdown();
         }
 
         public ActivationDesc setActivationDesc(ActivationID id, ActivationDesc desc) throws ActivationException, RemoteException {
+            RegistryImpl.checkAccess("ActivationSystem.setActivationDesc");
             return rmid.setActivationDesc(id, desc);
         }
 
         public ActivationGroupDesc setActivationGroupDesc(ActivationGroupID id, ActivationGroupDesc desc) throws ActivationException, RemoteException {
+            RegistryImpl.checkAccess("ActivationSystem.setActivationGroupDesc");
             return rmid.setActivationGroupDesc(id, desc);
         }
 
         public ActivationDesc getActivationDesc(ActivationID id) throws ActivationException, RemoteException {
+            RegistryImpl.checkAccess("ActivationSystem.getActivationDesc");
             return rmid.getActivationDesc(id);
         }
 
         public ActivationGroupDesc getActivationGroupDesc(ActivationGroupID id) throws ActivationException, RemoteException {
+            RegistryImpl.checkAccess("ActivationSystem.getActivationGroupDesc");
             return rmid.getActivationGroupDesc(id);
         }
     }
@@ -182,14 +195,17 @@ public final class Rmid implements ActivationSystem, Activator, ActivationMonito
         }
 
         public void inactiveObject(ActivationID id) throws UnknownObjectException, RemoteException {
+            RegistryImpl.checkAccess("ActivationMonitor.inactiveObject");
             rmid.inactiveObject(id);
         }
 
         public void activeObject(ActivationID id, MarshalledObject obj) throws UnknownObjectException, RemoteException {
+            RegistryImpl.checkAccess("ActivationMonitor.activeObject");
             rmid.activeObject(id, obj);
         }
 
         public void inactiveGroup(ActivationGroupID id, long incarnation) throws UnknownGroupException, RemoteException {
+            RegistryImpl.checkAccess("ActivationMonitor.inactiveGroup");
             rmid.inactiveGroup(id, incarnation);
         }
     }

@@ -6,6 +6,7 @@
  * RmiTest [part ...]              server and client in one VM
  * RmiTest server [port]           waits for a client, on this or another computer
  * RmiTest client <host> [port]    calls it
+ * RmiTest check                   says only if all is as with the JDK (RmiTest.txt)
  * RmiTest names                   what needs no second program
  * RmiTest registry | client | naming   parts of it
  * RmiTest time [host [port]]      how long calls take
@@ -13,8 +14,12 @@
  * Peter Werno <pwerno@gmx.de>, LGPL 2.1 or later
  */
 
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.NotSerializableException;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.io.Serializable;
 import java.net.MalformedURLException;
@@ -234,7 +239,7 @@ public class RmiTest {
     }
 
     static Registry registry;
-    static final PrintStream out = System.out;
+    static PrintStream out = System.out;
 
     static void show(Throwable e) {
         String s = String.valueOf(e.getMessage());
@@ -662,7 +667,7 @@ public class RmiTest {
         for(int i = 0; i < what.length; i++) {
             Person p = new Person("Anna", 1);
             for(int warm = 1; warm >= 0; warm--) {
-                int n = 20;
+                int n = i == 4 ? 4 : 20;
                 t = System.currentTimeMillis();
                 for(int k = 0; k < n; k++) {
                     if(i == 0) s.nothing();
@@ -696,6 +701,43 @@ public class RmiTest {
         factories(s);
     }
 
+    /** Compares what the test prints, line by line, with RmiTest.txt */
+    static class Check extends OutputStream {
+        private final BufferedReader should;
+        private final PrintStream screen = out;
+        private final ByteArrayOutputStream line = new ByteArrayOutputStream();
+        private String part;
+        private boolean wrong;
+        int count;
+
+        Check() {
+            should = new BufferedReader(new InputStreamReader(RmiTest.class.getResourceAsStream("/RmiTest.txt")));
+        }
+
+        public void write(int c) throws IOException {
+            if(c == '\r') return;
+            if(c != '\n') {
+                line.write(c);
+                return;
+            }
+            String is = line.toString(), s = should.readLine();
+            line.reset();
+            if(is.startsWith("--- ") || is.equals("DONE")) {
+                if(part != null && !wrong) screen.println("ok     " + part);
+                part = is.startsWith("--- ") ? is.substring(4) : null;
+                // Go on with the next part
+                while(wrong && s != null && !s.equals(is)) s = should.readLine();
+                wrong = false;
+            }
+            if(!wrong && !is.equals(s)) {
+                wrong = true;
+                count++;
+                screen.println("ERROR  " + part + "\n  is:        " + is + "\n  should be: " + s);
+            }
+            if(is.equals("DONE")) screen.println(count == 0 ? "0 wrong: ALL OK" : count + " wrong");
+        }
+    }
+
     public static void main(String[] args) {
         try {
             run(args);
@@ -709,6 +751,10 @@ public class RmiTest {
 
     private static void run(String[] args) throws Exception {
         List a = Arrays.asList(args);
+        if(a.size() == 1 && a.get(0).equals("check")) {
+            out = new PrintStream(new Check(), true);
+            a = Collections.EMPTY_LIST;
+        }
         if(a.size() > 0 && a.get(0).equals("server")) {
             serve(args.length > 1 ? Integer.parseInt(args[1]) : PORT);
             out.println("server ready");

@@ -36,6 +36,8 @@ final class Listener extends Thread {
     /** Objects that keep the VM running */
     private static int keeping;
     private static Thread keeper;
+    /** Bytes of stack for a thread that calls no methods of the program (else 64 KB) */
+    static final long SMALL = 40000;
 
     private final ServerSocket socket;
     private final Object key;
@@ -45,7 +47,7 @@ final class Listener extends Thread {
     private boolean closed;
 
     private Listener(ServerSocket socket, Object key, RMIServerSocketFactory factory) {
-        super("RMI TCP Accept-" + socket.getLocalPort());
+        super(null, null, "RMI TCP Accept-" + socket.getLocalPort(), SMALL);
         this.socket = socket;
         this.key = key;
         this.factory = factory;
@@ -108,7 +110,7 @@ final class Listener extends Thread {
             if(permanent || ++keeping > 1) return;
             // As long as others can call an object the VM does not end
             if(keeper != null) return;
-            keeper = new Thread("RMI Keeper") {
+            keeper = new Thread(null, null, "RMI Keeper", SMALL) {
                 public void run() {
                     synchronized(all) {
                         // (a call that unexports the last object still gets its answer)
@@ -162,6 +164,7 @@ final class Listener extends Thread {
                 synchronized(all) {
                     if(closed) return;
                 }
+                if(!(e instanceof IOException)) System.err.println("RMI: no thread for a client: " + e);
                 RMIFailureHandler h = RMISocketFactory.getFailureHandler();
                 if(h != null && e instanceof Exception && !h.failure((Exception)e)) return;
                 // No memory, no sockets: perhaps later

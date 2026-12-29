@@ -8,6 +8,7 @@ package de.jamiga.rmi;
 
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.rmi.server.RMIClientSocketFactory;
 import java.rmi.server.RMISocketFactory;
@@ -66,6 +67,23 @@ final class Endpoint {
     // ----- this computer -----
 
     private static String localHost;
+    private static long asked;
+
+    /**
+     * What the stack says need not be true: AROSTCP without a network card has
+     * an address in its list of hosts that nobody can reach. A socket can be
+     * bound only to one of the computer's own.
+     */
+    private static boolean isMine(InetAddress a) {
+        if(a.isLoopbackAddress() || a.isAnyLocalAddress()) return false;
+        try {
+            new ServerSocket(0, 1, a).close();
+            return true;
+        }
+        catch(IOException e) {
+            return false;
+        }
+    }
 
     private static String hostProperty() {
         String name = System.getProperty("java.rmi.server.hostname");
@@ -80,16 +98,20 @@ final class Endpoint {
     static synchronized String localHost() {
         String name = hostProperty();
         if(name != null) return name;
-        if(localHost == null || localHost.startsWith("127.")) {
+        long now = System.currentTimeMillis();
+        // (127.0.0.1: the network may come up later)
+        if(localHost == null || localHost.startsWith("127.") && Math.abs(now - asked) > 30000) {
+            asked = now;
+            localHost = "127.0.0.1";
             try {
-                localHost = InetAddress.getLocalHost().getHostAddress();
-                if(localHost.startsWith("127.")) {
-                    int a = de.jamiga.io.Net.getLocalAddress();
-                    if(a != 0) localHost = (a >>> 24) + "." + (a >> 16 & 255) + "." + (a >> 8 & 255) + "." + (a & 255);
+                InetAddress a = InetAddress.getLocalHost();
+                if(!isMine(a)) {
+                    int i = de.jamiga.io.Net.getLocalAddress();
+                    a = InetAddress.getByAddress(new byte[] {(byte)(i >> 24), (byte)(i >> 16), (byte)(i >> 8), (byte)i});
                 }
+                if(isMine(a)) localHost = a.getHostAddress();
             }
             catch(IOException e) {
-                localHost = "127.0.0.1";
             }
         }
         return localHost;

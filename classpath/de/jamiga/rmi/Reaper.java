@@ -22,7 +22,7 @@ final class Reaper extends Thread {
     private static boolean news;
 
     private Reaper() {
-        super("RMI Reaper");
+        super(null, null, "RMI Reaper", Listener.SMALL);
         setDaemon(true);
     }
 

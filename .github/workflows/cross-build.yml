@@ -51,6 +51,7 @@ jobs:
             build/javac
             build/rmic
             build/rmiregistry
+            build/rmid
             build/tlsmath
             build/fpmath
       - name: Fail if the build failed
@@ -358,6 +359,11 @@ jobs:
           (cd awt && timeout 600 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp extratest/ SoundTest amiga 2>&1) | grep -v 'mem_alloc\|WARNING' | tee sound.txt
           diff ci/soundtest-amiga.txt sound.txt
+      - name: The rmic command (stubs checked by the JDK; calls are tested in FS-UAE)
+        run: |
+          mkdir -p awt/ci
+          cp ci/rmic-test.sh ci/RmiTest.java awt/ci/
+          for cpu in 68000 68020; do echo "== $cpu"; awt/ci/rmic-test.sh $cpu; done
       - name: java.nio (ci/NioTest.java; threads and sockets are tested in FS-UAE)
         run: |
           # The same output as with the JDK
@@ -474,6 +480,8 @@ jobs:
         run: AROS_FILES=/tmp/aros-files ci/ssl-test.sh
       - name: The same with a 68060 (instruction cache, missing instructions)
         run: CPU=68060 AROS_FILES=/tmp/aros-files ci/ssl-test.sh
+      - name: java.rmi in the emulated Amiga, alone and with the JDK on this machine
+        run: AROS_FILES=/tmp/aros-files ci/rmi-test.sh
       - name: Check results
         run: |
           # The window must have been on screen: read its title from the

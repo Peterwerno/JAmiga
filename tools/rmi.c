@@ -1,11 +1,12 @@
 /*
- * rmi.c - the commands rmic and rmiregistry of JAmiga
+ * rmi.c - the commands rmic, rmiregistry and rmid of JAmiga
  *
- * Both are Java programs in extra.zip (de.jamiga.rmi). These commands start
+ * All are Java programs in extra.zip (de.jamiga.rmi). These commands start
  * them with the java command of the same drawer. Compiled with -DREGISTRY it
- * is rmiregistry, else rmic.
+ * is rmiregistry, with -DRMID rmid, else rmic.
  *
- * Usage: rmic [options] <class names>, rmiregistry [port]
+ * Usage: rmic [options] <class names>, rmiregistry [port],
+ * rmid [options]
  *
  * Peter Werno <pwerno@gmx.de>, LGPL 2.1 or later
  */
@@ -24,6 +25,9 @@
 #ifdef REGISTRY
 #define NAME "rmiregistry"
 #define MAIN "de.jamiga.rmi.RegistryImpl"
+#elif defined(RMID)
+#define NAME "rmid"
+#define MAIN "de.jamiga.rmi.Rmid"
 #else
 #define NAME "rmic"
 #define MAIN "de.jamiga.rmi.Rmic"
@@ -79,7 +83,7 @@ static void AddArg(struct Text *t, const char *s) {
     AddChar(t, '"');
 }
 
-#ifndef REGISTRY
+#if !defined(REGISTRY) && !defined(RMID)
 /* A list of paths, divided by "," or ";", in Java's notation: "/x" (parent
  * drawer) is "../x" there, and "" is "." */
 static void AddPaths(struct Text *t, const char *list) {
@@ -131,8 +135,9 @@ int main(int argc, char *argv[]) {
     hasPath = GetVar((CONST_STRPTR)"CLASSPATH", (STRPTR)variable, sizeof(variable), 0) > 0;
     /* -Jx: x is for java itself */
     for(i = 1; i < argc; i++) if(!strncmp(argv[i], "-J", 2) && argv[i][2]) AddArg(&line, argv[i] + 2);
-#ifdef REGISTRY
-    /* The registry loads the interfaces of the objects that it knows */
+#if defined(REGISTRY) || defined(RMID)
+    /* The registry loads the interfaces of the objects that it knows, and rmid
+     * gives its class path to the programs that it starts */
     if(hasPath) {
         AddArg(&line, "-cp");
         AddArg(&line, variable);

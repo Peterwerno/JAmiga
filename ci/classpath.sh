@@ -3259,6 +3259,12 @@ patch('java/io/ObjectInputStream.java', '''		if (stream_field.getType() != real_
 ''', '''		if ((stream_field.isPrimitive() || real_field.isPrimitive())
 		    && stream_field.getTypeCode() != real_field.getTypeCode())
 ''')
+# A byte[] was read byte by byte: 1.2 seconds for 20000 of them (14 MHz 68020)
+patch('java/io/ObjectInputStream.java', '''	    byte[] cast_array = (byte[])array;
+	    for (int i=0; i < cast_array.length; i++)
+	      cast_array[i] = this.realInputStream.readByte();
+''', '''	    this.realInputStream.readFully((byte[])array);
+''')
 p = sys.argv[1] + '/java/io/ObjectOutputStream.java'
 s = open(p, encoding='latin-1').read()
 i = s.index('	    if (osc.isEnum())')

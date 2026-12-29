@@ -43,9 +43,9 @@ done
 # Small commands for the hard disk image
 case "$TARGET" in
   m68k-*)
-    for tool in Farben ChipRev BreakRun WBMode javac rmic rmiregistry; do
+    for tool in Farben ChipRev BreakRun WBMode javac rmic rmiregistry rmid; do
       source=$tool; options=
-      case $tool in rmic) source=rmi ;; rmiregistry) source=rmi; options=-DREGISTRY ;; esac
+      case $tool in rmic) source=rmi ;; rmiregistry) source=rmi; options=-DREGISTRY ;; rmid) source=rmi; options=-DRMID ;; esac
       if gcc -O2 -Wall -noixemul -s $options -o "$ROOT/build/$tool" "$ROOT/tools/$source.c" >> "$LOG" 2>&1; then
         echo "OK   tools/$tool" | tee -a "$ROOT/out/summary-$TARGET.txt"
       else

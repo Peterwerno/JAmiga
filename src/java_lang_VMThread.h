@@ -31,6 +31,9 @@
 #define JAMIGA_JAVA_LANG_VMTHREAD_H
 
 #define NATIVESTACKSIZE 65536
+/* Limits for what Thread(group, target, name, stackSize) asks for */
+#define MINSTACKSIZE 32768
+#define MAXSTACKSIZE 1048576
 
 #include "config.h"
 #include "natives.h"
