@@ -2758,6 +2758,41 @@ for old, new in (('sb.append(" (");\n    if (fileName != null)', 'sb.append(\'(\
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# The texts of a NumberFormatException, as with Sun's JDK
+python3 - "$CP/java/lang" <<'PY'
+import sys
+def patch(name, pairs):
+    p = sys.argv[1] + '/' + name + '.java'
+    s = open(p, encoding='latin-1').read()
+    for old, new, n in pairs:
+        assert s.count(old) == n, (name, old)
+        s = s.replace(old, new)
+    open(p, 'w', encoding='latin-1').write(s)
+
+none = 'throw new NumberFormatException()'
+text = 'throw new NumberFormatException(NumberFormatException.text(str))'
+patch('NumberFormatException', (('''    super(s);
+  }
+''', '''    super(s);
+  }
+
+  /** The message for a string that is no number. */
+  static String text(String s)
+  {
+    return s == null ? "null" : "For input string: \\"" + s + '"';
+  }
+''', 1),))
+patch('Integer', ((none, text, 6),))
+patch('Long', ((none, text, 6),))
+for name, type in (('Byte', 'byte'), ('Short', 'short')):
+    test = '    if ((%s) i != i)\n      ' % type
+    patch(name, (
+        ('radix, false);\n' + test + none, 'radix, false);\n' + test
+         + 'throw new NumberFormatException("Value out of range. Value:\\"" + s + "\\" Radix:" + radix)', 1),
+        ('10, true);\n' + test + none, '10, true);\n' + test
+         + 'throw new NumberFormatException("Value " + i + " out of range from input " + s)', 1)))
+PY
+
 # java -ea: the options of the command line (src/main.c). Without them no class
 # checks its assertions, as with other VMs; the reference version had them
 # always on.
