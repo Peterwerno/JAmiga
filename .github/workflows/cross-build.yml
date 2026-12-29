@@ -356,6 +356,16 @@ jobs:
           (cd awt && timeout 600 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp extratest/ SoundTest amiga 2>&1) | grep -v 'mem_alloc\|WARNING' | tee sound.txt
           diff ci/soundtest-amiga.txt sound.txt
+      - name: javax.naming (ci/NamingTest.java; LDAP is tested in FS-UAE)
+        run: |
+          # The same output as with the JDK
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip:awt/extra.zip -d awt/extratest ci/NamingTest.java
+          java -cp awt/extratest NamingTest > jdk-naming.txt
+          for cpu in 68000 68020; do
+            (cd awt && timeout 600 vamos -C $cpu -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              -- src/java -cp extratest/ NamingTest 2>&1) | grep -v 'mem_alloc\|WARNING' > naming.txt
+            echo "== $cpu"; diff jdk-naming.txt naming.txt
+          done
       - name: java.nio (ci/NioTest.java; threads and sockets are tested in FS-UAE)
         run: |
           # The same output as with the JDK
@@ -484,7 +494,7 @@ jobs:
       - name: Install FS-UAE, Xvfb and OCR
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq fs-uae xvfb imagemagick tesseract-ocr libarchive-tools >/dev/null
+          sudo apt-get install -y -qq fs-uae xvfb imagemagick tesseract-ocr libarchive-tools slapd >/dev/null
       - name: Build GNU Classpath 0.12 with AWT
         run: |
           ci/fetch-classpath.sh /tmp/classpath-0.12.tar.gz
@@ -499,6 +509,8 @@ jobs:
         run: AROS_FILES=/tmp/aros-files ci/ssl-test.sh
       - name: The same with a 68060 (instruction cache, missing instructions)
         run: CPU=68060 AROS_FILES=/tmp/aros-files ci/ssl-test.sh
+      - name: LDAP in the emulated A1200, with OpenLDAP on this machine
+        run: AROS_FILES=/tmp/aros-files ci/ldap-test.sh
       - name: Check results
         run: |
           # The window must have been on screen: read its title from the

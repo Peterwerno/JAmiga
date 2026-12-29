@@ -299,8 +299,15 @@ Beispielprogramme
   WebServer     zeigt eine Schublade als Webseite an, zum Beispiel
                 Execute WebServer RAM: 8080  . Er liest nur, aber jeder im
                 Netz kann ihn erreichen. Ctrl-C beendet ihn.
+  LdapSuche     sucht Leute in einem Verzeichnis im Netz (LDAP), zum
+                Beispiel im Adressbuch einer Firma:
+                Execute LdapSuche ldap://server/dc=firma,dc=de Meier
+                Ohne Angabe sucht es in den Adressen aus freunde.txt
+  AdressServer  gibt die Adressen aus freunde.txt über LDAP an andere
+                Programme und Rechner weiter (nur zum Lesen, aber für
+                jeden im Netz). Ctrl-C beendet ihn.
 
-Holen und WebServer brauchen einen laufenden TCP/IP-Stack, zum Beispiel
+Diese vier Programme brauchen einen laufenden TCP/IP-Stack, zum Beispiel
 AmiTCP, Miami oder Roadshow. Damit ist JAmiga noch nicht erprobt, bisher
 nur mit dem Stack von AROS und dem des Emulators FS-UAE.
 
