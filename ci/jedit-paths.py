@@ -4,7 +4,7 @@
 # Project: JAmiga
 #
 # Corrects jEdit 4.2 for the paths of AmigaDOS ("Work:Texts/a.txt"), for
-# ci/big-apps.sh. jEdit knows drives only on Windows: it took such a path for a
+# ci/big-apps.sh. jEdit knows volumes only on Windows: it took such a path for a
 # relative one and put it behind the current directory, so that the file window
 # could not go into any drawer.
 #
@@ -19,19 +19,10 @@ import zipfile
 
 CHANGES = {
     'MiscUtilities.java': [
-        # isAbsolutePath()
+        # isAbsolutePath(): the system counts as Unix because of the "/"
         ("""			if(path.length() > 0 && path.charAt(0) == '/')
 				return true;
-		}
-
-		return false;
-""", """			if(path.length() > 0 && path.charAt(0) == '/')
-				return true;
-		}
-		else
-			return new File(path).isAbsolute();
-
-		return false;
+""", """			return new File(path).isAbsolute();
 """),
     ],
     'io/FileVFS.java': [
@@ -52,6 +43,17 @@ CHANGES = {
 """, """			|| parent.endsWith("/") || parent.endsWith(":"))
 			return parent + path;
 """),
+        # no "ls" and "chmod" for each file that is saved
+        ("""		if(OperatingSystem.isUnix())
+		{
+			String[] cmdarray = { "ls",""", """		if(OperatingSystem.isUnix() && path.startsWith("/"))
+		{
+			String[] cmdarray = { "ls","""),
+        ("""			if(OperatingSystem.isUnix())
+			{
+				String[] cmdarray = { "chmod",""", """			if(OperatingSystem.isUnix() && path.startsWith("/"))
+			{
+				String[] cmdarray = { "chmod","""),
     ],
     'io/FileRootsVFS.java': [
         ("""			if(desktop == null)
