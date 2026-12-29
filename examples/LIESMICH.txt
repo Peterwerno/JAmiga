@@ -69,9 +69,7 @@ Ton (alle Amigas, über das audio.device):
                 Instrument mit MIDI-Interface am seriellen Anschluss spielst
                 ("MIDI-Eingang" anhaken), spielt es ab und speichert es als
                 MIDI-Datei. "MIDI-Ausgang" schickt die Töne an ein Instrument.
-                Ohne Instrument: in vAmiga am seriellen Anschluss "Loopback"
-                einstellen und beide anhaken, dann laufen die Töne der
-                Klaviatur durch das Kabel und kommen als Eingabe zurück.
+                Das Loopback-Kabel von vAmiga (5.1) verfälscht die Töne.
   Tonaufnahme   nimmt mit einem Sampler am Parallelport auf (nur klassische
                 Amigas). "Pegel" zeigt, was ankommt, "Speichern..." schreibt
                 eine WAV-Datei. Auf einem A500 am besten mit 8000 Hz.
@@ -80,9 +78,10 @@ Ton (alle Amigas, über das audio.device):
   MidiTest      prüft Synthesizer und Sequencer (ok/FAILED je Zeile; auf
                 einem A500 oder A1200 ohne Turbokarte dauert der Anfang für
                 einige Prüfungen zu lang). "MidiTest record" prüft die
-                Aufnahme, "MidiTest port" den seriellen Anschluss (nur mit
-                Loopback), "MidiTest monitor 30" zeigt 30 Sekunden lang, was
-                von einem Instrument ankommt
+                Aufnahme, "MidiTest port" den seriellen Anschluss (sein
+                Ausgang muss mit dem Eingang verbunden sein; nicht mit dem
+                Loopback-Kabel von vAmiga), "MidiTest monitor 30" zeigt
+                30 Sekunden lang, was von einem Instrument ankommt
   SoundTest     prüft das Abspielen (ok/FAILED je Zeile, dabei piept es).
                 "SoundTest record" prüft die Tonaufnahme, auch ohne Sampler
                 (ein A500 ist für einige der Prüfungen zu langsam)

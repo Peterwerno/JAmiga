@@ -535,10 +535,15 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `de.jamiga.midi.device` names one (`de.jamiga.midi.unit` for the unit), they
   use a device like `serial.device`. That way is not tested yet.
   Test without an instrument: connect the output with the input. FS-UAE does
-  it with `ci/midiloop.py`, vAmiga with the "Loopback" cable at the serial
-  port; `MidiTest port` sends and checks what comes back, `MidiTest record`
+  it with `ci/midiloop.py`; `MidiTest port` sends and checks what comes back, `MidiTest record`
   checks the recording, `MidiTest monitor <s>` prints what comes in. vAmiga
   from 4.5 on can also connect the serial port with the MIDI of the Mac.
+  Its "Loopback" cable does not work for this (5.1, and the sources of 7.0b1):
+  `UART::serviceTxdEvent()` leaves TXD low after the stop bit, so the receiver
+  gets zeros without an end and misses the next start bit. With the line high
+  there, all of `MidiTest port` is OK in the core of vAmiga. A line that is
+  held low can also come from an interface without power: `Receive()` drops
+  zeros without a stop bit, else they were notes that kept a fast thread busy.
   Example: `examples/MidiAufnahme.java`.
   Missing: CAMD, so no USB interfaces.
 - **Fonts** (`Face`): the names and sizes of Java are mapped to the bitmap

@@ -60,6 +60,8 @@ extern struct DOSBase *DOSBase;
 #define LINES		(CIAF_COMDTR | CIAF_COMRTS)
 #define ADKF_BREAK	0x0800		/* the line is held low */
 
+#define SERDATR_STOP	0x0100		/* with 8 data bits */
+#define EXCLUSIVE	32		/* bytes of such a message until the reader wakes up */
 #define BAUD		31250
 #define BYTE_MICROS	320		/* 10 bits */
 #define IN_SIZE		1024		/* bytes, a power of two: a third of a second */
@@ -95,6 +97,8 @@ struct Port {
 	volatile UBYTE	sending;
 	volatile UBYTE	lost;
 	volatile UBYTE	complete;	/* at least one message is there */
+	UBYTE		stopBits;	/* they are told, see Receive() */
+	UWORD		zeros;		/* without a stop bit, one after the other */
 	UBYTE		need, got;	/* data bytes of the message that comes in */
 	struct Task	*reader, *writer;	/* wait for a signal */
 	ULONG		readerSignal, writerSignal;
@@ -119,7 +123,7 @@ void MidiInit(void) {
    pieces */
 static UBYTE Needs(UBYTE status) {
 	if(status < 0xF0) return (status & 0xE0) == 0xC0 ? 1 : 2;
-	if(status == 0xF0) return 32;
+	if(status == 0xF0) return EXCLUSIVE;
 	if(status == 0xF2) return 2;
 	return status == 0xF1 || status == 0xF3 ? 1 : 0;
 }
@@ -133,8 +137,23 @@ static void Receive(void) {
 
 	// (this clears the overrun bit, too)
 	CUSTOM->intreq = INTF_RBF;
-	ReadEClock(&now);
+	// A line that is held low (no power at the other end, or the loopback
+	// cable of vAmiga) looks like zeros without an end. They have no stop bit;
+	// but there are emulators that never tell one, or only with a status byte
+	if((word & SERDATR_STOP) || data) {
+		if((word & SERDATR_STOP) && data && data < 0x80) port.stopBits = 1;
+		port.zeros = 0;
+	}
+	else if(port.stopBits || ++port.zeros > (port.need == EXCLUSIVE ? 1024 : 3)) {
+		port.need = 0;
+		port.lost = 1;
+		return;
+	}
 	if(word & 0x8000) port.lost = 1;
+	// The rest of a message without its beginning: nobody would take it out of
+	// the buffer
+	if(data < 0x80 && !port.need) return;
+	ReadEClock(&now);
 	if(port.inWrite - port.inRead >= IN_SIZE) {
 		port.lost = 1;
 		return;

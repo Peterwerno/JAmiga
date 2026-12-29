@@ -8,7 +8,8 @@
  *   MidiTest order       what a sequencer sends, prints the same as the JDK
  *   MidiTest record      records into an empty sequence, saves and reads it
  *   MidiTest port        the serial port; its output must be connected with its
- *                        input (vAmiga: Peripherals > Serial port > Loopback cable)
+ *                        input. Not with the loopback cable of vAmiga
+ *                        (seen in 5.1): it leaves the line low after a byte
  *   MidiTest monitor <s> prints what comes in at the serial port, for some seconds
  *
  * Peter Werno <pwerno@gmx.de>, LGPL 2.1 or later
@@ -503,6 +504,14 @@ public class MidiTest {
         MidiMessage[] all = (MidiMessage[]) v.toArray(new MidiMessage[0]);
         for (int i = 0; i < all.length; i++) r.send(all[i], -1);
         expect("all kinds of messages", box, all);
+        if (failed > 0) {
+            System.out.println("What comes back is not what was sent, so the rest is left out.");
+            System.out.println("With the loopback cable of vAmiga (5.1) that is no fault of JAmiga:");
+            System.out.println("vAmiga does not end what it sends with a high level.");
+            out.close();
+            in.close();
+            return;
+        }
         SysexMessage x = new SysexMessage();
         byte[] b = new byte[700];
         for (int i = 0; i < b.length; i++) b[i] = (byte) (i & 127);
