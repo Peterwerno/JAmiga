@@ -277,6 +277,11 @@ Example programs (in German)
                 WAV files (classic Amigas only)
   Rechner       calculator in the Shell, an empty line ends it
   Umwandeln     turns XML into something else with a stylesheet (XSLT)
+  Tresor        locks a file with a password (AES) and opens it again:
+                Execute Tresor zu letter.txt RAM:letter.lock password
+                Execute Tresor auf RAM:letter.lock RAM:letter.txt password
+                "Tresor zeige" lists the certificates and keys in a KeyStore
+                file.
   Holen         gets a page or a file over http or https, for example
                 Execute Holen http://aminet.net/ RAM:page.html
   WebServer     shows a drawer as web pages, for example
@@ -376,6 +381,8 @@ Known limits
     certificates of the client; the clock of the Amiga must be right. The
     first connection to a server takes about 10 to 25 seconds on an A1200
     and two to three minutes on an A500
+  - Encryption (javax.crypto): a new pair of keys with RSA 1024 takes about
+    half a minute on an A1200, up to half an hour on an A500; no keytool
   - XML: no validation, no schemas
   - Sound: 8 bits (16 under MorphOS and AmigaOS 4), at most 28 kHz and
     four sounds heard at a time; no MP3.

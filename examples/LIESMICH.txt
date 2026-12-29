@@ -159,6 +159,16 @@ XML und Einstellungen:
                 SYS:Prefs/JAmiga (java.util.prefs).
                 Dauert auf einem A1200 gut 20 Sekunden.
 
+Verschlüsselung:
+  Tresor        verschließt eine Datei mit einem Passwort und öffnet sie
+                wieder (AES), dauert auf einem A1200 einige Sekunden:
+                  Tresor zu SYS:Programs/freunde.txt RAM:Freunde.zu geheim
+                  Tresor auf RAM:Freunde.zu RAM:Freunde.txt geheim
+                Was in einer KeyStore-Datei steht (JKS, JCEKS, PKCS 12):
+                  Tresor zeige <Datei> <Passwort>
+  CryptoTest    prüft javax.crypto und KeyStore und vergleicht mit den
+                Ergebnissen des JDK; am Ende muss "ALL OK" stehen
+
 Java-Programme übersetzen (Java bis 1.4):
   javac Hallo.java     übersetzt Hallo.java, danach startet es  java Hallo
                        Ein kleines Programm dauert auf einem A1200 knapp
