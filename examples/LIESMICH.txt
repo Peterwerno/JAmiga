@@ -16,6 +16,10 @@ Spiele und Grafik (Fenster schliessen = Programm beenden):
   Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
   Schlange      Cursortasten oder W A S D, Leertaste = neues Spiel
 
+Fehlersuche (in der Shell):
+  Fehlersuche   zeigt Exceptions mit Datei und Zeile jedes Aufrufs und ein
+                assert. Der Quelltext ist Fehlersuche.java.
+
 Menüs, Dialoge und Bedienelemente:
   Bedienelemente  ein Fenster mit allen Bedienelementen; das Feld rechts
                 zeigt an, was benutzt wurde. Das Menü "Dynamisch" fügt
