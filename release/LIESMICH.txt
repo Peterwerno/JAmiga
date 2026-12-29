@@ -390,7 +390,8 @@ Bekannte Grenzen
     Verbindung zu einem Server dauert auf einem A1200 etwa 10 bis 25
     Sekunden, auf einem A500 zwei bis drei Minuten
   - Verschlüsselung (javax.crypto): ein neues Schlüsselpaar mit RSA 1024
-    dauert auf einem A1200 etwa eine halbe Minute; kein keytool
+    dauert auf einem A1200 etwa eine halbe Minute, auf einem A500 bis zu
+    einer halben Stunde; kein keytool
   - XML: keine Prüfung gegen DTD oder Schema
   - Ton: 8 Bit (16 unter MorphOS und AmigaOS 4), höchstens 28 kHz
     und vier Klänge gleichzeitig hörbar; kein MP3.

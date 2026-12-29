@@ -375,7 +375,7 @@ Known limits
     first connection to a server takes about 10 to 25 seconds on an A1200
     and two to three minutes on an A500
   - Encryption (javax.crypto): a new pair of keys with RSA 1024 takes about
-    half a minute on an A1200; no keytool
+    half a minute on an A1200, up to half an hour on an A500; no keytool
   - XML: no validation, no schemas
   - Sound: 8 bits (16 under MorphOS and AmigaOS 4), at most 28 kHz and
     four sounds heard at a time; no MP3.

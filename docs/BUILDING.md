@@ -468,6 +468,9 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
     1.2 s with Blowfish, 1.6 s with AES, 2.4 s with DES, 6.5 s with Triple DES.
     A signature with RSA 1024 takes 3.3 s, checking one 0.2 s, a new pair of
     keys 34 s (once, it depends on luck), and a PKCS #12 file 4 s to read.
+    On an A500: 2.9 s with MD5, 6.7 s with SHA-256, 8 s with AES, 36 s with
+    Triple DES, 40 s for a signature, 2.7 s to check one, 20 s for the PKCS #12
+    file, and 27 minutes for the new pair of keys.
     A JCEKS file of a new JDK takes minutes, as it asks for 200000 rounds of MD5
     for every key (`-J-Djdk.jceks.iterationCount=10000` for `keytool` helps).
   - *Tests:* `ci/CryptoTest.java` prints the same as JDK 8; `CryptoTest compare`
