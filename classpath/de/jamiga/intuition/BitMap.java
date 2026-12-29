@@ -92,11 +92,29 @@ public class BitMap implements Drawable {
         bytes = 0;
     }
 
+    /** How many commands of a DrawList need it, and whether close() waits for them */
+    private int uses;
+    private boolean closing;
+
+    /** It is not freed until unuse(); returns the pointer for the list, 0: closed */
+    synchronized int use() {
+        if(ptr != 0) uses++;
+        return ptr;
+    }
+
+    synchronized void unuse() {
+        if(--uses == 0 && closing) close();
+    }
+
     /** Frees the memory. Nothing is drawn after that. */
     public void close() {
         if(rastPort != null) rastPort.close();
         synchronized(this) {
             if(ptr == 0) return;
+            if(uses > 0) {
+                closing = true;
+                return;
+            }
             nativeFree(ptr);
             ptr = 0;
             release();

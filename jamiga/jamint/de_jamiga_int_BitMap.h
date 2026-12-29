@@ -37,6 +37,11 @@
 void JamintInitBitMaps(void);
 void JamintFreeBitMaps(void);
 
+/* Draws a part of a picture: box: x1, y1, x2, y2 in the picture (the second
+ * corner exclusive), x, y, width, height in the RastPort; only what is
+ * inside of the corners clip (inclusive) */
+void JamintDrawPicture(APTR picture, struct RastPort *rp, const LONG *box, const LONG *clip);
+
 /* The pen for a colour (0-255 each) on the screen of a ViewPort */
 int JamintFindPen(struct ViewPort *vp, int r, int g, int b);
 

@@ -754,6 +754,28 @@ static void DrawScaled(struct JavaBitMap *m, struct RastPort *rp, const jint *s,
     FreeVec(xs);
 }
 
+/* For the lists of commands (drawlist.c) */
+void JamintDrawPicture(APTR picture, struct RastPort *rp, const LONG *box, const LONG *clip) {
+    struct JavaBitMap *m = picture;
+    int x = box[4], y = box[5], w = box[6], h = box[7], x1 = x, y1 = y, x2 = x + w - 1, y2 = y + h - 1;
+
+    if(box[2] - box[0] != w || box[3] - box[1] != h) {
+        jint s[4], c[4];
+        int i;
+        for(i = 0; i < 4; i++) {
+            s[i] = box[i];
+            c[i] = clip[i];
+        }
+        DrawScaled(m, rp, s, x, y, w, h, c, FALSE);
+        return;
+    }
+    if(x1 < clip[0]) x1 = clip[0];
+    if(y1 < clip[1]) y1 = clip[1];
+    if(x2 > clip[2]) x2 = clip[2];
+    if(y2 > clip[3]) y2 = clip[3];
+    if(x1 <= x2 && y1 <= y2) DrawPicture(m, rp, box[0] + x1 - x, box[1] + y1 - y, x1, y1, x2 - x1 + 1, y2 - y1 + 1, FALSE);
+}
+
 /* ----- native methods ----- */
 
 /**

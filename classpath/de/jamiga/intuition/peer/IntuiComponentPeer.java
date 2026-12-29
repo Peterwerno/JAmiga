@@ -300,6 +300,21 @@ public class IntuiComponentPeer implements ComponentPeer {
         drawPeer(g);
     }
 
+    /** It shows an animation: its background and paint() appear at once */
+    private boolean animated;
+
+    /** For a component that gets the next frame of an animation */
+    static void showsAnimation(Component c) {
+        // One without a peer of its own is drawn by its container
+        for(; c != null; c = c.getParent()) {
+            Object p = c.getPeer();
+            if(p instanceof IntuiComponentPeer) {
+                ((IntuiComponentPeer)p).animated = true;
+                return;
+            }
+        }
+    }
+
     /**
      * Draws a component and what is in it (event thread): the peers draw
      * the controls, paint() the rest
@@ -338,18 +353,27 @@ public class IntuiComponentPeer implements ComponentPeer {
         IntuiWindowGfx own = k == null ? null : (IntuiWindowGfx)g.create();
         if(p instanceof IntuiComponentPeer) {
             IntuiComponentPeer peer = (IntuiComponentPeer)p;
-            peer.draw(g);
             if(peer instanceof IntuiControlPeer) {
+                peer.draw(g);
                 // Controls draw their background themselves
                 if(!peer.plain) {
                     g.setPen(g.textPen);
                     c.paint(g);
                 }
             }
-            else if(update) c.update(g);
             else {
-                g.setPen(g.textPen);
-                c.paint(g);
+                boolean once = peer.animated && IntuiWindowGfx.beginPaint(g);
+                try {
+                    peer.draw(g);
+                    if(update) c.update(g);
+                    else {
+                        g.setPen(g.textPen);
+                        c.paint(g);
+                    }
+                }
+                finally {
+                    if(once) IntuiWindowGfx.endPaint(g);
+                }
             }
         }
         // Lightweight components were drawn by their container's paint()

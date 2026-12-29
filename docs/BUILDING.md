@@ -365,8 +365,12 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   are kept, and from the second round on nothing is unpacked any more. The
   next frame waits until the one before has been drawn: out of sight an
   animation costs no time, and a slow Amiga is not flooded with
-  `repaint()`. As in the JDK a component of the AWT is cleared before each
-  frame unless it has its own `update()` (see `examples/Bilder.java`).
+  `repaint()`. Background and picture appear at once, so nothing flickers:
+  pictures of files go into the `DrawList` of a Swing repaint, and a
+  component of the AWT that shows an animation is painted through a
+  `Recorder` as well. On a graphics card with more than 8 bits
+  `drawlist.c` draws such a list into a bitmap first. Offscreen images are
+  still drawn at once, because a program can change them right after that.
   `getSource()` has only the first frame, so filtered images do not move;
   `getScaledInstance()` does.
 - **Graphics2D** (`IntuiWindowGfx`, `Drawing2D`): shapes, thick and dashed

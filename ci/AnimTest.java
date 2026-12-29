@@ -97,7 +97,7 @@ public class AnimTest {
         final Component c;
         final Vector looks = new Vector();
         long first, last;
-        boolean draws = true, end;
+        boolean draws = true, flushes, end;
         int calls;
 
         Observer(Component c) {
@@ -114,6 +114,8 @@ public class AnimTest {
                     looks.addElement(look(c, i));
                     // look() draws without an observer; that is what starts the next one
                     c.getGraphics().drawImage(i, 0, 30, this);
+                    // Here nobody draws it again after that, which would load it
+                    if(flushes) i.flush();
                 }
                 catch(Exception e) {
                     looks.addElement(e.toString());
@@ -174,6 +176,33 @@ public class AnimTest {
         }
     }
 
+    /** Pictures and other things, all at once or one by one */
+    static int[] together(Component c, Image i, boolean once) throws Exception {
+        Image copy = c.createImage(160, 100);
+        Graphics g = copy.getGraphics();
+        g.setColor(Color.black);
+        g.fillRect(0, 0, 160, 100);
+        g.setClip(3, 2, 150, 90);
+        boolean began = once && de.jamiga.intuition.peer.IntuiWindowGfx.beginPaint(g);
+        if(once && !began) throw new Exception("beginPaint()");
+        g.setColor(Color.white);
+        g.fillRect(5, 5, 140, 80);
+        g.drawImage(i, -10, -10, null);
+        g.drawImage(i, 50, 20, 90, 35, null);
+        g.drawImage(i, 140, 60, 60, 90, 10, 5, 50, 70, null);
+        g.setColor(Color.black);
+        g.drawLine(0, 0, 159, 99);
+        g.drawString("above", 60, 50);
+        g.clipRect(100, 10, 31, 80);
+        g.drawImage(i, 90, 15, null);
+        if(began) de.jamiga.intuition.peer.IntuiWindowGfx.endPaint(g);
+        g.dispose();
+        int[] p = new int[160 * 100];
+        new PixelGrabber(copy, 0, 0, 160, 100, p, 0, 160).grabPixels();
+        copy.flush();
+        return p;
+    }
+
     static void test(String[] args) throws Exception {
         Frame f = new Frame("AnimTest");
         f.setSize(200, 120);
@@ -201,8 +230,8 @@ public class AnimTest {
         f.getGraphics().drawImage(i, 0, 30, o);
         o.await(n + 3, 10000);
         check("goes on when it is drawn again", o.calls >= n + 3);
-        i.flush();
-        Thread.sleep(500);
+        synchronized(o) { o.flushes = true; }
+        Thread.sleep(1000);
         n = o.calls;
         Thread.sleep(500);
         check("flush() ends it", o.calls == n);
@@ -247,6 +276,17 @@ public class AnimTest {
         f.prepareImage(i, o);
         o.await(6, 30000);
         check("damaged at the end", o.calls >= 6 && !o.end);
+        i.flush();
+
+        // Painted at once, so that nothing flickers: it must look the same
+        i = Toolkit.getDefaultToolkit().getImage(args[0]);
+        MediaTracker t = new MediaTracker(f);
+        t.addImage(i, 0);
+        t.waitForAll();
+        int[] one = together(f, i, false), all = together(f, i, true);
+        int wrong = 0;
+        for(int k = 0; k < one.length; k++) if(one[k] != all[k]) wrong++;
+        check("the same picture when it is painted at once, " + wrong + " wrong", wrong == 0);
         i.flush();
         f.dispose();
 

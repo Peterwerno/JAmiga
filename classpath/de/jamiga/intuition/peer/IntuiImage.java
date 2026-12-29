@@ -442,6 +442,8 @@ public class IntuiImage extends Image implements ImageConsumer {
         }
         for(int i = 0; i < list.size(); i++) {
             ImageObserver o = (ImageObserver)list.elementAt(i);
+            if((flags & ImageObserver.FRAMEBITS) != 0 && animation != null && o instanceof Component)
+                IntuiComponentPeer.showsAnimation((Component)o);
             boolean more;
             try {
                 more = o.imageUpdate(this, flags, 0, 0, width, height);
