@@ -436,11 +436,15 @@ jobs:
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip:awt/extra.zip -d awt/printtest ci/PrintTest.java
           (cd awt && java -Djava.awt.headless=true -Djavax.accessibility.assistive_technologies= -cp printtest PrintTest > printtest/PrintTest.txt)
           tail -1 awt/printtest/PrintTest.txt | grep -q '^OWN$'
+          # (vamos can't end the AWT thread at System.exit(), so each run is stopped)
           for jit in on off; do
-            (cd awt && timeout 600 vamos -C 68020 -m 65536 -H disable -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
-              --set-var JAMIGAJIT=$jit -- src/java -cp printtest/ PrintTest compare 2>&1) | tee print.txt
-            grep -q '^ALL OK' print.txt
+            (cd awt && timeout 240 vamos -C 68020 -m 65536 -H disable -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              --set-var JAMIGAJIT=$jit -- src/java -cp printtest/ PrintTest compare > ../print-$jit.txt 2>&1) &
           done
+          wait
+          cat print-on.txt print-off.txt
+          grep -q '^ALL OK' print-on.txt
+          grep -q '^ALL OK' print-off.txt
       - name: javax.crypto and KeyStore (ci/CryptoTest.java)
         run: |
           # The same output as with the JDK, and each reads the KeyStores of the other
