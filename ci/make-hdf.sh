@@ -79,6 +79,7 @@ SyncTest -cp $P/examples.jar SyncTest
 ObjectTest -cp $P/examples.jar ObjectTest
 NativeTest -cp $P/examples.jar NativeTest
 InlineTest -cp $P/examples.jar InlineTest
+FloatTest -cp $P/examples.jar FloatTest|time
 InitTest -cp $P/examples.jar InitTest
 RefTest -cp $P/examples.jar RefTest|threads large
 FieldTest -cp $P/examples.jar FieldTest

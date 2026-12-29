@@ -164,7 +164,8 @@ New since 0.0.6
 
 Requirements
 ------------
-  - 68000 or better. An FPU is not used.
+  - 68000 or better. An FPU (68881, 68882, 68040, 68060) is used if there
+    is one, but not needed
   - AmigaOS 3.0 or newer (Kickstart 39 or higher), AmigaOS 4.1 or
     MorphOS 3
   - 3 MB of free memory for programs in the Shell, 4 MB for programs with

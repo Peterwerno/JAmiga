@@ -144,6 +144,7 @@ Programme in der Shell:
                 NativeTest check prüft Argumente, Ergebnisse und Fehler
   InlineTest    prüft kurze Methoden, die der JIT in den Aufrufer einbaut;
                 InlineTest time misst sie
+  FloatTest     misst die Fließkomma-Rechnung; FloatTest check prüft sie
   BreakTest     Endlosschleife, bis man in der Shell Ctrl-C drückt;
                 andere Fälle z. B. BreakTest sleep, BreakTest read
   InitTest      Fehler beim Initialisieren von Klassen;

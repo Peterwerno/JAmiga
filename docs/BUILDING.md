@@ -300,6 +300,34 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   switches inlining off. `ci/jit-test.py` tests it with random methods,
   `ci/InlineTest.java` must print the same as with the JDK, and
   `InlineTest time` measures some calls.
+- **Floating point:** native code calculates itself, only `sin`, `log` and
+  the like go through the mathieee libraries (and `%`, `long` to and from
+  floating point through the C part of the VM).
+  - With an FPU (68020 or better, `AttnFlags`): values stay in FP0 to FP7
+    within a basic block, see `EmitFpu` and `AllocFp` in `src/jitemit.c`. Only
+    instructions that every FPU from 68881 to 68060 has in hardware. FPCR is
+    set to double precision when native code is entered, each task has its
+    own. `JitFpuTest()` compares some results at the start; an FPU (of an
+    emulator) that rounds in another way is not used. Results between
+    2^-1022 and 0 may be rounded twice, as Java allows without `strictfp`.
+  - Without one: `src/jitmath.S`, exact IEEE arithmetic with integer
+    instructions, for the 68000 and with 64 bit `mulu.l` and `divu.l` (not on
+    the 68060). The interpreter uses it, too. So the errors of AROS'
+    mathieee libraries on a 68000 no longer show in `+ - * /`.
+  - `JAMIGAJIT=nofpu` works as if there was no FPU.
+  - Microseconds per operation (FS-UAE with AROS, before and after): A1200
+    without FPU double add 112/22, mul 192/40, div 240/52, float mul 120/27,
+    `Math.sqrt` 880/150; A500 add 490/92, mul 1327/367, div 985/690. FS-UAE
+    does not count the time of an FPU, so there is no number for that.
+  - Tests: `ci/fpmath.c` compares `jitmath.S` with the arithmetic of the
+    build machine, `ci/jit-test.py` runs random programs (the 68040 of
+    machine68k ignores the precision in FPCR, so there only those with exact
+    results), `ci/FloatTest.java` must print the same as with the JDK.
+    `FloatTest threads` is for real task switches in FS-UAE.
+  - Bugs of FS-UAE's 68882, not ours: Infinity is not equal to Infinity
+    (`JitFpCompare` works around it), and an Infinity that is in a register
+    at a task switch becomes 0. So `FloatTest check` differs there in one
+    line once in a while.
 - **Program start:** on an A1200 (68020, 14 MHz, FS-UAE with AROS) until the
   window is painted: `HelloWorld` 4 s, a small AWT window 10 s, a small Swing
   window 15 s, `Adressen` 40 s (before round 44: 4.5, 13, 22 and 64 s).

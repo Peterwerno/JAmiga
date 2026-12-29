@@ -2669,7 +2669,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((float *)&frame->stack[frame->stackPointer-2])[0] += ((float *)&frame->stack[frame->stackPointer-1])[0];
+					((float *)&frame->stack[frame->stackPointer-2])[0] = JaFAdd(((float *)&frame->stack[frame->stackPointer-2])[0], ((float *)&frame->stack[frame->stackPointer-1])[0]);
 					frame->stackPointer--;
 				}
 				frame->pc++;
@@ -2681,7 +2681,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((double *)&frame->stack[frame->stackPointer-4])[0] += ((double *)&frame->stack[frame->stackPointer-2])[0];
+					((double *)&frame->stack[frame->stackPointer-4])[0] = JaDAdd(((double *)&frame->stack[frame->stackPointer-4])[0], ((double *)&frame->stack[frame->stackPointer-2])[0]);
 					frame->stackPointer-=2;
 				}
 				frame->pc++;
@@ -2717,7 +2717,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((float *)&frame->stack[frame->stackPointer-2])[0] -= ((float *)&frame->stack[frame->stackPointer-1])[0];
+					((float *)&frame->stack[frame->stackPointer-2])[0] = JaFSub(((float *)&frame->stack[frame->stackPointer-2])[0], ((float *)&frame->stack[frame->stackPointer-1])[0]);
 					frame->stackPointer--;
 				}
 				frame->pc++;
@@ -2729,7 +2729,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((double *)&frame->stack[frame->stackPointer-4])[0] -= ((double *)&frame->stack[frame->stackPointer-2])[0];
+					((double *)&frame->stack[frame->stackPointer-4])[0] = JaDSub(((double *)&frame->stack[frame->stackPointer-4])[0], ((double *)&frame->stack[frame->stackPointer-2])[0]);
 					frame->stackPointer-=2;
 				}
 				frame->pc++;
@@ -2825,7 +2825,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((float *)&frame->stack[frame->stackPointer-2])[0] /= ((float *)&frame->stack[frame->stackPointer-1])[0];
+					((float *)&frame->stack[frame->stackPointer-2])[0] = JaFDiv(((float *)&frame->stack[frame->stackPointer-2])[0], ((float *)&frame->stack[frame->stackPointer-1])[0]);
 					frame->stackPointer--;
 				}
 				frame->pc++;
@@ -2837,7 +2837,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((double *)&frame->stack[frame->stackPointer-4])[0] /= ((double *)&frame->stack[frame->stackPointer-2])[0];
+					((double *)&frame->stack[frame->stackPointer-4])[0] = JaDDiv(((double *)&frame->stack[frame->stackPointer-4])[0], ((double *)&frame->stack[frame->stackPointer-2])[0]);
 					frame->stackPointer-=2;
 				}
 				frame->pc++;
@@ -3138,7 +3138,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((float *)&frame->stack[frame->stackPointer-1])[0] = (float)((signed long)frame->stack[frame->stackPointer-1]);
+					((float *)&frame->stack[frame->stackPointer-1])[0] = JaI2F((signed long)frame->stack[frame->stackPointer-1]);
 				}
 				frame->pc++;
 				break;
@@ -3149,7 +3149,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((double *)&frame->stack[frame->stackPointer-1])[0] = (double)((signed long)frame->stack[frame->stackPointer-1]);
+					((double *)&frame->stack[frame->stackPointer-1])[0] = JaI2D((signed long)frame->stack[frame->stackPointer-1]);
 					frame->stackPointer++;
 				}
 				frame->pc++;
@@ -3219,7 +3219,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((double *)&frame->stack[frame->stackPointer-1])[0] = (double)(((float *)&frame->stack[frame->stackPointer-1])[0]);
+					((double *)&frame->stack[frame->stackPointer-1])[0] = JaF2D(((float *)&frame->stack[frame->stackPointer-1])[0]);
 					frame->stackPointer++;
 				}
 				frame->pc++;
@@ -3254,7 +3254,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					((float *)&frame->stack[frame->stackPointer-2])[0] = (float)(((double *)&frame->stack[frame->stackPointer-2])[0]);
+					((float *)&frame->stack[frame->stackPointer-2])[0] = JaD2F(((double *)&frame->stack[frame->stackPointer-2])[0]);
 					frame->stackPointer--;
 				}
 				frame->pc++;
@@ -3314,14 +3314,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					if(((float *)&frame->stack[frame->stackPointer-2])[0] > ((float *)&frame->stack[frame->stackPointer-1])[0])
-						frame->stack[frame->stackPointer-2] = 1;
-					else if(((float *)&frame->stack[frame->stackPointer-2])[0] < ((float *)&frame->stack[frame->stackPointer-1])[0])
-						frame->stack[frame->stackPointer-2] = 0xFFFFFFFF;
-					else if(((float *)&frame->stack[frame->stackPointer-2])[0] == ((float *)&frame->stack[frame->stackPointer-1])[0])
-						frame->stack[frame->stackPointer-2] = 0;
-					else
-						frame->stack[frame->stackPointer-2] = (method->code[frame->pc] == JOP_FCMPL)?0xFFFFFFFF:1;
+					frame->stack[frame->stackPointer-2] = JaFCmp(((float *)&frame->stack[frame->stackPointer-2])[0], ((float *)&frame->stack[frame->stackPointer-1])[0], (method->code[frame->pc] == JOP_FCMPL) ? -1 : 1);
 					frame->stackPointer--;
 				}
 				frame->pc++;
@@ -3334,14 +3327,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					RaiseException(env, "java/lang/StackOverflowError", NULL);
                                 }
 				else {
-					if(((double *)&frame->stack[frame->stackPointer-4])[0] > ((double *)&frame->stack[frame->stackPointer-2])[0])
-						frame->stack[frame->stackPointer-4] = 1;
-					else if(((double *)&frame->stack[frame->stackPointer-4])[0] < ((double *)&frame->stack[frame->stackPointer-2])[0])
-						frame->stack[frame->stackPointer-4] = 0xFFFFFFFF;
-					else if(((double *)&frame->stack[frame->stackPointer-4])[0] == ((double *)&frame->stack[frame->stackPointer-2])[0])
-						frame->stack[frame->stackPointer-4] = 0;
-					else
-						frame->stack[frame->stackPointer-4] = (method->code[frame->pc] == JOP_DCMPL)?0xFFFFFFFF:1;
+					frame->stack[frame->stackPointer-4] = JaDCmp(((double *)&frame->stack[frame->stackPointer-4])[0], ((double *)&frame->stack[frame->stackPointer-2])[0], (method->code[frame->pc] == JOP_DCMPL) ? -1 : 1);
 					frame->stackPointer-=3;
 				}
 				frame->pc++;

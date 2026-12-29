@@ -8,7 +8,8 @@
 #   with 64 bits, movep, ...) end in an exception. A real Amiga does them in
 #   software in its 68060.library, slowly; AROS has none.
 # fsin and others that the FPU of 68040 and 68060 lacks are left alone: AROS
-# uses them in its mathieeedoubtrans.library. JAmiga has no FPU instructions.
+# uses them in its mathieeedoubtrans.library. JAmiga uses only instructions
+# that every FPU has.
 # Usage: ci/fs-uae/cpu.sh <68020|68030|68040|68060> <file.fs-uae>
 set -eu
 sed -i '/^accuracy = /d; /^cpu = /d' "$2"
