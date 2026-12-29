@@ -301,6 +301,21 @@ static struct Library *OpenStack(LONG *error) {
 	return SocketBase;
 }
 
+/* CTRL-E is also how the VM wakes a thread, for the garbage collector for
+   example, and it may still be set from then. It would end a lookup at once,
+   so it is taken away first. Poll() sees whether the thread has to end */
+static void ClearWakeUp(JNIEnv *env) {
+	SetSignal(0L, SIGBREAKF_CTRL_E);
+	Poll(env);
+}
+
+/* Was a lookup without a result only stopped by such a signal? AmiTCP says
+   EINTR. Roadshow (AmigaOS 4.1) says "try again" in h_errno and nothing in
+   errno, and the signal is still set */
+static BOOL WokenUp(LONG error) {
+	return error == E_INTR || (SetSignal(0L, 0L) & SIGBREAKF_CTRL_E);
+}
+
 JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_lookup(JNIEnv *env, jclass clazz, jstring host, jintArray addresses) {
 	struct Library *SocketBase;
 	struct hostent *entry;
@@ -309,6 +324,7 @@ JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_lookup(JNIEnv *env, jclass clazz, j
 	LONG error, count, max = (*env)->GetArrayLength(env, addresses);
 
 	for(;;) {
+		ClearWakeUp(env);
 		SocketBase = OpenStack(&error);
 		if(!SocketBase) return NET_ERROR_NOSTACK;
 		name = (*env)->GetStringUTFChars(env, host, NULL);
@@ -319,9 +335,7 @@ JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_lookup(JNIEnv *env, jclass clazz, j
 				memcpy(&found[count], entry->h_addr_list[count], 4);
 		if(name) (*env)->ReleaseStringUTFChars(env, host, name);
 		CloseLibrary(SocketBase);
-		if(count || error != E_INTR) break;
-		SetSignal(0L, SIGBREAKF_CTRL_E);
-		Poll(env);
+		if(count || !WokenUp(error)) break;
 	}
 	if(count) (*env)->SetIntArrayRegion(env, addresses, 0, count, found);
 	return count;
@@ -334,6 +348,7 @@ JNIEXPORT jstring JNICALL Java_de_jamiga_io_Net_lookupName(JNIEnv *env, jclass c
 	LONG error;
 
 	for(;;) {
+		ClearWakeUp(env);
 		SocketBase = OpenStack(&error);
 		if(!SocketBase) return NULL;
 		entry = gethostbyaddr((APTR)&address, 4, AF_INET);
@@ -343,9 +358,7 @@ JNIEXPORT jstring JNICALL Java_de_jamiga_io_Net_lookupName(JNIEnv *env, jclass c
 			name[sizeof(name) - 1] = 0;
 		}
 		CloseLibrary(SocketBase);
-		if(name[0] || error != E_INTR) break;
-		SetSignal(0L, SIGBREAKF_CTRL_E);
-		Poll(env);
+		if(name[0] || !WokenUp(error)) break;
 	}
 	return name[0] ? (*env)->NewStringUTF(env, name) : NULL;
 }
