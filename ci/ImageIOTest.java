@@ -898,7 +898,12 @@ public class ImageIOTest {
     /** How long it takes to read files, and to write a picture of 320 x 240 */
     static void time(File f) throws IOException {
         File[] list = f.isDirectory() ? f.listFiles() : new File[] { f };
-        BufferedImage im = image(BufferedImage.TYPE_INT_RGB, 320, 240);
+        BufferedImage im = new BufferedImage(320, 240, BufferedImage.TYPE_INT_RGB);
+        int[] row = new int[320];
+        for(int y = 0; y < 240; y++) {
+            for(int x = 0; x < 320; x++) row[x] = (x * y >> 6 & 255) << 16 | y << 8 | x + y >> 2;
+            im.setRGB(0, y, 320, 1, row, 0, 320);
+        }
         for(int i = 0; i < list.length; i++) {
             long t = System.currentTimeMillis();
             BufferedImage r = ImageIO.read(list[i]);
