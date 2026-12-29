@@ -34,7 +34,7 @@ public class RegistryImpl extends RemoteServer implements Registry {
     }
 
     /** A registry that knows one object from the start */
-    RegistryImpl(int port, String name, Remote obj) throws RemoteException {
+    RegistryImpl(String name, Remote obj, int port) throws RemoteException {
         names.put(name, obj);
         ref = new UnicastServerRef(Target.export(this, new ObjID(ObjID.REGISTRY_ID), port, null, null, false, true, null).endpoint, new ObjID(ObjID.REGISTRY_ID));
     }

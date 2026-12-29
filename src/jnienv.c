@@ -327,7 +327,7 @@ static const char *const extraNames[] = {
 	"java/util/logging/", "java/util/prefs/", "javax/imageio/", "javax/naming/", "javax/net/", "javax/print/", "javax/rmi/", "javax/security/cert/", "javax/sound/", "javax/sql/", "javax/xml/", "org/w3c/", "org/xml/",
 	"gnu/java/beans/", "gnu/java/io/ClassLoaderO", "gnu/java/lang/ArrayH", "gnu/java/lang/ClassH",
 	"gnu/java/net/protocol/https/", "gnu/java/nio/Channel", "gnu/java/nio/InputS", "gnu/java/nio/OutputS", "gnu/java/nio/charset/", "gnu/java/util/prefs/", "gnu/javax/sound/", "gnu/xml/",
-	"de/jamiga/imageio/", "de/jamiga/prefs/", "de/jamiga/rmi/", "de/jamiga/sound/", "de/jamiga/ssl/", "de/jamiga/xml/", "de/jamiga/xpath/", "de/jamiga/xslt/", NULL
+	"com/sun/jndi/", "de/jamiga/imageio/", "de/jamiga/prefs/", "de/jamiga/rmi/", "de/jamiga/sound/", "de/jamiga/ssl/", "de/jamiga/xml/", "de/jamiga/xpath/", "de/jamiga/xslt/", NULL
 };
 
 /* Tells if a path ends with the name of one of our files */

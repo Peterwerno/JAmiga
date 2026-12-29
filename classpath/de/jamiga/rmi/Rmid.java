@@ -110,7 +110,7 @@ public final class Rmid implements ActivationSystem, Activator, ActivationMonito
             }
         }
         // From now on others find it
-        registry = new RegistryImpl(port, NAME, system);
+        registry = new RegistryImpl(NAME, system, port);
     }
 
     /** One object can have one number only, so there are three */

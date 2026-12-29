@@ -1093,6 +1093,12 @@ patch('java/rmi/server/ObjID.java', [
     ('    return (objNum + ":" + space);\n',
      '    return "[" + (space.equals(new UID((short) 0)) ? "0:0:0" : space.toString()) + ", " + objNum + "]";\n')])
 
+roots.append(os.path.join(OWN, 'javax/rmi/PortableRemoteObject.java'))
+# javax.naming for the names in a registry
+if AWT:
+    for f in ('rmi/registry/RegistryContextFactory', 'rmi/registry/ReferenceWrapper', 'rmi/registry/ReferenceWrapper_Stub', 'url/rmi/rmiURLContextFactory'):
+        roots.append(os.path.join(OWN, 'com/sun/jndi/%s.java' % f))
+
 # ----- javax.naming -----
 
 # There is no provider for directory services: programs (NetBeans) have their

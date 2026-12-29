@@ -7,6 +7,7 @@
  * RmiTest server [port]           waits for a client, on this or another computer
  * RmiTest client <host> [port]    calls it
  * RmiTest names                   what needs no second program
+ * RmiTest registry | client | naming   parts of it
  * RmiTest time [host [port]]      how long calls take
  *
  * Peter Werno <pwerno@gmx.de>, LGPL 2.1 or later
@@ -24,6 +25,7 @@ import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.rmi.server.*;
 import java.util.*;
+import javax.naming.*;
 
 public class RmiTest {
     static final int PORT = 4099;
@@ -601,6 +603,55 @@ public class RmiTest {
         show(new AccessException("text"));
     }
 
+    // ----- javax.naming -----
+
+    static void find(Context c, String name) {
+        try {
+            Object o = c.lookup(name);
+            out.println(name + ": " + (o instanceof Counter ? "counter" : o instanceof Reference ? "reference " + ((Reference)o).get(0).getContent() : o.getClass().getName()));
+        }
+        catch(NamingException e) {
+            Throwable t = e.getRootCause();
+            out.println(name + ": " + e.getClass().getName() + (t == null ? "" : " " + t.getClass().getName()));
+        }
+    }
+
+    static void naming(int port) throws Exception {
+        out.println("--- naming");
+        CounterImpl counter = new CounterImpl(1, new ArrayList());
+        Hashtable env = new Hashtable();
+        env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.rmi.registry.RegistryContextFactory");
+        env.put(Context.PROVIDER_URL, "rmi://localhost:" + port);
+        Context c = new InitialContext(env);
+        c.bind("n1", counter);
+        c.rebind("n2", new Reference("X", new StringRefAddr("type", "value")));
+        find(c, "n1");
+        find(c, "n2");
+        find(c, "n3");
+        find(c, "");
+        try {
+            c.bind("n1", counter);
+        }
+        catch(NameAlreadyBoundException e) {
+            out.println(e.getMessage() + " is there");
+        }
+        c.rename("n1", "n3");
+        find(c, "n1");
+        TreeSet names = new TreeSet();
+        for(NamingEnumeration e = c.list(""); e.hasMore(); ) names.add(((NameClassPair)e.next()).getName());
+        out.println(names);
+        Context any = new InitialContext();
+        find(any, "rmi://localhost:" + port + "/n3");
+        find(any, "rmi://localhost:4110/n3");
+        c.unbind("n2");
+        c.unbind("n3");
+        Object o = javax.rmi.PortableRemoteObject.toStub(counter);
+        out.println(javax.rmi.PortableRemoteObject.narrow(o, Counter.class) == o);
+        javax.rmi.PortableRemoteObject.unexportObject(counter);
+        // The object for n2 goes with its reference
+        System.gc();
+    }
+
     // ----- time -----
 
     static void time(Service s) throws Exception {
@@ -645,7 +696,18 @@ public class RmiTest {
         factories(s);
     }
 
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
+        try {
+            run(args);
+        }
+        catch(Throwable e) {
+            // (what is exported would keep the VM alive)
+            e.printStackTrace(out);
+            System.exit(10);
+        }
+    }
+
+    private static void run(String[] args) throws Exception {
         List a = Arrays.asList(args);
         if(a.size() > 0 && a.get(0).equals("server")) {
             serve(args.length > 1 ? Integer.parseInt(args[1]) : PORT);
@@ -667,6 +729,7 @@ public class RmiTest {
         if(a.contains("time")) time(s);
         else {
             if(a.size() == 0 || a.contains("registry")) registry(PORT);
+            if(a.size() == 0 || a.contains("naming")) naming(PORT);
             if(a.size() == 0 || a.contains("client")) client(s);
         }
         s.end();

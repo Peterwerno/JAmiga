@@ -47,7 +47,9 @@ final class Target {
 
         Key(Object obj, Target target) {
             super(obj, target == null ? null : Reaper.queue);
-            hash = System.identityHashCode(obj);
+            // (JAmiga's garbage collector would take the plain number for a
+            // reference to the object: it is the address)
+            hash = ~System.identityHashCode(obj);
             this.target = target;
         }
 
