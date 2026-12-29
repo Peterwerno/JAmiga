@@ -94,7 +94,8 @@ with any Java. Its files differ from those of the original version.
 `ci/more-apps.sh <the same folder>` fetches twelve more (Zork, Reversi,
 JHotDraw, a hex editor, a database, telnet ...) and compiles two of them.
 `ci/big-apps.sh <the same folder>` fetches five large ones (jEdit, Jext,
-FreeMind, GanttProject, ImageJ) and compiles ImageJ; all but ImageJ need about
+FreeMind, GanttProject, ImageJ), compiles ImageJ and corrects how jEdit
+handles Amiga paths (`ci/jedit-paths.py`); all but ImageJ need about
 10 to 16 MB of fast RAM. Each has a drawer in `Apps/Big` (`release/apps/big.txt`).
 `ci/netbeans.sh` adds the start script and the guide for NetBeans 3.5.1
 (`release/netbeans/`). NetBeans itself has no license that allows passing it on;

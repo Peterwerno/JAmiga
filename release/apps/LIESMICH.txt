@@ -121,7 +121,8 @@ in der Schublade zplet-reversi-jamiga. Bei jEdit, Jext und FreeMind fehlen
 Dateien für andere Rechner, Dateien mit mehr als 30 Zeichen im Namen, die
 Klassendokumentation von jEdit und die Python-Bibliothek von Jext; ImageJ ist
 aus dem Quelltext übersetzt, ohne QuickTime und TWAIN (28.12.2026, Schublade
-big-jamiga). Ihre Lizenztexte liegen bei jedem Programm in Apps/Big, die von
+big-jamiga). In jEdit sind drei Klassen für die Pfade des Amiga geändert
+(29.12.2026, jedit-paths.py in derselben Schublade). Ihre Lizenztexte liegen bei jedem Programm in Apps/Big, die von
 GanttProject in seinem JAR. Die anderen JARs sind die
 unveränderten Originale. Zork ist eine Marke des jeweiligen Inhabers.
 
