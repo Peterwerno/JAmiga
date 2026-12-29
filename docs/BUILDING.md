@@ -430,6 +430,50 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `ImageIOTest compare` compares with the output of the JDK in `examples.jar`;
   `files` and `check` exchange files with it. `examples/Bildwandler.java`
   converts pictures.
+- **`javax.crypto`, `java.security` and `KeyStore`** (`classpath/javax/crypto`,
+  `classpath/de/jamiga/crypto`, in `extra.zip`; `java-crypto`,
+  `ci/security.py`): the whole API of Java 1.4, with one provider called `GNU`.
+  - *There is:* AES, DES, Triple DES, Blowfish, RC2 and RC4 with ECB, CBC, CFBn,
+    OFBn and CTR; MD2, MD5, SHA-1, SHA-224 to SHA-512 and their HMACs;
+    encryption with passwords (PKCS #5 and #12, PBKDF2); RSA (PKCS #1, OAEP),
+    DSA and Diffie-Hellman with their key factories, generators and parameters;
+    `SealedObject`, `CipherInputStream`, `EncryptedPrivateKeyInfo`.
+  - *Who does what:* the loops over many bytes, and powers modulo a number, are
+    in `javacrypto.library`, which keeps nothing between two calls: the state
+    is in arrays of the Java object, so a `clone()` is simple and nothing has to
+    be freed. Its big numbers (`java-ssl/bignum.c`) and the source of random
+    numbers are those of https. The rest is Java. `ci/cryptotab.py` makes the
+    tables of the ciphers.
+  - *Random numbers:* `new SecureRandom()` starts with 32 bytes of
+    `random.c`, and `setSeed()` only adds to them. `getInstance("SHA1PRNG")`
+    followed by `setSeed()` gives the same numbers as Sun's, since some
+    programs make keys that way.
+  - *KeyStores:* JKS, JCEKS and PKCS #12 are read and written. A JKS store also
+    takes a PKCS #12 file, as in new JDKs. PKCS #12 is read as the JDK, OpenSSL 1
+    and OpenSSL 3 write it (RC2, Triple DES, AES; MACs up to SHA-512), and
+    written with Triple DES and SHA-1, which all of them read.
+  - *Different from the JDK:* keys of any length are allowed, as there are no
+    policy files; `ISO10126Padding` is accepted with CTR. *Missing:* secret keys
+    in PKCS #12, AESWrap, `keytool`, and what came after Java 1.4 (GCM, elliptic
+    curves).
+  - *Security:* the ciphers use tables and the powers take a time that depends
+    on the key. On a computer without memory protection any other program could
+    read the keys anyway.
+  - `ci/security.py` corrects GNU Classpath 0.12: `KeyPairGenerator` made keys
+    for DSA whatever was asked for, the dates in certificates lost their
+    seconds, and `X500Principal` could not read a name; that one is JAmiga's
+    own now.
+  - *Times* (`CryptoTest time`, FS-UAE at real speed, A1200 with 14 MHz):
+    50 KB take 0.6 s with MD5 or SHA-1, 1.1 s with SHA-256, 0.4 s with RC4,
+    1.2 s with Blowfish, 1.6 s with AES, 2.4 s with DES, 6.5 s with Triple DES.
+    A signature with RSA 1024 takes 3.3 s, checking one 0.2 s, a new pair of
+    keys 34 s (once, it depends on luck), and a PKCS #12 file 4 s to read.
+    A JCEKS file of a new JDK takes minutes, as it asks for 200000 rounds of MD5
+    for every key (`-J-Djdk.jceks.iterationCount=10000` for `keytool` helps).
+  - *Tests:* `ci/CryptoTest.java` prints the same as JDK 8; `CryptoTest compare`
+    compares with the lines of the JDK in `examples.jar`, `write` and `read`
+    exchange KeyStores with it. `examples/Tresor.java` locks files with a
+    password.
 - **JAR files** (`src/zipfile.c`, `src/inflate.c`): stored and deflated
   entries, unpacked straight from the read-ahead buffer into the memory for
   the class: about 25 KB of classes per second on a 7 MHz 68000, 120 KB on a
@@ -543,8 +587,11 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   - *Different from the JDK:* a redirection from `http:` to `https:` is
     followed, since most servers today have no other answer.
     `https.proxyHost` and `https.proxyPort` work as usual (`CONNECT`).
+    `javax.net.ssl.trustStore` (with `trustStoreType` and
+    `trustStorePassword`) names a `KeyStore` file whose certificates replace
+    the usual roots, and `TrustManagerFactory` takes a `KeyStore`.
   - *Missing:* `SSLServerSocket`, certificates of the client, revocation
-    lists, `KeyStore` files.
+    lists.
   - *Tests:* `ci/tls-test.sh` (this computer) and `ci/ssl-test.sh` (FS-UAE,
     `ci/SslTest.java`) talk to the good and bad servers of
     `ci/tlsserver.py`; `ci/tls-test.sh math` compares the assembler routines

@@ -95,6 +95,8 @@ XmlTest -cp $P/examples.jar XmlTest
 PrefsTest -cp $P/examples.jar PrefsTest
 ExtraTest -cp $P/examples.jar ExtraTest
 ImageIOTest -cp $P/examples.jar ImageIOTest|compare
+CryptoTest -cp $P/examples.jar CryptoTest|compare
+Tresor -cp $P/examples.jar Tresor
 SoundTest -cp $P/examples.jar SoundTest|play
 MidiTest -cp $P/examples.jar MidiTest|check
 BreakTest -cp $P/examples.jar BreakTest|loop

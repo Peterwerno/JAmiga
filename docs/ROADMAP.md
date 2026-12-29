@@ -50,13 +50,16 @@ about 22000 methods and fields are missing. The order below is a proposal:
 4. **`javax.imageio`:** done: readers for PNG, JPEG, GIF, BMP and IFF ILBM,
    writers for PNG, JPEG and BMP, streams, registry and metadata (see
    [BUILDING.md](BUILDING.md)).
-5. **`javax.crypto`** and a `KeyStore` provider.
+5. **`javax.crypto`** and **`KeyStore`:** done, with all algorithms that Sun's
+   Java 1.4 had, and the formats JKS, JCEKS and PKCS #12 (see
+   [BUILDING.md](BUILDING.md)).
 6. **Printing** (`javax.print`) and **drag and drop**.
-7. **Smaller gaps:** line numbers in stack traces, `java -ea`, `Robot`,
+7. **RMI** (`java.rmi`) and **LDAP** (`javax.naming.ldap`).
+8. **Smaller gaps:** line numbers in stack traces, `java -ea`, `Robot`,
    `BufferStrategy`, and more languages than English and German.
 
-**Open:** which parts JAmiga 1.4 leaves out. Proposal: CORBA, RMI, JAAS, JGSS
-and LDAP, which programs on an Amiga hardly need.
+JAmiga 1.4 leaves out CORBA, JAAS and JGSS, which programs on an Amiga hardly
+need (decided on 29 December 2026).
 
 True-colour pictures on MorphOS and AmigaOS 4.1 (they are reduced to 256
 colours now) are wanted, but come late.
