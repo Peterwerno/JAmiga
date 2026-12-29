@@ -247,6 +247,9 @@ public class FloatTest {
         show("mixed");
         for (int i = 0; i < 40; i++) put(call(i * 1.7 - 20.0));
         show("calls");
+        for (int i = 0; i < n; i++) put(Math.sqrt(D[i]));
+        for (int i = 0; i < 100; i++) put(Math.sqrt(i * 1234.567));
+        show("sqrt");
         for (int i = -10; i < n + 5; i++) put(caught(D, i, i * 0.7));
         show("exceptions");
         double[] v = new double[21];
@@ -260,13 +263,34 @@ public class FloatTest {
 
     /* ------------------------------------------------------------- time */
 
-    static final int N = 2000;
-    static long empty;
+    static final String[] NAMES = { "empty loop", "double add", "double mul", "double div", "float add", "float mul",
+        "double compare", "int <-> double", "float <-> double", "sqrt", "sin" };
 
-    static void result(String name, long start, int ops, double value) {
-        long ms = System.currentTimeMillis() - start;
-        System.out.println(name + ": " + ((ms - empty) * 1000 / ops) + " us");
-        sd = value;
+    static double loop(int what, int n) {
+        switch (what) {
+            case 0: return loopEmpty(n);
+            case 1: return loopAdd(n, 1.1, 2.3);
+            case 2: return loopMul(n, 1.1, 2.3);
+            case 3: return loopDiv(n, 1.1, 2.3);
+            case 4: return loopFAdd(n, 1.1f, 2.3f);
+            case 5: return loopFMul(n, 1.1f, 2.3f);
+            case 6: return loopCmp(n, 1.1, 2.3);
+            case 7: return loopConv(n, 12345);
+            case 8: return loopConv2(n, 12345);
+            case 9: return loopSqrt(n, 12345);
+            default: return loopSin(n, 12345);
+        }
+    }
+
+    /* Nanoseconds for one round. The clock only counts steps of 20 ms, so
+       there are as many rounds as fill half a second */
+    static int round(int what) {
+        for (int n = 100; ; n *= 2) {
+            long t = System.currentTimeMillis();
+            sd = loop(what, n);
+            t = System.currentTimeMillis() - t;
+            if (t >= 500 || n > 100000000) return (int) (t * 1000000 / n);
+        }
     }
 
     static int loopEmpty(int n) {
@@ -365,22 +389,12 @@ public class FloatTest {
 
     static void time() {
         long t;
-        double r = loopEmpty(10) + loopAdd(10, 1, 2) + loopMul(10, 1, 2) + loopDiv(10, 1, 2) + loopFAdd(10, 1, 2)
-            + loopFMul(10, 1, 2) + loopCmp(10, 1, 2) + loopConv(10, 1) + loopConv2(10, 1) + loopSqrt(10, 2) + loopSin(10, 2);
-        t = System.currentTimeMillis();
-        loopEmpty(N);
-        empty = System.currentTimeMillis() - t;
-        t = System.currentTimeMillis(); r = loopAdd(N, 1.1, 2.3); result("double add", t, 4 * N, r);
-        t = System.currentTimeMillis(); r = loopMul(N, 1.1, 2.3); result("double mul", t, 4 * N, r);
-        t = System.currentTimeMillis(); r = loopDiv(N, 1.1, 2.3); result("double div", t, 4 * N, r);
-        t = System.currentTimeMillis(); r = loopFAdd(N, 1.1f, 2.3f); result("float add", t, 4 * N, r);
-        t = System.currentTimeMillis(); r = loopFMul(N, 1.1f, 2.3f); result("float mul", t, 4 * N, r);
-        t = System.currentTimeMillis(); r = loopCmp(N, 1.1, 2.3); result("double compare", t, 4 * N, r);
-        t = System.currentTimeMillis(); r = loopConv(N, 12345); result("int <-> double", t, 4 * N, r);
-        t = System.currentTimeMillis(); r = loopConv2(N, 12345); result("float <-> double", t, 4 * N, r);
-        t = System.currentTimeMillis(); r = loopSqrt(N / 4, 12345); result("sqrt", t, N / 4, r);
-        t = System.currentTimeMillis(); r = loopSin(N / 4, 12345); result("sin", t, N / 4, r);
-        empty = 0;
+        double r;
+        int empty = round(0);
+        for (int i = 1; i < NAMES.length; i++) {
+            int ns = Math.max(round(i) - empty, 0) / (i < 9 ? 4 : 1);
+            System.out.println(NAMES[i] + ": " + ns / 1000 + "." + ns / 100 % 10 + " us");
+        }
         t = System.currentTimeMillis();
         r = mandelbrot(20, 30);
         System.out.println("mandelbrot: " + (System.currentTimeMillis() - t) + " ms " + (int) r);

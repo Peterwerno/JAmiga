@@ -317,7 +317,7 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   - `JAMIGAJIT=nofpu` works as if there was no FPU.
   - Microseconds per operation (FS-UAE with AROS, before and after): A1200
     without FPU double add 112/22, mul 192/40, div 240/52, float mul 120/27,
-    `Math.sqrt` 880/120; A500 add 490/92, mul 1327/367, div 985/690. FS-UAE
+    `Math.sqrt` 880/150; A500 add 490/92, mul 1327/367, div 985/690. FS-UAE
     does not count the time of an FPU, so there is no number for that.
   - Tests: `ci/fpmath.c` compares `jitmath.S` with the arithmetic of the
     build machine, `ci/jit-test.py` runs random programs (the 68040 of
