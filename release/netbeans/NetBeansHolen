@@ -1,0 +1,14 @@
+.KEY args/F
+.BRA {
+.KET }
+; Fetches NetBeans IDE 3.5.1 from archive.org and unpacks it, see
+; NetBeans.txt. CD into the drawer Apps, then  Execute NetBeansHolen  or,
+; for another place,  Execute NetBeansHolen DH1:NetBeans
+FailAt 21
+Stack 65536
+Assign >NIL: EXISTS Work:
+If WARN
+  /java -cp nb.jar NetBeansHolen Big/NetBeans {args}
+Else
+  /java -cp nb.jar NetBeansHolen Work:NetBeans {args}
+EndIf

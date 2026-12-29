@@ -98,7 +98,9 @@ FreeMind, GanttProject, ImageJ) and compiles ImageJ; all but ImageJ need about
 10 to 16 MB of fast RAM. Each has a drawer in `Apps/Big` (`release/apps/big.txt`).
 `ci/netbeans.sh` adds the start script and the guide for NetBeans 3.5.1
 (`release/netbeans/`). NetBeans itself has no license that allows passing it on;
-`release/netbeans/unpack.py` takes it out of its installer.
+`release/netbeans/NetBeansHolen.java` (in `nb.jar`) fetches its installer from
+archive.org on the Amiga and unpacks it, `unpack.py` unpacks it on a PC or Mac.
+Both must write the same files.
 `Farben 256 Bilder` (`tools/Farben.c`) shows a program in 256 colours; for this
 the emulator needs the AGA chips (A1200) and 2 MB chip RAM. The image starts
 `tools/ChipRev.c` first: AROS switches AGA on late, which distorts screens

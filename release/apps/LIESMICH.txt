@@ -59,7 +59,8 @@ Geduld; mit einem A1200 ohne Turbokarte dauert er zehn Minuten:
   jEdit         der größte Texteditor, etwa 16 MB
 
   NetBeans      eine ganze Entwicklungsumgebung. Sie liegt wegen ihrer Lizenz
-                nicht bei; wie man sie bekommt, steht in NetBeans.txt
+                nicht bei, aber  Execute NetBeansHolen  holt sie aus dem
+                Internet und packt sie aus, siehe NetBeans.txt
 
 Spiele, auch mit Fenster:
 
