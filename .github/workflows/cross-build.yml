@@ -375,17 +375,17 @@ jobs:
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip:awt/extra.zip -d awt/extratest ci/ImageIOTest.java
           (cd awt && java -Djava.awt.headless=true -cp extratest ImageIOTest > ../jdk-imageio.txt)
           grep -q '^DONE' jdk-imageio.txt
-          for jit in 0 1; do
-            (cd awt && timeout 600 vamos -C 68020 -m 131072 -H disable -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
-              --set-var JAMIGAJIT=$jit -- src/java -cp extratest/ ImageIOTest 2>&1) | grep -v 'mem_alloc\|WARNING' > imageio.txt
-            echo "== 68020 $jit"; diff jdk-imageio.txt imageio.txt
-          done
+          vamosrun() { # processor, KB, JIT, part
+            (cd awt && timeout 600 vamos -C $1 -m $2 -H disable -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              --set-var JAMIGAJIT=$3 -- src/java -cp extratest/ ImageIOTest $4 2>&1) | grep -v 'mem_alloc\|WARNING' > imageio.txt
+            echo "== $*"; diff jdk-imageio.txt imageio.txt
+          }
+          vamosrun 68020 131072 on
           # (a 68000 has 16 MB at most, too little for the other parts)
           for part in params streams registry listeners; do
-            (cd awt && java -Djava.awt.headless=true -cp extratest ImageIOTest $part > ../jdk-imageio.txt
-              timeout 600 vamos -C 68000 -m 15000 -H disable -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
-              -- src/java -cp extratest/ ImageIOTest $part 2>&1) | grep -v 'mem_alloc\|WARNING' > imageio.txt
-            echo "== 68000 $part"; diff jdk-imageio.txt imageio.txt
+            (cd awt && java -Djava.awt.headless=true -cp extratest ImageIOTest $part > ../jdk-imageio.txt)
+            vamosrun 68000 15000 on $part
+            vamosrun 68020 131072 off $part
           done
       - name: java.math.BigDecimal (ci/BigDecimalTest.java)
         run: |
