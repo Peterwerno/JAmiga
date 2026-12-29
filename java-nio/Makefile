@@ -43,7 +43,7 @@ DDIR = ../build/libs/
 LIBNAME = javanio.library
 
 # examplefuncsgcc.o
-$(DDIR)$(LIBNAME): javanio.o gnu_java_nio_channels_FCI.o gnu_java_nio_ServSock.o gnu_java_nio_VMPipe.o gnu_java_nio_VMSelector.o
+$(DDIR)$(LIBNAME): javanio.o gnu_java_nio_channels_FCI.o
 	gcc $(LFLAGS) -o $@ *.o $(LIBFLAGS)
 
 javanio.o: javanio.c javanio.h
@@ -52,15 +52,6 @@ javanio.o: javanio.c javanio.h
 gnu_java_nio_channels_FCI.o: gnu_java_nio_channels_FCI.c gnu_java_nio_channels_FCI.h
 	gcc $(CFLAGS) -o $@ gnu_java_nio_channels_FCI.c
 
-
-gnu_java_nio_ServSock.o: gnu_java_nio_ServSock.c gnu_java_nio_ServSock.h
-	gcc $(CFLAGS) -o $@ gnu_java_nio_ServSock.c
-
-gnu_java_nio_VMPipe.o: gnu_java_nio_VMPipe.c gnu_java_nio_VMPipe.h
-	gcc $(CFLAGS) -o $@ gnu_java_nio_VMPipe.c
-
-gnu_java_nio_VMSelector.o: gnu_java_nio_VMSelector.c gnu_java_nio_VMSelector.h
-	gcc $(CFLAGS) -o $@ gnu_java_nio_VMSelector.c
 
 clean:
 	rm *.o

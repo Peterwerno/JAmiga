@@ -39,7 +39,7 @@ import javax.net.ssl.SSLSession;
 import javax.net.ssl.SSLSocket;
 
 /**
- * A client with TLS 1.2 on top of another socket. The handshake takes place
+ * A client with TLS 1.2 or 1.3 on top of another socket. The handshake takes place
  * with the first use of a stream, or with startHandshake(). As with the JDK
  * it does not look whether the certificate is for the right server: that is
  * up to the program (matches(), https: does it).
@@ -49,7 +49,7 @@ import javax.net.ssl.SSLSocket;
  */
 public final class TlsSocket extends SSLSocket
 {
-  private static final String[] PROTOCOLS = { "TLSv1.2" };
+  private static final String[] PROTOCOLS = { "TLSv1.3", "TLSv1.2" };
 
   private final TlsContext context;
   private Socket plain;
@@ -108,7 +108,8 @@ public final class TlsSocket extends SSLSocket
     synchronized (engine)
       {
         create();
-        if (older == null)
+        // TLS 1.3 needs new keys even to go on with an older session
+        if (older == null || older.resume() == null)
           Tls.prepare(tls);
       }
   }
@@ -208,6 +209,28 @@ public final class TlsSocket extends SSLSocket
       }
   }
 
+  /** For Tls.start(): those that are enabled, and have a suite that is */
+  private int versions()
+  {
+    int versions = 0;
+    for (int i = 0; i < suites.length; i++)
+      {
+        boolean modern = TlsSession.isModern(suites[i]);
+        if (java.util.Arrays.asList(protocols).contains(modern ? "TLSv1.3" : "TLSv1.2"))
+          versions |= modern ? Tls.VERSION_13 : Tls.VERSION_12;
+      }
+    return versions;
+  }
+
+  /** TLS 1.3: the server has sent something for the next connection. Needs "engine" */
+  private void keepTicket(TlsSession s)
+  {
+    if ((Tls.state(tls) & Tls.TICKET) == 0)
+      return;
+    s.setTicket(Tls.ticket(tls));
+    context.remember(s);
+  }
+
   private void shakeHands() throws IOException
   {
     if (closed)
@@ -216,6 +239,9 @@ public final class TlsSocket extends SSLSocket
       throw new SocketException("Socket is not connected");
     if (! client)
       throw new SSLHandshakeException("JAmiga can only be the client of a TLS connection");
+    int versions = versions();
+    if (versions == 0)
+      throw new SSLHandshakeException("No appropriate protocol (protocol is disabled or cipher suites are inappropriate)");
     // This takes seconds: not if it cannot end well
     if (context.trust() instanceof Verifier && Verifier.clockProblem() != null)
       throw new SSLHandshakeException(Verifier.clockProblem());
@@ -227,7 +253,7 @@ public final class TlsSocket extends SSLSocket
     synchronized (engine)
       {
         create();
-        Tls.start(tls, older == null ? null : older.resume());
+        Tls.start(tls, versions, older == null ? null : older.resume(), older == null ? null : older.ticket());
       }
     int state;
     synchronized (reading)
@@ -259,8 +285,9 @@ public final class TlsSocket extends SSLSocket
           }
         if (! java.util.Arrays.asList(suites).contains(s.getCipherSuite()))
           throw new SSLHandshakeException("The server wants " + s.getCipherSuite() + ", which is not enabled");
+        context.remember(s);
+        keepTicket(s);
       }
-    context.remember(s);
     older = null;
     session = s;
   }
@@ -314,6 +341,10 @@ public final class TlsSocket extends SSLSocket
       {
         error = tls == 0 ? 0 : Tls.error(tls);
       }
+    if (error == 2048)
+      return "The server chose TLS 1.2, but knows TLS 1.3: somebody may have changed the connection";
+    if (error >= 1024)
+      return "TLS 1.3 error " + (error - 1024);
     if (error >= 512)
       return "Error " + (error - 512) + " when sending to the server";
     if (error >= 256)
@@ -321,9 +352,9 @@ public final class TlsSocket extends SSLSocket
         {
         case 40:
           nothingFits = true;
-          return "Received fatal alert: handshake_failure (the server may only know TLS 1.3, or nothing that JAmiga knows)";
+          return "Received fatal alert: handshake_failure (the server knows nothing that JAmiga knows)";
         case 70:
-          return "Received fatal alert: protocol_version (the server does not know TLS 1.2)";
+          return "Received fatal alert: protocol_version (the server knows none of the TLS versions that are enabled)";
         case 80:
           return "Received fatal alert: internal_error";
         case 112:
@@ -336,7 +367,7 @@ public final class TlsSocket extends SSLSocket
       case 0:
         return "The server has ended the connection";
       case 3:
-        return "Unsupported or unrecognized SSL message: the server does not use TLS 1.2";
+        return "Unsupported or unrecognized SSL message: the server does not use TLS";
       case 4:
       case 9:
         return "Unsupported or unrecognized SSL message";
@@ -398,7 +429,11 @@ public final class TlsSocket extends SSLSocket
     synchronized (engine)
       {
         if (tls != 0)
-          inputStart += Tls.received(tls, input, inputStart, inputEnd - inputStart);
+          {
+            inputStart += Tls.received(tls, input, inputStart, inputEnd - inputStart);
+            if (session != null)
+              keepTicket(session);
+          }
       }
   }
 

@@ -142,11 +142,86 @@ static BOOL GifPalette(struct Input *in, int flags, ULONG *palette) {
     return TRUE;
 }
 
+/* What comes before the pixels of a frame */
+struct GifHead {
+    int left, top, width, height;
+    BOOL interlaced;
+    int minBits;		// of the packed pixels
+};
+
+/* Reads it, and the palette if the frame has its own one */
+static BOOL GifFrameHead(struct Input *in, struct GifHead *f, ULONG *palette) {
+    int flags;
+    if(in->end - in->p < 9) return FALSE;
+    f->left = in->p[0] | (in->p[1] << 8);
+    f->top = in->p[2] | (in->p[3] << 8);
+    f->width = in->p[4] | (in->p[5] << 8);
+    f->height = in->p[6] | (in->p[7] << 8);
+    flags = in->p[8];
+    f->interlaced = (flags & 0x40) != 0;
+    in->p += 9;
+    if(!GoodSize(f->width, f->height)) return FALSE;
+    if((flags & 0x80) && !GifPalette(in, flags, palette)) return FALSE;
+    if(in->p >= in->end) return FALSE;
+    f->minBits = *in->p++;
+    return f->minBits >= 1 && f->minBits <= 8;
+}
+
+/* Unpacks the pixels of a frame, *count: how many there are; must be freed */
+static UBYTE *GifUnpack(struct Input *in, const struct GifHead *f, ULONG *count) {
+    ULONG size = UMUL(f->width, f->height);
+    struct Lzw *t = ImgAlloc(sizeof(struct Lzw));
+    UBYTE *pixels = t ? ImgAlloc(size) : NULL;
+    if(pixels) *count = GifPixels(in, t, f->minBits, pixels, size);
+    if(t) ImgFree(t);
+    return pixels;
+}
+
+/* Which of the unpacked rows a row of the frame is */
+static int GifLine(const struct GifHead *f, int line) {
+    if(!f->interlaced) return line;
+    // Every 8th line first, then those between, ...
+    if((line & 7) == 0) return line >> 3;
+    if((line & 7) == 4) return ((f->height + 7) >> 3) + (line >> 3);
+    if((line & 3) == 2) return ((f->height + 3) >> 2) + (line >> 2);
+    return ((f->height + 1) >> 1) + (line >> 1);
+}
+
+/* Goes on behind a chain of blocks */
+static void GifSkip(struct Input *in) {
+    while(in->p < in->end && *in->p) {
+        if(in->end - in->p <= *in->p) {
+            in->p = in->end;
+            return;
+        }
+        in->p += 1 + *in->p;
+    }
+    if(in->p < in->end) in->p++;
+}
+
+/* What the extension before a frame tells about it */
+struct GifControl {
+    int transparent;		// this colour is, -1: none
+    int dispose, delay;
+};
+
+/* An extension; in->p is behind the 0x21 that starts it */
+static void GifExtension(struct Input *in, struct GifControl *c) {
+    const UBYTE *p = in->p;
+    if(in->end - p >= 7 && p[0] == 0xF9 && p[1] >= 4) {
+        c->transparent = (p[2] & 1) ? p[5] : -1;
+        c->dispose = (p[2] >> 2) & 7;
+        c->delay = p[3] | (p[4] << 8);
+    }
+    if(in->p < in->end) in->p++;
+    GifSkip(in);
+}
+
 /* The first frame of a GIF */
 static int DecodeGif(struct Input *in, struct ImageSink *sink) {
-    int width, height, transparent = -1, result = IMG_ERROR;
+    int width, height, result = IMG_ERROR;
+    struct GifControl control = { -1, 0, 0 };
     struct Gif *g;
-    struct Lzw *t = NULL;
     UBYTE *pixels = NULL;
 
     if(in->end - in->p < 13) return IMG_ERROR;
@@ -162,58 +237,28 @@ static int DecodeGif(struct Input *in, struct ImageSink *sink) {
     }
     while(in->p < in->end) {
         int c = *in->p++;
-        if(c == 0x21) {
-            // An extension; the one for the frame has its transparent colour
-            const UBYTE *p = in->p;
-            if(in->end - p >= 7 && p[0] == 0xF9 && p[1] >= 4) transparent = (p[2] & 1) ? p[5] : -1;
-            in->p++;
-            while(in->p < in->end && *in->p) in->p += 1 + *in->p;
-            in->p++;
-        }
+        if(c == 0x21) GifExtension(in, &control);
         else if(c == 0x2C) {
-            const UBYTE *p = in->p;
-            int left, top, w, h, flags, x, y, minBits;
-            ULONG n, size;
-            if(in->end - p < 10) goto end;
-            left = p[0] | (p[1] << 8);
-            top = p[2] | (p[3] << 8);
-            w = p[4] | (p[5] << 8);
-            h = p[6] | (p[7] << 8);
-            flags = p[8];
-            in->p += 9;
-            if(!GoodSize(w, h)) goto end;
-            if((flags & 0x80) && !GifPalette(in, flags, g->palette)) goto end;
-            if(in->p >= in->end) goto end;
-            minBits = *in->p++;
-            if(minBits < 1 || minBits > 8) goto end;
-            if(transparent >= 0) g->palette[transparent] = 0;
+            struct GifHead f;
+            ULONG n = 0;
+            int x, y;
+            if(!GifFrameHead(in, &f, g->palette)) goto end;
+            if(control.transparent >= 0) g->palette[control.transparent] = 0;
             if(!sink->size(sink, width, height)) {
                 result = IMG_STOPPED;
                 goto end;
             }
-            size = UMUL(w, h);
             result = IMG_NO_MEMORY;
-            t = ImgAlloc(sizeof(struct Lzw));
-            pixels = ImgAlloc(size);
-            if(!t || !pixels) goto end;
-            n = GifPixels(in, t, minBits, pixels, size);
+            pixels = GifUnpack(in, &f, &n);
+            if(!pixels) goto end;
             result = n > 0 ? IMG_OK : IMG_ERROR;
             for(y = 0; y < height; y++) {
-                int line = y - top;
+                int line = y - f.top;
                 Clear(g->row, width, 0);
-                if(line >= 0 && line < h) {
-                    UBYTE *s;
-                    ULONG at;
-                    if(flags & 0x40) {
-                        // Interlaced: every 8th line, those between, ...
-                        if((line & 7) == 0) line >>= 3;
-                        else if((line & 7) == 4) line = ((h + 7) >> 3) + (line >> 3);
-                        else if((line & 3) == 2) line = ((h + 3) >> 2) + (line >> 2);
-                        else line = ((h + 1) >> 1) + (line >> 1);
-                    }
-                    at = UMUL(line, w);
-                    s = pixels + at;
-                    for(x = 0; x < w && left + x < width && at + x < n; x++) g->row[left + x] = g->palette[*s++];
+                if(line >= 0 && line < f.height) {
+                    ULONG at = UMUL(GifLine(&f, line), f.width);
+                    UBYTE *s = pixels + at;
+                    for(x = 0; x < f.width && f.left + x < width && at + x < n; x++) g->row[f.left + x] = g->palette[*s++];
                 }
                 sink->row(sink, y, g->row);
             }
@@ -223,8 +268,168 @@ static int DecodeGif(struct Input *in, struct ImageSink *sink) {
     }
 end:
     if(pixels) ImgFree(pixels);
-    if(t) ImgFree(t);
     ImgFree(g);
+    return result;
+}
+
+/* ----- animated GIFs ----- */
+
+/* Reads up to the first block; FALSE: not a GIF that can be shown */
+static BOOL GifStart(struct Input *in, const UBYTE *data, ULONG length, ULONG *palette) {
+    int flags;
+    in->p = data;
+    in->end = data + length;
+    if(length < 13 || data[0] != 'G' || data[1] != 'I' || data[2] != 'F') return FALSE;
+    flags = data[10];
+    in->p += 13;
+    if(!(flags & 0x80)) return TRUE;
+    if(palette) return GifPalette(in, flags, palette);
+    if(in->end - in->p < 3 * (2 << (flags & 7))) return FALSE;
+    in->p += 3 * (2 << (flags & 7));
+    return TRUE;
+}
+
+int ImgGifFrames(const UBYTE *data, ULONG length, int *loops, BOOL *restores) {
+    struct Input in;
+    struct GifControl control = { -1, 0, 0 };
+    int frames = 0;
+
+    *loops = 1;
+    *restores = FALSE;
+    if(!GifStart(&in, data, length, NULL)) return 0;
+    while(in.p < in.end) {
+        int c = *in.p++;
+        if(c == 0x21) {
+            const UBYTE *p = in.p;
+            static const char name[] = "NETSCAPE2.0";
+            if(in.end - p >= 17 && p[0] == 0xFF && p[1] == 11 && p[13] == 3 && p[14] == 1) {
+                int i = 0;
+                while(i < 11 && p[2 + i] == name[i]) i++;
+                // How often it is repeated, 0: for ever
+                if(i == 11) {
+                    *loops = p[15] | (p[16] << 8);
+                    if(*loops) ++*loops;
+                }
+            }
+            GifExtension(&in, &control);
+        }
+        else if(c == 0x2C) {
+            int flags;
+            if(in.end - in.p < 9) break;
+            flags = in.p[8];
+            in.p += 9;
+            if(flags & 0x80) {
+                if(in.end - in.p < 3 * (2 << (flags & 7))) break;
+                in.p += 3 * (2 << (flags & 7));
+            }
+            if(in.p >= in.end) break;
+            in.p++;
+            GifSkip(&in);
+            if(control.dispose == 3) *restores = TRUE;
+            control.dispose = 0;
+            frames++;
+        }
+        else break;
+    }
+    return frames;
+}
+
+/* Makes the rectangle of changes larger */
+static void GifChanged(struct GifState *s, int x1, int x2, int y) {
+    if(x1 < s->x1) s->x1 = x1;
+    if(x2 > s->x2) s->x2 = x2;
+    if(y < s->y1) s->y1 = y;
+    if(y >= s->y2) s->y2 = y + 1;
+}
+
+int ImgGifNext(const UBYTE *data, ULONG length, struct GifState *s, ULONG *canvas, ULONG *saved, int width, int height) {
+    struct Input in;
+    struct GifControl control = { -1, 0, 0 };
+    struct GifHead f;
+    ULONG *palette, n = 0;
+    UBYTE *pixels = NULL;
+    int result = IMG_ERROR, x, y;
+
+    palette = ImgAlloc(256 * sizeof(ULONG));
+    if(!palette) return IMG_NO_MEMORY;
+    if(!GifStart(&in, data, length, palette)) goto end;
+    if(s->next) {
+        if((ULONG)s->next >= length) goto end;
+        in.p = data + s->next;
+    }
+    while(1) {
+        int c;
+        if(in.p >= in.end) goto end;
+        c = *in.p++;
+        if(c == 0x21) GifExtension(&in, &control);
+        else if(c == 0x2C) break;
+        else goto end;
+    }
+    if(!GifFrameHead(&in, &f, palette)) goto end;
+    if(control.transparent >= 0) palette[control.transparent] = 0;
+    pixels = GifUnpack(&in, &f, &n);
+    if(!pixels) {
+        result = IMG_NO_MEMORY;
+        goto end;
+    }
+    if(n == 0) goto end;
+
+    s->x1 = width;
+    s->y1 = height;
+    s->x2 = s->y2 = 0;
+    if(!s->next) {
+        Clear(canvas, UMUL(width, height), 0);
+        s->x1 = s->y1 = 0;
+        s->x2 = width;
+        s->y2 = height;
+    }
+    else if(s->dispose == 2 || (s->dispose == 3 && saved)) {
+        // Takes away the frame before
+        for(y = s->top; y < s->bottom; y++) {
+            ULONG *to = canvas + UMUL(y, width), *from = saved + (to - canvas);
+            for(x = s->left; x < s->right; x++) {
+                ULONG v = s->dispose == 2 ? 0 : from[x];
+                if(to[x] != v) {
+                    to[x] = v;
+                    GifChanged(s, x, x + 1, y);
+                }
+            }
+        }
+    }
+    s->left = f.left < width ? f.left : width;
+    s->top = f.top < height ? f.top : height;
+    s->right = f.left + f.width < width ? f.left + f.width : width;
+    s->bottom = f.top + f.height < height ? f.top + f.height : height;
+    s->dispose = control.dispose;
+    s->delay = control.delay;
+    for(y = s->top; y < s->bottom; y++) {
+        ULONG at = UMUL(GifLine(&f, y - s->top), f.width);
+        const UBYTE *from = pixels + at;
+        ULONG *to = canvas + UMUL(y, width);
+        int first = width, last = -1, end = s->right;
+        if(s->dispose == 3 && saved) {
+            ULONG *keep = saved + (to - canvas);
+            for(x = s->left; x < end; x++) keep[x] = to[x];
+        }
+        if(at >= n) continue;			// a damaged file
+        if((ULONG)(end - s->left) > n - at) end = s->left + (n - at);
+        for(x = s->left; x < end; x++) {
+            ULONG v = palette[*from++];
+            if(v && to[x] != v) {
+                to[x] = v;
+                if(first > x) first = x;
+                last = x;
+            }
+        }
+        if(last >= 0) GifChanged(s, first, last + 1, y);
+    }
+    if(s->x2 <= s->x1) s->x1 = s->y1 = s->x2 = s->y2 = 0;
+    GifSkip(&in);
+    s->next = in.p - data;
+    result = IMG_OK;
+end:
+    if(pixels) ImgFree(pixels);
+    ImgFree(palette);
     return result;
 }
 

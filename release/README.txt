@@ -54,8 +54,9 @@ New since 0.0.13
 New since 0.0.12
 ----------------
   - https: Java programs open encrypted addresses and connections
-    (HttpsURLConnection, SSLSocket) with TLS 1.2 and check the certificate
-    of the server. The example programs Holen and Browser can do it, too.
+    (HttpsURLConnection, SSLSocket) with TLS 1.3 and 1.2 and check the
+    certificate of the server. The example programs Holen and Browser can
+    do it, too.
   - Programs start faster, above all with Swing: on an A1200 at 14 MHz
     Adressen is ready after about 40 instead of 64 seconds, a simple window
     after 10 instead of 13 (measured in an emulator).
@@ -163,7 +164,8 @@ New since 0.0.6
 
 Requirements
 ------------
-  - 68000 or better. An FPU is not used.
+  - 68000 or better. An FPU (68881, 68882, 68040, 68060) is used if there
+    is one, but not needed
   - AmigaOS 3.0 or newer (Kickstart 39 or higher), AmigaOS 4.1 or
     MorphOS 3
   - 3 MB of free memory for programs in the Shell, 4 MB for programs with
@@ -336,7 +338,7 @@ Known limits
 ------------
   - Java 1.4, only a part of the class library
   - Network (sockets, http, https) needs a TCP/IP stack with
-    bsdsocket.library. https: only TLS 1.2, no SSLServerSocket, no
+    bsdsocket.library. https: no SSLServerSocket, no
     certificates of the client; the clock of the Amiga must be right. The
     first connection to a server takes about 10 to 25 seconds on an A1200
     and two to three minutes on an A500
@@ -347,7 +349,6 @@ Known limits
     8000 Hz on an A500 and 22050 Hz on an A1200
   - MIDI: calculated sounds; interfaces only at the serial port, no CAMD
   - floating point is slow
-  - AWT: animated GIFs show only their first picture
   - AWT uses the colours of the Workbench screen; pictures are dithered
   - Swing: HTML without JavaScript
   - Graphics2D: no smooth edges, no partial transparency
@@ -366,7 +367,8 @@ exception), adapted for JAmiga by ci/classpath.sh, swing.py, html.py and
 extra.py in the source code.
 The interfaces org.xml.sax are in the public domain, org.w3c.dom comes from
 the W3C (W3C Software Notice, see Licenses/W3C-SAX). https uses BearSSL
-by Thomas Pornin (MIT license, see Licenses/BearSSL) and the list of root
+by Thomas Pornin (MIT license, see Licenses/BearSSL), picotls by Kazuho
+Oku and others (MIT license, see Licenses/picotls) and the list of root
 certificates of Mozilla (Mozilla Public License 2.0, taken from
 https://pypi.org/project/certifi/2026.11.20/ ). The
 license texts are in the drawer Licenses, the sources of all parts are

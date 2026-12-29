@@ -300,6 +300,34 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   switches inlining off. `ci/jit-test.py` tests it with random methods,
   `ci/InlineTest.java` must print the same as with the JDK, and
   `InlineTest time` measures some calls.
+- **Floating point:** native code calculates itself, only `sin`, `log` and
+  the like go through the mathieee libraries (and `%`, `long` to and from
+  floating point through the C part of the VM).
+  - With an FPU (68020 or better, `AttnFlags`): values stay in FP0 to FP7
+    within a basic block, see `EmitFpu` and `AllocFp` in `src/jitemit.c`. Only
+    instructions that every FPU from 68881 to 68060 has in hardware. FPCR is
+    set to double precision when native code is entered, each task has its
+    own. `JitFpuTest()` compares some results at the start; an FPU (of an
+    emulator) that rounds in another way is not used. Results between
+    2^-1022 and 0 may be rounded twice, as Java allows without `strictfp`.
+  - Without one: `src/jitmath.S`, exact IEEE arithmetic with integer
+    instructions, for the 68000 and with 64 bit `mulu.l` and `divu.l` (not on
+    the 68060). The interpreter uses it, too. So the errors of AROS'
+    mathieee libraries on a 68000 no longer show in `+ - * /`.
+  - `JAMIGAJIT=nofpu` works as if there was no FPU.
+  - Microseconds per operation (FS-UAE with AROS, before and after): A1200
+    without FPU double add 112/22, mul 192/40, div 240/52, float mul 120/27,
+    `Math.sqrt` 880/150; A500 add 490/92, mul 1327/367, div 985/690. FS-UAE
+    does not count the time of an FPU, so there is no number for that.
+  - Tests: `ci/fpmath.c` compares `jitmath.S` with the arithmetic of the
+    build machine, `ci/jit-test.py` runs random programs (the 68040 of
+    machine68k ignores the precision in FPCR, so there only those with exact
+    results), `ci/FloatTest.java` must print the same as with the JDK.
+    `FloatTest threads` is for real task switches in FS-UAE.
+  - Bugs of FS-UAE's 68882, not ours: Infinity is not equal to Infinity
+    (`JitFpCompare` works around it), and an Infinity that is in a register
+    at a task switch becomes 0. So `FloatTest check` differs there in one
+    line once in a while.
 - **Program start:** on an A1200 (68020, 14 MHz, FS-UAE with AROS) until the
   window is painted: `HelloWorld` 4 s, a small AWT window 10 s, a small Swing
   window 15 s, `Adressen` 40 s (before round 44: 4.5, 13, 22 and 64 s).
@@ -345,8 +373,8 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   the hook of asl.library; the one of AROS/68k (50.11) calls that hook with
   the wrong registers, so all files are shown there. Try them with
   `examples/Zeichenbrett.java`.
-- **Images** (`IntuiImage`, `BitMap`, `jamiga/jamint/imgdecode.c`): GIF
-  (first frame), PNG, JPEG (baseline and progressive) and IFF ILBM are
+- **Images** (`IntuiImage`, `BitMap`, `jamiga/jamint/imgdecode.c`): GIF,
+  PNG, JPEG (baseline and progressive) and IFF ILBM are
   decoded in C, row by row, and go straight into bitplanes in the colours
   of the default public screen (error diffusion). Only the planes and a
   mask stay in memory, in fast RAM; drawing copies the visible part
@@ -357,9 +385,22 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   again, except the first time if the image was not drawn yet and the
   pixels take less than an eighth of the free memory: then they are kept
   from loading, as programs such as JIU only want these. `java.awt.image` of Classpath 0.12 needed many corrections
-  (`ci/classpath.sh`). Missing: further frames of animated GIFs, CMYK
-  JPEGs. Screens of graphics
-  cards are untested.
+  (`ci/classpath.sh`). Missing: CMYK JPEGs.
+- **Animated GIFs** (`Animation`, `ImgGifNext()` in `imgdecode.c`): one
+  thread for all images unpacks a frame into an array of colours, and what
+  has changed goes into a copy of the bitplanes of the frame before. If a
+  quarter of the free memory is enough for the bitplanes of all frames, they
+  are kept, and from the second round on nothing is unpacked any more. The
+  next frame waits until the one before has been drawn: out of sight an
+  animation costs no time, and a slow Amiga is not flooded with
+  `repaint()`. Background and picture appear at once, so nothing flickers:
+  pictures of files go into the `DrawList` of a Swing repaint, and a
+  component of the AWT that shows an animation is painted through a
+  `Recorder` as well. On a graphics card with more than 8 bits
+  `drawlist.c` draws such a list into a bitmap first. Offscreen images are
+  still drawn at once, because a program can change them right after that.
+  `getSource()` has only the first frame, so filtered images do not move;
+  `getScaledInstance()` does.
 - **Graphics2D** (`IntuiWindowGfx`, `Drawing2D`): shapes, thick and dashed
   lines, gradients, textures, XOR, and coordinates that are moved, scaled
   or turned, for text and pictures too. Lines and plain rectangles go to
@@ -397,19 +438,58 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   thread that asks. Without a TCP/IP stack there is a `SocketException`; a
   program that does not use the network does not load any of this.
   When a program ends, the process closes what the program has left open.
-  Missing: IPv6, socket channels of `java.nio`.
+  Missing: IPv6.
   `ci/NetTest.java` needs no connection to the outside and prints the same as
   the JDK. In FS-UAE set `bsdsocket_library = 1`: programs then use the
   network of the host, with Internet. vAmiga has no network, but the hard disk
   image contains AROSTCP (`Programs/Netzwerk`), with which NetTest,
   `examples/WebServer.java` and `examples/Holen.java` talk to each other over
   127.0.0.1.
+- **`java.nio`** (`classpath/java/nio`, `classpath/gnu/java/nio`, `ci/nio.py`,
+  `java-nio`): of GNU Classpath only the abstract classes of the channels and
+  `java.nio.charset` are left.
+  - Buffers: all bytes are in Java arrays, those of direct and mapped buffers,
+    too: native code can use the arrays of the VM without a copy, so there is
+    nothing to win with memory of its own. `ByteBufferImpl` is the only class
+    for bytes; `asIntBuffer()` and its friends give views (`IntViewBufferImpl`
+    ...). `ci/nio.py` makes the classes for the other six types from one
+    template each.
+  - `FileChannel.map()`: AmigaOS has no virtual memory, so the part of the file
+    is read into memory, and for `READ_WRITE` what was changed is written back
+    by `force()`, before the channel reads, writes or is closed, when no buffer
+    is left, and when the program ends (`MappedRegion`). A map of a large file
+    needs as much memory. Another program sees changes only after that.
+  - `FileLock` uses `LockRecord()`. File systems that do not know it give every
+    lock; within a program locks are always checked.
+  - `Pipe` is a ring of 8 KB in Java, without the network. A `Selector` with
+    pipes only does not need a TCP/IP stack either.
+  - Socket channels use the network process (above). Timeout -1 means: do not
+    wait. `NET_SELECT` gives the process a list of sockets, it answers when one
+    of them is ready, or with 0 after a timeout, `NET_WAKE` (`wakeup()`, or a
+    pipe of the same selector gets data) or when one of them is closed. A wakeup
+    that comes before the `NET_SELECT` is remembered.
+  - `Thread.interrupt()` closes the channel in which the thread waits, or wakes
+    its selector (`Interrupts`).
+  - `ci/NioTest.java` prints the same as the JDK. `NioTest single` runs in vamos,
+    all of it in FS-UAE; `NioTest check` compares with the output of the JDK
+    itself (in `examples.jar`), `check offline` without the network.
 - **https** (`java-ssl`, `de.jamiga.ssl`, `gnu.java.net.protocol.https`):
   `https:` URLs with `HttpsURLConnection`, `SSLSocket`, `SSLSocketFactory`,
   `SSLContext` and own `X509TrustManager`s. `javassl.library` contains a part
   of BearSSL 0.6 (`java-ssl/bearssl`), a TLS 1.2 client with ECDHE or RSA and
-  ChaCha20-Poly1305 or AES, and knows nothing about sockets: bytes go in and
-  out (`tls.h`). Java does the rest, and none of it is loaded without https.
+  ChaCha20-Poly1305 or AES, and the protocol of TLS 1.3 from picotls
+  (`java-ssl/picotls`, `tls13.c`). It knows nothing about sockets: bytes go in
+  and out (`tls.h`). Java does the rest, and none of it is loaded without
+  https.
+  - *Versions:* the first message offers TLS 1.3 and 1.2 at once. The answer
+    of the server decides if picotls goes on or BearSSL, so nothing is sent
+    twice. An answer with TLS 1.2 from a server that knows TLS 1.3 ends the
+    connection, as somebody must have changed the message (RFC 8446, 4.1.3).
+    TLS 1.3 has X25519, P-256 and P-384 (the last only in a second try, as
+    with TLS 1.2), signatures with ECDSA and RSA-PSS, and further
+    connections with a ticket of the server.
+    `-Dhttps.protocols=TLSv1.2` or `TLSv1.3` chooses one, and
+    `SSLSocket.setEnabledProtocols()` does the same.
   - *Speed:* the arithmetic for curves and RSA (`bignum68k.S`, `curves.c`)
     and the checksums Poly1305 and GHASH (`cipher68k.S`) are JAmiga's own,
     in assembler for the 68000 and the 68020, chosen at run time. An A1200
@@ -425,6 +505,12 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
     a further connection to the same server goes on with the old session,
     and `HttpsURLConnection` keeps up to three connections open for the next
     request (30 s; property `http.keepAlive`).
+    TLS 1.3 takes as long as TLS 1.2 for the first connection (4 to 6 s on
+    an A1200 and 39 s on an A500 with a server in the same network and a short
+    chain of certificates), and as long for the data. Only a further
+    connection to the same server is slower, since it needs new keys: 1.6
+    instead of 0.45 s on an A1200, 17 instead of 1.8 s on an A500.
+    `-Dhttps.protocols=TLSv1.2` helps there.
   - *Certificates:* signatures, dates, `CA` flags, key usage, RSA from 2048
     bits on, no SHA-1. `HttpsURLConnection` also checks the name (only
     `subjectAltName`), `SSLSocket` does not, as in the JDK. The roots are
@@ -439,8 +525,7 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   - *Different from the JDK:* a redirection from `http:` to `https:` is
     followed, since most servers today have no other answer.
     `https.proxyHost` and `https.proxyPort` work as usual (`CONNECT`).
-  - *Missing:* TLS 1.3 (a server that knows nothing else refuses the
-    connection), `SSLServerSocket`, certificates of the client, revocation
+  - *Missing:* `SSLServerSocket`, certificates of the client, revocation
     lists, `KeyStore` files.
   - *Tests:* `ci/tls-test.sh` (this computer) and `ci/ssl-test.sh` (FS-UAE,
     `ci/SslTest.java`) talk to the good and bad servers of
@@ -632,7 +717,8 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   program. Text fields know right Amiga or Ctrl with X, C, V and A.
 - **Tests for both:** `ci/imgtest.py` (decoders on the host, against
   Pillow, with damaged files), `ci/ImageClassTest.java` (same output as the
-  JDK), `ci/ImageTest.java` (draws and reads back, in FS-UAE);
+  JDK), `ci/ImageTest.java` (draws and reads back, in FS-UAE),
+  `ci/AnimTest.java` (animated GIFs, in FS-UAE);
   `ci/KeyTest.java` types into text fields of Swing and opens windows larger
   than the screen;
   `examples/Bilder.java` to try them.

@@ -34,7 +34,9 @@
  *
  * On screens with more than 8 planes (graphics cards), with colour fonts
  * and when chip memory is short, the commands are carried out one by one
- * with graphics.library.
+ * with graphics.library. If there is a picture among them, that happens in
+ * a bitmap of its own: an animation would flicker otherwise, because its
+ * background is drawn first.
  *
  * No 32 bit multiplications and divisions here, see Mul16() (and gcc makes
  * one from a loop that adds up the same number).
@@ -51,6 +53,7 @@
 
 #include "jni.h"
 #include "de_jamiga_int_RastPort.h"
+#include "de_jamiga_int_BitMap.h"
 
 extern struct SysBase *SysBase;
 extern struct IntuitionBase *IntuitionBase;
@@ -75,6 +78,10 @@ extern struct Library *LayersBase;
 #define CMD_CLIP	6	// limits the commands that follow
 #define CMD_ORIGIN	7	// the next control: x, y in the RastPort
 #define CMD_FONT	8	// for the texts that follow: struct TextFont * (0: the window's), style
+#define CMD_PICTURE	9	// takes two commands, see PICTURE_BOX
+
+/* CMD_PICTURE: pointer, then x1, y1, x2, y2 in the picture, x, y, width, height */
+#define PICTURE_BOX	2
 
 #define TEXT_CENTER	1	// in the width (from the left otherwise)
 #define TEXT_RIGHT	2
@@ -97,6 +104,8 @@ struct Canvas {
     int rowBytes;
     int x1, y1, x2, y2;		// the part to draw (RastPort coordinates)
     int cx1, cy1, cx2, cy2;	// the part CMD_CLIP leaves of it
+    int left, top;		// what rp shows at 0, 0 (a bitmap of its own), else 0
+    struct RastPort target;	// draws into the planes
 };
 
 static ULONG Mul16(UWORD a, UWORD b) {
@@ -391,9 +400,42 @@ static void DrawText(struct Canvas *c, int pen, int flags, int underline, const 
     }
 }
 
+/* A picture or a part of it, maybe in another size */
+static void Picture(struct Canvas *c, const jint *cmd, int ox, int oy) {
+    struct RastPort *rp = c->rp;
+    LONG box[8], clip[4];
+    int i;
+
+    if(c->cx1 > c->cx2 || c->cy1 > c->cy2) return;
+    for(i = 0; i < 8; i++) box[i] = cmd[PICTURE_BOX + i];
+    clip[0] = c->cx1;
+    clip[1] = c->cy1;
+    clip[2] = c->cx2;
+    clip[3] = c->cy2;
+    if(c->plane[0]) {
+        rp = &c->target;
+        ox -= c->x1;
+        oy -= c->y1;
+        clip[0] -= c->x1;
+        clip[1] -= c->y1;
+        clip[2] -= c->x1;
+        clip[3] -= c->y1;
+    }
+    box[4] += ox;
+    box[5] += oy;
+    JamintDrawPicture((APTR)cmd[1], rp, box, clip);
+}
+
+/* Is there a picture in the list? */
+static BOOL HasPicture(const jint *list, int n) {
+    const jint *cmd = list + HEAD_SIZE;
+    for(; n > 0; n--, cmd += COMMAND_SIZE) if((cmd[0] & 0xFF) == CMD_PICTURE) return TRUE;
+    return FALSE;
+}
+
 /* Carries out the commands for the rows c->y1 - c->y2 */
 static void Commands(JNIEnv *env, struct Canvas *c, const jint *list, int n, jobjectArray texts) {
-    int text = 0, ox = list[HEAD_ORIGIN_X], oy = list[HEAD_ORIGIN_Y];
+    int text = 0, ox = list[HEAD_ORIGIN_X] - c->left, oy = list[HEAD_ORIGIN_Y] - c->top;
     const jint *cmd = list + HEAD_SIZE;
     struct TextFont *font = c->font;
 
@@ -437,8 +479,14 @@ static void Commands(JNIEnv *env, struct Canvas *c, const jint *list, int n, job
                 Ghost(c, pen, x, y, x + w - 1, y + h - 1);
                 break;
             case CMD_ORIGIN:
-                ox = cmd[1];
-                oy = cmd[2];
+                ox = cmd[1] - c->left;
+                oy = cmd[2] - c->top;
+                break;
+            case CMD_PICTURE:
+                Picture(c, cmd, ox, oy);
+                // it takes two
+                cmd += COMMAND_SIZE;
+                n--;
                 break;
             case CMD_FONT:
                 c->font = cmd[1] ? (struct TextFont *)cmd[1] : font;
@@ -463,6 +511,45 @@ static void Commands(JNIEnv *env, struct Canvas *c, const jint *list, int n, job
     }
     c->font = font;
     c->style = 0;
+}
+
+/* Carries out the commands in a bitmap like that of the window and copies
+ * the result there. FALSE: no memory, nothing was drawn */
+static BOOL PaintBuffered(JNIEnv *env, struct Canvas *c, const jint *list, int n, jobjectArray texts) {
+    // Ghost() needs the same dots as in the window
+    int left = c->x1 & ~15, top = c->y1 & ~1, w = c->x2 - c->x1 + 1, h = c->y2 - c->y1 + 1;
+    struct RastPort *rp = c->rp;
+    struct BitMap *bm;
+    struct Layer_Info *info = NULL;
+    struct Layer *layer = NULL;
+    struct Canvas b = *c;
+
+    if(!LayersBase) return FALSE;
+    bm = AllocBitMap(c->x2 - left + 1, c->y2 - top + 1, c->depth, 0, rp->BitMap);
+    if(!bm) return FALSE;
+    info = NewLayerInfo();
+    // (a layer is needed to clip texts)
+    if(info) layer = CreateUpfrontLayer(info, bm, 0, 0, c->x2 - left, c->y2 - top, LAYERSIMPLE, NULL);
+    if(layer) {
+        b.rp = layer->rp;
+        b.left = left;
+        b.top = top;
+        b.x1 -= left;
+        b.y1 -= top;
+        b.x2 -= left;
+        b.y2 -= top;
+        SetFont(b.rp, c->font);
+        SetDrMd(b.rp, JAM1);
+        b.rp->TxSpacing = rp->TxSpacing;
+        if(list[HEAD_BACK] < 0) ClipBlit(rp, c->x1, c->y1, b.rp, b.x1, b.y1, w, h, 0xC0);
+        Commands(env, &b, list, n, texts);
+        BltBitMapRastPort(bm, b.x1, b.y1, rp, c->x1, c->y1, w, h, 0xC0);
+        WaitBlit();
+        DeleteLayer(0, layer);
+    }
+    if(info) DisposeLayerInfo(info);
+    FreeBitMap(bm);
+    return layer != NULL;
 }
 
 /**
@@ -509,6 +596,7 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_RastPort_nativePaint(JNIEnv *env
         c.rp = rp;
         c.font = rp->Font;
         c.style = 0;
+        c.left = c.top = 0;
         c.depth = GetBitMapAttr(rp->BitMap, BMA_DEPTH);
         c.plane[0] = NULL;
         width = c.x2 - c.x1 + 1;
@@ -526,6 +614,8 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_RastPort_nativePaint(JNIEnv *env
         }
         if(mem) {
             InitBitMap(&bm, c.depth, c.rowBytes << 3, band);
+            InitRastPort(&c.target);
+            c.target.BitMap = &bm;
             for(i = 0; i < c.depth; i++) {
                 c.plane[i] = (UWORD *)mem;
                 bm.Planes[i] = (PLANEPTR)mem;
@@ -535,10 +625,7 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_RastPort_nativePaint(JNIEnv *env
                 c.y2 = c.y1 + band - 1;
                 if(c.y2 > bottom) c.y2 = bottom;
                 if(l[HEAD_BACK] < 0) {
-                    struct RastPort copy;
-                    InitRastPort(&copy);
-                    copy.BitMap = &bm;
-                    ClipBlit(rp, c.x1, c.y1, &copy, 0, 0, width, c.y2 - c.y1 + 1, 0xC0);
+                    ClipBlit(rp, c.x1, c.y1, &c.target, 0, 0, width, c.y2 - c.y1 + 1, 0xC0);
                     WaitBlit();
                 }
                 Commands(env, &c, l, n, texts);
@@ -549,9 +636,11 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_RastPort_nativePaint(JNIEnv *env
             FreeMem(c.plane[0], size);
         }
         else {
-            SetDrMd(rp, JAM1);
             c.y2 = bottom;
-            Commands(env, &c, l, n, texts);
+            if(!HasPicture(l, n) || !PaintBuffered(env, &c, l, n, texts)) {
+                SetDrMd(rp, JAM1);
+                Commands(env, &c, l, n, texts);
+            }
         }
     }
     (*env)->ReleaseIntArrayElements(env, list, l, 0);

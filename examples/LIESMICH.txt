@@ -45,6 +45,7 @@ Bilder und Zwischenablage:
   Bilder        zeigt die Bilder einer Schublade (GIF, PNG, JPEG, IFF) in
                 den Farben der Workbench. Unter der Liste stellst du die
                 Größe ein, "Ball" lässt einen Ball über das Bild fliegen.
+                Kugel.gif ist animiert.
                 "Kopieren" und "Einfügen" benutzen die Zwischenablage, die
                 alle Amiga-Programme teilen. In Textfeldern geht das auch
                 mit rechter Amiga-Taste (oder Ctrl) + X, C, V; A markiert
@@ -100,6 +101,10 @@ Miami oder Roadshow; ohne ihn melden die Programme das nur):
                 Er liest nur, aber jeder im Netz kann ihn erreichen.
                 Ctrl-C beendet ihn, nach dem Start mit Run aber nur Break.
   NetTest       prüft Sockets, UDP und http innerhalb des Amigas
+  NioTest       prüft java.nio: Puffer, Dateien im Speicher (map), Pipe,
+                Selector und Netzwerkkanäle, und vergleicht mit den
+                Ergebnissen des JDK. Ohne TCP/IP-Stack fällt der
+                Netzwerkteil weg.
   Netzwerk      nur auf dem HDF: startet den Netzwerkstack von AROS. Damit
                 geht das alles auch in vAmiga, aber nur mit der Adresse
                 127.0.0.1 (der eigene Amiga), nicht ins Internet:
@@ -156,6 +161,7 @@ Programme in der Shell:
                 NativeTest check prüft Argumente, Ergebnisse und Fehler
   InlineTest    prüft kurze Methoden, die der JIT in den Aufrufer einbaut;
                 InlineTest time misst sie
+  FloatTest     misst die Fließkomma-Rechnung; FloatTest check prüft sie
   BreakTest     Endlosschleife, bis man in der Shell Ctrl-C drückt;
                 andere Fälle z. B. BreakTest sleep, BreakTest read
   InitTest      Fehler beim Initialisieren von Klassen;

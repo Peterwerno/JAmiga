@@ -514,6 +514,11 @@ patch('../../gnu/java/awt/ClasspathToolkit.java', [
 """)])
 
 patch('Component.java', [
+# frames of an animation: not for a component that is gone
+("""    return (flags & (ALLBITS | ABORT | ERROR)) == 0;
+""", """    return (flags & (ALLBITS | ABORT | ERROR)) == 0
+           && ((flags & FRAMEBITS) == 0 || isShowing ());
+"""),
 # the peer of the window sets the pointer of the mouse
 ("""      case FocusEvent.FOCUS_GAINED:
       case FocusEvent.FOCUS_LOST:
@@ -3477,18 +3482,67 @@ patch('java/applet/Applet.java', '''    // This requires an implementation of Au
 	throw new Error(e.toString());
       }
 ''')
-# isValid() was the wrong way round
-patch('gnu/java/nio/FileLockImpl.java', '''  private FileChannelImpl ch;
-''', '''  private FileChannelImpl ch;
-  private boolean released;
-''')
-patch('gnu/java/nio/FileLockImpl.java', 'return !channel().isOpen();', 'return !released && channel().isOpen();')
-patch('gnu/java/nio/FileLockImpl.java', '''    ch.unlock(position(), size());
-''', '''    if (!released && ch.isOpen())
-      ch.unlock(position(), size());
-    released = true;
-''')
 PY
+
+# java.nio
+python3 "$ROOT/ci/nio.py" "$CP" "$WORK/swing/classpath-0.92"
+
+# InputStreamReader and OutputStreamWriter with a Charset, CharsetDecoder or
+# CharsetEncoder
+python3 - "$CP/java/io" <<'PY2'
+import sys
+def patch(name, reps):
+    p = sys.argv[1] + '/' + name
+    s = open(p, encoding='latin-1').read()
+    for old, new in reps:
+        assert s.count(old) == 1, (name, old)
+        s = s.replace(old, new)
+    open(p, 'w', encoding='latin-1').write(s)
+patch('InputStreamReader.java', [
+    ('  private Decoder in;\n', """  private Reader in;
+
+  public InputStreamReader(InputStream in, java.nio.charset.Charset charset)
+  {
+    this(in, charset.newDecoder()
+             .onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE)
+             .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPLACE));
+  }
+
+  public InputStreamReader(InputStream in, java.nio.charset.CharsetDecoder decoder)
+  {
+    this.in = gnu.java.nio.ChannelReader.forStream(in, decoder);
+  }
+"""),
+    ('    return in != null ? in.getSchemeName() : null;\n', """    if (in instanceof Decoder)
+      return ((Decoder) in).getSchemeName();
+    return in == null ? null : ((gnu.java.nio.ChannelReader) in).getEncoding();
+"""),
+])
+patch('OutputStreamWriter.java', [
+    ('  private Encoder out;\n', """  private Writer out;
+
+  public OutputStreamWriter(OutputStream out, java.nio.charset.Charset charset)
+  {
+    this(out, charset.newEncoder()
+              .onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE)
+              .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPLACE));
+  }
+
+  public OutputStreamWriter(OutputStream out, java.nio.charset.CharsetEncoder encoder)
+  {
+    this.out = new gnu.java.nio.ChannelWriter(out, encoder, -1);
+  }
+"""),
+    ('    return out != null ? out.getSchemeName () : null;\n', """    if (out instanceof Encoder)
+      return ((Encoder) out).getSchemeName();
+    return out == null ? null : ((gnu.java.nio.ChannelWriter) out).getEncoding();
+"""),
+])
+s = open(sys.argv[1] + '/OutputStreamWriter.java', encoding='latin-1').read()
+assert s.count("this.out.setBadCharValue('?');") == 2
+s = s.replace("this.out.setBadCharValue('?');", "((Encoder) this.out).setBadCharValue('?');")
+open(sys.argv[1] + '/OutputStreamWriter.java', 'w', encoding='latin-1').write(s)
+PY2
 
 # NetBeans looks for the private field "context" of AccessControlContext.
 python3 - "$CP" <<'PY2'
@@ -3625,10 +3679,15 @@ ROOTS="$ROOTS $CP/java/math/BigDecimal.java $CP/java/lang/reflect/UndeclaredThro
 ROOTS="$ROOTS $(ls "$CP"/java/util/zip/*.java "$CP"/java/util/jar/*.java "$CP"/gnu/java/net/protocol/file/*.java "$CP"/gnu/java/net/protocol/jar/*.java)"
 # Keys and certificates, for programs with https (extra.zip)
 ROOTS="$ROOTS $(ls "$CP"/java/security/*.java "$CP"/java/security/cert/*.java "$CP"/java/security/interfaces/*.java "$CP"/java/security/spec/*.java)"
+# Channels (by name, too)
+ROOTS="$ROOTS $(ls "$CP"/java/nio/*.java "$CP"/java/nio/channels/*.java "$CP"/java/nio/channels/spi/*.java "$ROOT"/classpath/java/nio/*.java "$ROOT"/classpath/java/nio/channels/spi/*.java "$ROOT"/classpath/gnu/java/nio/*.java "$ROOT"/classpath/gnu/java/nio/channels/*.java "$ROOT"/classpath/java/nio/channels/*.java)"
 # Sockets, and http: URLs (by name, too)
 ROOTS="$ROOTS $(ls "$CP"/java/net/*.java "$CP"/gnu/java/net/protocol/http/*.java "$ROOT"/classpath/gnu/java/net/protocol/http/*.java)"
 javac -nowarn -g:none -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS >"$WORK/javac.log" 2>&1 || { grep -v '^Note:' "$WORK/javac.log" | tail -${ERRS:-40}; exit 1; }
+# What needs character sets goes to extra.zip, with those of 0.92 (ci/extra.py)
+rm -rf "$OUT/java/nio/charset" "$OUT/gnu/java/nio/charset" "$OUT/java/nio/channels/Channels.class" \
+  "$OUT"/gnu/java/nio/Channel*.class "$OUT"/gnu/java/nio/InputStreamChannel.class "$OUT"/gnu/java/nio/OutputStreamChannel.class
 # Resources read through ClassLoader.getResource()
 for r in java/util/iso3166.properties java/util/iso639.properties \
          java/util/iso3166_de.properties java/util/iso639_de.properties; do

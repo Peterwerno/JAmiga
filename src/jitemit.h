@@ -31,7 +31,7 @@
  *   A2 = frame->locals, A3 = next free slot of frame->stack, A4 = frame,
  *   A5 = env, A6 = the thread (struct VMThread).
  * Inside a basic block operands are kept in D0-D7 instead of on the operand
- * stack, and A0/A1 hold object addresses. At every label, call and exit the
+ * stack, doubles in FP0-FP7 if there is an FPU, and A0/A1 hold object addresses. At every label, call and exit the
  * operand stack in memory is complete again.
  *
  * The code is called with jsr. It returns in D0:
@@ -39,7 +39,7 @@
  *            D1 (high) and D2 (low)
  *   -1       the interpreter has to continue at frame->pc; frame->pc and
  *            frame->stackPointer are set
- * D0-D7, A0 and A1 are not preserved, A2-A4 only on a return through the
+ * D0-D7, A0, A1 and FP0-FP7 are not preserved, A2-A4 only on a return through the
  * call stubs.
  *
  * Fixed pieces of code ("stubs") live in the VM (jit68k.c), the generated
@@ -86,7 +86,9 @@ struct JitCall {
 	unsigned long ref;        /* passed to the call stub in A1 (constant pool entry) */
 	int args;                 /* slots of the arguments, without the object */
 	int result;               /* slots of the result: 0, 1, 2 */
+	int intrinsic;            /* a method that native code does itself, or 0 */
 };
+#define JIT_SQRT 1                /* Math.sqrt() */
 
 /* A method that can be inlined, see resolveInline */
 struct JitInline {
@@ -108,6 +110,7 @@ struct JitInline {
 struct JitTarget {
 	int cpu020;               /* nonzero: 68020+ instructions allowed */
 	int mul64;                /* nonzero: MULU.L with 64 bit result allowed (not on a 68060) */
+	int fpu;                  /* nonzero: 68881, 68882 or the FPU of a 68040, 68060 */
 	unsigned long idivHelper; /* 68000: long f(long a, long b) = a / b */
 	unsigned long iremHelper; /* 68000: long f(long a, long b) = a % b */
 
@@ -160,6 +163,20 @@ struct JitTarget {
 	/* new, newarray, anewarray: called like opStub. A1 = resolveClass(),
 	   newarray: the type code. 0 or no entry: opStub. */
 	unsigned long newStub[3];
+
+	/* Float and double operations, for each byte code from JIT_MATH_FIRST to
+	   JIT_MATH_LAST, 0 = none: called with the operands on the operand
+	   stack, which they take off; the result comes back in D1/D2. With an
+	   FPU only a few of them are needed. */
+#define JIT_MATH_FIRST 0x62
+#define JIT_MATH_LAST  0x98
+	unsigned long mathStub[JIT_MATH_LAST - JIT_MATH_FIRST + 1];
+	unsigned long sqrtStub;
+
+	/* 0, or for an FPU of an emulator that takes Infinity == Infinity for a
+	   comparison with NaN: called when one gave "unordered", with the
+	   operands on the stack as doubles; takes them and corrects the FPSR */
+	unsigned long fpCompareStub;
 
 	/* The method an invoke (op) calls: 1 = in is set, 0 = not to be inlined,
 	   -1 = this call was never made so far. May be NULL. */

@@ -57,6 +57,9 @@
 #define NET_NAME	15	/* value: 0 = own, 1 = other end; address, port are filled in */
 #define NET_GROUP	16	/* address (group), port: unused, option: 1 = join, 0 = leave, value: address of the interface */
 #define NET_CANCEL	17	/* data: a request that has to come back at once */
+#define NET_FINISH	20	/* the end of a NET_CONNECT that did not wait */
+#define NET_SELECT	21	/* data: struct NetSelect[length], value: id; result: how many are ready */
+#define NET_WAKE	22	/* value: id; that NET_SELECT ends, or the next one of this id */
 #define NET_QUIT	18
 #define NET_FORGET	19	/* closes all sockets of the owner */
 
@@ -66,8 +69,19 @@
 #define NET_ERROR_NOSTACK	(-1001)
 #define NET_ERROR_MEMORY	(-1002)
 #define NET_ERROR_CLOSED	(-1003)
+#define NET_ERROR_WOULDBLOCK	(-1005)	/* timeout -1 */
 /* only inside of the library */
 #define NET_ERROR_CANCELLED	(-1004)
+
+/* What NET_SELECT waits for (numbers known to de.jamiga.io.Net) */
+#define NET_READY_READ		1	/* also: a connection for NET_ACCEPT */
+#define NET_READY_WRITE		2
+#define NET_READY_CONNECT	4	/* NET_CONNECT has ended, or failed */
+
+struct NetSelect {
+	LONG		socket;
+	LONG		ops;		/* becomes what is possible */
+};
 
 struct NetRequest {
 	struct Message	message;	/* must be first */
@@ -80,7 +94,7 @@ struct NetRequest {
 	LONG		port;
 	LONG		option;
 	LONG		value;
-	LONG		timeout;	/* milliseconds, 0: none */
+	LONG		timeout;	/* milliseconds, 0: none, -1: do not wait. NET_WRITE writes a part then */
 	LONG		result;
 	/* for the process; these stay when a request is cancelled and sent again */
 	LONG		done;		/* bytes written so far, or: connect() was called */

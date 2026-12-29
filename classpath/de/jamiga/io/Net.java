@@ -44,6 +44,9 @@ public final class Net
   private static final int NO_MEMORY = -1002;
   private static final int CLOSED = -1003;
 
+  /** With a timeout of -1 (do not wait at all): not possible now */
+  public static final int WOULD_BLOCK = -1005;
+
   /** This error is about connect(): then some numbers mean something else */
   public static final int CONNECT = 1;
   public static final int BIND = 2;
@@ -61,8 +64,11 @@ public final class Net
   /** A new TCP (stream) or UDP socket */
   public static native int socket(boolean stream);
 
-  /** Timeouts are in milliseconds, 0 waits for ever */
+  /** Timeouts are in milliseconds, 0 waits for ever, -1 not at all */
   public static native int connect(int socket, int address, int port, int timeout);
+
+  /** After a connect() that did not wait */
+  public static native int finishConnect(int socket, int timeout);
 
   public static native int bind(int socket, int address, int port);
 
@@ -76,6 +82,21 @@ public final class Net
 
   /** Writes all bytes */
   public static native int write(int socket, byte[] buffer, int offset, int length);
+
+  /** Writes what is possible without waiting, returns how much */
+  public static native int writeSome(int socket, byte[] buffer, int offset, int length);
+
+  /**
+   * Waits until one of the sockets is ready. sockets has two numbers for each:
+   * the socket and what to wait for (1: reading or accept(), 2: writing, 4:
+   * the end of connect()). The second becomes what is possible. Returns how
+   * many are ready; 0 also after wake(), Thread.interrupt() or if one of the
+   * sockets was closed.
+   */
+  public static native int select(int id, int[] sockets, int count, int timeout);
+
+  /** Ends select() for this id; if it has not begun yet, as soon as it does */
+  public static native int wake(int id);
 
   public static native int sendTo(int socket, byte[] buffer, int offset, int length, int address, int port);
 

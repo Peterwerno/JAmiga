@@ -33,6 +33,10 @@
 
 JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_socket(JNIEnv *env, jclass clazz, jboolean);
 JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_connect(JNIEnv *env, jclass clazz, jint, jint, jint, jint);
+JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_finishConnect(JNIEnv *env, jclass clazz, jint, jint);
+JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_writeSome(JNIEnv *env, jclass clazz, jint, jbyteArray, jint, jint);
+JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_select(JNIEnv *env, jclass clazz, jint, jintArray, jint, jint);
+JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_wake(JNIEnv *env, jclass clazz, jint);
 JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_bind(JNIEnv *env, jclass clazz, jint, jint, jint);
 JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_listen(JNIEnv *env, jclass clazz, jint, jint);
 JNIEXPORT jint JNICALL Java_de_jamiga_io_Net_accept(JNIEnv *env, jclass clazz, jint, jint, jintArray);

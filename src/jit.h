@@ -35,6 +35,7 @@
  *   off or 0   JIT disabled
  *   68000      generate 68000 code even on a 68020+ (for testing)
  *   <n>        code cache size in KB (default: 1/16 of the free memory, 96 to 512)
+ *   nofpu      do not use the FPU, if there is one
  *   noinv      leave method calls (and the byte codes of noop) to the interpreter
  *   noop       leave float/double, some long operations, new, type
  *              checks, monitors, athrow and ldc of strings to the interpreter

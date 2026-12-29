@@ -34,16 +34,23 @@ BreakRun >>DH0:out/break.txt hookmain DH0:out/ready DH0:out/break-hookmain.txt 1
 BreakRun >>DH0:out/break.txt hookloop DH0:out/ready DH0:out/break-hookloop.txt 2 java -cp DH0:test/ BreakTest hookloop DH0:out/ready
 BreakRun >>DH0:out/break.txt frame 10 DH0:out/break-frame.txt 1 java TestFrame
 BreakRun >>DH0:out/break.txt accept DH0:out/ready DH0:out/break-accept.txt 1 java -cp DH0:test/ BreakTest accept DH0:out/ready
+BreakRun >>DH0:out/break.txt select DH0:out/ready DH0:out/break-select.txt 1 java -cp DH0:test/ BreakTest select DH0:out/ready
+BreakRun >>DH0:out/break.txt pipe DH0:out/ready DH0:out/break-pipe.txt 1 java -cp DH0:test/ BreakTest pipe DH0:out/ready
+BreakRun >>DH0:out/break.txt selectnet DH0:out/ready DH0:out/break-selectnet.txt 1 java -cp DH0:test/ BreakTest selectnet DH0:out/ready
 BreakRun >>DH0:out/break.txt socket DH0:out/ready DH0:out/break-socket.txt 1 java -cp DH0:test/ BreakTest socket DH0:out/ready
 BreakRun >>DH0:out/break.txt acceptthread DH0:out/ready DH0:out/break-acceptthread.txt 1 java -cp DH0:test/ BreakTest acceptthread DH0:out/ready
 BreakRun >>DH0:out/break.txt acceptexit DH0:out/ready DH0:out/break-acceptexit.txt 0 java -cp DH0:test/ BreakTest acceptexit DH0:out/ready
 java >DH0:out/net.txt -cp DH0:test/ NetTest
+; What a program writes into a mapped file is there when it has ended
+java >NIL: -cp DH0:test/ NioTest mapexit
+java >DH0:out/nio.txt -cp DH0:test/ NioTest
 java >DH0:out/exec.txt -cp DH0:test/ ExecTest
 java >DH0:out/extra.txt -cp DH0:test/ ExtraTest
 java >DH0:out/prefs.txt -cp DH0:test/ PrefsTest
 java >>DH0:out/prefs.txt -cp DH0:test/ PrefsTest events
 java >DH0:out/serial.txt -cp DH0:test/ SerialTest font
 java >DH0:out/image.txt -cp DH0:test/ ImageTest DH0:bilder/
+java >DH0:out/anim.txt -cp DH0:test/ AnimTest DH0:bilder/Kugel.gif
 java >DH0:out/keys.txt -cp DH0:test/ KeyTest
 java >DH0:out/oldevents.txt -cp DH0:test/ OldEventTest
 java >DH0:out/html.txt -cp DH0:test/ HtmlTest DH0:bilder/Haus.gif

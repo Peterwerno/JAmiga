@@ -81,11 +81,13 @@ SyncTest -cp $P/examples.jar SyncTest
 ObjectTest -cp $P/examples.jar ObjectTest
 NativeTest -cp $P/examples.jar NativeTest
 InlineTest -cp $P/examples.jar InlineTest
+FloatTest -cp $P/examples.jar FloatTest|time
 InitTest -cp $P/examples.jar InitTest
 RefTest -cp $P/examples.jar RefTest|threads large
 FieldTest -cp $P/examples.jar FieldTest
 PathTest -cp $P/examples.jar PathTest
 NetTest -cp $P/examples.jar NetTest
+NioTest -cp $P/examples.jar NioTest|check
 Holen -cp $P/examples.jar Holen|http://127.0.0.1:8080/
 WebServer -cp $P/examples.jar WebServer|SYS:
 XmlTest -cp $P/examples.jar XmlTest

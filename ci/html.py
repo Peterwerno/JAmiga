@@ -807,6 +807,9 @@ patch('javax/swing/text/html/ImageView.java', [
           Rectangle r = painted;
           if (c != null && r != null)
             c.repaint(r.x, r.y, r.width, r.height);
+          // The page has been left: no more frames of an animation
+          if ((flags & FRAMEBITS) != 0 && (c == null || ! c.isShowing()))
+            return false;
         }
       return (flags & (ALLBITS | ERROR | ABORT)) == 0;
 """),
@@ -892,6 +895,13 @@ patch('javax/swing/text/html/ImageView.java', [
         g.setClip(clip);
       }
     else
+"""),
+    # What follows moves, too, but nobody painted it again
+    ("""            preferenceChanged(v, width, height);
+""", """            preferenceChanged(v, width, height);
+            java.awt.Component c = getContainer();
+            if (c != null)
+              c.repaint();
 """),
     ("""        tk.prepareImage(newImage, -1, -1, observer);
 """, ""),

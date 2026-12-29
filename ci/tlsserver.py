@@ -21,7 +21,7 @@ DIR = sys.argv[1]
 BASE = int(sys.argv[2]) if len(sys.argv) > 2 else 4430
 NAMES = 'DNS:localhost,DNS:*.test.example,IP:127.0.0.1'
 
-# name of the certificate, ciphers
+# name of the certificate, ciphers; and with TLS 1.3 its suite and the curve
 SERVERS = [
     ('rsa', 'ECDHE-RSA-CHACHA20-POLY1305'),
     ('ec', 'ECDHE-ECDSA-AES128-GCM-SHA256'),
@@ -46,6 +46,14 @@ SERVERS = [
     ('tls13', 'DEFAULT'),               # 20: only TLS 1.3
     ('nothing', None),                  # 21: ends each connection at once
     ('http', None),                     # 22: no TLS at all
+    ('rsa', '1.3', 'TLS_CHACHA20_POLY1305_SHA256', None),
+    ('ec', '1.3', 'TLS_AES_128_GCM_SHA256', None),
+    ('ec384', '1.3', 'TLS_AES_256_GCM_SHA384', None),
+    ('rsa4096', '1.2+1.3', None, None),         # 26
+    ('rsa', '1.3', None, 'prime256v1'),         # 27: asks for another curve first
+    ('ec', '1.3', None, 'secp384r1'),           # 28: the slow curve
+    ('downgrade', 26),                  # 29: takes TLS 1.3 out of our message
+    ('damage', 23),                     # 30: changes a bit of the data
 ]
 
 
@@ -109,7 +117,7 @@ def make():
     open(path, 'wb').write(der)
     run('openssl', 'x509', '-inform', 'DER', '-in', 'forged.der', '-out', 'forged.pem')
     chains = {'rsa': ['caR'], 'rsa4096': ['caR'], 'ec': ['caE'], 'ec384': ['caE'], 'noca': ['ec', 'caE'], 'forged': ['caR']}
-    for name in {s[0] for s in SERVERS} - {'nothing', 'http'}:
+    for name in {s[0] for s in SERVERS} - {'nothing', 'http', 'downgrade', 'damage'}:
         with open(os.path.join(DIR, name + '.chain'), 'w') as f:
             for c in [name] + chains.get(name, []):
                 f.write(open(os.path.join(DIR, c + '.pem')).read())
@@ -122,17 +130,22 @@ def pattern(n):
 class Server(threading.Thread):
     connections = 0
 
-    def __init__(self, number, name, ciphers):
+    def __init__(self, number, name, ciphers, suite=None, curve=None):
         super().__init__(daemon=True)
         self.number, self.name_ = number, name
         self.context = None
-        if ciphers:
+        self.target = ciphers
+        if isinstance(ciphers, str):
             c = self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            c.set_ciphers(ciphers)
-            if name == 'tls13':
+            if ciphers == '1.2+1.3':
+                pass
+            elif ciphers == '1.3' or name == 'tls13':
                 c.minimum_version = ssl.TLSVersion.TLSv1_3
             else:
+                c.set_ciphers(ciphers)
                 c.maximum_version = ssl.TLSVersion.TLSv1_2
+            if curve:
+                c.set_ecdh_curve(curve)
             c.load_cert_chain(os.path.join(DIR, name + '.chain'), os.path.join(DIR, name + '.key'))
         self.socket = socket.create_server(('127.0.0.1', BASE + number), backlog=20)
 
@@ -148,6 +161,9 @@ class Server(threading.Thread):
                 return
             if self.name_ == 'proxy':
                 self.proxy(s)
+                return
+            if self.name_ in ('downgrade', 'damage'):
+                self.change(s)
                 return
             Server.connections += 1
             number, resumed, raw = Server.connections, False, s
@@ -222,6 +238,41 @@ class Server(threading.Thread):
         # "/stale": ends the connection without a word
         return keep and path != '/stale'
 
+    def change(self, s):
+        """Somebody between the client and the server"""
+        to = socket.create_connection(('127.0.0.1', BASE + self.target))
+        records = [0]
+
+        def record(a):
+            f = b''
+            while len(f) < 5 or len(f) < 5 + int.from_bytes(f[3:5], 'big'):
+                d = a.recv(5 - len(f) if len(f) < 5 else 5 + int.from_bytes(f[3:5], 'big') - len(f))
+                if not d:
+                    return b''
+                f += d
+            return f
+
+        def copy(a, b, server):
+            try:
+                while True:
+                    d = record(a)
+                    if not d:
+                        break
+                    if self.name_ == 'downgrade' and not server and d[0] == 22:
+                        d = d.replace(b'\x03\x04\x03\x03', b'\x03\x03\x03\x03')
+                    if self.name_ == 'damage' and server and d[0] == 23 and len(d) > 4000:
+                        records[0] += 1
+                        if records[0] == 2:
+                            d = d[:1000] + bytes([d[1000] ^ 4]) + d[1001:]
+                    b.sendall(d)
+                b.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+        t = threading.Thread(target=copy, args=(to, s, True), daemon=True)
+        t.start()
+        copy(s, to, False)
+        t.join()
+
     def proxy(self, s):
         f = s.makefile('rb', buffering=0)
         first = f.readline().decode('latin-1').split()
@@ -250,9 +301,33 @@ class Server(threading.Thread):
         t.join()
 
 
+def suites():
+    """The ssl of Python cannot choose the suites of TLS 1.3, only the
+    configuration of OpenSSL can: one more process for each"""
+    children = []
+    for i, x in enumerate(SERVERS):
+        if len(x) > 2 and x[2]:
+            conf = os.path.join(DIR, 'suite%d.cnf' % i)
+            with open(conf, 'w') as f:
+                f.write('openssl_conf=a\n[a]\nssl_conf=b\n[b]\nsystem_default=c\n[c]\nCiphersuites=%s\n' % x[2])
+            children.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), DIR, str(BASE), str(i)],
+                                             env=dict(os.environ, OPENSSL_CONF=conf), stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+    for c in children:
+        c.stdout.readline()
+    return children
+
+
+if len(sys.argv) > 3:
+    number = int(sys.argv[3])
+    Server(number, *SERVERS[number]).start()
+    print('ready', flush=True)
+    sys.stdin.read()                    # ends with the process that has started this one
+    sys.exit()
+
 make()
-servers = [Server(i, *s) for i, s in enumerate(SERVERS)]
+servers = [Server(i, *x) for i, x in enumerate(SERVERS) if len(x) < 3 or not x[2]]
 servers += [Server(40, 'plain', None), Server(41, 'proxy', None)]
+children = suites()
 for x in servers:
     x.start()
 open(os.path.join(DIR, 'ready'), 'w').close()

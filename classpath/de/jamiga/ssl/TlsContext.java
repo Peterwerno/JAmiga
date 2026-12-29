@@ -88,7 +88,7 @@ public final class TlsContext extends SSLContextSpi implements SSLSessionContext
         if (s == null)
           return null;
         long age = System.currentTimeMillis() - s.getCreationTime();
-        if (s.resume() != null && age >= 0 && (timeout == 0 || age / 1000 < timeout))
+        if (s.isUsable() && age >= 0 && (timeout == 0 || age / 1000 < timeout))
           return s;
         sessions.remove(key);
         return null;
@@ -97,7 +97,7 @@ public final class TlsContext extends SSLContextSpi implements SSLSessionContext
 
   void remember(TlsSession s)
   {
-    if (s.getPeerHost() == null || s.resume() == null)
+    if (s.getPeerHost() == null || ! s.isUsable())
       return;
     synchronized (sessions)
       {

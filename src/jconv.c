@@ -80,37 +80,6 @@ signed long long JaF2L(float f) {
 	return ToLong((int)(b.u >> 31), (u64)((b.u & 0x7fffff) | 0x800000), exp - 150);
 }
 
-/* d2i and f2i: a cast in C is only defined for numbers that fit. For NaN
-   the FPU gives what the processor likes (0, the smallest or the largest
-   int): GridBagLayout divides 0 by 0 and placed its components outside of
-   the window then. */
-static signed long ToInt(int neg, unsigned int mant, int e) {
-	/* value = mant * 2^e, 2^31 <= mant < 2^32 */
-	if(e >= 0) return neg ? (signed long)0x80000000 : 0x7fffffff;	/* >= 2^31 */
-	mant >>= -e;
-	return neg ? -(signed long)mant : (signed long)mant;
-}
-
-signed long JaD2I(double d) {
-	union { double d; unsigned int w[2]; } b;	/* big endian */
-	unsigned int exp;
-	b.d = d;
-	exp = (b.w[0] >> 20) & 0x7ff;
-	if(exp < 1023) return 0;	/* |d| < 1 */
-	if(exp == 0x7ff && ((b.w[0] & 0xfffff) | b.w[1])) return 0;	/* NaN */
-	return ToInt(b.w[0] >> 31, 0x80000000U | ((b.w[0] & 0xfffff) << 11) | (b.w[1] >> 21), (int)exp - 1054);
-}
-
-signed long JaF2I(float f) {
-	union JaFloatBits b;
-	unsigned int exp;
-	b.f = f;
-	exp = (b.u >> 23) & 0xff;
-	if(exp < 127) return 0;
-	if(exp == 0xff && (b.u & 0x7fffff)) return 0;
-	return ToInt(b.u >> 31, 0x80000000U | ((b.u & 0x7fffff) << 8), (int)exp - 158);
-}
-
 /* |v| rounded to bits significant bits: returns the mantissa
    (2^(bits-1) <= m < 2^bits) and the exponent of its lowest bit */
 static u64 Round(u64 mag, int bits, int *e) {
@@ -160,30 +129,52 @@ float JaL2F(signed long long v) {
 	return b.f;
 }
 
-/*
- * dmul/fmul. The AROS mathieee libraries give a tiny non-zero result for
- * 0.0 * x (0.0 * 10.0 = 0x0034000000000000), which made Rhino's number
- * formatting loop forever. A zero operand gives a signed zero here, the
- * rest goes to the library; NaN and infinity keep their library results.
- */
-double JaDMul(double a, double b) {
-	union JaDoubleBits x, y;
-	x.d = a; y.d = b;
-	if(((x.u << 1) == 0 && (y.u & 0x7ff0000000000000ULL) != 0x7ff0000000000000ULL) ||
-	   ((y.u << 1) == 0 && (x.u & 0x7ff0000000000000ULL) != 0x7ff0000000000000ULL)) {
-		x.u = (x.u ^ y.u) & 0x8000000000000000ULL;
-		return x.d;
-	}
-	return a * b;
+#ifndef __mc68000__
+
+/* d2i and f2i: a cast in C is only defined for numbers that fit. For NaN
+   the FPU gives what the processor likes (0, the smallest or the largest
+   int): GridBagLayout divides 0 by 0 and placed its components outside of
+   the window then. */
+static signed long ToInt(int neg, unsigned int mant, int e) {
+	/* value = mant * 2^e, 2^31 <= mant < 2^32 */
+	if(e >= 0) return neg ? (signed long)0x80000000 : 0x7fffffff;	/* >= 2^31 */
+	mant >>= -e;
+	return neg ? -(signed long)mant : (signed long)mant;
 }
 
-float JaFMul(float a, float b) {
-	union JaFloatBits x, y;
-	x.f = a; y.f = b;
-	if(((x.u << 1) == 0 && (y.u & 0x7f800000UL) != 0x7f800000UL) ||
-	   ((y.u << 1) == 0 && (x.u & 0x7f800000UL) != 0x7f800000UL)) {
-		x.u = (x.u ^ y.u) & 0x80000000UL;
-		return x.f;
-	}
-	return a * b;
+signed long JaD2I(double d) {
+	union { double d; unsigned int w[2]; } b;	/* big endian */
+	unsigned int exp;
+	b.d = d;
+	exp = (b.w[0] >> 20) & 0x7ff;
+	if(exp < 1023) return 0;	/* |d| < 1 */
+	if(exp == 0x7ff && ((b.w[0] & 0xfffff) | b.w[1])) return 0;	/* NaN */
+	return ToInt(b.w[0] >> 31, 0x80000000U | ((b.w[0] & 0xfffff) << 11) | (b.w[1] >> 21), (int)exp - 1054);
 }
+
+signed long JaF2I(float f) {
+	union JaFloatBits b;
+	unsigned int exp;
+	b.f = f;
+	exp = (b.u >> 23) & 0xff;
+	if(exp < 127) return 0;
+	if(exp == 0xff && (b.u & 0x7fffff)) return 0;
+	return ToInt(b.u >> 31, 0x80000000U | ((b.u & 0x7fffff) << 8), (int)exp - 158);
+}
+
+double JaDAdd(double a, double b) { return a + b; }
+double JaDSub(double a, double b) { return a - b; }
+double JaDMul(double a, double b) { return a * b; }
+double JaDDiv(double a, double b) { return a / b; }
+float JaFAdd(float a, float b) { return a + b; }
+float JaFSub(float a, float b) { return a - b; }
+float JaFMul(float a, float b) { return a * b; }
+float JaFDiv(float a, float b) { return a / b; }
+signed long JaDCmp(double a, double b, signed long nan) { return a < b ? -1 : a > b ? 1 : a == b ? 0 : nan; }
+signed long JaFCmp(float a, float b, signed long nan) { return a < b ? -1 : a > b ? 1 : a == b ? 0 : nan; }
+double JaI2D(signed long i) { return (double)i; }
+float JaI2F(signed long i) { return (float)i; }
+double JaF2D(float f) { return (double)f; }
+float JaD2F(double d) { return (float)d; }
+
+#endif
