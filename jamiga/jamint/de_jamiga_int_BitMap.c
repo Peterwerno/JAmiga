@@ -819,8 +819,9 @@ JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeCreateOffscreen(JNI
     if(!m) return 0;
     friend = penScreen->RastPort.BitMap;
     depth = GetBitMapAttr(friend, BMA_DEPTH);
-    // The blitter needs planes and a mask of the same layout
-    m->bitMap = masked ? AllocBitMap(width, height, depth > 8 ? 8 : depth, BMF_CLEAR, NULL) : AllocBitMap(width, height, depth, BMF_CLEAR, friend);
+    // The blitter needs planes and a mask of the same layout; one with more
+    // colours is only like the screen's with BMF_MINPLANES on MorphOS
+    m->bitMap = masked ? AllocBitMap(width, height, depth > 8 ? 8 : depth, BMF_CLEAR, NULL) : AllocBitMap(width, height, depth, depth > 8 ? BMF_CLEAR | BMF_MINPLANES : BMF_CLEAR, friend);
     if(m->bitMap) m->layerInfo = NewLayerInfo();
     if(m->layerInfo) m->layer = CreateUpfrontLayer(m->layerInfo, m->bitMap, 0, 0, width - 1, height - 1, LAYERSIMPLE, NULL);
     if(m->layer && masked) {
