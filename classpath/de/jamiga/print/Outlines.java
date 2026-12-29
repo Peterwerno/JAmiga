@@ -152,11 +152,20 @@ final class Outlines {
         append(path, g, 0, 0, a, b, d, e, (float)t.getTranslateX(), (float)t.getTranslateY());
     }
 
-    private void append(GeneralPath path, int glyph, int x, int y, float a, float b, float c, float d, float e, float f) {
+    /** The same for dots; the matrix is for a font of the size 1 */
+    void append(Letters.Dots dots, char ch, float a, float b, float c, float d) {
+        int g = glyph(ch);
+        if(g == 0 && ch < ' ') return;
+        float k = 256 * unit;
+        append(dots, g, 0, 0, a * k, b * k, -c * k, -d * k, 0, 0);
+    }
+
+    /** @param to a GeneralPath or Dots */
+    private void append(Object to, int glyph, int x, int y, float a, float b, float c, float d, float e, float f) {
         int p = offsets[glyph], n = data[p++] & 255;
         if(n == 255) {
             for(n = data[p++]; n > 0; n--, p += 6)
-                append(path, word(p), x + (short)word(p + 2), y + (short)word(p + 4), a, b, c, d, e, f);
+                append(to, word(p), x + (short)word(p + 2), y + (short)word(p + 4), a, b, c, d, e, f);
             return;
         }
         int sizes = p;
@@ -189,7 +198,8 @@ final class Outlines {
                 px[k] = x * a + y * c + e;
                 py[k] = x * b + y * d + f;
             }
-            contour(path, px, py, on, count);
+            if(to instanceof GeneralPath) contour((GeneralPath)to, px, py, on, count);
+            else contour((Letters.Dots)to, px, py, on, count);
         }
     }
 
@@ -227,6 +237,46 @@ final class Outlines {
         }
         if(control) path.quadTo(cx, cy, sx, sy);
         path.closePath();
+    }
+
+    private static void contour(Letters.Dots dots, float[] px, float[] py, boolean[] on, int n) {
+        int[] x = new int[n], y = new int[n];
+        for(int i = 0; i < n; i++) {
+            x[i] = (int)px[i];
+            y[i] = (int)py[i];
+        }
+        int first = 0;
+        while(first < n && !on[first]) first++;
+        int sx, sy;
+        if(first == n) {
+            first = 0;
+            sx = x[n - 1] + x[0] >> 1;
+            sy = y[n - 1] + y[0] >> 1;
+        }
+        else {
+            sx = x[first];
+            sy = y[first];
+            if(++first == n) first = 0;
+        }
+        dots.move(sx, sy);
+        int cx = 0, cy = 0;
+        boolean control = false;
+        for(int i = 0, k = first; i < n; i++) {
+            if(on[k]) {
+                if(control) dots.curve(cx, cy, x[k], y[k]);
+                else dots.line(x[k], y[k]);
+                control = false;
+            }
+            else {
+                if(control) dots.curve(cx, cy, cx + x[k] >> 1, cy + y[k] >> 1);
+                cx = x[k];
+                cy = y[k];
+                control = true;
+            }
+            if(++k == n) k = 0;
+        }
+        if(control) dots.curve(cx, cy, sx, sy);
+        else dots.line(sx, sy);
     }
 
     private int word(int p) {

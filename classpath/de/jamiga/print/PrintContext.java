@@ -51,6 +51,10 @@ public final class PrintContext extends PaperContext {
         return Outlines.get(f).leading * f.getSize2D();
     }
 
+    public int[] dots(Font f, char c, AffineTransform t) {
+        return Letters.get(f, t.getScaleX(), t.getShearY(), t.getShearX(), t.getScaleY()).get(c);
+    }
+
     public void append(GeneralPath path, Font f, char c, AffineTransform t) {
         t = new AffineTransform(t);
         if(f.isTransformed()) t.concatenate(f.getTransform());

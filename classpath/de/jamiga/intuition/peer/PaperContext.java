@@ -71,6 +71,13 @@ public abstract class PaperContext extends FontRenderContext {
 
     public abstract float leading(Font font);
 
+    /**
+     * The dots of a character on the screen: rectangles, four numbers each (x,
+     * y, width, height), from the start of the baseline. t is for a font of the
+     * size 1; what it moves by does not count. Not to be changed.
+     */
+    public abstract int[] dots(Font font, char c, AffineTransform t);
+
     /** Appends the outline of a character that stands at 0, 0 */
     public abstract void append(GeneralPath path, Font font, char c, AffineTransform t);
 }

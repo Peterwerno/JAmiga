@@ -592,6 +592,23 @@ final class Drawing2D {
         PaperContext o = PaperContext.outlines();
         if(o != null) {
             Font f = g.getFont();
+            if(paint == null && composite == AlphaComposite.SrcOver && f.getSize2D() * scale() < 100) {
+                AffineTransform m = full();
+                double[] p = { x, y, 1, 0 };
+                m.transform(p, 0, p, 0, 1);
+                m.deltaTransform(p, 2, p, 2, 1);
+                if(f.isTransformed()) m.concatenate(f.getTransform());
+                float w = 0;
+                m.scale(f.getSize2D(), f.getSize2D());
+                for(int i = 0; i < s.length(); i++) {
+                    char c = s.charAt(i);
+                    int gx = round(p[0] + w * p[2]), gy = round(p[1] + w * p[3]);
+                    int[] r = o.dots(f, c, m);
+                    for(int k = 0; k < r.length; k += 4) g.fillDevice(gx + r[k], gy + r[k + 1], r[k + 2], r[k + 3]);
+                    w += o.advance(f, c);
+                }
+                return;
+            }
             GeneralPath path = new GeneralPath(GeneralPath.WIND_NON_ZERO);
             AffineTransform t = AffineTransform.getTranslateInstance(x, y);
             for(int i = 0; i < s.length(); i++) {
