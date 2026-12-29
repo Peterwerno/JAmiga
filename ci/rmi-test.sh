@@ -19,6 +19,7 @@ rm -f "$OUT"/*
 cp "$ROOT/src/java" "$ROOT/build/rmid" "$ROOT/build/rmiregistry" "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$WORK/dh0/"
 cp "$ROOT"/build/libs/*.library "$WORK/dh0/Libs/"
 cp -r "$AROS_FILES"/. "$WORK/dh0/"
+cp "$ROOT/ci/fs-uae/Pulse" "$WORK/dh0/S/"
 chmod -R u+rwX,go+rX "$WORK/dh0"
 javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/extra.zip" -d "$T" "$ROOT/ci/RmiTest.java" "$ROOT/ci/ActivationTest.java"
 
@@ -48,6 +49,7 @@ CD DH0:
 C:Assign LIBS: DH0:Libs
 C:Assign DEVS: DH0:Devs
 C:Assign T: RAM:
+Run >NIL: Execute DH0:S/Pulse
 java >DH0:out/rmi.txt -cp DH0:test/ RmiTest
 java >DH0:out/client.txt -cp DH0:test/ RmiTest client localhost $PORT
 java >DH0:out/amiga-server.txt -cp DH0:test/ RmiTest server $((PORT+1))
@@ -64,7 +66,10 @@ Xvfb :$SCREEN -screen 0 1024x768x24 >/dev/null 2>&1 & XVFB=$!
 sleep 2
 (cd "$WORK" && DISPLAY=:$SCREEN SDL_AUDIODRIVER=dummy exec fs-uae jamiga.fs-uae >"$OUT/fs-uae.log" 2>&1) & UAE=$!
 t=0
-while [ $t -lt "${RMI_TIMEOUT:-300}" ] && [ ! -f "$WORK/dh0/out/done.txt" ]; do sleep 1; t=$((t+1)); done
+while [ $t -lt "${RMI_TIMEOUT:-300}" ] && [ ! -f "$WORK/dh0/out/done.txt" ]; do
+  sleep 1; t=$((t+1))
+  case $(ps -o stat= -p $UAE) in ""|Z*) echo "FS-UAE has ended"; break;; esac
+done
 DISPLAY=:$SCREEN import -window root "$OUT/shot.png" 2>/dev/null
 kill $UAE $XVFB $SERVER $CLIENT 2>/dev/null
 cp "$WORK"/dh0/out/*.txt "$OUT/" 2>/dev/null

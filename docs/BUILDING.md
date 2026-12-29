@@ -459,7 +459,10 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   Missing: IPv6.
   `ci/NetTest.java` needs no connection to the outside and prints the same as
   the JDK. In FS-UAE set `bsdsocket_library = 1`: programs then use the
-  network of the host, with Internet. vAmiga has no network, but the hard disk
+  network of the host, with Internet. (FS-UAE 3.1.66 sometimes loses a signal of
+  its bsdsocket.library, and the program waits for good. `ci/fs-uae/Pulse`,
+  which runs beside the tests, brings it back; its comment tells the cause.)
+  vAmiga has no network, but the hard disk
   image contains AROSTCP (`Programs/Netzwerk`), with which NetTest,
   `examples/WebServer.java` and `examples/Holen.java` talk to each other over
   127.0.0.1.
