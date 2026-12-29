@@ -2949,6 +2949,26 @@ s = s[:a] + """    protected void normalizeTabRuns(int tabPlacement, int tabCoun
 """ + s[b:]
 write(P, s)
 
+# A component that wants the Tab key itself (jEdit) keeps the focus
+patch('java/awt/DefaultKeyboardFocusManager.java', [
+    ("""    AWTKeyStroke eventKeystroke = AWTKeyStroke.getAWTKeyStrokeForEvent (e);
+""", """    if (! comp.getFocusTraversalKeysEnabled ())
+      return;
+    AWTKeyStroke eventKeystroke = AWTKeyStroke.getAWTKeyStrokeForEvent (e);
+"""),
+])
+
+# A relative position counts from the component added last in this row or
+# column, not from the one furthest away (fields of a person in GanttProject)
+patch('java/awt/GridBagLayout.java', [
+    ("""                      if (constraints.gridx > lastConstraints.gridx)
+""", """                      if (constraints.gridx != lastConstraints.gridx)
+"""),
+    ("""                      if (constraints.gridy > lastConstraints.gridy)
+""", """                      if (constraints.gridy != lastConstraints.gridy)
+"""),
+])
+
 # The layout shows the component of the selected tab. With SCROLL_TAB_LAYOUT
 # 0.92 made no new layout, so always the first component stayed (GanttProject).
 patch(P, [
