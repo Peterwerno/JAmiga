@@ -40,6 +40,7 @@
 #include "gc.h"
 #include "locking.h"
 #include "monitor.h"
+#include "lines.h"
 
 #define INTERN_MIN 12
 
@@ -333,7 +334,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
     int len;
     int instPos, clPos;
     int attr;
-    int codeIdx = 0, constValueIdx = 0, throwsIdx = 0;	// pool indices of "Code", "ConstantValue" and "Exceptions"
+    int codeIdx = 0, constValueIdx = 0, throwsIdx = 0, linesIdx = 0;	// pool indices of "Code", "ConstantValue", "Exceptions" and "LineNumberTable"
     HEAPHANDLE help;
 
     for(;;) {
@@ -353,6 +354,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 
 	retVal->status = 0;
 	retVal->instanceVarEnd = 0;
+	retVal->sourceFile = 0;
 	retVal->loader = (HEAPHANDLE)loader;
 
 	// Read Magic cookie
@@ -662,9 +664,22 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			retVal->methods[i].maxLocals = readWordFromClass(&bufReader);
 			retVal->methods[i].codeLength = readLongFromClass(&bufReader);
 			// Read java bytecode
-			retVal->methods[i].code = ClassMemAlloc(retVal->methods[i].codeLength);
-			if(!retVal->methods[i].code) break;
-			CopySmall(retVal->methods[i].code, bufReader, retVal->methods[i].codeLength);
+			// and, behind it, the line numbers (see lines.c). The class
+			// file has the exception table between them
+			{
+			    unsigned char *attrs = bufReader + retVal->methods[i].codeLength;
+			    int lines;
+
+			    attrs += 2 + 8 * ((attrs[0] << 8) | attrs[1]);
+			    lines = EncodeLines(attrs, retVal, &linesIdx, NULL);
+			    retVal->methods[i].code = ClassMemAlloc(retVal->methods[i].codeLength + lines);
+			    if(!retVal->methods[i].code) break;
+			    CopySmall(retVal->methods[i].code, bufReader, retVal->methods[i].codeLength);
+			    if(lines) {
+				EncodeLines(attrs, retVal, &linesIdx, retVal->methods[i].code + retVal->methods[i].codeLength);
+				retVal->methods[i].flags |= METHOD_FLAG_LINES;
+			    }
+			}
 			bufReader += retVal->methods[i].codeLength;
 
 			// Exception table
@@ -715,7 +730,17 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	    if(i < retVal->methodCount) break;
         }
 
-	// Read Class Attributes: (Ignore this for now)
+	// Class attributes: only the name of the source file
+	for(j = readWordFromClass(&bufReader); j > 0 && (int)bufReader - (int)buf + 6 <= bufLen; j--) {
+	    i = readWordFromClass(&bufReader);
+	    attr = readLongFromClass(&bufReader);
+	    if(attr == 2 && i > 0 && i < retVal->constPoolCount && retVal->constPool[i].type == CONSTPOOL_TYPE_UTF8 &&
+	       !strcmp("SourceFile", (char *)retVal->constPool[i].content)) {
+		i = (bufReader[0] << 8) | bufReader[1];
+		if(i > 0 && i < retVal->constPoolCount && retVal->constPool[i].type == CONSTPOOL_TYPE_UTF8) retVal->sourceFile = i;
+	    }
+	    bufReader += attr;
+	}
 
 	// Safety check for overrun:
 	if((int)bufReader - (int)buf > bufLen) break;

@@ -43,7 +43,8 @@ void JAmiga_java_lang_VMSystem_setErr(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMSystem_currentTimeMillis(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMSystem_getenv(JNIEnv *env, struct MethodFrame *frame);
 void JAmiga_java_lang_VMString_intern(JNIEnv *env, struct MethodFrame *frame);
-void JAmiga_java_lang_VMThrowable_nativeTrace(JNIEnv *env, struct MethodFrame *frame);
+void JAmiga_java_lang_VMThrowable_frames(JNIEnv *env, struct MethodFrame *frame);
+void JAmiga_java_lang_VMThrowable_describe(JNIEnv *env, struct MethodFrame *frame);
 
 /* String literals and String.intern() */
 jstring InternString(JNIEnv *env, const char *utf, jstring str);

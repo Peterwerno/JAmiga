@@ -130,6 +130,25 @@ void JAmiga_java_lang_VMClassLoader_getPrimitiveClass(JNIEnv *env, struct Method
 
 
 
+char *jamigaAssertions = NULL;
+
+/**
+ * The options -ea, -da, -esa and -dsa of the command line (see AddAssertion()
+ * in main.c), null if there are none
+ *
+ * Class:   java.lang.VMClassLoader
+ * Method:  assertionOptions
+ * Type:    ()Ljava/lang/String;
+ * STATICMETHOD
+ *
+ * @param env (JNIEnv *) the environment
+ * @param frame (struct MethodFrame *)
+ */
+void JAmiga_java_lang_VMClassLoader_assertionOptions(JNIEnv *env, struct MethodFrame *frame) {
+    jstring retVal = jamigaAssertions ? (*env)->NewStringUTF(env, jamigaAssertions) : NULL;
+    frame->stack[frame->stackPointer++] = (unsigned long)retVal;
+}
+
 /**
  * Reads a resource from the class path (the boot class path is the whole
  * class path in JAmiga). Used for ClassLoader.getResource() URLs, see

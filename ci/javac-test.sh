@@ -27,6 +27,15 @@ public class A {
 JAVA
 echo 'package p; public class B { public static int twice(int x) { return 2 * x; } }' > src/p/B.java
 echo 'import org.w3c.dom.*; public class X { public static void main(String[] a) throws Exception { Document d = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument(); d.appendChild(d.createElement("x1")); System.out.println(d.getDocumentElement().getTagName()); } }' > X.java
+cat > T.java <<'JAVA'
+public class T {
+    public static void main(String[] args) {
+        int x = args.length;
+        assert x == 1 : "x is " + x;
+        System.out.println("off");
+    }
+}
+JAVA
 echo 'public class Wrong { int x = "text"; Missing m; }' > Wrong.java
 printf -- '-d out -nowarn\n"src/A.java"\n' > args
 
@@ -57,6 +66,9 @@ run java X;                                   check "run it" 0 "^x1"
 run javac -target 1.1 -d out '*.jav' ;        check "pattern without files" 10 "no files match"
 run javac -target 1.1 -d out 'H*.java';       check "pattern, -target 1.1" 0 ""
 [ "$(version out/Hallo.class)" = 45 ]
+run javac T.java;                             check "assert" 0 ""
+run java T;                                   check "assertions are off" 0 "^off"
+run java -ea T;                               check "java -ea, line numbers" 0 'T.main(T.java:4)'
 run javac -d out Wrong.java;                  check "errors in the source" 10 "Missing cannot be resolved"
 run javac nothing.java;                       check "missing file" 10 "file not found: nothing.java"
 run javac -source 1.5 Hallo.java;             check "-source 1.5" 10 "Java 1.1 to 1.4"

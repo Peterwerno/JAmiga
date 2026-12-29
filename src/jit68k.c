@@ -1186,7 +1186,9 @@ long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			frame->stack[frame->stackPointer++] = a;
 			break;
 		case 0xBF:	/* athrow */
-			thrd->exception = (HEAPHANDLE)frame->stack[--frame->stackPointer];
+			a = frame->stack[--frame->stackPointer];
+			if(a) thrd->exception = (HEAPHANDLE)a;
+			else RaiseException(env, "java/lang/NullPointerException", NULL);
 			break;
 		case 0xC0:	/* checkcast */
 			frame->pc = pc + 3;

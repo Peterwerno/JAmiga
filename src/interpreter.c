@@ -3824,7 +3824,9 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
                                 }
 				else {
 					addr = frame->stack[--frame->stackPointer];
-					thrd->exception = (HEAPHANDLE)addr;
+					// (throw null)
+					if(addr) thrd->exception = (HEAPHANDLE)addr;
+					else RaiseException(env, "java/lang/NullPointerException", NULL);
 				}
 				frame->pc++;
 				break;
