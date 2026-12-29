@@ -39,6 +39,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <proto/dos.h>
+#include <proto/exec.h>
 
 /**
  * This method returns the number of available processors
@@ -375,6 +376,27 @@ void JAmiga_java_lang_VMRuntime_nativeGetLibname(JNIEnv *env, struct MethodFrame
     frame->stack[frame->stackPointer++] = (unsigned long)result;
 }
 
+/*
+ * The place for the settings of programs (user.home): the Workbench volume,
+ * because classic AmigaOS has no user homes, or RAM: when nothing can be
+ * written there (a live CD such as that of MorphOS)
+ */
+static char *HomeDirectory(void) {
+    struct InfoData *info;
+    char *home = "SYS:";
+    BPTR lock = Lock((STRPTR)"SYS:", ACCESS_READ);
+
+    if(!lock) return home;
+    // AllocVec(), because it must be long word aligned
+    info = AllocVec(sizeof(struct InfoData), MEMF_PUBLIC | MEMF_CLEAR);
+    if(info) {
+        if(Info(lock, info) && info->id_DiskState == ID_WRITE_PROTECTED) home = "RAM:";
+        FreeVec(info);
+    }
+    UnLock(lock);
+    return home;
+}
+
 /**
  * This method adds a property information to a properties object
  *
@@ -549,14 +571,13 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     AddProperty(env, props, "line.separator", "\n");
     AddProperty(env, props, "user.name", "unknown");
     {
-        // The current directory of the process (as "Work:dir"), and the
-        // Workbench volume as home: classic AmigaOS has no user homes
+        // The current directory of the process (as "Work:dir")
         char cwd[256];
         BPTR lock = CurrentDir(0);
         CurrentDir(lock);
         if(!NameFromLock(lock, (STRPTR)cwd, sizeof(cwd))) strcpy(cwd, "");
         AddProperty(env, props, "user.dir", cwd);
-        AddProperty(env, props, "user.home", "SYS:");
+        AddProperty(env, props, "user.home", HomeDirectory());
     }
 #if JA_GUI == JA_INTUITION
     AddProperty(env, props, "awt.toolkit", "de.jamiga.intuition.peer.IntuiToolkit");

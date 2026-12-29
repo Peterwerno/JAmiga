@@ -105,9 +105,9 @@ fetch src freemind-src-0_7_1.tar.gz freemind/files/freemind/0.7.1/freemind-src-0
   39bc7f6794c470060b4a639c014f913803059ab2e755defc9f6c886c4bdc7202
 fetch src ganttproject-1.10.3-src.zip ganttproject/files/OldFiles/ganttproject-1.10.3-src.zip \
   7cd716431aee0e7cc11e08897a8e65fa257c55b8437a06092ac8e3620cc4e158
-# What was left out of the large programs
+# What was left out of the large programs, and what was changed in jEdit
 mkdir "$WORK/src/big-jamiga"
-cp "$ROOT/ci/big-apps.sh" "$WORK/src/big-jamiga/"
+cp "$ROOT/ci/big-apps.sh" "$ROOT/ci/jedit-paths.py" "$WORK/src/big-jamiga/"
 # What was changed in ZPlet and Reversi: the script that makes the changes,
 # and the changed source of Reversi
 mkdir "$WORK/src/zplet-reversi-jamiga"

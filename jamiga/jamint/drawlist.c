@@ -525,7 +525,9 @@ static BOOL PaintBuffered(JNIEnv *env, struct Canvas *c, const jint *list, int n
     struct Canvas b = *c;
 
     if(!LayersBase) return FALSE;
-    bm = AllocBitMap(c->x2 - left + 1, c->y2 - top + 1, c->depth, 0, rp->BitMap);
+    // Without BMF_MINPLANES, MorphOS makes one that is not like that of the
+    // window, and ClipBlit() from there copies nothing
+    bm = AllocBitMap(c->x2 - left + 1, c->y2 - top + 1, c->depth, BMF_MINPLANES, rp->BitMap);
     if(!bm) return FALSE;
     info = NewLayerInfo();
     // (a layer is needed to clip texts)

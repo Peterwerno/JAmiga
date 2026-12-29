@@ -2949,6 +2949,35 @@ s = s[:a] + """    protected void normalizeTabRuns(int tabPlacement, int tabCoun
 """ + s[b:]
 write(P, s)
 
+# A component that wants the Tab key itself (jEdit) keeps the focus
+patch('java/awt/DefaultKeyboardFocusManager.java', [
+    ("""    AWTKeyStroke eventKeystroke = AWTKeyStroke.getAWTKeyStrokeForEvent (e);
+""", """    if (! comp.getFocusTraversalKeysEnabled ())
+      return;
+    AWTKeyStroke eventKeystroke = AWTKeyStroke.getAWTKeyStrokeForEvent (e);
+"""),
+])
+
+# A relative position counts from the component added last in this row or
+# column, not from the one furthest away (fields of a person in GanttProject)
+patch('java/awt/GridBagLayout.java', [
+    ("""                      if (constraints.gridx > lastConstraints.gridx)
+""", """                      if (constraints.gridx != lastConstraints.gridx)
+"""),
+    ("""                      if (constraints.gridy > lastConstraints.gridy)
+""", """                      if (constraints.gridy != lastConstraints.gridy)
+"""),
+])
+
+# The layout shows the component of the selected tab. With SCROLL_TAB_LAYOUT
+# 0.92 made no new layout, so always the first component stayed (GanttProject).
+patch(P, [
+    ("""      if (tabPane.getTabLayoutPolicy() == JTabbedPane.WRAP_TAB_LAYOUT)
+        tabPane.revalidate();
+""", """      tabPane.revalidate();
+"""),
+])
+
 # Tool tips: one at a time, never below the pointer, and gone when the pointer
 # leaves the component. A tip that covered its button stayed for ever.
 patch('javax/swing/ToolTipManager.java', [
@@ -3473,6 +3502,124 @@ patch('javax/swing/plaf/basic/BasicTreeUI.java', [
     ('      else if (property.equals(JTree.TREE_MODEL_PROPERTY))\n', '      else if (property.equals(JTree.ROW_HEIGHT_PROPERTY))\n        {\n          setRowHeight(tree.getRowHeight());\n          updateSize();\n        }\n      else if (property.equals(JTree.TREE_MODEL_PROPERTY))\n'),
 ])
 
+# The editor that a program gave the tree was never asked (GanttProject: after a
+# task was renamed, its node held a text instead of the task). As in the JDK, the
+# tree's own editor comes first, a click elsewhere ends the editing before the
+# selection changes, and the value goes to the node that was edited.
+patch('javax/swing/plaf/basic/BasicTreeUI.java', [
+    ("""    cellEditor = editor;
+    createdCellEditor = true;
+  }
+""", """    updateCellEditor();
+  }
+"""),
+    ("""    if (tree.isEditable() && cellEditor == null)
+      setCellEditor(createDefaultCellEditor());
+    createdCellEditor = true;
+  }
+""", """    TreeCellEditor editor = null;
+    if (tree != null && tree.isEditable())
+      {
+        editor = tree.getCellEditor();
+        if (editor == null)
+          {
+            editor = createDefaultCellEditor();
+            ownEditor = editor;
+            tree.setCellEditor(editor);
+          }
+      }
+    createdCellEditor = editor != null && editor == ownEditor;
+    if (editor != cellEditor)
+      {
+        if (cellEditor != null)
+          cellEditor.removeCellEditorListener(cellEditorListener);
+        cellEditor = editor;
+        if (editor != null)
+          editor.addCellEditorListener(cellEditorListener);
+      }
+  }
+
+  /** The editor that was made here, not by the program */
+  private TreeCellEditor ownEditor;
+"""),
+    ("""      else if (property.equals(JTree.CELL_RENDERER_PROPERTY))
+""", """      else if (property.equals(JTree.CELL_EDITOR_PROPERTY)
+               || property.equals(JTree.EDITABLE_PROPERTY))
+        {
+          if (isEditing(tree))
+            cancelEditing(tree);
+          updateCellEditor();
+        }
+      else if (property.equals(JTree.CELL_RENDERER_PROPERTY))
+"""),
+    ("""    TreeCellEditor tce = tree.getCellEditor();
+    if (tce != null)
+      tce.removeCellEditorListener(cellEditorListener);
+""", """    if (cellEditor != null)
+      cellEditor.removeCellEditorListener(cellEditorListener);
+    cellEditor = null;
+    if (ownEditor != null && tree.getCellEditor() == ownEditor)
+      tree.setCellEditor(null);
+    ownEditor = null;
+    createdCellEditor = false;
+"""),
+    ("""    completeEditing(false, false, false);
+    finish();
+""", """    if (! isEditing(tree))
+      return;
+    completeEditing(false, false, false);
+    finish();
+"""),
+    ("treeModel.valueForPathChanged(tree.getLeadSelectionPath(), value);",
+     "treeModel.valueForPathChanged(editingPath, value);"),
+    ("        && ed.isCellEditable(event))\n", "        && ed.isCellEditable(event == EDIT ? null : event))\n"),
+    ("""        Component container = editingComponent.getParent();
+        container.setBounds""", """        Component container = editingComponent.getParent();
+        if (container == null)
+          container = editingComponent;
+        container.setBounds"""),
+    ("""                  if (currentLead != null && currentLead.equals(path)
+                      && e.getClickCount() == 1 && tree.isEditable())
+""", """                  if (cellEditor != null && tree.isEditable()
+                      && ! (cellEditor instanceof DefaultTreeCellEditor)
+                      && cellEditor.isCellEditable(e))
+                    {
+                      selectPathForEvent(path, e);
+                      startEditing(path, e);
+                      return;
+                    }
+                  if (currentLead != null && currentLead.equals(path)
+                      && e.getClickCount() == 1 && tree.isEditable()
+                      && cellEditor instanceof DefaultTreeCellEditor)
+"""),
+])
+patch('javax/swing/tree/DefaultTreeCellEditor.java', [
+    ("""    lastRow = tree.getRowForPath(lastPath);
+    stopCellEditing();
+""", """    lastRow = tree.getRowForPath(lastPath);
+    if (tree.getInvokesStopCellEditing())
+      stopCellEditing();
+    else
+      cancelCellEditing();
+"""),
+])
+# The event for a changed node named its value instead of the node
+patch('javax/swing/tree/DefaultTreeModel.java', [
+    ("""            node = newValue;
+            path = path.getParentPath().pathByAddingChild(node);
+""", ""),
+])
+patch('javax/swing/DefaultCellEditor.java', [
+    ("""                                              int row)
+  {
+    delegate.setValue(value);
+""", """                                              int row)
+  {
+    delegate.setValue(tree.convertValueToText(value, isSelected, expanded,
+                                              leaf, row, false));
+"""),
+])
+
 # The first row that is measured can find out the height of all rows. Then
 # the table of the rows is made again, while it is being read here.
 patch('javax/swing/tree/VariableHeightLayoutCache.java', [
@@ -3485,9 +3632,15 @@ patch('javax/swing/JTree.java', [
     ('        if (path.equals(oldValue))\n          return;\n       \n        // Repaint', '        if (path == null ? oldValue == null : path.equals(oldValue))\n          return;\n       \n        // Repaint'),
     ('            repaint(getPathBounds(path));\n            selectionModel.addSelectionPath(path);\n', '            repaintPath(path);\n            selectionModel.addSelectionPath(path);\n'),
     ('        if (oldValue != null)\n          repaint(getPathBounds(oldValue));\n        \n        firePropertyChange(LEAD', '        if (oldValue != null)\n          repaintPath(oldValue);\n        \n        firePropertyChange(LEAD'),
+    ('          repaint(getPathBounds(changed[i]));\n', '          repaintPath(changed[i]);\n'),
+])
+# null takes the selection away (GanttProject, a click beside the tasks)
+patch('javax/swing/tree/DefaultTreeSelectionModel.java', [
+    ('  public void setSelectionPath(TreePath path)\n  {\n', '  public void setSelectionPath(TreePath path)\n  {\n    if (path == null)\n      {\n        clearSelection();\n        return;\n      }\n'),
+    ('  public void addSelectionPath(TreePath path)\n  {\n    if (! isPathSelected(path))', '  public void addSelectionPath(TreePath path)\n  {\n    if (path != null && ! isPathSelected(path))'),
 ])
 end_of('javax/swing/JTree.java', '''
-  private void repaintPath(TreePath path)
+  void repaintPath(TreePath path)
   {
     Rectangle r = getPathBounds(path);
     if (r != null)
