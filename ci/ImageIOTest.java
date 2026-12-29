@@ -517,7 +517,8 @@ public class ImageIOTest {
         OwnSpi own = new OwnSpi();
         print("" + reg.registerServiceProvider(own, ImageReaderSpi.class) + reg.contains(own) + reg.registerServiceProvider(new OwnSpi(), ImageReaderSpi.class) + reg.contains(own));
         print("" + (reg.getServiceProviderByClass(OwnSpi.class) != null));
-        byte[] b = { '#', 1, 2, 3 };
+        // (with fewer than 8 bytes the JDK may not find it, depending on the order of the readers)
+        byte[] b = { '#', 1, 2, 3, 4, 5, 6, 7, 8, 9 };
         r = reader(b);
         ImageReadParam p = r.getDefaultReadParam();
         print(r.getFormatName() + " " + sum(r.read(0, p)));
