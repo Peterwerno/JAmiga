@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the release archive for real Amigas: JAmiga-<version>-68k.lha with
-# one drawer (VM, compiler, libraries, classes.zip, swing.zip, extra.zip, examples, guide, test run).
+# one drawer (VM, compiler, libraries, classes.zip, swing.zip, extra.zip, lines.dat, examples, guide, test run).
 # Expects src/java, build/libs, build/Farben, build/javac (ci/build.sh), classes.zip
 # (ci/classpath.sh with WITH_AWT=1), ecj.jar (ci/ecj.sh) and examples/jars/examples.jar (ci/examples.sh).
 # Usage: ci/make-release.sh <out-dir> <classpath-0.12.tar.gz>
@@ -21,9 +21,9 @@ import sys, zipfile
 if 'java/awt/Frame.class' not in zipfile.ZipFile(sys.argv[1]).namelist():
     sys.exit("classes.zip has no AWT: build it with WITH_AWT=1")
 PY
-cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$ROOT/build/javac" "$ROOT/ecj.jar" "$ROOT"/build/rmi[cdr]* "$D/"
+cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$ROOT/lines.dat" "$ROOT/build/javac" "$ROOT/ecj.jar" "$ROOT"/build/rmi[cdr]* "$D/"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
-cp "$ROOT/examples/jars/examples.jar" "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$ROOT/examples/buecher.xml" "$ROOT"/examples/*.xsl "$D/Programs/"
+cp "$ROOT/examples/jars/examples.jar" "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$ROOT/examples/Fehlersuche.java" "$ROOT/examples/buecher.xml" "$ROOT"/examples/*.xsl "$D/Programs/"
 # Runs a program on a screen with more colours (tools/Farben.c)
 cp "$ROOT/build/Farben" "$D/Programs/"
 mkdir "$D/Programs/Galerie"
@@ -36,7 +36,7 @@ mkdir "$D/Programs/Seiten"
 cp "$ROOT"/examples/seiten/* "$D/Programs/Seiten/"
 # Start scripts, to be run in the drawer Programs ("/" is the parent drawer).
 # What follows the name goes to the program
-for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Bildwandler Adressen Browser Uhr Mandelbrot Schlange Klavier Abspielen MidiSpieler MidiAufnahme Tonaufnahme Rechner Umwandeln Tresor Holen WebServer LdapSuche AdressServer Plauderei; do
+for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Bildwandler Adressen Browser Uhr Fehlersuche Mandelbrot Schlange Klavier Abspielen MidiSpieler MidiAufnahme Tonaufnahme Rechner Umwandeln Tresor Holen WebServer LdapSuche AdressServer Plauderei; do
   args='{args}'
   [ $p != Zeichenbrett ] || args='{args$Haus.bild}'
   [ $p != Adressen ] && [ $p != AdressServer ] || args='{args$freunde.txt}'
@@ -46,7 +46,9 @@ for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Bildwandler Ad
   [ $p != MidiSpieler ] || args='{args$Musik}'
   [ $p != Bilder ] || args='{args$Galerie/Landschaft.jpg}'
   [ $p != Bildwandler ] || args='{args$Galerie/Landschaft.jpg}'
-  printf '.KEY args/F\n.BRA {\n.KET }\n%s\n' "/java -cp examples.jar $p $args" > "$D/Programs/$p"
+  options=
+  [ $p != Fehlersuche ] || options='-ea '
+  printf '.KEY args/F\n.BRA {\n.KET }\n%s\n' "/java $options-cp examples.jar $p $args" > "$D/Programs/$p"
 done
 cp "$ROOT/release/Testlauf" "$D/"
 for f in LIESMICH README; do
@@ -66,7 +68,7 @@ cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"
 # Header level 0 for old LhA versions, script bit for the start scripts
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" JAmiga/Testlauf \
   JAmiga/Programs/TicTacToe JAmiga/Programs/MineSweeper JAmiga/Programs/Bedienelemente \
-  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Bildwandler JAmiga/Programs/Adressen JAmiga/Programs/Browser JAmiga/Programs/Uhr JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange JAmiga/Programs/Klavier JAmiga/Programs/Abspielen JAmiga/Programs/MidiSpieler JAmiga/Programs/MidiAufnahme JAmiga/Programs/Tonaufnahme \
+  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Bildwandler JAmiga/Programs/Adressen JAmiga/Programs/Browser JAmiga/Programs/Uhr JAmiga/Programs/Fehlersuche JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange JAmiga/Programs/Klavier JAmiga/Programs/Abspielen JAmiga/Programs/MidiSpieler JAmiga/Programs/MidiAufnahme JAmiga/Programs/Tonaufnahme \
   JAmiga/Programs/Rechner JAmiga/Programs/Umwandeln JAmiga/Programs/Tresor JAmiga/Programs/Holen JAmiga/Programs/WebServer \
   JAmiga/Programs/LdapSuche JAmiga/Programs/AdressServer JAmiga/Programs/Plauderei
 rm -rf "${WORK:?}"

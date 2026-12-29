@@ -15,7 +15,7 @@ cp "$ROOT/src/java" "$WORK/dh0/java"
 cp "$ROOT/build/BreakRun" "$WORK/dh0/"
 cp "$ROOT"/build/libs/*.library "$WORK/dh0/Libs/"
 # Classes from the stored ZIP (the VM default classpath, see src/zipfile.h)
-cp "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$WORK/dh0/"
+cp "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$ROOT/lines.dat" "$WORK/dh0/"
 cp "$ROOT/ci/fs-uae/Startup-Sequence" "$WORK/dh0/S/"
 # Disk libraries and fonts from AROS (see ci/fetch-aros-libs.sh)
 [ -n "${AROS_FILES:-}" ] && cp -r "$AROS_FILES"/. "$WORK/dh0/"

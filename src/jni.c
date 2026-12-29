@@ -483,6 +483,13 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
 	{
+		"java/lang/VMClassLoader",
+		"assertionOptions",
+		"()Ljava/lang/String;",
+		&JAmiga_java_lang_VMClassLoader_assertionOptions,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
 		"de/jamiga/io/Resources",
 		"read",
 		"(Ljava/lang/String;)[B",
@@ -706,9 +713,16 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 	},
 	{
 		"java/lang/VMThrowable",
-		"nativeTrace",
-		"()Ljava/lang/String;",
-		&JAmiga_java_lang_VMThrowable_nativeTrace,
+		"frames",
+		"()[I",
+		&JAmiga_java_lang_VMThrowable_frames,
+		NATIVE_METHOD_JAMIGASPECIAL
+	},
+	{
+		"java/lang/VMThrowable",
+		"describe",
+		"([I)Ljava/lang/String;",
+		&JAmiga_java_lang_VMThrowable_describe,
 		NATIVE_METHOD_JAMIGASPECIAL
 	},
 /* Native methods of java.lang.VMSystem */

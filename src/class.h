@@ -76,7 +76,9 @@
 #define METHOD_FLAG_NATIVE			0x0100
 #define METHOD_FLAG_ABSTRACT		0x0400
 #define METHOD_FLAG_STRICT			0x0800
+#define METHOD_FLAG_LINES			0x2000	/* line numbers behind the byte code, see lines.c */
 #define METHOD_FLAG_NATIVEJAMIGA	0x4000
+#define METHOD_FLAGS_JAVA			0x0FFF	/* those of the class file */
 
 // What a C function that follows JNI leaves in D0. The smaller types leave
 // the upper bits undefined, a slot of the Java stack has 32
@@ -189,6 +191,7 @@ struct ClassInfo {
 	// Does the class override Object.finalize()? 0 = not known yet,
 	// 1 = no, 2 = yes (the GC asks for every dead object)
 	unsigned char finalizerState;
+	unsigned short sourceFile;	// constant pool index of the file name, 0: unknown
 
 	struct MethodProfile *profile;	// one per method, NULL: nothing counted yet
 

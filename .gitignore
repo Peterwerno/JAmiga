@@ -14,3 +14,4 @@ ecj.jar
 ssl-out*/
 ldap-out*/
 rmi-out*/
+lines.dat

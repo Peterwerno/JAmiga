@@ -12,7 +12,7 @@ SCREEN=${SCREEN:-97}
 PORT=${PORT:-4430}
 mkdir -p "$OUT" "$WORK/dh0/Libs" "$WORK/dh0/S" "$WORK/dh0/out" "$WORK/dh0/test"
 rm -f "$OUT"/*
-cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$WORK/dh0/"
+cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$ROOT/lines.dat" "$WORK/dh0/"
 cp "$ROOT"/build/libs/*.library "$WORK/dh0/Libs/"
 cp -r "$AROS_FILES"/. "$WORK/dh0/"
 cp "$ROOT/ci/fs-uae/Pulse" "$WORK/dh0/S/"

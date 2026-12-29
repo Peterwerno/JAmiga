@@ -24,7 +24,7 @@ mkdir -p "$D/S" "$D/Libs" "$D/Fonts"
 cp "$ROOT/src/java" "$D/java"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
 cp "$ROOT/classes.zip" "$D/classes.zip"
-for z in swing extra; do [ ! -f "$ROOT/$z.zip" ] || cp "$ROOT/$z.zip" "$D/"; done
+for z in swing.zip extra.zip lines.dat; do [ ! -f "$ROOT/$z" ] || cp "$ROOT/$z" "$D/"; done
 for c in rmic rmiregistry rmid; do [ ! -f "$ROOT/extra.zip" ] || cp "$ROOT/build/$c" "$D/"; done
 [ ! -f "$ROOT/ecj.jar" ] || cp "$ROOT/ecj.jar" "$ROOT/build/javac" "$D/"
 # Start scripts in a drawer; each line of the input: name, arguments of java, "|", default
@@ -41,7 +41,7 @@ start_scripts() {
 # Example and test programs (ci/examples.sh), if built
 if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   mkdir -p "$D/Programs"
-  cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$ROOT/examples/buecher.xml" "$ROOT"/examples/*.xsl "$D/Programs/"
+  cp "$ROOT"/examples/jars/*.jar "$ROOT"/examples/hallo.bsh "$ROOT"/examples/hallo.js "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$ROOT/examples/Fehlersuche.java" "$ROOT/examples/buecher.xml" "$ROOT"/examples/*.xsl "$D/Programs/"
   mkdir -p "$D/Programs/Galerie"
   cp "$ROOT"/examples/bilder/* "$D/Programs/Galerie/"
   mkdir -p "$D/Programs/Klaenge"
@@ -67,6 +67,8 @@ Bildwandler -cp $P/examples.jar Bildwandler|$P/Galerie/Landschaft.jpg
 Adressen -cp $P/examples.jar Adressen|$P/freunde.txt
 Browser -cp $P/examples.jar Browser|$P/Seiten/index.html
 Uhr -cp $P/examples.jar Uhr
+Fehlersuche -ea -cp $P/examples.jar Fehlersuche
+TraceTest -cp $P/examples.jar TraceTest
 Mandelbrot -cp $P/examples.jar Mandelbrot
 Klavier -cp $P/examples.jar Klavier
 Abspielen -cp $P/examples.jar Abspielen|$P/Klaenge

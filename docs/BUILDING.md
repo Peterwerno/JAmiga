@@ -50,7 +50,7 @@ with `ci/classpath.sh classpath-0.12.tar.gz` (needs JDK 8, tarball from
 <https://ftp.gnu.org/gnu/classpath/>). It writes the classes to
 `classpath-build/` and, as one uncompressed ZIP, to `classes.zip` (Swing to
 `swing.zip`, XML and other packages that few programs need to `extra.zip`, see
-below). The VM's
+below) and their line numbers to `lines.dat`. The VM's
 default classpath is `classes.zip,classpath/` (relative to the current
 directory, or set the `CLASSPATH` variable); `swing.zip` and
 `extra.zip` next to `classes.zip` are opened when a program uses what is in them. Use `classes.zip` on a real
@@ -74,8 +74,8 @@ and its callers; `out/java.syms` tells the functions.
 builds `ecj.jar`: ECJ without its IDE parts plus the start class in
 `tools/ecj`, which takes the library classes from the running VM instead of
 reading `classes.zip`, `swing.zip` and `extra.zip` again (`JAMIGA.PKG` in `classes.zip`
-lists the packages). `java`, `javac`, `ecj.jar`, `classes.zip`, `swing.zip` and
-`extra.zip` belong in one drawer. Test: `ci/javac-test.sh`.
+lists the packages). `java`, `javac`, `ecj.jar`, `classes.zip`, `swing.zip`,
+`extra.zip` and `lines.dat` belong in one drawer. Test: `ci/javac-test.sh`.
 
 ## 3. Real tests with GUI and AWT: an emulator
 
@@ -120,7 +120,7 @@ For Intuition, AWT and anything multithreaded you need a real AmigaOS:
   hard drive folder (`hard_drive_1 = /path/to/JAmiga/build`); it shows up
   as a volume in Workbench.
 - **Install:** unpack the release archive (see below), no variables needed:
-  `java` finds `classes.zip`, `swing.zip`, `extra.zip` and the drawer `Libs` next to itself and gets
+  `java` finds `classes.zip`, `swing.zip`, `extra.zip`, `lines.dat` and the drawer `Libs` next to itself and gets
   a 64 KB stack on its own. (`build/Install` is from 0.0.5 and expects
   the old layout.)
 - JAmiga needs **GNU Classpath 0.12** compiled to `.class` files, see
@@ -196,7 +196,7 @@ A4000 with 256 MB of Zorro III memory (addresses from 0x40000000).
 
 `ci/make-release.sh <out-dir> classpath-0.12.tar.gz` packs
 `JAmiga-<version>-68k.lha` from `src/java`, `build/libs`, `classes.zip`, `swing.zip`,
-`extra.zip` (built with `WITH_AWT=1`) and `examples/jars/examples.jar`. The version
+`extra.zip`, `lines.dat` (built with `WITH_AWT=1`) and `examples/jars/examples.jar`. The version
 comes from `config.h`; the guides (German and English) and the test run
 script `Testlauf` are in `release/`. Testers run `Execute Testlauf` and
 send back `Testbericht.txt`. `jlha` writes level 2 headers, which
@@ -281,6 +281,29 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `ExceptionInInitializerError`, every later use of the class a
   `NoClassDefFoundError`. `ci/InitTest.java` must print the same as with
   the JDK.
+- **Stack traces** (`src/lines.c`, `VMThrowable` in `ci/classpath.sh`): a new
+  `Throwable` only notes the method and the pc of up to 256 frames (8 bytes
+  each). File names and line numbers are looked up when somebody asks for them:
+  - Classes of programs: the VM keeps their line numbers behind the byte code, in
+    about one byte per line of source instead of the four of the class file
+    (365 example classes: about 15 KB). Class files without line numbers
+    (`javac -g:none`) take nothing more and show `Unknown Source`.
+  - The class library: `classes.zip`, `swing.zip` and `extra.zip` have no line
+    numbers, with them they would be 1.2 MB larger. `ci/classpath.sh` compiles the
+    library twice, and `ci/lines.py` puts the line numbers of all 4200 classes into
+    `lines.dat` (320 KB) next to `classes.zip`. Only a stack trace opens this
+    file (it reads 1 KB, then about 1 KB per class). It may be missing. The numbers
+    are those of the sources as `ci/classpath.sh` changes them, not of the
+    original GNU Classpath.
+  - Ten calls deep, throwing and catching takes 2.5 ms on an A1200 and 11 ms on
+    an A500 (6.6 and 29 ms before, when each `Throwable` made a text). The first
+    `getStackTrace()` takes about half a second on an A1200 and 2 s on an A500.
+  - `ci/TraceTest.java` must print the same as with the JDK; `TraceTest time`
+    measures.
+- **Assertions:** `java -ea`, `-da`, `-esa`, `-dsa` with packages and classes as in
+  the JDK (`AddAssertion()` in `src/main.c`, `VMClassLoader`). They are off without
+  an option; up to 0.0.17 they were always on. `ci/AssertTest.java` must print the
+  same as with the JDK.
 - **Reflection:** `Field.get()`/`set()` box and unbox primitive values, the
   other `getXxx()`/`setXxx()` and the arguments of `Method.invoke()` widen
   them. `ci/FieldTest.java` must print the same as with the JDK.
