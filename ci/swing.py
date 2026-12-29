@@ -3485,9 +3485,15 @@ patch('javax/swing/JTree.java', [
     ('        if (path.equals(oldValue))\n          return;\n       \n        // Repaint', '        if (path == null ? oldValue == null : path.equals(oldValue))\n          return;\n       \n        // Repaint'),
     ('            repaint(getPathBounds(path));\n            selectionModel.addSelectionPath(path);\n', '            repaintPath(path);\n            selectionModel.addSelectionPath(path);\n'),
     ('        if (oldValue != null)\n          repaint(getPathBounds(oldValue));\n        \n        firePropertyChange(LEAD', '        if (oldValue != null)\n          repaintPath(oldValue);\n        \n        firePropertyChange(LEAD'),
+    ('          repaint(getPathBounds(changed[i]));\n', '          repaintPath(changed[i]);\n'),
+])
+# null takes the selection away (GanttProject, a click beside the tasks)
+patch('javax/swing/tree/DefaultTreeSelectionModel.java', [
+    ('  public void setSelectionPath(TreePath path)\n  {\n', '  public void setSelectionPath(TreePath path)\n  {\n    if (path == null)\n      {\n        clearSelection();\n        return;\n      }\n'),
+    ('  public void addSelectionPath(TreePath path)\n  {\n    if (! isPathSelected(path))', '  public void addSelectionPath(TreePath path)\n  {\n    if (path != null && ! isPathSelected(path))'),
 ])
 end_of('javax/swing/JTree.java', '''
-  private void repaintPath(TreePath path)
+  void repaintPath(TreePath path)
   {
     Rectangle r = getPathBounds(path);
     if (r != null)
