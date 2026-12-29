@@ -251,6 +251,36 @@ public class KeyTest {
         check("scrollPathToVisible() opens the path: " + tree.getRowCount(), tree.getRowCount() == 2);
         Rectangle r = tree.getPathBounds(new javax.swing.tree.TreePath(b.getPath()));
         check("setRowHeight(): " + r, r != null && r.height == 20 && r.y == 20);
+        // The editor of the program gives the value, also with a new look, and
+        // the node that was edited gets it, not the one selected by then
+        final JTextField field = new JTextField();
+        tree.setEditable(true);
+        tree.setCellEditor(new javax.swing.tree.DefaultTreeCellEditor(tree,
+            new javax.swing.tree.DefaultTreeCellRenderer(), new DefaultCellEditor(field) {
+                public Object getCellEditorValue() { return new Integer(field.getText().length()); }
+            }));
+        SwingUtilities.updateComponentTreeUI(tree);
+        javax.swing.tree.TreePath edited = new javax.swing.tree.TreePath(b.getPath());
+        tree.setSelectionPath(edited);
+        tree.startEditingAtPath(edited);
+        boolean editing = tree.isEditing();
+        String first = field.getText();
+        field.setText("four");
+        tree.stopEditing();
+        check("a tree asks the editor of the program: " + editing + ", " + first + ", " + b.getUserObject(),
+            editing && first.equals("b") && new Integer(4).equals(b.getUserObject()));
+        tree.startEditingAtPath(edited);
+        field.setText("lost");
+        tree.setSelectionRow(0);
+        check("another selection ends the editing: " + a.getUserObject() + ", " + b.getUserObject(),
+            !tree.isEditing() && "a".equals(a.getUserObject()) && new Integer(4).equals(b.getUserObject()));
+        tree.setCellEditor(null);
+        tree.setSelectionPath(edited);
+        tree.startEditingAtPath(edited);
+        check("a tree has an editor of its own: " + tree.isEditing(), tree.isEditing());
+        tree.stopEditing();
+        check("which gives a text: " + b.getUserObject(), "4".equals(b.getUserObject()));
+        tree.setEditable(false);
         // The height of the rows is found out while the size is added up
         for(int i = 0; i < 20; i++) model.insertNodeInto(new javax.swing.tree.DefaultMutableTreeNode("n" + i), root, i);
         tree.setRowHeight(0);

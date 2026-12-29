@@ -3502,6 +3502,124 @@ patch('javax/swing/plaf/basic/BasicTreeUI.java', [
     ('      else if (property.equals(JTree.TREE_MODEL_PROPERTY))\n', '      else if (property.equals(JTree.ROW_HEIGHT_PROPERTY))\n        {\n          setRowHeight(tree.getRowHeight());\n          updateSize();\n        }\n      else if (property.equals(JTree.TREE_MODEL_PROPERTY))\n'),
 ])
 
+# The editor that a program gave the tree was never asked (GanttProject: after a
+# task was renamed, its node held a text instead of the task). As in the JDK, the
+# tree's own editor comes first, a click elsewhere ends the editing before the
+# selection changes, and the value goes to the node that was edited.
+patch('javax/swing/plaf/basic/BasicTreeUI.java', [
+    ("""    cellEditor = editor;
+    createdCellEditor = true;
+  }
+""", """    updateCellEditor();
+  }
+"""),
+    ("""    if (tree.isEditable() && cellEditor == null)
+      setCellEditor(createDefaultCellEditor());
+    createdCellEditor = true;
+  }
+""", """    TreeCellEditor editor = null;
+    if (tree != null && tree.isEditable())
+      {
+        editor = tree.getCellEditor();
+        if (editor == null)
+          {
+            editor = createDefaultCellEditor();
+            ownEditor = editor;
+            tree.setCellEditor(editor);
+          }
+      }
+    createdCellEditor = editor != null && editor == ownEditor;
+    if (editor != cellEditor)
+      {
+        if (cellEditor != null)
+          cellEditor.removeCellEditorListener(cellEditorListener);
+        cellEditor = editor;
+        if (editor != null)
+          editor.addCellEditorListener(cellEditorListener);
+      }
+  }
+
+  /** The editor that was made here, not by the program */
+  private TreeCellEditor ownEditor;
+"""),
+    ("""      else if (property.equals(JTree.CELL_RENDERER_PROPERTY))
+""", """      else if (property.equals(JTree.CELL_EDITOR_PROPERTY)
+               || property.equals(JTree.EDITABLE_PROPERTY))
+        {
+          if (isEditing(tree))
+            cancelEditing(tree);
+          updateCellEditor();
+        }
+      else if (property.equals(JTree.CELL_RENDERER_PROPERTY))
+"""),
+    ("""    TreeCellEditor tce = tree.getCellEditor();
+    if (tce != null)
+      tce.removeCellEditorListener(cellEditorListener);
+""", """    if (cellEditor != null)
+      cellEditor.removeCellEditorListener(cellEditorListener);
+    cellEditor = null;
+    if (ownEditor != null && tree.getCellEditor() == ownEditor)
+      tree.setCellEditor(null);
+    ownEditor = null;
+    createdCellEditor = false;
+"""),
+    ("""    completeEditing(false, false, false);
+    finish();
+""", """    if (! isEditing(tree))
+      return;
+    completeEditing(false, false, false);
+    finish();
+"""),
+    ("treeModel.valueForPathChanged(tree.getLeadSelectionPath(), value);",
+     "treeModel.valueForPathChanged(editingPath, value);"),
+    ("        && ed.isCellEditable(event))\n", "        && ed.isCellEditable(event == EDIT ? null : event))\n"),
+    ("""        Component container = editingComponent.getParent();
+        container.setBounds""", """        Component container = editingComponent.getParent();
+        if (container == null)
+          container = editingComponent;
+        container.setBounds"""),
+    ("""                  if (currentLead != null && currentLead.equals(path)
+                      && e.getClickCount() == 1 && tree.isEditable())
+""", """                  if (cellEditor != null && tree.isEditable()
+                      && ! (cellEditor instanceof DefaultTreeCellEditor)
+                      && cellEditor.isCellEditable(e))
+                    {
+                      selectPathForEvent(path, e);
+                      startEditing(path, e);
+                      return;
+                    }
+                  if (currentLead != null && currentLead.equals(path)
+                      && e.getClickCount() == 1 && tree.isEditable()
+                      && cellEditor instanceof DefaultTreeCellEditor)
+"""),
+])
+patch('javax/swing/tree/DefaultTreeCellEditor.java', [
+    ("""    lastRow = tree.getRowForPath(lastPath);
+    stopCellEditing();
+""", """    lastRow = tree.getRowForPath(lastPath);
+    if (tree.getInvokesStopCellEditing())
+      stopCellEditing();
+    else
+      cancelCellEditing();
+"""),
+])
+# The event for a changed node named its value instead of the node
+patch('javax/swing/tree/DefaultTreeModel.java', [
+    ("""            node = newValue;
+            path = path.getParentPath().pathByAddingChild(node);
+""", ""),
+])
+patch('javax/swing/DefaultCellEditor.java', [
+    ("""                                              int row)
+  {
+    delegate.setValue(value);
+""", """                                              int row)
+  {
+    delegate.setValue(tree.convertValueToText(value, isSelected, expanded,
+                                              leaf, row, false));
+"""),
+])
+
 # The first row that is measured can find out the height of all rows. Then
 # the table of the rows is made again, while it is being read here.
 patch('javax/swing/tree/VariableHeightLayoutCache.java', [
