@@ -82,6 +82,7 @@ final class MidiSequencer implements Sequencer, Runnable
   /** 0: the sounds are there, 1: begin to look which ones are needed, 2 */
   private int preparing;
   private int prepared;
+  private int preparedKeys;
   /** For which messages, from which one on, and where that was done already */
   private int[] doneFor;
   private int doneFrom;
@@ -101,6 +102,10 @@ final class MidiSequencer implements Sequencer, Runnable
   /** Where that was changed, for getTickPosition() */
   private final LinkedList marks = new LinkedList();
   private boolean ended;
+  /** Behind the end, see beginClock() */
+  private boolean byClock;
+  private long clockTime;
+  private long clockTick;
 
   private int tempo = 500000;
   private float factor = 1;
@@ -135,7 +140,12 @@ final class MidiSequencer implements Sequencer, Runnable
   {
     long frame;
     MidiMessage message;
+    /** Ends the notes of the receivers */
+    boolean silence;
   }
+
+  /** Notes that sound at the receivers, for the thread that sends to them */
+  private final int[] held = new int[16 * 4];
 
   MidiSequencer(boolean connected)
   {
@@ -207,6 +217,7 @@ final class MidiSequencer implements Sequencer, Runnable
       {
         stop();
         sequence = s;
+        recordTracks.clear();
         position = 0;
         tempo = 500000;
         mute = new boolean[0];
@@ -366,7 +377,37 @@ final class MidiSequencer implements Sequencer, Runnable
         if (tick > most)
           tick = most;
       }
-    return Math.min(tick, length);
+    // (a recording may go on after the end)
+    return endless() ? tick : Math.min(tick, length);
+  }
+
+  /**
+   * Behind the end of the sequence a recording goes by the clock: a slow
+   * machine may leave gaps in the sound, but there is nothing to hear that
+   * the notes would have to go with
+   */
+  private void beginClock(MidiEngine e)
+  {
+    clockTime = System.currentTimeMillis();
+    clockTick = anchorTick + ((e.audible() - anchorFrame) << 16) / perTick;
+    byClock = true;
+  }
+
+  /** The tick of some microseconds ago */
+  private long now(long age)
+  {
+    MidiEngine e = synth.engine;
+    if (byClock)
+      {
+        long micros = (System.currentTimeMillis() - clockTime) * 1000 - age;
+        return Math.max(0, clockTick + ((micros * e.rate / 1000000) << 16) / perTick);
+      }
+    return tickAt(e.audible() - age * e.rate / 1000000);
+  }
+
+  private boolean endless()
+  {
+    return recording && ! recordTracks.isEmpty();
   }
 
   /** The first message at or after a tick */
@@ -437,7 +478,7 @@ final class MidiSequencer implements Sequencer, Runnable
           tempo = tempoChanges[i + 1];
       }
     marks.clear();
-    ended = false;
+    ended = byClock = false;
     e.began = e.next();
     anchor(tick, e.began + e.lead());
   }
@@ -450,15 +491,22 @@ final class MidiSequencer implements Sequencer, Runnable
     if (preparing == 0)
       return false;
     MidiEngine e = synth.engine;
+    if (preparing == 1)
+      {
+        preparedKeys = 0;
+        for (int i = 0; i < 16; i++)
+          programs[i] = e.get(i, Synth.PROGRAM);
+      }
     if (preparing == 1 && direct && doneFor == packed && doneFrom <= next && doneOn == synth)
-      prepared = count;
+      {
+        prepared = count;
+        preparing = 2;
+      }
     else if (preparing == 1)
       {
         doneFor = packed;
         doneFrom = next;
         doneOn = null;
-        for (int i = 0; i < 16; i++)
-          programs[i] = e.get(i, Synth.PROGRAM);
         prepared = next;
         preparing = 2;
         java.util.Arrays.fill(soundsDone, false);
@@ -485,6 +533,20 @@ final class MidiSequencer implements Sequencer, Runnable
       }
     if (direct && prepared < count)
       return true;
+    // Those that will be played for a recording, or its first notes would
+    // come late: the instruments of the channels, over five octaves
+    for (; direct && endless() && preparedKeys < 16 * 6; preparedKeys++)
+      {
+        int channel = preparedKeys / 6;
+        boolean used = false;
+        for (int i = 0; i < recordTracks.size(); i++)
+          {
+            int c = ((Integer) ((Object[]) recordTracks.get(i))[1]).intValue();
+            used |= c == channel || c == -1 && channel == 0;
+          }
+        if (used && channel != 9 && e.prepare(programs[channel], 36 + 12 * (preparedKeys % 6), false))
+          return true;
+      }
     preparing = 0;
     if (direct)
       doneOn = synth;
@@ -514,6 +576,21 @@ final class MidiSequencer implements Sequencer, Runnable
     notices.add(n);
   }
 
+  /** Notes of the receivers end: at once if first, else in its turn */
+  private void silence(long frame, boolean first)
+  {
+    if (receivers.isEmpty())
+      return;
+    Notice n = new Notice();
+    n.frame = frame;
+    n.silence = true;
+    if (first)
+      notices.addFirst(n);
+    else
+      notices.add(n);
+    LOCK.notifyAll();
+  }
+
   /** Adds the messages for the next frames to the ones of the engine */
   void fill(MidiEngine e, int frames)
   {
@@ -541,12 +618,19 @@ final class MidiSequencer implements Sequencer, Runnable
             // Notes that would be left over
             for (int i = 0; direct && i < 16; i++)
               e.add(at, 0xb0 | i | 123 << 8);
+            silence(frame, false);
             next = find(loopStart);
             anchor(loopStart, frame);
             continue;
           }
         if (next >= count)
           {
+            if (endless())
+              {
+                if (! byClock)
+                  beginClock(e);
+                return;
+              }
             ended = true;
             notice(frame, null);
             return;
@@ -593,7 +677,7 @@ final class MidiSequencer implements Sequencer, Runnable
         synchronized (LOCK)
           {
             if (! open)
-              return;
+              break;
             long wait = 0;
             if (! notices.isEmpty())
               {
@@ -613,8 +697,9 @@ final class MidiSequencer implements Sequencer, Runnable
                   }
                 continue;
               }
-            message = ((Notice) notices.removeFirst()).message;
-            if (message == null)
+            Notice first = (Notice) notices.removeFirst();
+            message = first.message;
+            if (! first.silence && message == null)
               {
                 // The end. What still sounds may do so
                 position = length;
@@ -624,8 +709,20 @@ final class MidiSequencer implements Sequencer, Runnable
                 continue;
               }
           }
-        deliver(message);
+        if (message == null)
+          endNotes();
+        else
+          deliver(message);
       }
+    endNotes();
+  }
+
+  /** The synthesizer is silent after a stop, other instruments must be told */
+  private void endNotes()
+  {
+    for (int i = 0; i < 16 * 128; i++)
+      if ((held[i >> 5] & 1 << (i & 31)) != 0)
+        deliver(new MidiFile.Message(new byte[] { (byte) (0x80 | i >> 7), (byte) (i & 127), 0 }, 0x80 | i >> 7 | (i & 127) << 8));
   }
 
   private void deliver(MidiMessage message)
@@ -648,6 +745,8 @@ final class MidiSequencer implements Sequencer, Runnable
           }
         if (! (message instanceof MetaMessage))
           {
+            if (message instanceof ShortMessage)
+              MidiOutput.note(held, message.getMessage());
             Object[] r = receivers.toArray();
             for (int i = 0; i < r.length; i++)
               ((Receiver) r[i]).send(message, -1);
@@ -698,10 +797,11 @@ final class MidiSequencer implements Sequencer, Runnable
   {
     synchronized (LOCK)
       {
+        if (running)
+          halt();
         recording = false;
         if (! running)
           return;
-        halt();
         running = false;
         synth.engine.setSequencer(null);
       }
@@ -712,10 +812,12 @@ final class MidiSequencer implements Sequencer, Runnable
   {
     MidiEngine e = synth.engine;
     if (preparing == 0)
-      position = tickAt(e.audible());
+      position = now(0);
     preparing = 0;
+    byClock = false;
     marks.clear();
     notices.clear();
+    silence(0, true);
     e.flush();
   }
 
@@ -736,7 +838,7 @@ final class MidiSequencer implements Sequencer, Runnable
   {
     synchronized (LOCK)
       {
-        return ! running || preparing != 0 ? position : tickAt(synth.engine.audible());
+        return ! running || preparing != 0 ? position : now(0);
       }
   }
 
@@ -825,6 +927,11 @@ final class MidiSequencer implements Sequencer, Runnable
   {
     if (! running || preparing != 0 || ended)
       return;
+    if (byClock)
+      {
+        clockTick = now(0);
+        clockTime = System.currentTimeMillis();
+      }
     long frame = synth.engine.next();
     if (frame <= anchorFrame)
       {
@@ -934,9 +1041,12 @@ final class MidiSequencer implements Sequencer, Runnable
       }
     old[track] = value;
     // Notes that sound just now
-    if (running && value && direct)
-      for (int i = 0; i < 16; i++)
-        synth.engine.message(0xb0 | i | 123 << 8);
+    if (running && value)
+      {
+        for (int i = 0; direct && i < 16; i++)
+          synth.engine.message(0xb0 | i | 123 << 8);
+        silence(0, true);
+      }
     return old;
   }
 
@@ -968,7 +1078,8 @@ final class MidiSequencer implements Sequencer, Runnable
     return track >= 0 && track < s.length && s[track];
   }
 
-  // ----- recording: what comes to the receiver -----
+  // ----- recording: what comes to the receiver. It goes on after the end of
+  // the sequence, which may be empty, as long as a track is enabled -----
 
   public void startRecording()
   {
@@ -982,7 +1093,10 @@ final class MidiSequencer implements Sequencer, Runnable
 
   public void stopRecording()
   {
-    recording = false;
+    synchronized (LOCK)
+      {
+        recording = false;
+      }
   }
 
   public boolean isRecording()
@@ -1015,37 +1129,53 @@ final class MidiSequencer implements Sequencer, Runnable
       }
   }
 
-  private final class Input implements Receiver
+  final class Input implements Receiver
   {
     private boolean closed;
 
+    /** As in the JDK a time is a position in the sequence */
     public void send(MidiMessage message, long timeStamp)
+    {
+      take(message, timeStamp, 0);
+    }
+
+    /** For MidiInput: the message has come some microseconds ago */
+    void record(MidiMessage message, long age)
+    {
+      take(message, -1, age);
+    }
+
+    private void take(MidiMessage message, long timeStamp, long age)
     {
       if (closed)
         throw new IllegalStateException("Receiver is closed");
+      // (the engine may keep the lock while it calculates a sound)
+      long now = System.currentTimeMillis();
       synchronized (LOCK)
         {
+          age += Math.max(0, System.currentTimeMillis() - now) * 1000;
           int m = MidiEngine.pack(message);
-          if (recording)
+          if (recording && running)
             {
-              MidiEvent event = new MidiEvent((MidiMessage) message.clone(), getTickPosition());
-              for (int i = 0; i < recordTracks.size(); i++)
+              long tick = timeStamp >= 0 ? convert(timeStamp, false)
+                : preparing != 0 ? position : now(age);
+              int status = message.getStatus();
+              boolean found = false;
+              // (not the clock and the like: they come all the time)
+              for (int i = 0; i < recordTracks.size() && ! found && (status <= 0xf0 || status == 0xf7 || status == 0xff); i++)
                 {
                   Object[] r = (Object[]) recordTracks.get(i);
                   int channel = ((Integer) r[1]).intValue();
-                  if (channel == -1 || m != 0 && channel == (m & 15))
-                    {
-                      ((Track) r[0]).add(event);
-                      break;
-                    }
+                  found = channel == -1 || m != 0 && channel == (m & 15);
+                  if (found)
+                    ((Track) r[0]).add(new MidiEvent((MidiMessage) message.clone(), tick));
                 }
+              // Who records hears it. (Other receivers do not get it: with a
+              // cable from the output to the input it would never end)
+              if (found && direct && m != 0)
+                synth.engine.message(m);
             }
-          if (direct && m != 0)
-            synth.engine.message(m);
         }
-      Object[] r = receivers.toArray();
-      for (int i = 0; i < r.length; i++)
-        ((Receiver) r[i]).send(message, -1);
     }
 
     public void close()

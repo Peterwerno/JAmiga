@@ -66,10 +66,26 @@ Ton (alle Amigas, über das audio.device):
                 schneller. Vor dem ersten Ton werden die Klänge der
                 Instrumente berechnet: auf einem A1200 dauert das ein paar
                 Sekunden, auf einem A500 bis zu einer Viertelminute.
+  MidiAufnahme  nimmt auf, was du auf der Klaviatur im Fenster oder auf einem
+                Instrument mit MIDI-Interface am seriellen Anschluss spielst
+                ("MIDI-Eingang" anhaken), spielt es ab und speichert es als
+                MIDI-Datei. "MIDI-Ausgang" schickt die Töne an ein Instrument.
+                Das Loopback-Kabel von vAmiga (5.1) verfälscht die Töne.
+  Tonaufnahme   nimmt mit einem Sampler am Parallelport auf (nur klassische
+                Amigas). "Pegel" zeigt, was ankommt, "Speichern..." schreibt
+                eine WAV-Datei. Auf einem A500 am besten mit 8000 Hz.
+                FS-UAE 5 kann das Mikrofon als Sampler anschließen, vAmiga
+                nicht: dort kommt nichts an.
   MidiTest      prüft Synthesizer und Sequencer (ok/FAILED je Zeile; auf
                 einem A500 oder A1200 ohne Turbokarte dauert der Anfang für
-                einige Prüfungen zu lang)
-  SoundTest     prüft das Abspielen (ok/FAILED je Zeile, dabei piept es)
+                einige Prüfungen zu lang). "MidiTest record" prüft die
+                Aufnahme, "MidiTest port" den seriellen Anschluss (sein
+                Ausgang muss mit dem Eingang verbunden sein; nicht mit dem
+                Loopback-Kabel von vAmiga), "MidiTest monitor 30" zeigt
+                30 Sekunden lang, was von einem Instrument ankommt
+  SoundTest     prüft das Abspielen (ok/FAILED je Zeile, dabei piept es).
+                "SoundTest record" prüft die Tonaufnahme, auch ohne Sampler
+                (ein A500 ist für einige der Prüfungen zu langsam)
 
 Netzwerk (braucht einen TCP/IP-Stack mit bsdsocket.library, z. B. AmiTCP,
 Miami oder Roadshow; ohne ihn melden die Programme das nur):

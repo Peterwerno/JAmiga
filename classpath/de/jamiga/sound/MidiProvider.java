@@ -24,9 +24,10 @@ import javax.sound.midi.MidiDevice;
 import javax.sound.midi.MidiUnavailableException;
 import javax.sound.midi.Receiver;
 import javax.sound.midi.Sequencer;
+import javax.sound.midi.Transmitter;
 import javax.sound.midi.spi.MidiDeviceProvider;
 
-/** The devices of JAmiga: a synthesizer and a sequencer */
+/** The devices of JAmiga: a synthesizer, a sequencer and the serial port with a MIDI interface */
 public final class MidiProvider extends MidiDeviceProvider
 {
   private static final class Info extends MidiDevice.Info
@@ -39,10 +40,12 @@ public final class MidiProvider extends MidiDeviceProvider
 
   static final MidiDevice.Info SYNTHESIZER = new Info("JAmiga Synthesizer", "Software synthesizer for audio.device");
   static final MidiDevice.Info SEQUENCER = new Info("JAmiga Sequencer", "Software sequencer");
+  static final MidiDevice.Info INPUT = new Info("Serial MIDI In", "MIDI interface at the serial port, input");
+  static final MidiDevice.Info OUTPUT = new Info("Serial MIDI Out", "MIDI interface at the serial port, output");
 
   public MidiDevice.Info[] getDeviceInfo()
   {
-    return new MidiDevice.Info[] { SEQUENCER, SYNTHESIZER };
+    return new MidiDevice.Info[] { SEQUENCER, SYNTHESIZER, INPUT, OUTPUT };
   }
 
   public MidiDevice getDevice(MidiDevice.Info info)
@@ -51,6 +54,10 @@ public final class MidiProvider extends MidiDeviceProvider
       return new MidiSynth();
     if (info == SEQUENCER)
       return new MidiSequencer(false);
+    if (info == INPUT)
+      return new MidiInput();
+    if (info == OUTPUT)
+      return new MidiOutput();
     throw new IllegalArgumentException("MIDI device " + info + " not supported by this provider");
   }
 
@@ -66,5 +73,13 @@ public final class MidiProvider extends MidiDeviceProvider
     MidiSynth synth = new MidiSynth();
     synth.open();
     return new MidiSynth.Input(synth, true);
+  }
+
+  /** For MidiSystem.getTransmitter(): closing it closes the input */
+  public static Transmitter getTransmitter() throws MidiUnavailableException
+  {
+    MidiInput input = new MidiInput();
+    input.open();
+    return input.getOnlyTransmitter();
   }
 }

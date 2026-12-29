@@ -29,8 +29,9 @@ import javax.sound.sampled.Line;
 import javax.sound.sampled.LineListener;
 import javax.sound.sampled.Mixer;
 import javax.sound.sampled.SourceDataLine;
+import javax.sound.sampled.TargetDataLine;
 
-/** audio.device with its four channels. There is nothing to record with */
+/** audio.device with its four channels, and a sampler at the parallel port */
 public final class AmigaMixer implements Mixer
 {
   private static final class Name extends Mixer.Info
@@ -73,8 +74,9 @@ public final class AmigaMixer implements Mixer
             for (int big = 0; big < size; big++)
               f[n++] = new AudioFormat(e[i], AudioSystem.NOT_SPECIFIED, 8 * size, channels, size * channels,
                                        AudioSystem.NOT_SPECIFIED, big == 1);
-        f[n++] = new AudioFormat(AudioFormat.Encoding.ULAW, AudioSystem.NOT_SPECIFIED, 8, channels, channels,
-                                 AudioSystem.NOT_SPECIFIED, false);
+        if (kind != TargetDataLine.class)
+          f[n++] = new AudioFormat(AudioFormat.Encoding.ULAW, AudioSystem.NOT_SPECIFIED, 8, channels, channels,
+                                   AudioSystem.NOT_SPECIFIED, false);
       }
     AudioFormat[] all = new AudioFormat[n];
     System.arraycopy(f, 0, all, 0, n);
@@ -94,20 +96,23 @@ public final class AmigaMixer implements Mixer
     return c == Clip.class || c == SourceDataLine.class ? new Line.Info[] { line(c) } : getSourceLineInfo();
   }
 
+  /** Nobody can tell if there is a sampler, only if there is a port for it */
   public Line.Info[] getTargetLineInfo()
   {
-    return new Line.Info[0];
+    return Recorder.present() == 0 ? new Line.Info[0] : new Line.Info[] { line(TargetDataLine.class) };
   }
 
   public Line.Info[] getTargetLineInfo(Line.Info which)
   {
-    return new Line.Info[0];
+    return which.getLineClass() == TargetDataLine.class && isLineSupported(which) ? getTargetLineInfo()
+      : new Line.Info[0];
   }
 
   /** The format that a line begins with, null: none can be played */
   private static AudioFormat choose(Line.Info which)
   {
     AudioFormat[] f = which instanceof DataLine.Info ? ((DataLine.Info) which).getFormats() : null;
+    boolean record = which.getLineClass() == TargetDataLine.class;
     AudioFormat found = null;
     if (f == null || f.length == 0)
       return new AudioFormat(22050, 16, 2, true, true);
@@ -115,7 +120,7 @@ public final class AmigaMixer implements Mixer
       {
         if (f[i] == null)
           return new AudioFormat(22050, 16, 2, true, true);
-        if (AmigaLine.playable(f[i]) && (found == null || f[i].getSampleRate() != AudioSystem.NOT_SPECIFIED
+        if ((record ? AmigaRecorder.recordable(f[i]) : AmigaLine.playable(f[i])) && (found == null || f[i].getSampleRate() != AudioSystem.NOT_SPECIFIED
                                          || found.getSampleRate() == AudioSystem.NOT_SPECIFIED))
           found = f[i];
       }
@@ -133,6 +138,8 @@ public final class AmigaMixer implements Mixer
   public boolean isLineSupported(Line.Info which)
   {
     Class c = which.getLineClass();
+    if (c == TargetDataLine.class)
+      return Recorder.present() != 0 && choose(which) != null;
     return c != null && (c.isAssignableFrom(Clip.class) || c.isAssignableFrom(SourceDataLine.class))
       && choose(which) != null;
   }
@@ -145,13 +152,17 @@ public final class AmigaMixer implements Mixer
     if (which.getLineClass() == Clip.class)
       return new AmigaClip(f);
     int size = which instanceof DataLine.Info ? ((DataLine.Info) which).getMaxBufferSize() : -1;
+    if (which.getLineClass() == TargetDataLine.class)
+      return new AmigaRecorder(f, size);
     return new AmigaStream(f, size);
   }
 
   /** Lines can be opened and started as long as there is memory */
   public int getMaxLines(Line.Info which)
   {
-    return isLineSupported(which) ? AudioSystem.NOT_SPECIFIED : 0;
+    if (! isLineSupported(which))
+      return 0;
+    return which.getLineClass() == TargetDataLine.class ? 1 : AudioSystem.NOT_SPECIFIED;
   }
 
   /** Not known: they would never be freed if the mixer had a list */

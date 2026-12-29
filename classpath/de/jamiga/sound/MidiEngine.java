@@ -232,6 +232,16 @@ final class MidiEngine implements Runnable
     return space < 0 ? 0 : size - space;
   }
 
+  /**
+   * The number of the frame that is played now. (queued() counts whole
+   * buffers of a tenth of a second)
+   */
+  private long played()
+  {
+    int position = Audio.position(line);
+    return made - ((int) made - position);
+  }
+
   /** The number of the frame that will be rendered next */
   long next()
   {
@@ -250,7 +260,7 @@ final class MidiEngine implements Runnable
   /** The number of the frame that is heard now */
   long audible()
   {
-    return synth == 0 ? made : made - queued();
+    return synth == 0 ? made : played();
   }
 
   /** Forgets what is not heard yet, and ends all notes */
@@ -260,8 +270,8 @@ final class MidiEngine implements Runnable
       return;
     for (int i = 0; i < 16; i++)
       Synth.message(synth, 0xb0 | i | 120 << 8);
-    made -= queued();
     Audio.flush(line);
+    made = played();
     synchronized (pause)
       {
         hurry = true;
@@ -293,7 +303,12 @@ final class MidiEngine implements Runnable
               continue;
             // (a piece begins with less: else the program would wait until
             // all of it is there)
-            int target = s != null ? (int) Math.min(rate * 3 / 4, rate / 8 + lead() + (made - began) / 2) : rate / 9;
+            // (who records wants to hear at once what he plays)
+            boolean ahead = s != null && ! s.isRecording();
+            // (a slow machine cannot do that for each tenth of a second
+            // without gaps, and the clock of the recording would stop there)
+            boolean slow = s != null && rate < 10000;
+            int target = ahead ? (int) Math.min(rate * 3 / 4, rate / 8 + lead() + (made - began) / 2) : slow ? rate / 4 : rate / 9;
             int queued = queued();
             quiet = s == null && Synth.active(synth) == 0;
             if (quiet)
@@ -319,7 +334,7 @@ final class MidiEngine implements Runnable
               }
             else
               // (on a slow machine each sleep takes 10 ms of its time)
-              wait = s != null ? Math.max(20, Math.min(250, queued * 1000 / rate - 150)) : 30;
+              wait = ahead ? Math.max(20, Math.min(250, queued * 1000 / rate - 150)) : slow ? 80 : 30;
           }
         try
           {

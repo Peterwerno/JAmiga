@@ -160,7 +160,7 @@ public class RefTest {
         check("soft: a cache larger than the memory", there > 0 && wrong == 0);
     }
 
-    static void soft(boolean large) {
+    static void soft(boolean large) throws InterruptedException {
         ReferenceQueue q = new ReferenceQueue();
         Thing[] keep = new Thing[N];
         Reference[] r = make(1, q, keep);
@@ -183,6 +183,8 @@ public class RefTest {
         check("soft: all gone before an OutOfMemoryError", there <= LEFT);
         check("soft: objects in use stay", lost == 0);
         int n = 0;
+        // (in the JDK a thread of its own puts them there, perhaps a bit later)
+        while (n < N / 2 - there && q.remove(2000) != null) n++;
         while (q.poll() != null) n++;
         check("soft: queue", n == N / 2 - there);
     }
@@ -218,7 +220,7 @@ public class RefTest {
      * refer to them, while garbage is collected: nothing may be freed that
      * can still be reached.
      */
-    static void random(int rounds) {
+    static void random(int rounds) throws InterruptedException {
         Random rnd = new Random(42);
         ReferenceQueue q = new ReferenceQueue();
         Reference[] refs = new Reference[400];
@@ -244,6 +246,8 @@ public class RefTest {
                 if (r.get() != null) wrong++;
             }
         }
+        // (see soft(): in the JDK they may come later)
+        while (gone <= rounds / 50 && q.remove(2000) != null) gone++;
         for (int i = 0; i < roots.length; i++)
             for (Thing x = roots[i]; x != null; x = x.other) if (!x.good()) wrong++;
         check("random: nothing was freed too early", wrong == 0);
