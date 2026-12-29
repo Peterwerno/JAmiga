@@ -277,19 +277,32 @@ Example programs (in German)
                 WAV files (classic Amigas only)
   Rechner       calculator in the Shell, an empty line ends it
   Umwandeln     turns XML into something else with a stylesheet (XSLT)
+  Tresor        locks a file with a password (AES) and opens it again:
+                Execute Tresor zu letter.txt RAM:letter.lock password
+                Execute Tresor auf RAM:letter.lock RAM:letter.txt password
+                "Tresor zeige" lists the certificates and keys in a KeyStore
+                file.
   Holen         gets a page or a file over http or https, for example
                 Execute Holen http://aminet.net/ RAM:page.html
   WebServer     shows a drawer as web pages, for example
                 Execute WebServer RAM: 8080  . It only reads, but everybody
                 in the network can reach it. Ctrl-C ends it.
+  LdapSuche     looks for people in a directory on the net (LDAP), such as
+                the address book of a company:
+                Execute LdapSuche ldap://server/dc=company,dc=com Smith
+                Without an address it looks in those of freunde.txt
+  AdressServer  gives the addresses of freunde.txt to other programs and
+                computers with LDAP (read only, but everybody in the network
+                can read them). Ctrl-C ends it.
+
   Plauderei     people write to each other in windows. The first program
                 opens the room, the others come in, also from another
                 computer and from a PC with Java:
                 Execute Plauderei Anna
                 Execute Plauderei Bert 192.168.0.5   (address of the first)
 
-Holen, WebServer and Plauderei need a running TCP/IP stack, for example
-AmiTCP, Miami or Roadshow. JAmiga has not been tried with these yet, only with the stack
+These five programs need a running TCP/IP stack, for example AmiTCP, Miami
+or Roadshow. JAmiga has not been tried with these yet, only with the stack
 of AROS and that of the emulator FS-UAE.
 
 Close the window to end a program with a window.
@@ -379,6 +392,8 @@ Known limits
     certificates of the client; the clock of the Amiga must be right. The
     first connection to a server takes about 10 to 25 seconds on an A1200
     and two to three minutes on an A500
+  - Encryption (javax.crypto): a new pair of keys with RSA 1024 takes about
+    half a minute on an A1200, up to half an hour on an A500; no keytool
   - XML: no validation, no schemas
   - Sound: 8 bits (16 under MorphOS and AmigaOS 4), at most 28 kHz and
     four sounds heard at a time; no MP3.

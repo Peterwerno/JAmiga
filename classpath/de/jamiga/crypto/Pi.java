@@ -1,0 +1,39 @@
+/*
+ * Copyright (C) 2026 Peter Werno
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, see
+ * <https://www.gnu.org/licenses/>.
+ *
+ * Peter Werno <pwerno@gmx.de>
+ */
+
+package de.jamiga.crypto;
+
+/** For MD2 */
+final class Pi
+{
+  static final String DIGITS =
+    "3141592653589793238462643383279502884197169399375105820974944592307816406286208998628034825342117067" +
+    "9821480865132823066470938446095505822317253594081284811174502841027019385211055596446229489549303819" +
+    "6442881097566593344612847564823378678316527120190914564856692346034861045432664821339360726024914127" +
+    "3724587006606315588174881520920962829254091715364367892590360011330530548820466521384146951941511609" +
+    "4330572703657595919530921861173819326117931051185480744623799627495673518857527248912279381830119491" +
+    "2983367336244065664308602139494639522473719070217986094370277053921717629317675238467481846766940513" +
+    "2000568127145263560827785771342757789609173637178721468440901224953430146549585371050792279689258923" +
+    "5420199561121290219608";
+
+  private Pi()
+  {
+  }
+}

@@ -3221,6 +3221,8 @@ fi
 
 # java.net on top of java-net/ (javanet.library)
 python3 "$ROOT/ci/net.py" "$CP" "$WORK"/swing/classpath-*
+# java.security, for javax.crypto (extra.zip)
+python3 "$ROOT/ci/security.py" "$CP"
 
 # Corrections that programs in need of extra.zip showed.
 # java.util.logging: there is no logging.properties, and looking for it ended
@@ -3349,12 +3351,6 @@ s, n = re.subn(r'static native void set(\w+)Native\((Field field, Object obj, \w
 assert n == 9, n
 open(p, 'w', encoding='latin-1').write(s)
 patch('java/io/ObjectStreamClass.java', '	if (uid != class_uid)', '	if (uid != class_uid && !cl.isArray())')
-# The provider loaded all of its classes to get their names (3 seconds)
-p = sys.argv[1] + '/gnu/java/security/provider/Gnu.java'
-s = open(p, encoding='latin-1').read()
-s, n = re.subn(r'\b(?:gnu\.java\.security\.provider\.)?(\w+)\.class\.getName\(\)', r'"gnu.java.security.provider.\1"', s)
-assert n > 15, n
-open(p, 'w', encoding='latin-1').write(s)
 # There are no security files either: the first use of java.security (writing
 # an object is enough) printed a warning about them. The provider is the one
 # that classpath.security names.
@@ -3383,6 +3379,7 @@ patch('java/security/Security.java', '''      GetPropertyAction getProp = new Ge
 	  providers.addElement (new gnu.java.security.provider.Gnu());
         }
 ''', '''      secprops.put("security.provider.1", "gnu.java.security.provider.Gnu");
+      secprops.put("keystore.type", "jks");
       providers.addElement (new gnu.java.security.provider.Gnu());
 ''')
 p = sys.argv[1] + '/java/security/Security.java'
@@ -3755,6 +3752,8 @@ ROOTS="$ROOTS $(ls "$ROOT"/classpath/java/lang/ref/*.java)"
 ROOTS="$ROOTS $CP/java/math/BigDecimal.java $CP/java/lang/reflect/UndeclaredThrowableException.java"
 # ZIP, GZIP and JAR streams, and the URLs for URLClassLoader (by name, too)
 ROOTS="$ROOTS $(ls "$CP"/java/util/zip/*.java "$CP"/java/util/jar/*.java "$CP"/gnu/java/net/protocol/file/*.java "$CP"/gnu/java/net/protocol/jar/*.java)"
+# The provider, which only has names of classes
+ROOTS="$ROOTS $ROOT/classpath/gnu/java/security/provider/Gnu.java"
 # Keys and certificates, for programs with https (extra.zip)
 ROOTS="$ROOTS $(ls "$CP"/java/security/*.java "$CP"/java/security/cert/*.java "$CP"/java/security/interfaces/*.java "$CP"/java/security/spec/*.java)"
 # Channels (by name, too)

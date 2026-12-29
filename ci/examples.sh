@@ -31,7 +31,7 @@ fetch js-1.5R4.1.jar "$M2/rhino/js/1.5R4.1/js-1.5R4.1.jar" \
 # The example programs (Java 1.4, against JAmiga's class library)
 TMP=$(mktemp -d)
 # The AWT programs only when classes.zip was built with WITH_AWT=1
-SRC="$ROOT/ci/SyncTest.java $ROOT/ci/ObjectTest.java $ROOT/ci/NativeTest.java $ROOT/ci/InlineTest.java $ROOT/ci/InitTest.java $ROOT/ci/RefTest.java $ROOT/ci/BreakTest.java $ROOT/ci/FieldTest.java $ROOT/ci/PathTest.java $ROOT/ci/NetTest.java $ROOT/ci/NioTest.java $ROOT/ci/XmlTest.java $ROOT/ci/PrefsTest.java"
+SRC="$ROOT/ci/SyncTest.java $ROOT/ci/ObjectTest.java $ROOT/ci/NativeTest.java $ROOT/ci/InlineTest.java $ROOT/ci/InitTest.java $ROOT/ci/RefTest.java $ROOT/ci/BreakTest.java $ROOT/ci/FieldTest.java $ROOT/ci/PathTest.java $ROOT/ci/NetTest.java $ROOT/ci/NioTest.java $ROOT/ci/CryptoTest.java $ROOT/ci/XmlTest.java $ROOT/ci/PrefsTest.java"
 HAVE_AWT=$(python3 -c "import sys, zipfile; print(int('java/awt/Frame.class' in zipfile.ZipFile(sys.argv[1]).namelist()))" "$ROOT/classes.zip")
 # Swing has a ZIP of its own, and so have XML, preferences and a few more
 BOOT=$ROOT/classes.zip:$ROOT/extra.zip
@@ -50,6 +50,8 @@ grep -v '^warning\|^Note:\|^[0-9]* warning' "$TMP.log" || true
 rm -f "$TMP.log"
 # What "NioTest check" compares with
 (cd "$TMP" && java -cp . NioTest > NioTest.txt && tail -1 NioTest.txt | grep -q ', 0 failed$')
+# What "CryptoTest compare" compares with
+(cd "$TMP" && java -Djdk.crypto.KeyAgreement.legacyKDF=true -cp . CryptoTest > CryptoTest.txt && tail -1 CryptoTest.txt | grep -q '^DONE$')
 [ "$HAVE_AWT" = 0 ] || (cd "$TMP" && java -Djava.awt.headless=true -cp . ImageIOTest > ImageIOTest.txt && tail -1 ImageIOTest.txt | grep -q '^DONE$')
 [ "$HAVE_AWT" = 0 ] || (cd "$TMP" && java -cp . RmiTest > RmiTest.txt && tail -1 RmiTest.txt | grep -q '^DONE$')
 (cd "$TMP" && python3 - "$OUT/examples.jar" <<'PY'
