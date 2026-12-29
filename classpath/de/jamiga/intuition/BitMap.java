@@ -175,6 +175,22 @@ public class BitMap implements Drawable {
         return nativeDecodePixels(data, length, pixels, width, height) ? pixels : null;
     }
 
+    /**
+     * Puts a part of a picture file into an array of a program, for
+     * javax.imageio
+     *
+     * @param out (byte[]) receives one byte for each part of the colour
+     * @param box (int[]) the first column and row that are wanted, the
+     *        distance to the next ones, how many columns and rows, from one
+     *        row to the next in out, from one pixel to the next, and where
+     *        red, green (also for grey), blue and alpha of the first pixel
+     *        are, -1: not wanted
+     * @return OK, ERROR or NO_MEMORY
+     */
+    public static int decodeBytes(byte[] data, int length, byte[] out, int[] box) {
+        return nativeDecodeBytes(data, length, out, box);
+    }
+
     /** How many bytes of memory the Amiga has left */
     public static int available() {
         return nativeAvailable();
@@ -282,6 +298,7 @@ public class BitMap implements Drawable {
     private static native int nativeCreateOffscreen(int width, int height, boolean masked);
     private static native void nativeFree(int ptr);
     private static native int nativeRastPort(int ptr, boolean mask);
+    private static native int nativeDecodeBytes(byte[] data, int length, byte[] out, int[] box);
     private static native boolean nativeSize(byte[] data, int length, int[] size);
     private static native int nativeDecode(int ptr, byte[] data, int length, boolean smooth, int[] pixels);
     private static native boolean nativeDecodePixels(byte[] data, int length, int[] pixels, int width, int height);

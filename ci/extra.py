@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Collects the sources for extra.zip: packages of Java 1.4 that only few
-programs need (XML, java.util.prefs, java.beans, java.sql, javax.sound, https, ...).
+programs need (XML, java.util.prefs, java.beans, java.sql, javax.sound, javax.imageio, https, ...).
 
 They come from GNU Classpath 0.92, corrected here where they need something
 that JAmiga does not have or where they were wrong; JAmiga's own parts are in
-classpath/de/jamiga/xml, xpath, xslt, prefs, sound and ssl. The core stays as it is: a class that
+classpath/de/jamiga/xml, xpath, xslt, prefs, sound, imageio and ssl. The core stays as it is: a class that
 is in classes.zip or swing.zip already is not taken.
 
 - The SAX parser is AElfred 2 (gnu.xml.aelfred2). The other one of 0.92,
@@ -755,6 +755,264 @@ if AWT:
     # what needs javax.print
     a = s.rindex('  /**', 0, s.index('  public static PrintService[] lookupPrintServices()'))
     write(P, s[:a] + '}\n')
+
+# ----- javax.imageio -----
+
+# The readers, writers, streams, the registry and the metadata are JAmiga's
+# own (classpath/javax/imageio, classpath/de/jamiga/imageio): those of 0.92
+# are either missing or wrong. The interfaces and what is simple come from
+# there.
+if AWT:
+    for r, d, fs in os.walk(os.path.join(OWN, 'javax/imageio')):
+        roots += [os.path.join(r, f) for f in fs if f.endswith('.java')]
+    roots.append(os.path.join(OWN, 'de/jamiga/imageio/Formats.java'))
+    I = 'javax/imageio/'
+
+    def imageio(d, names):
+        for f in names.split():
+            assert not os.path.exists(os.path.join(OWN, I + d + f + '.java')), f
+            take(I + d + f + '.java', root=True)
+
+    imageio('', 'IIOException IIOImage IIOParamController ImageReader ImageWriter ImageWriteParam ImageTranscoder')
+    imageio('metadata/', 'IIOMetadataFormat IIOMetadataController IIOInvalidTreeException')
+    imageio('spi/', 'IIOServiceProvider ImageInputStreamSpi ImageOutputStreamSpi ImageReaderSpi ImageReaderWriterSpi '
+            'ImageTranscoderSpi ImageWriterSpi RegisterableService ServiceRegistry')
+    imageio('stream/', 'IIOByteBuffer ImageInputStream ImageOutputStream')
+    for d in ('event', 'plugins/jpeg', 'plugins/bmp'):
+        take(I + d, root=True)
+
+    def body(name, method, new):
+        """Replaces what is between the braces of a method, which starts with this text"""
+        s = read(name)
+        assert s.count(method) == 1, (name, s.count(method), method)
+        a = s.index('\n  {\n', s.index(method)) + 5
+        write(name, s[:a] + new + s[s.index('\n  }\n', a) + 1:])
+
+    R = I + 'ImageReader.java'
+    body(R, '  public float getAspectRatio(', '    return (float) getWidth(imageIndex) / getHeight(imageIndex);\n')
+    patch(R, [
+        ('''    Class[] okClasses = originatingProvider.getInputTypes();
+    if (okClasses == null)
+''', '''    Class[] okClasses = input == null || originatingProvider == null ? null : originatingProvider.getInputTypes();
+    if (input == null)
+      {
+        // Takes the last one away
+      }
+    else if (okClasses == null)
+'''),
+    ])
+    body(R, '  protected static void checkReadParamBandSettings(', '''\
+    int[] srcBands = param == null ? null : param.getSourceBands();
+    int[] dstBands = param == null ? null : param.getDestinationBands();
+    if ((srcBands == null ? numSrcBands : srcBands.length) != (dstBands == null ? numDstBands : dstBands.length))
+      throw new IllegalArgumentException("ImageReadParam num source & dest bands differ!");
+    for (int i = 0; srcBands != null && i < srcBands.length; i++)
+      if (srcBands[i] >= numSrcBands)
+        throw new IllegalArgumentException("ImageReadParam source bands contains a value >= the number of source bands!");
+    for (int i = 0; dstBands != null && i < dstBands.length; i++)
+      if (dstBands[i] >= numDstBands)
+        throw new IllegalArgumentException("ImageReadParam dest bands contains a value >= the number of dest bands!");
+''')
+    body(R, '  protected static void computeRegions (', '''\
+    if (srcRegion == null)
+      throw new IllegalArgumentException("srcRegion == null!");
+    if (destRegion == null)
+      throw new IllegalArgumentException("destRegion == null!");
+    // What is wanted of the picture
+    srcRegion.setBounds(getSourceRegion(param, srcWidth, srcHeight));
+    int stepX = 1, stepY = 1, x = 0, y = 0;
+    if (param != null)
+      {
+        stepX = param.getSourceXSubsampling();
+        stepY = param.getSourceYSubsampling();
+        x = param.getDestinationOffset().x;
+        y = param.getDestinationOffset().y;
+      }
+    // What would be left of the image or above it
+    if (x < 0)
+      {
+        srcRegion.x -= x * stepX;
+        srcRegion.width += x * stepX;
+        x = 0;
+      }
+    if (y < 0)
+      {
+        srcRegion.y -= y * stepY;
+        srcRegion.height += y * stepY;
+        y = 0;
+      }
+    destRegion.setBounds(x, y, (srcRegion.width + stepX - 1) / stepX, (srcRegion.height + stepY - 1) / stepY);
+    if (image != null)
+      {
+        int beyond = x + destRegion.width - image.getWidth();
+        if (beyond > 0)
+          {
+            destRegion.width -= beyond;
+            srcRegion.width -= beyond * stepX;
+          }
+        beyond = y + destRegion.height - image.getHeight();
+        if (beyond > 0)
+          {
+            destRegion.height -= beyond;
+            srcRegion.height -= beyond * stepY;
+          }
+      }
+    if (srcRegion.isEmpty() || destRegion.isEmpty())
+      throw new IllegalArgumentException("Empty region!");
+''')
+    body(R, '  protected static BufferedImage getDestination (', '''\
+    if (imageTypes == null || !imageTypes.hasNext())
+      throw new IllegalArgumentException("imageTypes null or empty!");
+    if ((long) width * height > Integer.MAX_VALUE)
+      throw new IllegalArgumentException("width*height > Integer.MAX_VALUE!");
+    ImageTypeSpecifier type = null;
+    if (param != null)
+      {
+        if (param.getDestination() != null)
+          return param.getDestination();
+        type = param.getDestinationType();
+      }
+    if (type == null)
+      {
+        Object o = imageTypes.next();
+        if (!(o instanceof ImageTypeSpecifier))
+          throw new IllegalArgumentException("Non-ImageTypeSpecifier retrieved from imageTypes!");
+        type = (ImageTypeSpecifier) o;
+      }
+    else
+      {
+        boolean found = false;
+        while (!found && imageTypes.hasNext())
+          found = type.equals(imageTypes.next());
+        if (!found)
+          throw new IIOException("Destination type from ImageReadParam does not match!");
+      }
+    Rectangle srcRegion = new Rectangle(), destRegion = new Rectangle();
+    computeRegions(param, width, height, null, srcRegion, destRegion);
+    return type.createBufferedImage(destRegion.x + destRegion.width, destRegion.y + destRegion.height);
+''')
+    body(R, '  protected static Rectangle getSourceRegion (', '''\
+    Rectangle region = new Rectangle(0, 0, srcWidth, srcHeight);
+    if (param != null)
+      {
+        if (param.getSourceRegion() != null)
+          region = region.intersection(param.getSourceRegion());
+        int x = param.getSubsamplingXOffset(), y = param.getSubsamplingYOffset();
+        region = new Rectangle(region.x + x, region.y + y, region.width - x, region.height - y);
+      }
+    return region;
+''')
+    body(R, '  public IIOImage readAll (int', '''\
+    if (imageIndex < getMinIndex())
+      throw new IndexOutOfBoundsException("imageIndex < getMinIndex()!");
+    BufferedImage image = read(imageIndex, param);
+    ArrayList thumbnails = null;
+    for (int i = 0; i < getNumThumbnails(imageIndex); i++)
+      {
+        if (thumbnails == null)
+          thumbnails = new ArrayList();
+        thumbnails.add(readThumbnail(imageIndex, i));
+      }
+    return new IIOImage(image, thumbnails, getImageMetadata(imageIndex));
+''')
+    body(R, '  public Iterator readAll (Iterator', '''\
+    if (params == null)
+      throw new IllegalArgumentException("params == null!");
+    ArrayList l = new ArrayList();
+    int index = getMinIndex();
+    processSequenceStarted(index);
+    while (params.hasNext())
+      {
+        Object param = params.next();
+        if (param != null && !(param instanceof ImageReadParam))
+          throw new IllegalArgumentException("Non-ImageReadParam supplied as part of params!");
+        IIOImage image;
+        try
+          {
+            image = readAll(index, (ImageReadParam) param);
+          }
+        catch (IndexOutOfBoundsException e)
+          {
+            break;
+          }
+        index++;
+        l.add(image);
+      }
+    processSequenceComplete();
+    return l.iterator();
+''')
+
+    W = I + 'ImageWriter.java'
+    body(W, '  public void removeAllIIOWriteWarningListeners(', '    warningListeners = null;\n')
+    body(W, '  public void removeAllIIOWriteProgressListeners(', '    progressListeners = null;\n')
+    patch(W, [
+        ('    if (canReplacePixels(imageIndex))\n', '    if (!canReplacePixels(imageIndex))\n'),
+        ('	if (! found)\n	  throw new IllegalArgumentException("output type not available");',
+         '	if (! found && (types != null || !(output instanceof javax.imageio.stream.ImageOutputStream)))\n'
+         '	  throw new IllegalArgumentException("Illegal output type!");'),
+    ])
+
+    patch(I + 'ImageWriteParam.java', [
+        ('  protected float compressionQuality;\n', '  protected float compressionQuality = 1.0F;\n'),
+        ('    if (compressionType == null)\n      this.compressionType = null;\n',
+         '    if (compressionType == null)\n      {\n        this.compressionType = null;\n        return;\n      }\n'),
+        ('	&& tileGridXOffset != 0\n	&& tileGridYOffset != 0)', '	&& (tileGridXOffset != 0 || tileGridYOffset != 0))'),
+        ('    if (tileWidth < 0 || tileHeight < 0)\n      throw new IllegalArgumentException("negative tile dimension");',
+         '    if (tileWidth <= 0 || tileHeight <= 0)\n      throw new IllegalArgumentException("tile dimensions are <= 0!");'),
+        ('    progressiveMode = mode;\n', '    if (mode == MODE_EXPLICIT)\n'
+         '      throw new IllegalArgumentException("mode == MODE_EXPLICIT!");\n    progressiveMode = mode;\n'),
+        ('    tilingMode = mode;\n', '    tilingMode = mode;\n    if (mode == MODE_EXPLICIT)\n      unsetTiling();\n'),
+        ('    tileGridYOffset = 0;\n', '    tileGridYOffset = 0;\n    tilingSet = false;\n'),
+        ('  protected int tilingMode;\n', '  protected int tilingMode = MODE_COPY_FROM_METADATA;\n'),
+    ])
+    # Only what JAmiga's writer can do
+    patch(I + 'plugins/bmp/BMPImageWriteParam.java', [('new String[4]', 'new String[1]')] +
+          [('    compressionTypes[%s] = %s;\n' % t, '') for t in (('BI_RLE8', 'rle8'), ('BI_RLE4', 'rle4'), ('BI_BITFIELDS', 'bitfields'))])
+    P = I + 'plugins/jpeg/JPEGImageWriteParam.java'
+    s = read(P)
+    a = s.index('    // Get localized compression type')
+    s = s[:a] + s[s.index('    // Initialize inherited', a):]
+    s = re.sub(r'(  /\*\*(?:(?!\*/).)*?\*/\s*)?  private ResourceBundle messages;\n', '', s, flags=re.S)
+    for key, text in (('types.jpeg', 'JPEG'), ('minimum', 'Low quality'), ('default', 'Medium quality'), ('maximum', 'High quality')):
+        assert 'messages.getString("compression.%s")' % key in s
+        s = s.replace('messages.getString("compression.%s")' % key, '"%s"' % text)
+    # (one more than there are names: from where to where)
+    old = 'new float[] { 0.05f, 0.75f, 0.95f }'
+    assert old in s
+    write(P, s.replace(old, 'new float[] { 0, 0.3f, 0.75f, 1 }'))
+
+    # Providers of the same class replace each other. Those of programs are
+    # found as for javax.sound
+    P = I + 'spi/ServiceRegistry.java'
+    patch(P, [
+        ('import gnu.classpath.ServiceFactory;\n', ''),
+        ('    provs.add(provider);\n', '''\
+    for (Iterator i = provs.iterator(); i.hasNext();)
+      {
+        Object old = i.next();
+        if (old.getClass() != provider.getClass())
+          continue;
+        i.remove();
+        if (old instanceof RegisterableService)
+          ((RegisterableService) old).onDeregistration(this, category);
+        result = false;
+        break;
+      }
+    provs.add(provider);
+'''),
+        ('    else\n      result = false;\n', '    else\n      result = true;\n'),
+        ('    return ServiceFactory.lookupProviders(spi, loader);\n',
+         '    if (spi == null)\n      throw new IllegalArgumentException("providerClass == null!");\n'
+         '    return de.jamiga.sound.Providers.search(spi).iterator();\n'),
+        ('    return ServiceFactory.lookupProviders(spi);\n', '    return lookupProviders(spi, null);\n'),
+    ])
+    # There may be no other formats
+    patch(I + 'spi/ImageReaderWriterSpi.java', [('i < extraNames.length', 'extraNames != null && i < extraNames.length', 2)])
+    s = read(I + 'spi/ImageReaderWriterSpi.java')
+    for f in ('suffixes', 'MIMETypes', 'extraStreamMetadataFormatNames', 'extraImageMetadataFormatNames'):
+        s, n = re.subn(r'    return %s;' % f, '    return %s == null ? null : (String[]) %s.clone();' % (f, f), s)
+        assert n == 1, f
+    write(I + 'spi/ImageReaderWriterSpi.java', s)
 
 # ----- java.rmi -----
 

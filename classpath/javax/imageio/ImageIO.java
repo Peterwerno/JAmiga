@@ -6,294 +6,35 @@
 
 package javax.imageio;
 
-import java.awt.image.*;
+import java.awt.image.BufferedImage;
+import java.awt.image.RenderedImage;
 import java.io.*;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
-import java.util.zip.*;
-import de.jamiga.intuition.BitMap;
+import javax.imageio.spi.*;
+import javax.imageio.stream.*;
+import de.jamiga.imageio.Formats;
 
 /**
- * Reads pictures (GIF, PNG, JPEG, IFF ILBM) into a BufferedImage, with the
- * decoders in C that the AWT has as well, and writes PNG files.
+ * Reads and writes pictures. JAmiga's own readers (GIF, PNG, JPEG, BMP, IFF
+ * ILBM) and writers (PNG, JPEG, BMP) are in de.jamiga.imageio; programs can
+ * bring more of them along.
  *
- * This is the part of the class that most programs use. Readers and writers
- * as objects of their own (ImageReader, ImageWriter), streams for them and
- * plug-ins do not exist here.
+ * Most programs only call read(): this goes straight to the reader. The
+ * registry of the plug-ins and all that belongs to it are loaded when a
+ * program asks for something else.
  */
 public final class ImageIO {
-    private static final String[] READ = { "png", "gif", "jpg", "jpeg", "iff", "ilbm" };
-    private static final String[] READ_TYPES = { "image/png", "image/gif", "image/jpeg", "image/x-ilbm" };
-
     private static boolean useCache;
     private static File cacheDirectory;
 
     private ImageIO() {}
 
-    /* ----- reading ----- */
+    /* ----- streams ----- */
 
-    /**
-     * Reads a picture
-     *
-     * @param input (File)
-     * @return the picture, null when the format is not known
-     */
-    public static BufferedImage read(File input) throws IOException {
-        if(input == null) throw new IllegalArgumentException("input == null");
-        if(!input.canRead()) throw new IIOException("Can't read input file!");
-        InputStream in = new FileInputStream(input);
-        try {
-            return decode(in, (int)input.length());
-        }
-        finally {
-            in.close();
-        }
-    }
-
-    public static BufferedImage read(URL input) throws IOException {
-        if(input == null) throw new IllegalArgumentException("input == null");
-        InputStream in;
-        try {
-            in = input.openStream();
-        }
-        catch(IOException e) {
-            throw new IIOException("Can't get input stream from URL!", e);
-        }
-        try {
-            return decode(in, 0);
-        }
-        finally {
-            in.close();
-        }
-    }
-
-    /** The stream stays open */
-    public static BufferedImage read(InputStream input) throws IOException {
-        if(input == null) throw new IllegalArgumentException("input == null");
-        return decode(input, 0);
-    }
-
-    /**
-     * Reads all that comes
-     *
-     * @param expected (int) how much that is, 0 when it is not known
-     */
-    private static BufferedImage decode(InputStream in, int expected) throws IOException {
-        byte[] b = new byte[Math.max(4096, expected + 1)];
-        int n = 0, k;
-        while((k = in.read(b, n, b.length - n)) >= 0) {
-            n += k;
-            if(n == b.length) {
-                byte[] longer = new byte[2 * n];
-                System.arraycopy(b, 0, longer, 0, n);
-                b = longer;
-            }
-        }
-        int[] size = BitMap.size(b, n);
-        if(size == null) return null;
-        int w = size[0], h = size[1];
-        int[] pixels = BitMap.decodePixels(b, n, w, h);
-        if(pixels == null) throw new IIOException("Damaged picture");
-
-        boolean alpha = false;
-        for(int i = 0; i < pixels.length && !alpha; i++) alpha = pixels[i] >>> 24 != 0xFF;
-        // The image takes over the array
-        DirectColorModel model = alpha ? new DirectColorModel(32, 0xFF0000, 0xFF00, 0xFF, 0xFF000000) :
-                                         new DirectColorModel(24, 0xFF0000, 0xFF00, 0xFF);
-        int[] masks = alpha ? new int[] { 0xFF0000, 0xFF00, 0xFF, 0xFF000000 } : new int[] { 0xFF0000, 0xFF00, 0xFF };
-        return new BufferedImage(model, Raster.createPackedRaster(new DataBufferInt(pixels, pixels.length), w, h, w, masks, null),
-                                 false, null);
-    }
-
-    /* ----- writing ----- */
-
-    /**
-     * Writes a picture
-     *
-     * @param image (RenderedImage)
-     * @param format (String) "png"
-     * @param output (File) an old file with this name is replaced
-     * @return false when the format cannot be written
-     */
-    public static boolean write(RenderedImage image, String format, File output) throws IOException {
-        if(output == null) throw new IllegalArgumentException("output == null");
-        if(!known(image, format)) return false;
-        OutputStream out = new BufferedOutputStream(new FileOutputStream(output), 4096);
-        try {
-            writePNG(image, out);
-        }
-        finally {
-            out.close();
-        }
-        return true;
-    }
-
-    /** The stream stays open */
-    public static boolean write(RenderedImage image, String format, OutputStream output) throws IOException {
-        if(output == null) throw new IllegalArgumentException("output == null");
-        if(!known(image, format)) return false;
-        writePNG(image, output);
-        output.flush();
-        return true;
-    }
-
-    private static boolean known(RenderedImage image, String format) {
-        if(image == null) throw new IllegalArgumentException("im == null");
-        if(format == null) throw new IllegalArgumentException("formatName == null");
-        return format.equalsIgnoreCase("png");
-    }
-
-    private static final byte[] SIGNATURE = { (byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
-
-    private static void writePNG(RenderedImage image, OutputStream out) throws IOException {
-        int w = image.getWidth(), h = image.getHeight();
-        ColorModel model = image.getColorModel();
-        boolean alpha = model.hasAlpha();
-        BufferedImage buffered = image instanceof BufferedImage ? (BufferedImage)image : null;
-        Raster raster = buffered == null ? image.getData() : null;
-
-        out.write(SIGNATURE);
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream(13);
-        DataOutputStream header = new DataOutputStream(bytes);
-        header.writeInt(w);
-        header.writeInt(h);
-        header.write(8);                    // bits
-        header.write(alpha ? 6 : 2);        // RGBA or RGB
-        header.write(0);
-        header.write(0);
-        header.write(0);
-        chunk(out, "IHDR", bytes.toByteArray(), bytes.size());
-
-        Deflater deflater = new Deflater(Deflater.BEST_SPEED);
-        DeflaterOutputStream data = new DeflaterOutputStream(new Chunks(out), deflater, 1024);
-        int[] pixels = new int[w];
-        byte[] row = new byte[1 + w * (alpha ? 4 : 3)];
-        row[0] = 1;                         // each byte as the difference to the pixel on the left
-        Object element = null;
-        for(int y = 0; y < h; y++) {
-            if(buffered != null) buffered.getRGB(0, y, w, 1, pixels, 0, w);
-            else for(int x = 0; x < w; x++) {
-                element = raster.getDataElements(raster.getMinX() + x, raster.getMinY() + y, element);
-                pixels[x] = model.getRGB(element);
-            }
-            int last = 0, n = 1;
-            for(int x = 0; x < w; x++) {
-                int p = pixels[x];
-                row[n++] = (byte)((p >> 16) - (last >> 16));
-                row[n++] = (byte)((p >> 8) - (last >> 8));
-                row[n++] = (byte)(p - last);
-                if(alpha) row[n++] = (byte)((p >>> 24) - (last >>> 24));
-                last = p;
-            }
-            data.write(row, 0, n);
-        }
-        data.finish();
-        data.flush();
-        deflater.end();
-        chunk(out, "IEND", row, 0);
-    }
-
-    /** What is written to it, as IDAT chunks */
-    private static class Chunks extends OutputStream {
-        private final OutputStream out;
-
-        Chunks(OutputStream out) {
-            this.out = out;
-        }
-
-        public void write(int b) throws IOException {
-            write(new byte[] { (byte)b }, 0, 1);
-        }
-
-        public void write(byte[] b, int offset, int length) throws IOException {
-            if(length == 0) return;
-            if(offset != 0) {
-                byte[] part = new byte[length];
-                System.arraycopy(b, offset, part, 0, length);
-                b = part;
-            }
-            chunk(out, "IDAT", b, length);
-        }
-    }
-
-    private static void chunk(OutputStream out, String type, byte[] data, int length) throws IOException {
-        byte[] name = type.getBytes("ISO-8859-1");
-        CRC32 crc = new CRC32();
-        crc.update(name);
-        crc.update(data, 0, length);
-        writeInt(out, length);
-        out.write(name);
-        out.write(data, 0, length);
-        writeInt(out, (int)crc.getValue());
-    }
-
-    private static void writeInt(OutputStream out, int i) throws IOException {
-        out.write(i >> 24);
-        out.write(i >> 16);
-        out.write(i >> 8);
-        out.write(i);
-    }
-
-    /* ----- what there is ----- */
-
-    public static String[] getReaderFormatNames() {
-        return (String[])READ.clone();
-    }
-
-    public static String[] getReaderMIMETypes() {
-        return (String[])READ_TYPES.clone();
-    }
-
-    public static String[] getWriterFormatNames() {
-        return new String[] { "png" };
-    }
-
-    public static String[] getWriterMIMETypes() {
-        return new String[] { "image/png" };
-    }
-
-    /**
-     * Programs ask with hasNext() whether pictures of this kind can be read.
-     * There are no ImageReader objects behind it, only read(): next() fails.
-     */
-    public static Iterator getImageReadersBySuffix(String suffix) {
-        return readers(READ, suffix);
-    }
-
-    public static Iterator getImageReadersByFormatName(String name) {
-        return readers(READ, name);
-    }
-
-    public static Iterator getImageReadersByMIMEType(String type) {
-        return readers(READ_TYPES, type);
-    }
-
-    private static Iterator readers(String[] known, String wanted) {
-        if (wanted == null) throw new IllegalArgumentException();
-        boolean found = false;
-        for (int i = 0; i < known.length; i++)
-            if (known[i].equalsIgnoreCase(wanted)) found = true;
-        final boolean more = found;
-        return new Iterator() {
-            public boolean hasNext() {
-                return more;
-            }
-
-            public Object next() {
-                if (more) throw new UnsupportedOperationException("use ImageIO.read()");
-                throw new NoSuchElementException();
-            }
-
-            public void remove() {
-                throw new UnsupportedOperationException();
-            }
-        };
-    }
-
-    public static void scanForPlugins() {}
-
-    /** Files are always read into the memory: this has no effect */
+    /** Files for this take the same memory if T: is in the RAM disk: they are only used when a program wants it */
     public static void setUseCache(boolean use) {
         useCache = use;
     }
@@ -309,5 +50,360 @@ public final class ImageIO {
 
     public static File getCacheDirectory() {
         return cacheDirectory;
+    }
+
+    /** @return null when there is no stream for such an object */
+    public static ImageInputStream createImageInputStream(Object input) throws IOException {
+        if(input == null) throw new IllegalArgumentException("input == null!");
+        for(Iterator i = IIORegistry.getDefaultInstance().getServiceProviders(ImageInputStreamSpi.class, true); i.hasNext();) {
+            ImageInputStreamSpi spi = (ImageInputStreamSpi)i.next();
+            if(spi.getInputClass().isInstance(input)) return spi.createInputStreamInstance(input, useCache, cacheDirectory);
+        }
+        return null;
+    }
+
+    /** @return null when there is no stream for such an object */
+    public static ImageOutputStream createImageOutputStream(Object output) throws IOException {
+        if(output == null) throw new IllegalArgumentException("output == null!");
+        for(Iterator i = IIORegistry.getDefaultInstance().getServiceProviders(ImageOutputStreamSpi.class, true); i.hasNext();) {
+            ImageOutputStreamSpi spi = (ImageOutputStreamSpi)i.next();
+            if(spi.getOutputClass().isInstance(output)) return spi.createOutputStreamInstance(output, useCache, cacheDirectory);
+        }
+        return null;
+    }
+
+    /* ----- finding readers and writers ----- */
+
+    /** Looks for new plug-ins on the class path */
+    public static void scanForPlugins() {
+        IIORegistry.getDefaultInstance().registerApplicationClasspathSpis();
+    }
+
+    private static final int FORMATS = 0, SUFFIXES = 1, TYPES = 2;
+
+    private static String[] names(ImageReaderWriterSpi spi, int what) {
+        String[] names = what == FORMATS ? spi.getFormatNames() : what == SUFFIXES ? spi.getFileSuffixes() : spi.getMIMETypes();
+        return names == null ? new String[0] : names;
+    }
+
+    private static boolean contains(String[] names, String name) {
+        for(int i = 0; i < names.length; i++) if(name.equalsIgnoreCase(names[i])) return true;
+        return false;
+    }
+
+    /** All providers of a kind that know this name */
+    private static ArrayList find(Class kind, int what, String name) {
+        ArrayList found = new ArrayList();
+        for(Iterator i = IIORegistry.getDefaultInstance().getServiceProviders(kind, true); i.hasNext();) {
+            ImageReaderWriterSpi spi = (ImageReaderWriterSpi)i.next();
+            if(contains(names(spi, what), name)) found.add(spi);
+        }
+        return found;
+    }
+
+    private static String[] all(Class kind, int what) {
+        ArrayList list = new ArrayList();
+        for(Iterator i = IIORegistry.getDefaultInstance().getServiceProviders(kind, true); i.hasNext();) {
+            String[] names = names((ImageReaderWriterSpi)i.next(), what);
+            for(int k = 0; k < names.length; k++) if(!list.contains(names[k])) list.add(names[k]);
+        }
+        return (String[])list.toArray(new String[list.size()]);
+    }
+
+    /** Makes the readers, writers or transcoders of these providers, one by one */
+    private static class Makers implements Iterator {
+        private final Iterator providers;
+
+        Makers(ArrayList list) {
+            providers = list.iterator();
+        }
+
+        public boolean hasNext() {
+            return providers.hasNext();
+        }
+
+        public Object next() {
+            if(!hasNext()) throw new NoSuchElementException();
+            Object spi = providers.next();
+            try {
+                if(spi instanceof ImageReaderSpi) return ((ImageReaderSpi)spi).createReaderInstance();
+                if(spi instanceof ImageWriterSpi) return ((ImageWriterSpi)spi).createWriterInstance();
+                return ((ImageTranscoderSpi)spi).createTranscoderInstance();
+            }
+            catch(IOException e) {
+                IIORegistry.getDefaultInstance().deregisterServiceProvider(spi);
+                return null;
+            }
+        }
+
+        public void remove() {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    private static Iterator search(Class kind, int what, String name, String parameter) {
+        if(name == null) throw new IllegalArgumentException(parameter + " == null!");
+        return new Makers(find(kind, what, name));
+    }
+
+    public static String[] getReaderFormatNames() {
+        return all(ImageReaderSpi.class, FORMATS);
+    }
+
+    public static String[] getReaderMIMETypes() {
+        return all(ImageReaderSpi.class, TYPES);
+    }
+
+    public static Iterator getImageReadersByFormatName(String name) {
+        return search(ImageReaderSpi.class, FORMATS, name, "formatName");
+    }
+
+    public static Iterator getImageReadersBySuffix(String suffix) {
+        return search(ImageReaderSpi.class, SUFFIXES, suffix, "fileSuffix");
+    }
+
+    public static Iterator getImageReadersByMIMEType(String type) {
+        return search(ImageReaderSpi.class, TYPES, type, "MIMEType");
+    }
+
+    /** The readers that can read this input */
+    public static Iterator getImageReaders(Object input) {
+        if(input == null) throw new IllegalArgumentException("input == null!");
+        ArrayList found = new ArrayList();
+        for(Iterator i = IIORegistry.getDefaultInstance().getServiceProviders(ImageReaderSpi.class, true); i.hasNext();) {
+            ImageReaderSpi spi = (ImageReaderSpi)i.next();
+            ImageInputStream stream = input instanceof ImageInputStream ? (ImageInputStream)input : null;
+            try {
+                if(stream != null) stream.mark();
+                try {
+                    if(spi.canDecodeInput(input)) found.add(spi);
+                }
+                finally {
+                    if(stream != null) stream.reset();
+                }
+            }
+            catch(IOException e) {}
+        }
+        return new Makers(found);
+    }
+
+    public static String[] getWriterFormatNames() {
+        return all(ImageWriterSpi.class, FORMATS);
+    }
+
+    public static String[] getWriterMIMETypes() {
+        return all(ImageWriterSpi.class, TYPES);
+    }
+
+    public static Iterator getImageWritersByFormatName(String name) {
+        return search(ImageWriterSpi.class, FORMATS, name, "formatName");
+    }
+
+    public static Iterator getImageWritersBySuffix(String suffix) {
+        return search(ImageWriterSpi.class, SUFFIXES, suffix, "fileSuffix");
+    }
+
+    public static Iterator getImageWritersByMIMEType(String type) {
+        return search(ImageWriterSpi.class, TYPES, type, "MIMEType");
+    }
+
+    /** The writers for such images and this format */
+    public static Iterator getImageWriters(ImageTypeSpecifier type, String name) {
+        if(type == null) throw new IllegalArgumentException("type == null!");
+        if(name == null) throw new IllegalArgumentException("formatName == null!");
+        ArrayList found = find(ImageWriterSpi.class, FORMATS, name);
+        for(int i = found.size() - 1; i >= 0; i--)
+            if(!((ImageWriterSpi)found.get(i)).canEncodeImage(type)) found.remove(i);
+        return new Makers(found);
+    }
+
+    /** The writer that belongs to a reader: it knows its metadata */
+    public static ImageWriter getImageWriter(ImageReader reader) {
+        if(reader == null) throw new IllegalArgumentException("reader == null!");
+        ImageReaderSpi spi = reader.getOriginatingProvider();
+        return spi == null ? null : (ImageWriter)partner(spi.getImageWriterSpiNames(), ImageWriterSpi.class);
+    }
+
+    /** The reader that belongs to a writer */
+    public static ImageReader getImageReader(ImageWriter writer) {
+        if(writer == null) throw new IllegalArgumentException("writer == null!");
+        ImageWriterSpi spi = writer.getOriginatingProvider();
+        return spi == null ? null : (ImageReader)partner(spi.getImageReaderSpiNames(), ImageReaderSpi.class);
+    }
+
+    private static Object partner(String[] names, Class kind) {
+        for(int i = 0; names != null && i < names.length; i++) {
+            Iterator all = IIORegistry.getDefaultInstance().getServiceProviders(kind, true);
+            while(all.hasNext()) {
+                Object spi = all.next();
+                if(!spi.getClass().getName().equals(names[i])) continue;
+                ArrayList one = new ArrayList();
+                one.add(spi);
+                return new Makers(one).next();
+            }
+        }
+        return null;
+    }
+
+    public static Iterator getImageTranscoders(ImageReader reader, ImageWriter writer) {
+        if(reader == null) throw new IllegalArgumentException("reader == null!");
+        if(writer == null) throw new IllegalArgumentException("writer == null!");
+        ArrayList found = new ArrayList();
+        if(reader.getOriginatingProvider() != null && writer.getOriginatingProvider() != null) {
+            String from = reader.getOriginatingProvider().getClass().getName(), to = writer.getOriginatingProvider().getClass().getName();
+            for(Iterator i = IIORegistry.getDefaultInstance().getServiceProviders(ImageTranscoderSpi.class, true); i.hasNext();) {
+                ImageTranscoderSpi spi = (ImageTranscoderSpi)i.next();
+                if(from.equals(spi.getReaderServiceProviderName()) && to.equals(spi.getWriterServiceProviderName())) found.add(spi);
+            }
+        }
+        return new Makers(found);
+    }
+
+    /* ----- reading ----- */
+
+    /**
+     * Reads a picture
+     *
+     * @param input (File)
+     * @return the picture, null when no reader knows the format
+     */
+    public static BufferedImage read(File input) throws IOException {
+        if(input == null) throw new IllegalArgumentException("input == null!");
+        if(!input.canRead()) throw new IIOException("Can't read input file!");
+        InputStream in = new FileInputStream(input);
+        try {
+            return decode(in, (int)input.length());
+        }
+        finally {
+            in.close();
+        }
+    }
+
+    /** The stream stays open */
+    public static BufferedImage read(InputStream input) throws IOException {
+        if(input == null) throw new IllegalArgumentException("input == null!");
+        return decode(input, 0);
+    }
+
+    public static BufferedImage read(URL input) throws IOException {
+        if(input == null) throw new IllegalArgumentException("input == null!");
+        InputStream in;
+        try {
+            in = input.openStream();
+        }
+        catch(IOException e) {
+            throw new IIOException("Can't get input stream from URL!", e);
+        }
+        try {
+            return decode(in, 0);
+        }
+        finally {
+            in.close();
+        }
+    }
+
+    /** @param expected (int) how many bytes will come, 0 when it is not known */
+    private static BufferedImage decode(InputStream in, int expected) throws IOException {
+        byte[] b = new byte[Math.max(4096, expected + 1)];
+        int n = 0, k;
+        while((k = in.read(b, n, b.length - n)) >= 0) {
+            n += k;
+            if(n == b.length) {
+                byte[] longer = new byte[2 * n];
+                System.arraycopy(b, 0, longer, 0, n);
+                b = longer;
+            }
+        }
+        // A program that has changed the list of readers wants those
+        if(!Formats.registered) {
+            ImageReader reader = Formats.reader(b, n);
+            if(reader != null) return reader.read(0);
+        }
+        return read(new MemoryCacheImageInputStream(new ByteArrayInputStream(b, 0, n)));
+    }
+
+    /** Closes the stream, but not when it returns null */
+    public static BufferedImage read(ImageInputStream stream) throws IOException {
+        if(stream == null) throw new IllegalArgumentException("stream == null!");
+        Iterator readers = getImageReaders(stream);
+        if(!readers.hasNext()) return null;
+        ImageReader reader = (ImageReader)readers.next();
+        ImageReadParam param = reader.getDefaultReadParam();
+        reader.setInput(stream, true, true);
+        try {
+            return reader.read(0, param);
+        }
+        finally {
+            reader.dispose();
+            stream.close();
+        }
+    }
+
+    /* ----- writing ----- */
+
+    private static ImageWriter writer(RenderedImage image, String format) {
+        if(image == null) throw new IllegalArgumentException("im == null!");
+        if(format == null) throw new IllegalArgumentException("formatName == null!");
+        Iterator writers = getImageWriters(ImageTypeSpecifier.createFromRenderedImage(image), format);
+        return writers.hasNext() ? (ImageWriter)writers.next() : null;
+    }
+
+    private static void write(RenderedImage image, ImageWriter writer, ImageOutputStream out) throws IOException {
+        writer.setOutput(out);
+        try {
+            writer.write(image);
+        }
+        finally {
+            writer.dispose();
+            out.flush();
+        }
+    }
+
+    /**
+     * Writes a picture
+     *
+     * @param format (String) "png", "jpg", "bmp" or the name of a plug-in
+     * @return false when the format cannot be written, or not with such an
+     *         image (JPEG has no transparency)
+     */
+    public static boolean write(RenderedImage image, String format, ImageOutputStream output) throws IOException {
+        if(output == null) throw new IllegalArgumentException("output == null!");
+        ImageWriter writer = writer(image, format);
+        if(writer == null) return false;
+        write(image, writer, output);
+        return true;
+    }
+
+    /** An old file with this name is replaced */
+    public static boolean write(RenderedImage image, String format, File output) throws IOException {
+        if(output == null) throw new IllegalArgumentException("output == null!");
+        ImageWriter writer = writer(image, format);
+        if(writer == null) return false;
+        output.delete();
+        ImageOutputStream out = createImageOutputStream(output);
+        if(out == null) throw new IIOException("Can't create an ImageOutputStream!");
+        try {
+            write(image, writer, out);
+        }
+        finally {
+            out.close();
+        }
+        return true;
+    }
+
+    /** The stream stays open */
+    public static boolean write(RenderedImage image, String format, OutputStream output) throws IOException {
+        if(output == null) throw new IllegalArgumentException("output == null!");
+        ImageWriter writer = writer(image, format);
+        if(writer == null) return false;
+        ImageOutputStream out = createImageOutputStream(output);
+        if(out == null) throw new IIOException("Can't create an ImageOutputStream!");
+        try {
+            write(image, writer, out);
+        }
+        finally {
+            out.close();
+        }
+        return true;
     }
 }

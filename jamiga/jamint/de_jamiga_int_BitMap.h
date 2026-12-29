@@ -52,6 +52,7 @@ JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeRastPort(JNIEnv *en
 JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeSize(JNIEnv *env, jclass clazz, jbyteArray data, jint length, jintArray size);
 JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeDecode(JNIEnv *env, jclass clazz, jint ptr, jbyteArray data, jint length, jboolean smooth, jintArray pixels);
 JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeDecodePixels(JNIEnv *env, jclass clazz, jbyteArray data, jint length, jintArray pixels, jint width, jint height);
+JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeDecodeBytes(JNIEnv *env, jclass clazz, jbyteArray data, jint length, jbyteArray out, jintArray box);
 JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeAvailable(JNIEnv *env, jclass clazz);
 JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeFrames(JNIEnv *env, jclass clazz, jbyteArray data, jint length, jintArray info);
 JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeNextFrame(JNIEnv *env, jclass clazz, jbyteArray data, jint length, jintArray state, jintArray canvas, jintArray saved, jint width, jint height);
