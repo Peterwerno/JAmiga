@@ -28,6 +28,7 @@ the other. There are no dates, and points marked **open** are not decided.
   0.0.15.
 - Fast floating point, https with TLS 1.3, animated GIFs, recording from a MIDI
   interface and from a sampler.
+- A script that lets the Amiga download NetBeans 3.5.1 itself.
 
 ## 2. JAmiga 1.4
 

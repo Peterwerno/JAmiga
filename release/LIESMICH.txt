@@ -12,6 +12,10 @@ Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 Neu seit 0.0.15
 ---------------
+  - NetBeans 3.5.1 holen: Das Skript NetBeansHolen im Archiv
+    JAmiga-Apps-@VERSION@.lha lädt die Entwicklungsumgebung aus dem Netz
+    und packt sie auf dem Amiga aus, siehe Apps/NetBeans.txt. Sie braucht
+    weiter 64 MB Fast-RAM und einen schnellen Prozessor.
   - Fließkomma-Rechnung: JAmiga rechnet jetzt selbst und benutzt eine FPU,
     wenn eine da ist. Ohne FPU sind + - * / und Wurzeln auf einem A1200
     vier- bis sechsmal so schnell (im Emulator gemessen).
@@ -199,7 +203,7 @@ Was du brauchst
     mit Fenster, 6 MB für Swing (Beispiel Adressen), mehr ist besser. Mit
     zu wenig Speicher öffnet sich das Fenster nicht oder bleibt leer. Ein
     A1200 ohne Speichererweiterung reicht nicht.
-  - etwa 11 MB Platz auf der Festplatte
+  - etwa 12 MB Platz auf der Festplatte
 
 Ein A1200 mit 14 MHz braucht für HelloWorld etwa 4 Sekunden, für ein
 Programm mit Fenster etwa 10 Sekunden (im Emulator gemessen). Ein 68000
