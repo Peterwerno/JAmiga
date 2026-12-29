@@ -9,6 +9,27 @@ AmigaOS or on real PowerPC machines yet, which is what this package is for.
 Please save your work first, a crash is possible.
 
 
+New since 0.0.16
+----------------
+  - MorphOS: windows with pictures are complete again. In 0.0.16 parts of
+    them were missing, for example in NetBeans and jEdit. JAmiga also got
+    a wrong result under MorphOS now and then when it compared two
+    numbers of type long, so jEdit reported errors in its macros.
+  - Encryption: javax.crypto and KeyStore with the algorithms of Java 1.4
+    (AES, DES, Blowfish, RSA and others), with the example program Tresor
+  - Directories on the net: javax.naming with LDAP, with the example
+    programs LdapSuche and AdressServer
+  - Calling methods in other programs and on other computers: java.rmi,
+    also together with Java on a PC, with the commands rmic, rmiregistry
+    and rmid and the example program Plauderei
+  - If JAmiga is started from a write protected disk or CD, programs save
+    their settings in RAM: instead of stopping with an error.
+  - jEdit: the dialog for opening files shows all volumes and changes into
+    drawers. The letters after the Tab key arrive.
+  - GanttProject: the tab "Resources" shows the people, and a click beside
+    a task no longer leads to error messages.
+
+
 New since 0.0.15
 ----------------
   - Getting NetBeans 3.5.1: the script NetBeansHolen in the archive
@@ -326,6 +347,18 @@ JAmiga runs there as a 68k program, as on a classic Amiga.
     and sets it. In QEMU it can be wrong after each restart.
 
 
+MorphOS
+-------
+JAmiga runs there as a 68k program, too.
+  - Network: on the live CD it is switched off after each start. In the
+    settings for the network switch on eth1 with DHCP and click on "Use".
+    Without this step even programs that only talk to each other on the
+    same computer fail, for example Plauderei and LdapSuche ("Cannot
+    assign requested address").
+  - The live CD is write protected. What programs save in RAM: is gone
+    after switching off.
+
+
 Your own programs
 -----------------
 On the Amiga the command javac compiles them, for Java up to 1.4:
@@ -358,7 +391,8 @@ A PC or Mac with JDK 8 is faster:
 
 Programs with windows need  -bootclasspath classes.zip:swing.zip  (on
 Windows a semicolon instead of the colon). Add extra.zip for XML,
-java.util.prefs, java.beans, java.sql, javax.sound and javax.net.ssl.
+java.util.prefs, java.beans, java.sql, java.rmi, javax.sound, javax.crypto,
+javax.naming and javax.net.ssl.
 
 Copy Hello.class to the Amiga and start it in the Shell:
 
