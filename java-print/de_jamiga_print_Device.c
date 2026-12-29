@@ -83,8 +83,10 @@ struct Printer {
 		struct IOStdReq		io;
 		struct IODRPReq		dump;
 		struct IODRPTagsReq	tags;
+		UBYTE			room[128];	/* for serial.device and others */
 	} *request;
-	struct PrinterData *data;	/* NULL: not open */
+	struct PrinterData *data;	/* NULL: not open, or not printer.device */
+	LONG		plain;		/* the device of a port is open */
 	LONG		number;
 	volatile LONG	sent;		/* the request is on its way */
 	volatile LONG	cancelled;
@@ -184,8 +186,9 @@ static void Free(struct Printer *p) {
 		p->data->pd_Preferences.PrintFlags = p->oldFlags;
 		p->data->pd_Preferences.PrintAspect = p->oldAspect;
 		p->data->pd_Preferences.PrintXOffset = p->oldOffset;
-		CloseDevice((struct IORequest *)p->request);
 	}
+	if(p->plain) Finish(p);
+	if(p->data || p->plain) CloseDevice((struct IORequest *)p->request);
 	FreeStrip(p);
 	if(p->colors) FreeColorMap(p->colors);
 	if(p->gfx) CloseLibrary(p->gfx);
@@ -293,6 +296,44 @@ static LONG OpenStrip(struct Printer *p, LONG width, LONG rows) {
 	return 0;
 }
 
+/* Into the list; returns the number */
+static LONG Append(JNIEnv *env, struct Printer *p) {
+	p->owner = Owner((JavaVM *)(*env)->reserved0);
+	ObtainSemaphore(&lock);
+	p->number = ++numbers;
+	p->next = printers;
+	printers = p;
+	ReleaseSemaphore(&lock);
+	return p->number;
+}
+
+/* The port of a printer without printer.device, which would write commands of
+   the driver around what we send */
+JNIEXPORT jint JNICALL Java_de_jamiga_print_Device_port(JNIEnv *env, jclass clazz, jbyteArray device, jint unit, jint flags) {
+	struct Printer *p = AllocVec(sizeof(struct Printer), MEMF_PUBLIC | MEMF_CLEAR);
+	UBYTE name[64];
+	LONG length = (*env)->GetArrayLength(env, device), error;
+
+	if(!p) return ERROR_MEMORY;
+	p->port = CreateMsgPort();
+	if(p->port) p->request = CreateIORequest(p->port, sizeof(*p->request));
+	if(!p->request) {
+		Free(p);
+		return ERROR_MEMORY;
+	}
+	if(length > 63) length = 63;
+	(*env)->GetByteArrayRegion(env, device, 0, length, (jbyte *)name);
+	name[length] = 0;
+	error = OpenDevice(name, unit, (struct IORequest *)p->request, flags);
+	if(error) {
+		Free(p);
+		// (above 0: parallel.device and serial.device are in use)
+		return error == IOERR_OPENFAIL ? ERROR_DEVICE : IO_ERROR(error > 0 ? IOERR_UNITBUSY : error);
+	}
+	p->plain = 1;
+	return Append(env, p);
+}
+
 /* Returns the number of the printer, or an error */
 JNIEXPORT jint JNICALL Java_de_jamiga_print_Device_open(JNIEnv *env, jclass clazz, jint unit, jintArray info) {
 	struct Printer *p = AllocVec(sizeof(struct Printer), MEMF_PUBLIC | MEMF_CLEAR);
@@ -315,7 +356,6 @@ JNIEXPORT jint JNICALL Java_de_jamiga_print_Device_open(JNIEnv *env, jclass claz
 		return error > 0 ? IO_ERROR(error) : error == IOERR_OPENFAIL ? ERROR_DEVICE : IO_ERROR(error);
 	}
 	p->data = (struct PrinterData *)p->request->io.io_Device;
-	p->owner = Owner((JavaVM *)(*env)->reserved0);
 	ped = &p->data->pd_SegmentData->ps_PED;
 	version = p->data->pd_Device.dd_Device.lib_Version;
 
@@ -367,12 +407,7 @@ JNIEXPORT jint JNICALL Java_de_jamiga_print_Device_open(JNIEnv *env, jclass claz
 	values[INFO_MEMORY] = AvailMem(MEMF_ANY | MEMF_LARGEST);
 	(*env)->SetIntArrayRegion(env, info, 0, INFO_SIZE, values);
 
-	ObtainSemaphore(&lock);
-	p->number = ++numbers;
-	p->next = printers;
-	printers = p;
-	ReleaseSemaphore(&lock);
-	return p->number;
+	return Append(env, p);
 }
 
 /* As the driver calls itself */
@@ -382,7 +417,7 @@ JNIEXPORT jbyteArray JNICALL Java_de_jamiga_print_Device_name(JNIEnv *env, jclas
 	STRPTR name;
 	LONG length;
 
-	name = p ? p->data->pd_SegmentData->ps_PED.ped_PrinterName : NULL;
+	name = p && p->data ? p->data->pd_SegmentData->ps_PED.ped_PrinterName : NULL;
 	if(!name) name = (STRPTR)"";
 	for(length = 0; name[length] && length < 80; length++);
 	result = (*env)->NewByteArray(env, length);
@@ -457,7 +492,7 @@ JNIEXPORT jint JNICALL Java_de_jamiga_print_Device_write(JNIEnv *env, jclass cla
 	copy = AllocVec(length, MEMF_PUBLIC);
 	if(!copy) return ERROR_MEMORY;
 	(*env)->GetByteArrayRegion(env, data, 0, length, (jbyte *)copy);
-	p->request->io.io_Command = raw ? PRD_RAWWRITE : CMD_WRITE;
+	p->request->io.io_Command = raw && !p->plain ? PRD_RAWWRITE : CMD_WRITE;
 	p->request->io.io_Data = copy;
 	p->request->io.io_Length = length;
 	p->request->io.io_Offset = 0;

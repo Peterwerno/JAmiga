@@ -630,22 +630,25 @@ class PageGraphics extends Graphics2D implements PrinterGraphics, PaperGraphics 
 
     /**
      * Makes a text as wide as it is on the screen: by letters that are up to
-     * a third narrower or wider, and by the space between them
+     * a third narrower or wider, and by the space between them. They are not
+     * higher than there, as they would be cut off at the edges of a line.
      *
      * @param t is changed for that
      * @return where each letter is
      */
     private static float[] fit(Font f, String s, int number, AffineTransform t) {
         int n = s.length();
-        float paper = Outlines.get(number).advance(s);
-        float want = Toolkit.getDefaultToolkit().getFontMetrics(f).stringWidth(s) / f.getSize2D();
+        Outlines o = Outlines.get(number);
+        FontMetrics m = Toolkit.getDefaultToolkit().getFontMetrics(f);
+        float paper = o.advance(s), want = m.stringWidth(s) / f.getSize2D();
+        float high = (m.getAscent() + m.getDescent()) / f.getSize2D() / (o.ascent + o.descent);
         if(paper <= 0 || want <= 0) return null;
         float by = Math.max(0.67f, Math.min(want / paper, 1.33f)), space = (want / by - paper) / n, x = 0;
-        t.scale(by, 1);
+        t.scale(by, Math.max(0.5f, Math.min(high, 1)));
         float[] places = new float[n];
         for(int i = 0; i < n; i++) {
             places[i] = x;
-            x += Outlines.get(number).advance(s.charAt(i)) + space;
+            x += o.advance(s.charAt(i)) + space;
         }
         return places;
     }

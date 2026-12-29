@@ -44,6 +44,7 @@ final class Device {
     }
 
     private static native int open(int unit, int[] info);
+    private static native int port(byte[] device, int unit, int flags);
     private static native byte[] name(int number);
     private static native int write(int number, byte[] data, int length, boolean raw);
     private static native int begin(int number, int width, int height, int columns, int rows, int room, boolean last);
@@ -59,6 +60,8 @@ final class Device {
 
     Device(int unit) throws PrinterException {
         number = check(open(unit, info));
+        // To try on a new system what an old one gets
+        if("strips".equals(System.getProperty("de.jamiga.print"))) info[ROWHOOK] = 0;
         String s = "";
         try {
             s = new String(name(number), "ISO-8859-1");
@@ -66,6 +69,17 @@ final class Device {
         catch(IOException e) {
         }
         name = s;
+    }
+
+    /**
+     * For a printer that understands PostScript: only what we write goes to
+     * its port. printer.device would write commands of its driver around it.
+     */
+    Device(Printers p) throws PrinterException {
+        name = p.driver;
+        byte[] b = new byte[p.port.length()];
+        for(int i = 0; i < b.length; i++) b[i] = (byte)p.port.charAt(i);
+        number = check(port(b, p.portUnit, p.portFlags));
     }
 
     static PrinterException error(int code) {
@@ -80,7 +94,7 @@ final class Device {
                 s = "Not enough memory to print";
                 break;
             case NOT_THERE:
-                s = "The printer cannot be opened (printer.device)";
+                s = "The printer cannot be opened";
                 break;
             case CLOSED:
                 s = "The printer was closed";
@@ -107,10 +121,6 @@ final class Device {
 
     boolean isGraphic() {
         return (info[CLASS] & 1) != 0 && info[XDPI] > 0 && info[YDPI] > 0;
-    }
-
-    boolean isPostScript() {
-        return Printers.isPostScript(name);
     }
 
     /** @param raw as it is; otherwise printer.device translates ANSI codes */

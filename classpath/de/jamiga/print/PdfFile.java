@@ -48,6 +48,7 @@ final class PdfFile extends PageFile {
 
     private ByteArrayOutputStream content;
     private DeflaterOutputStream packed;
+    private final Deflater deflater = new Deflater(3);
     private double width, height;
 
     /** 1: the catalog, 2: the pages */
@@ -94,7 +95,9 @@ final class PdfFile extends PageFile {
         this.width = width;
         this.height = height;
         content = new ByteArrayOutputStream(4096);
-        packed = new DeflaterOutputStream(content, new Deflater(3));
+        // (one for all pages: it needs much memory)
+        deflater.reset();
+        packed = new DeflaterOutputStream(content, deflater);
         pictures.removeAllElements();
         reset();
         b.append("0.1 0 0 -0.1 0 ");

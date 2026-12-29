@@ -429,6 +429,7 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 static struct JNINativeMethod vmNativeMethodList[] = {
 	{ "", "JNI_OnUnload", "", &Java_de_jamiga_print_Device_unload, 0 },
 	{ "de/jamiga/print/Device", "open", "(I[I)I", &Java_de_jamiga_print_Device_open, 0 },
+	{ "de/jamiga/print/Device", "port", "([BII)I", &Java_de_jamiga_print_Device_port, 0 },
 	{ "de/jamiga/print/Device", "name", "(I)[B", &Java_de_jamiga_print_Device_name, 0 },
 	{ "de/jamiga/print/Device", "write", "(I[BIZ)I", &Java_de_jamiga_print_Device_write, 0 },
 	{ "de/jamiga/print/Device", "begin", "(IIIIIIZ)I", &Java_de_jamiga_print_Device_begin, 0 },

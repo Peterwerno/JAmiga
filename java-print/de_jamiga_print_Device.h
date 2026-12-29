@@ -33,6 +33,7 @@
 
 JNIEXPORT void JNICALL Java_de_jamiga_print_Device_unload(JavaVM *vm, void *reserved);
 JNIEXPORT jint JNICALL Java_de_jamiga_print_Device_open(JNIEnv *env, jclass clazz, jint, jintArray);
+JNIEXPORT jint JNICALL Java_de_jamiga_print_Device_port(JNIEnv *env, jclass clazz, jbyteArray, jint, jint);
 JNIEXPORT jbyteArray JNICALL Java_de_jamiga_print_Device_name(JNIEnv *env, jclass clazz, jint);
 JNIEXPORT jint JNICALL Java_de_jamiga_print_Device_write(JNIEnv *env, jclass clazz, jint, jbyteArray, jint, jboolean);
 JNIEXPORT jint JNICALL Java_de_jamiga_print_Device_begin(JNIEnv *env, jclass clazz, jint, jint, jint, jint, jint, jint, jboolean);

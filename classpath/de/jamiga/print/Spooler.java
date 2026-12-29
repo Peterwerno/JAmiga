@@ -65,10 +65,6 @@ final class Spooler {
         target = t;
     }
 
-    private static boolean wantsDots() {
-        return "bitmap".equals(System.getProperty("de.jamiga.print"));
-    }
-
     static PageFile file(OutputStream out, String name, boolean pdf) throws IOException {
         return pdf ? (PageFile)new PdfFile(out, name) : new PostScriptFile(out, name);
     }
@@ -101,9 +97,9 @@ final class Spooler {
         }
         if(printer == null) throw new PrinterException("No print service found.");
         check();
-        Device d = new Device(printer.unit);
-        print(pages, settings, d.isPostScript() && !wantsDots() ? (Target)new Target.ToPostScript(d, settings.name)
-            : new Target.ToPrinter(d, settings.resolution));
+        print(pages, settings, printer.isPostScript()
+            ? (Target)new Target.ToPostScript(new Device(printer), settings.name)
+            : new Target.ToPrinter(new Device(printer.unit), settings.resolution));
     }
 
     void print(Pageable pages, Settings settings, Target to) throws PrinterException {
@@ -113,17 +109,12 @@ final class Spooler {
                 int n = pages.getNumberOfPages();
                 for(int i = 0; (n == Pageable.UNKNOWN_NUMBER_OF_PAGES || i < n) && !settings.isPast(i + 1); i++) {
                     boolean there = true;
-                    if(!settings.contains(i + 1)) {
-                        // Is it there at all? Otherwise this would go on for ever
-                        if(n == Pageable.UNKNOWN_NUMBER_OF_PAGES)
-                            there = new Page(pages, i).draw(new Recording(0), new AffineTransform());
-                    }
-                    else {
-                        Page p = new Page(pages, i);
-                        for(int k = 0; k < (settings.collate ? 1 : settings.copies) && there; k++) {
-                            check();
-                            there = to.page(p, p.format);
-                        }
+                    // (isPast() ends it after the last page that is wanted)
+                    if(!settings.contains(i + 1)) continue;
+                    Page p = new Page(pages, i);
+                    for(int k = 0; k < (settings.collate ? 1 : settings.copies) && there; k++) {
+                        check();
+                        there = to.page(p, p.format);
                     }
                     if(!there) break;
                 }

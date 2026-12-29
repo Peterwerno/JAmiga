@@ -124,6 +124,7 @@ public abstract class IntuiControlPeer extends IntuiComponentPeer {
         if(w <= 0 || h <= 0) return;
         java.awt.Image image = createImage(w, h);
         IntuiWindowGfx g = (IntuiWindowGfx)image.getGraphics();
+        g.setClip(0, 0, w, h);
         setColors(g);
         synchronized(this) {
             draw(g);

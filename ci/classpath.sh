@@ -319,6 +319,21 @@ s = s.replace("delayRequests.", "delayRequests ().")
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# java.util.zip.DeflaterEngine: with the levels 1 to 3 a block that a repeated
+# piece had filled went on: ArrayIndexOutOfBoundsException.
+python3 - "$CP/java/util/zip/DeflaterEngine.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+a = s.index("  private boolean deflateFast(")
+for old, new in (("\t    huffman.tallyDist(strstart - matchStart, matchLen);\n",
+                  "\t    boolean full = huffman.tallyDist(strstart - matchStart, matchLen);\n"),
+                 ("\t    continue;\n", "\t    if (! full)\n\t      continue;\n")):
+    i = s.index(old, a)
+    s = s[:i] + new + s[i + len(old):]
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 # java.awt: what the controls and dialogs need.
 # - Container.paint() painted heavyweight children as well (the Intuition
 #   peers do that, in the right place and with their own clip), and

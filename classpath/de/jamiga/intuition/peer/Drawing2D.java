@@ -589,6 +589,19 @@ final class Drawing2D {
     private int size;
 
     void drawString(String s, double x, double y) {
+        PaperContext o = PaperContext.outlines();
+        if(o != null) {
+            Font f = g.getFont();
+            GeneralPath path = new GeneralPath(GeneralPath.WIND_NON_ZERO);
+            AffineTransform t = AffineTransform.getTranslateInstance(x, y);
+            for(int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                o.append(path, f, c, t);
+                t.translate(o.advance(f, c), 0);
+            }
+            fill(path);
+            return;
+        }
         double[] p = { x, y };
         at.transform(p, 0, p, 0, 1);
         Font f = g.getFont();

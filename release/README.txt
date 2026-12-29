@@ -282,6 +282,8 @@ Example programs (in German)
   Bilder        shows pictures (GIF, PNG, JPEG, IFF) and uses the clipboard
   Bildwandler   saves a picture in another format, for example
                 Execute Bildwandler Galerie/Plasma.iff RAM:Plasma.png
+  Drucken       shows three pages and prints them, or saves them as a PDF
+                file; also without a printer, see "Printing"
   Browser       shows HTML pages (Swing), from a disk or over http(s)
   Adressen      address book with Swing: table, form, search, load and save
   Uhr           a clock, drawn with Graphics2D
@@ -335,6 +337,23 @@ To start a program with more colours:
 
 For this the Amiga needs the AGA chips (A1200, A4000) and preferably 2 MB
 of chip RAM. Other Amigas show 16 colours at most.
+
+
+Printing
+--------
+Java programs print on the printer that is set up in the Preferences of the
+Amiga (SYS:Prefs/Printer). Nothing has to be set up in JAmiga.
+  - The print dialog of every Java program offers "PDF file" and "PostScript
+    file" under "Printer", too. So it also works without a printer.
+  - With the printer driver PostScript, JAmiga sends PostScript, which is
+    fast and sharp. All other drivers get the page as a picture; choose
+    colour or grey scales in the Preferences for that.
+  - java -Dde.jamiga.print.file=RAM:Page.pdf ...  sends all that a program
+    prints to a file (.pdf or .ps).
+  - java -Dde.jamiga.print=bitmap ...  sends pictures of the pages to a
+    PostScript printer, too, in case it does not like our PostScript.
+This has NOT been tried with a real printer yet, only in emulators with the
+printer.device of AROS.
 
 
 AmigaOS 4.1
@@ -436,6 +455,8 @@ Known limits
     and two to three minutes on an A500
   - Encryption (javax.crypto): a new pair of keys with RSA 1024 takes about
     half a minute on an A1200, up to half an hour on an A500; no keytool
+  - Printing: three kinds of letters (like Helvetica, Times and Courier),
+    only the characters of Western languages
   - XML: no validation, no schemas
   - Sound: 8 bits (16 under MorphOS and AmigaOS 4), at most 28 kHz and
     four sounds heard at a time; no MP3.
@@ -469,5 +490,6 @@ by Thomas Pornin (MIT license, see Licenses/BearSSL), picotls by Kazuho
 Oku and others (MIT license, see Licenses/picotls) and the list of root
 certificates of Mozilla (Mozilla Public License 2.0, taken from
 https://pypi.org/project/certifi/2026.11.20/ ). The
-license texts are in the drawer Licenses, the sources of all parts are
+outlines of the letters for printing come from the Liberation Fonts (SIL
+Open Font License, see Licenses/Liberation-OFL). The license texts are in the drawer Licenses, the sources of all parts are
 with the release on GitHub.

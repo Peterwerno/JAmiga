@@ -333,18 +333,18 @@ public class PrintTest {
                 String s = "Hamburgefonts 123";
                 g.setFont(new Font("SansSerif", Font.PLAIN, 100));
                 int w = g.getFontMetrics().stringWidth(s);
-                check("width " + w, Math.abs(w - 833) <= 9);
+                check("width " + w, Math.abs(w - 878) <= 9);
                 g.setFont(new Font("Monospaced", Font.PLAIN, 10));
                 check("Courier " + g.getFontMetrics().charWidth('i'), g.getFontMetrics().charWidth('i') == 6 && g.getFontMetrics().stringWidth("iiiiiiiiii") == 60);
                 FontRenderContext c = g2.getFontRenderContext();
                 Font serif = new Font("Serif", Font.PLAIN, 100);
                 double d = serif.getStringBounds(s, c).getWidth();
-                check("Times " + n(d), Math.abs(d - 745) < 12);
+                check("Times " + n(d), Math.abs(d - 797) < 12);
                 d = new TextLayout(s, serif, c).getAdvance();
-                check("TextLayout " + n(d), Math.abs(d - 745) < 12);
+                check("TextLayout " + n(d), Math.abs(d - 797) < 12);
                 new TextLayout(s, serif, c).draw(g2, 50, 200);
                 d = serif.createGlyphVector(c, s).getLogicalBounds().getWidth();
-                check("GlyphVector " + n(d), Math.abs(d - 745) < 12);
+                check("GlyphVector " + n(d), Math.abs(d - 797) < 12);
                 g2.drawGlyphVector(serif.createGlyphVector(c, s), 50, 300);
                 return PAGE_EXISTS;
             }

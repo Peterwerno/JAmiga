@@ -207,7 +207,7 @@ final class Job implements CancelablePrintJob {
     }
 
     private void send(Printers p, byte[] data, int copies, boolean raw) throws PrinterException {
-        Device d = new Device(p.unit);
+        Device d = raw && p.isPostScript() ? new Device(p) : new Device(p.unit);
         try {
             set(d);
             byte[] b = new byte[Math.min(4096, data.length)];

@@ -46,6 +46,9 @@ final class Printers {
     final String name;
     final String driver;
     final MediaSizeName paper;
+    /** The device of the port that it is connected to */
+    String port = "parallel.device";
+    int portUnit, portFlags;
 
     private Printers(int unit, String name, String driver, MediaSizeName paper) {
         this.unit = unit;
@@ -54,12 +57,13 @@ final class Printers {
         this.paper = paper;
     }
 
-    static boolean isPostScript(String driver) {
-        return driver.toLowerCase().indexOf("postscript") >= 0;
-    }
-
+    /**
+     * Do we send PostScript? With -Dde.jamiga.print=bitmap the driver gets
+     * dots and texts like any other
+     */
     boolean isPostScript() {
-        return isPostScript(driver);
+        String s = System.getProperty("de.jamiga.print", "");
+        return !s.equals("bitmap") && !s.equals("strips") && driver.toLowerCase().indexOf("postscript") >= 0;
     }
 
     /** A4, or what is usual in North America */
@@ -102,9 +106,10 @@ final class Printers {
         return s.toString();
     }
 
-    /** An IFF file of the type PREF, with the parts PTXT and (since OS 3.5) PDEV */
+    /** An IFF file of the type PREF, with the parts PTXT and (since OS 3.5) PUNT and PDEV */
     private static Printers parse(int unit, byte[] b) {
-        String driver = "", name = "";
+        String driver = "", name = "", port = null, other = "";
+        int portUnit = 0, portFlags = 0;
         MediaSizeName paper = null;
         if(b != null) for(int at = 12; at + 8 <= b.length; ) {
             String type = text(b, at, 4);
@@ -113,15 +118,28 @@ final class Printers {
             if(length < 0 || length > b.length) break;
             if(type.equals("PTXT")) {
                 driver = text(b, at + 16, 30);
+                port = number(b, at + 46, 1) == 1 ? "serial.device" : null;
                 int size = number(b, at + 50, 2);
                 if(size < PAPER.length) paper = PAPER[size];
+            }
+            else if(type.equals("PUNT")) {
+                other = text(b, at + 24, 32);
+                portUnit = number(b, at + 16, 4);
+                portFlags = number(b, at + 20, 4);
             }
             else if(type.equals("PDEV")) name = text(b, at + 20, 32);
             at += length + 1 & ~1;
         }
         if(driver.length() == 0) driver = "generic";
         if(name.length() == 0) name = unit == 0 ? driver : driver + " " + (unit + 1);
-        return new Printers(unit, name, driver, paper == null ? usualPaper() : paper);
+        Printers p = new Printers(unit, name, driver, paper == null ? usualPaper() : paper);
+        if(other.length() > 0) {
+            p.port = other.endsWith(".device") ? other : other + ".device";
+            p.portUnit = portUnit;
+            p.portFlags = portFlags;
+        }
+        else if(port != null) p.port = port;
+        return p;
     }
 
     private static Printers[] list;

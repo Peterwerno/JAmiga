@@ -297,6 +297,14 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
         g.limit(0, 0, getWidth(), getHeight());
     }
 
+    public void print(java.awt.Graphics graphics) {
+        super.print(graphics);
+        // This was not the window
+        synchronized(this) {
+            for(int i = 0; i < shownEnd.length; i++) shownEnd[i] = -2;
+        }
+    }
+
     /** Draws only the rows that have changed */
     protected synchronized void redraw() {
         int n = rows(), th = fm.height();

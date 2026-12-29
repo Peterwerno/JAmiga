@@ -21,12 +21,20 @@
 package de.jamiga.print;
 
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.GeneralPath;
 import de.jamiga.intuition.peer.PaperContext;
 
-/** Tells TextLayout and GlyphVector how wide the letters are on paper */
-final class PrintContext extends PaperContext {
+/**
+ * Tells TextLayout and GlyphVector how wide the letters are on paper. Public
+ * for PaperContext only, which finds it by name.
+ */
+public final class PrintContext extends PaperContext {
+    public FontMetrics metrics(Font f) {
+        return new PaperMetrics(f);
+    }
+
     public float advance(Font f, char c) {
         return Outlines.get(f).advance(c) * f.getSize2D();
     }

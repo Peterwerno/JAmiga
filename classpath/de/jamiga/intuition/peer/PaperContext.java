@@ -21,13 +21,15 @@
 package de.jamiga.intuition.peer;
 
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.font.FontRenderContext;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.GeneralPath;
 
 /**
  * Tells that a text is for paper, where letters have the widths of the fonts
- * of the printer (de.jamiga.print), not those of the Amiga's bitmap fonts
+ * of the printer (de.jamiga.print), not those of the Amiga's bitmap fonts.
+ * Their outlines can be drawn in any size.
  */
 public abstract class PaperContext extends FontRenderContext {
     protected PaperContext() {
@@ -37,6 +39,27 @@ public abstract class PaperContext extends FontRenderContext {
     static PaperContext of(FontRenderContext c) {
         return c instanceof PaperContext ? (PaperContext)c : null;
     }
+
+    private static PaperContext outlines;
+    private static boolean searched;
+
+    /**
+     * The same fonts for text on the screen that is not in its usual size, or
+     * turned. null: extra.zip, where they are, is missing
+     */
+    static synchronized PaperContext outlines() {
+        if(!searched) {
+            searched = true;
+            try {
+                outlines = (PaperContext)Class.forName("de.jamiga.print.PrintContext").newInstance();
+            }
+            catch(Exception e) {
+            }
+        }
+        return outlines;
+    }
+
+    public abstract FontMetrics metrics(Font font);
 
     /** How wide a character is */
     public abstract float advance(Font font, char c);

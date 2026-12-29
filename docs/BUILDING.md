@@ -22,7 +22,8 @@ Cross build > Run workflow) and tick "os4".
 `ci/build.sh <target>` runs the original Makefiles. They call plain `gcc`,
 so the script puts a `gcc` wrapper for the cross compiler first on `PATH`.
 Each part (`src`, `java-lang`, `java-io`, `java-net`, `java-nio`,
-`java-sound`, `java-util`, `jamiga/jamint`, `jamiga/jammsg`) is reported as OK or FAIL, and the first
+`java-print`, `java-sound`, `java-util`, `jamiga/jamint`, `jamiga/jammsg`) is
+reported as OK or FAIL, and the first
 compiler errors appear as annotations on the commit. The build output
 (`src/java`, `build/libs/*.library`, logs) is attached to the run as an
 artifact.
@@ -775,8 +776,42 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   Tried with JDOM 1.0, log4j 1.2.8 and the database HSQLDB 1.7.3 (which also
   showed what was wrong with the calendar of 0.12, now that of 0.92, and with
   `RandomAccessFile` on new files).
-  Not included: CORBA. Of printing
-  there are the classes, but no printer.
+  Not included: CORBA.
+- **Printing** (`java.awt.print`, `javax.print`, `Toolkit.getPrintJob`; the
+  code is `classpath/de/jamiga/print`, in `extra.zip`, and `java-print`, the
+  `javaprint.library`). The attributes and most classes of `javax.print` are
+  those of Classpath 0.92.
+  - *Pages:* a program draws with `PageGraphics`, which sends shapes, text and
+    pictures in the coordinates of the paper to an `Output`: `PdfFile`,
+    `PostScriptFile`, `Raster` (dots, in bands of up to 64 rows) or
+    `Recording`, which keeps them to draw them again for each band. When a page
+    is too much to keep, the program draws it once for each band.
+  - *Fonts:* those of the Amiga have too few pixels. `fonts/` has the outlines
+    of the Liberation fonts (made by `ci/printfonts.py`), as wide as Helvetica,
+    Times and Courier, which PDF and PostScript files name. `TextLayout`,
+    `GlyphVector` and `getStringBounds` get these widths through `PaperContext`.
+    The same outlines are used on the screen when a `Graphics2D` is scaled or
+    turned, for example in a print preview.
+  - *Components:* `print()` draws controls as pictures. Texts of a component
+    keep the width that they have on the screen (`PaperGraphics`).
+  - *Printers:* unit 0 to 9 of `printer.device`, named after
+    `ENV:Sys/printer.prefs` and so on. A driver with "PostScript" in its name:
+    our PostScript goes directly to the device of its port, as `printer.device`
+    would write commands of the driver around it. Others get dots: since
+    version 44 with `PRD_DUMPRPORTTAGS` and a hook that asks for the rows (all
+    24 bits of the colours), before that as strips of a bitmap with 256 colours,
+    dithered. Text files (`javax.print`) are sent as text. Size, position and
+    direction are ours, so these settings of the Preferences are switched off
+    while we print; density, colour and dithering are those of the
+    Preferences.
+  - *Files:* the print dialog offers a PDF or PostScript file for every program,
+    `StreamPrintServiceFactory` knows both, and `-Dde.jamiga.print.file=<file>`
+    sends everything there. `-Dde.jamiga.print=bitmap` treats a PostScript
+    printer like others, `strips` does it as for old versions.
+  - *Tests:* `ci/PrintTest.java` prints the same as the JDK up to the line `OWN`
+    and then checks our own part; it needs no printer. Tried in FS-UAE with
+    `printer.device` and the driver PostScript of AROS, each way of printing;
+    never with a real printer yet. The driver of AROS cannot join strips.
 - **javax.naming and LDAP** (`classpath/javax/naming`, `classpath/de/jamiga/ldap`,
   in `extra.zip`): programs ask for `com.sun.jndi.ldap.LdapCtxFactory` as with
   the JDK. Names, attributes, `InitialContext` and `NamingManager` are JAmiga's

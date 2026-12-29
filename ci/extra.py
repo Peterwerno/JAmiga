@@ -806,6 +806,7 @@ if AWT:
     ])
     # The nearest size: 8.5 inches were 8, and names of paper come before those of drawings
     patch('javax/print/attribute/standard/MediaSize.java', [
+        ('size.getMediaSizeName().equals(media)', 'media.equals(size.getMediaSizeName())'),
         ('(int) x * units', 'Math.round(x * units)'),
         ('(int) y * units', 'Math.round(y * units)'),
         ('      tmp = MediaSize.Engineering.A;\n      tmp = MediaSize.NA.LEGAL;\n', '      tmp = MediaSize.NA.LEGAL;\n      tmp = MediaSize.Engineering.A;\n'),

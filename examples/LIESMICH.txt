@@ -179,6 +179,19 @@ XML und Einstellungen:
                 SYS:Prefs/JAmiga (java.util.prefs).
                 Dauert auf einem A1200 gut 20 Sekunden.
 
+Drucken:
+  Drucken       zeigt drei Seiten an, so wie sie auf das Papier kommen, und
+                druckt sie. "Seite..." ändert Papier und Ränder, "Fenster"
+                druckt das Programmfenster. Es geht auch ohne Drucker: Im
+                Druckdialog unter "Drucker" steht auch "PDF-Datei" und
+                "PostScript-Datei", und der Knopf "Als PDF..." speichert
+                direkt. Ohne Fenster:
+                  Drucken -datei RAM:Test.pdf SYS:Programs/Galerie/Ball.png
+                  Drucken -drucker
+                  Drucken -text SYS:Programs/freunde.txt
+  PrintTest     prüft javax.print und java.awt.print und vergleicht mit den
+                Ergebnissen des JDK; am Ende muss "ALL OK" stehen
+
 Verschlüsselung:
   Tresor        verschließt eine Datei mit einem Passwort und öffnet sie
                 wieder (AES), dauert auf einem A1200 einige Sekunden:
