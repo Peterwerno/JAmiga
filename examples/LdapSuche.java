@@ -35,8 +35,14 @@ public class LdapSuche {
         { "telephoneNumber", "Telefon" }, { "mail", "E-Mail" }
     };
 
-    public static void main(String[] args) throws IOException {
-        String url = args.length > 0 ? args[0] : ownServer(), what = args.length > 1 ? args[1] : "";
+    public static void main(String[] args) {
+        String url, what = args.length > 1 ? args[1] : "";
+        try {
+            url = args.length > 0 ? args[0] : ownServer();
+        } catch (IOException e) {
+            System.out.println("Fehler: " + e.getMessage());
+            return;
+        }
         long start = System.currentTimeMillis();
         Hashtable env = new Hashtable();
         env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
