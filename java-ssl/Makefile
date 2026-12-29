@@ -24,10 +24,11 @@
 
 #
 # MakeFile for javassl.library which contains the native methods for https
-# (de.jamiga.ssl). bearssl/ is a part of BearSSL, see bearssl/README.md
+# (de.jamiga.ssl). bearssl/ is a part of BearSSL and picotls/ a part of picotls,
+# see README.md there
 #
 
-CFLAGS = -O2 -fomit-frame-pointer -c -Wall -I. -I../include/ -I../src/ -I../ -I../include/SDI/ -Ibearssl/inc -Ibearssl/src -D __USE_INLINE__ -D __NOLIBBASE__
+CFLAGS = -O2 -fomit-frame-pointer -c -Wall -I. -I../include/ -I../src/ -I../ -I../include/SDI/ -Ipicotls -Ibearssl/inc -Ibearssl/src -D __USE_INLINE__ -D __NOLIBBASE__
 LFLAGS = -noixemul -nostartfiles -s
 
 LIBFLAGS = -lm
@@ -36,7 +37,7 @@ DDIR = ../build/libs/
 LIBNAME = javassl.library
 
 HEADERS = $(wildcard *.h)
-OBJECTS = javassl.o de_jamiga_ssl_Tls.o tls.o random.o curves.o cipher.o bignum.o bignum68k.o cipher68k.o math64.o math32.o
+OBJECTS = javassl.o de_jamiga_ssl_Tls.o tls.o tls13.o picotls/picotls.o random.o curves.o cipher.o bignum.o bignum68k.o cipher68k.o math64.o math32.o
 BEARSSL = $(patsubst %.c,%.o,$(wildcard bearssl/src/*.c))
 
 $(DDIR)$(LIBNAME): $(OBJECTS) $(BEARSSL)
@@ -44,6 +45,14 @@ $(DDIR)$(LIBNAME): $(OBJECTS) $(BEARSSL)
 
 %.o: %.c $(HEADERS)
 	gcc $(CFLAGS) -o $@ $<
+
+# The protocol of TLS 1.3: small is better than fast here
+picotls/picotls.o: picotls/picotls.c picotls/picotls.h picotls/port.h
+	gcc $(CFLAGS) -Os -Wno-unused-function -Wno-unused-variable -o $@ $<
+
+# (the compiler crashes with that optimization here)
+tls13.o: tls13.c $(HEADERS) picotls/picotls.h
+	gcc $(CFLAGS) -fno-split-wide-types -o $@ $<
 
 # These choose at run time what to use, for the 68000 too
 %68k.o: %68k.S
@@ -54,5 +63,5 @@ math32.o: ../jamiga/jamint/math32.c
 	gcc $(CFLAGS) -o $@ ../jamiga/jamint/math32.c
 
 clean:
-	rm *.o bearssl/src/*.o
+	rm *.o picotls/*.o bearssl/src/*.o
 	rm $(DDIR)$(LIBNAME)

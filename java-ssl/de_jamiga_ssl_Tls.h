@@ -33,7 +33,7 @@
 
 JNIEXPORT jint JNICALL Java_de_jamiga_ssl_Tls_create(JNIEnv *env, jclass clazz, jstring);
 JNIEXPORT void JNICALL Java_de_jamiga_ssl_Tls_prepare(JNIEnv *env, jclass clazz, jint);
-JNIEXPORT void JNICALL Java_de_jamiga_ssl_Tls_start(JNIEnv *env, jclass clazz, jint, jbyteArray);
+JNIEXPORT void JNICALL Java_de_jamiga_ssl_Tls_start(JNIEnv *env, jclass clazz, jint, jint, jbyteArray, jbyteArray);
 JNIEXPORT jint JNICALL Java_de_jamiga_ssl_Tls_state(JNIEnv *env, jclass clazz, jint);
 JNIEXPORT jint JNICALL Java_de_jamiga_ssl_Tls_error(JNIEnv *env, jclass clazz, jint);
 JNIEXPORT jint JNICALL Java_de_jamiga_ssl_Tls_received(JNIEnv *env, jclass clazz, jint, jbyteArray, jint, jint);
@@ -53,6 +53,7 @@ JNIEXPORT void JNICALL Java_de_jamiga_ssl_Tls_allCurves(JNIEnv *env, jclass claz
 JNIEXPORT jboolean JNICALL Java_de_jamiga_ssl_Tls_matches(JNIEnv *env, jclass clazz, jint, jstring);
 JNIEXPORT jbyteArray JNICALL Java_de_jamiga_ssl_Tls_certificate(JNIEnv *env, jclass clazz, jint, jint);
 JNIEXPORT jbyteArray JNICALL Java_de_jamiga_ssl_Tls_session(JNIEnv *env, jclass clazz, jint);
+JNIEXPORT jbyteArray JNICALL Java_de_jamiga_ssl_Tls_ticket(JNIEnv *env, jclass clazz, jint);
 JNIEXPORT jbyteArray JNICALL Java_de_jamiga_ssl_Tls_makeRoot(JNIEnv *env, jclass clazz, jbyteArray);
 JNIEXPORT void JNICALL Java_de_jamiga_ssl_Tls_unload(JavaVM *vm, void *reserved);
 

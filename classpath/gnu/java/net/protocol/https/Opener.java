@@ -28,6 +28,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.Socket;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.StringTokenizer;
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSession;
@@ -112,6 +116,7 @@ public final class Opener extends Secure
             socket = factory.createSocket(plain, host, port, true);
           }
         SSLSocket s = (SSLSocket) socket;
+        setProtocols(s);
         s.startHandshake();
         session = s.getSession();
         if (! (s instanceof TlsSocket && ((TlsSocket) s).matches(host)) && ! verifier.verify(host, session))
@@ -130,6 +135,25 @@ public final class Opener extends Secure
               plain.close();
           }
       }
+  }
+
+  /** As the JDK: -Dhttps.protocols=TLSv1.2 or a list with commas */
+  private static void setProtocols(SSLSocket s)
+  {
+    String wanted = System.getProperty("https.protocols");
+    if (wanted == null)
+      return;
+    List known = Arrays.asList(s.getSupportedProtocols());
+    ArrayList list = new ArrayList();
+    for (StringTokenizer t = new StringTokenizer(wanted, ", "); t.hasMoreTokens();)
+      {
+        String name = t.nextToken();
+        // old programs also want versions that are not safe any more
+        if (known.contains(name))
+          list.add(name);
+      }
+    if (! list.isEmpty())
+      s.setEnabledProtocols((String[]) list.toArray(new String[list.size()]));
   }
 
   /** Asks the proxy for a connection to the server */

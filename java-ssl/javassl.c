@@ -434,7 +434,7 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 static struct JNINativeMethod vmNativeMethodList[] = {
 	{ "de/jamiga/ssl/Tls", "create", "(Ljava/lang/String;)I", &Java_de_jamiga_ssl_Tls_create, 0 },
 	{ "de/jamiga/ssl/Tls", "prepare", "(I)V", &Java_de_jamiga_ssl_Tls_prepare, 0 },
-	{ "de/jamiga/ssl/Tls", "start", "(I[B)V", &Java_de_jamiga_ssl_Tls_start, 0 },
+	{ "de/jamiga/ssl/Tls", "start", "(II[B[B)V", &Java_de_jamiga_ssl_Tls_start, 0 },
 	{ "de/jamiga/ssl/Tls", "state", "(I)I", &Java_de_jamiga_ssl_Tls_state, 0 },
 	{ "de/jamiga/ssl/Tls", "error", "(I)I", &Java_de_jamiga_ssl_Tls_error, 0 },
 	{ "de/jamiga/ssl/Tls", "received", "(I[BII)I", &Java_de_jamiga_ssl_Tls_received, 0 },
@@ -454,6 +454,7 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 	{ "de/jamiga/ssl/Tls", "matches", "(ILjava/lang/String;)Z", &Java_de_jamiga_ssl_Tls_matches, 0 },
 	{ "de/jamiga/ssl/Tls", "certificate", "(II)[B", &Java_de_jamiga_ssl_Tls_certificate, 0 },
 	{ "de/jamiga/ssl/Tls", "session", "(I)[B", &Java_de_jamiga_ssl_Tls_session, 0 },
+	{ "de/jamiga/ssl/Tls", "ticket", "(I)[B", &Java_de_jamiga_ssl_Tls_ticket, 0 },
 	{ "de/jamiga/ssl/Tls", "makeRoot", "([B)[B", &Java_de_jamiga_ssl_Tls_makeRoot, 0 },
 	{ "", "JNI_OnUnload", "", &Java_de_jamiga_ssl_Tls_unload, 0 },
 };

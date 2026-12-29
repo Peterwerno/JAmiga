@@ -5,7 +5,9 @@
  *
  * Usage: tlstest [-r roots directory] [-a file.der (own root)] [-t day]
  *                [-n name to check] [-c (no check)] [-x host:port of a proxy]
- *                [-s (once more with the same session)] [-b bytes to send] host port [path]
+ *                [-s (once more with the same session)] [-b bytes to send]
+ *                [-v versions (TLS_VERSION_...)] [-w (another key than that of the server)]
+ *                host port [path]
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,14 +18,41 @@
 #include <sys/socket.h>
 
 #include "tls.h"
+#include "curves.h"
 
 static const char *rootsDir = "/tmp/roots", *proxy, *checkName;
 static unsigned char own[65536];
 static size_t ownLength;
 static long day;
-static int noCheck, bulk, all;
+static int noCheck, bulk, all, versions = TLS_VERSION_12 | TLS_VERSION_13, wrongKey;
 static br_ssl_session_parameters session;
 static int haveSession;
+static unsigned char ticket[5000];
+static size_t ticketLength;
+
+/* -w: the certificates are fine, but the server has signed with another key */
+static const br_x509_class *collector, wrong;
+static struct Tls *current;
+
+static const br_x509_class **Real(void) {
+	current->x509 = collector;
+	return &current->x509;
+}
+
+static void Start(const br_x509_class **c, const char *name) { collector->start_chain(Real(), name); *c = &wrong; }
+static void StartCert(const br_x509_class **c, uint32_t n) { collector->start_cert(Real(), n); *c = &wrong; }
+static void Append(const br_x509_class **c, const unsigned char *data, size_t n) { collector->append(Real(), data, n); *c = &wrong; }
+static void EndCert(const br_x509_class **c) { collector->end_cert(Real()); *c = &wrong; }
+static unsigned EndChain(const br_x509_class **c) {
+	unsigned r = collector->end_chain(Real());
+
+	*c = &wrong;
+	if(current->key.key_type == BR_KEYTYPE_RSA) current->key.key.rsa.n[20] ^= 1;
+	else memcpy(current->key.key.ec.q, CurvesEC.generator(current->key.key.ec.curve, &(size_t){0}), current->key.key.ec.qlen);
+	return r;
+}
+static const br_x509_pkey *Key(const br_x509_class *const *c, unsigned *usages) { (void)c; return collector->get_pkey(Real(), usages); }
+static const br_x509_class wrong = { sizeof(br_x509_class *), Start, StartCert, Append, EndCert, EndChain, Key };
 
 static int Connect(const char *host, const char *port) {
 	struct addrinfo hints, *list, *a;
@@ -100,7 +129,13 @@ static int Run(const char *host, const char *port, const char *path) {
 	tls = TlsCreate(host, seed, 32);
 	if(all) TlsAllCurves(tls);
 	TlsPrepare(tls);
-	TlsStart(tls, haveSession ? &session : NULL);
+	TlsVersions(tls, versions);
+	if(wrongKey) {
+		current = tls;
+		collector = tls->x509;
+		tls->x509 = &wrong;
+	}
+	TlsStart(tls, haveSession && session.version < 0x0304 ? &session : NULL, ticketLength ? ticket : NULL, ticketLength);
 	for(;;) {
 		unsigned state = TlsState(tls);
 
@@ -124,7 +159,7 @@ static int Run(const char *host, const char *port, const char *path) {
 			if(r != 1) return Fail("verify", r);
 			if(!resumed && !noCheck && !TlsMatches(tls, checkName ? checkName : host)) return Fail("wrong name", 0);
 			verified = 1;
-			printf("cipher %04x curve %d certificates %d%s\n", tls->client.eng.session.cipher_suite, tls->client.eng.ecdhe_curve, tls->count, resumed ? " resumed" : "");
+			printf("version %04x cipher %04x curve %d certificates %d%s\n", tls->client.eng.session.version, tls->client.eng.session.cipher_suite, tls->client.eng.ecdhe_curve, tls->count, resumed ? " resumed" : "");
 			session = tls->client.eng.session;
 			haveSession = 1;
 			continue;
@@ -172,6 +207,7 @@ static int Run(const char *host, const char *port, const char *path) {
 			i += k;
 		}
 	}
+	if(TlsTicket(tls, &n) && n <= sizeof(ticket)) memcpy(ticket, TlsTicket(tls, &n), ticketLength = n);
 	i = strlen(last);
 	while(i && last[i-1] != '\n') i--;
 	printf("%s\n%zu bytes, error %d\n", last + i, total, TlsError(tls));
@@ -186,7 +222,7 @@ int main(int argc, char **argv) {
 	int c, again = 0;
 	FILE *f;
 
-	while((c = getopt(argc, argv, "r:a:t:n:cx:sb:p")) > 0) switch(c) {
+	while((c = getopt(argc, argv, "r:a:t:n:cx:sb:pv:w")) > 0) switch(c) {
 	case 'r': rootsDir = optarg; break;
 	case 'a':
 		f = fopen(optarg, "rb");
@@ -200,6 +236,8 @@ int main(int argc, char **argv) {
 	case 'x': proxy = optarg; break;
 	case 'p': all = 1; break;
 	case 's': again = 1; break;
+	case 'v': versions = atoi(optarg); break;
+	case 'w': wrongKey = 1; break;
 	case 'b': bulk = atoi(optarg); break;
 	default: return 2;
 	}

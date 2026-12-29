@@ -56,6 +56,7 @@ cp "$ROOT/LICENSE" "$D/Licenses/JAmiga-LGPL"
 cp "$ROOT/release/CPL-1.0.txt" "$D/Licenses/ECJ-CPL"
 cp "$ROOT/release/W3C-SAX.txt" "$D/Licenses/W3C-SAX"
 cp "$ROOT/java-ssl/bearssl/LICENSE.txt" "$D/Licenses/BearSSL"
+cp "$ROOT/java-ssl/picotls/LICENSE.txt" "$D/Licenses/picotls"
 tar xzf "$CPTAR" -C "$WORK" --wildcards '*/COPYING' '*/LICENSE'
 cat "$WORK"/classpath*/LICENSE > "$D/Licenses/Classpath-LICENSE"
 cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"

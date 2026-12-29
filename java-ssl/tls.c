@@ -31,6 +31,7 @@
 
 #include "inner.h"
 #include "tls.h"
+#include "tls13.h"
 #include "bignum.h"
 #include "curves.h"
 #include "cipher.h"
@@ -59,10 +60,18 @@ extern struct ExecBase *SysBase;
 
 #endif
 
-/* What is offered to the server, the best for us first. ChaCha20 takes less
+void *TlsAllocate(size_t size) {
+	return NewMemory(size ? size : 1);
+}
+
+void TlsRelease(void *memory) {
+	if(memory) FreeMemory(memory);
+}
+
+/* What is offered to the server for TLS 1.2, the best for us first. ChaCha20 takes less
    time than AES here. Nothing with SHA-1: servers for TLS 1.2 that have
    nothing else are hardly to be found */
-static const uint16_t suites[] = {
+const uint16_t TlsSuites[] = {
 	BR_TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
 	BR_TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
 	BR_TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
@@ -78,6 +87,7 @@ static const uint16_t suites[] = {
 	BR_TLS_RSA_WITH_AES_128_CBC_SHA256,
 	BR_TLS_RSA_WITH_AES_256_CBC_SHA256
 };
+const int TlsSuiteCount = sizeof(TlsSuites) / sizeof(TlsSuites[0]);
 
 /* The smallest RSA key of a certificate: 2048 bits */
 #define RSA_MINIMUM	256
@@ -329,7 +339,7 @@ struct Tls *TlsCreate(const char *name, const unsigned char *seed, size_t length
 	br_ssl_client_zero(&tls->client);
 	engine = &tls->client.eng;
 	br_ssl_engine_set_versions(engine, BR_TLS12, BR_TLS12);
-	br_ssl_engine_set_suites(engine, suites, sizeof(suites) / sizeof(suites[0]));
+	br_ssl_engine_set_suites(engine, TlsSuites, TlsSuiteCount);
 	// The server must not come with another certificate later
 	br_ssl_engine_add_flags(engine, BR_OPT_NO_RENEGOTIATION);
 
@@ -361,6 +371,8 @@ struct Tls *TlsCreate(const char *name, const unsigned char *seed, size_t length
 	br_ssl_engine_set_x509(engine, &tls->x509);
 	br_ssl_engine_set_buffer(engine, tls->buffer, sizeof(tls->buffer), 1);
 	br_ssl_engine_inject_entropy(engine, seed, length);
+	ModernSeed(seed, length);
+	tls->versions = TLS_VERSION_12 | TLS_VERSION_13;
 	return tls;
 }
 
@@ -368,6 +380,7 @@ void TlsFree(struct Tls *tls) {
 	int i;
 
 	if(!tls) return;
+	ModernFree(tls);
 	for(i = 0; i < TLS_CERTIFICATES; i++) if(tls->certificates[i].data) FreeMemory(tls->certificates[i].data);
 	// keys and contents
 	memset(tls, 0, sizeof(*tls));
@@ -376,6 +389,10 @@ void TlsFree(struct Tls *tls) {
 
 void TlsAllCurves(struct Tls *tls) {
 	tls->curves = CurvesEC;
+}
+
+void TlsVersions(struct Tls *tls, int versions) {
+	tls->versions = versions;
 }
 
 void TlsPrepare(struct Tls *tls) {
@@ -397,41 +414,90 @@ const unsigned char *TlsPreparedKey(br_ssl_client_context *ctx, int curve, unsig
 	return tls->publicKey;
 }
 
-void TlsStart(struct Tls *tls, const br_ssl_session_parameters *session) {
-	if(session && session->session_id_len == 32) {
+/*
+ * The signature of the server with TLS 1.2 begins with two bytes: hash (4 to
+ * 6) and kind (1: RSA). Since we also offer TLS 1.3, it can be 8 (PSS) and
+ * the hash instead, which BearSSL gets the usual way round.
+ */
+void TlsSignatureNext(br_ssl_client_context *client) {
+	struct Tls *tls = (struct Tls *)client;
+
+	tls->pss = tls->both ? 1 : 0;
+}
+
+int TlsSignatureByte(br_ssl_client_context *client, int byte) {
+	struct Tls *tls = (struct Tls *)client;
+	int next = client->eng.hlen_in > 0 ? *client->eng.hbuf_in : 0;
+
+	switch(tls->pss) {
+	case 1:
+		tls->pss = 0;
+		if(byte != 8 || next < br_sha256_ID || next > br_sha512_ID) return byte;
+		tls->pss = 2;
+		return next;
+	case 2:
+		tls->pss = 3;
+		return 1;
+	}
+	return byte;
+}
+
+int TlsUsesPss(br_ssl_client_context *client) {
+	return ((struct Tls *)client)->pss == 3;
+}
+
+void TlsStart(struct Tls *tls, const br_ssl_session_parameters *session, const unsigned char *ticket, size_t length) {
+	int classic = tls->versions & TLS_VERSION_12;
+
+	if(session && session->session_id_len == 32 && classic) {
 		br_ssl_engine_set_session_parameters(&tls->client.eng, session);
 		memcpy(tls->sessionId, session->session_id, 32);
 		tls->resuming = 1;
 	}
 	if(tls->offline) return;
 	tls->started = 1;
+	// A server that has an older session with TLS 1.2 does not know more
+	if(!tls->resuming && (tls->versions & TLS_VERSION_13)) {
+		if(!ModernStart(tls, classic, ticket, length)) br_ssl_engine_fail(&tls->client.eng, BR_ERR_BAD_STATE);
+		return;
+	}
 	br_ssl_client_reset(&tls->client, tls->name[0] ? tls->name : NULL, tls->resuming);
+}
+
+const unsigned char *TlsTicket(struct Tls *tls, size_t *length) {
+	return ModernTicket(tls, length);
 }
 
 int TlsResumed(struct Tls *tls) {
 	const br_ssl_session_parameters *now = &tls->client.eng.session;
 
+	if(tls->modern) return ModernResumed(tls);
 	return tls->resuming && !tls->count && now->session_id_len == 32 && !memcmp(now->session_id, tls->sessionId, 32);
 }
 
 int TlsError(struct Tls *tls) {
+	if(tls->modern) return ModernError(tls);
 	return br_ssl_engine_last_error(&tls->client.eng);
 }
 
 unsigned TlsState(struct Tls *tls) {
-	unsigned state = br_ssl_engine_current_state(&tls->client.eng);
+	unsigned state;
 
+	if(tls->modern) return ModernState(tls);
+	state = br_ssl_engine_current_state(&tls->client.eng);
 	if(!tls->verified) state &= ~(unsigned)(BR_SSL_SENDAPP | BR_SSL_RECVAPP);
 	return state;
 }
 
 int TlsConnected(struct Tls *tls) {
+	if(tls->modern) return ModernConnected(tls);
 	return (br_ssl_engine_current_state(&tls->client.eng) & (BR_SSL_SENDAPP | BR_SSL_RECVAPP)) != 0;
 }
 
 size_t TlsReceived(struct Tls *tls, const unsigned char *data, size_t length) {
 	size_t done = 0;
 
+	if(tls->modern) return ModernReceived(tls, data, length);
 	while(done < length) {
 		size_t n;
 		unsigned char *to = br_ssl_engine_recvrec_buf(&tls->client.eng, &n);
@@ -448,6 +514,7 @@ size_t TlsReceived(struct Tls *tls, const unsigned char *data, size_t length) {
 size_t TlsToSend(struct Tls *tls, unsigned char *data, size_t length) {
 	size_t done = 0;
 
+	if(tls->modern) return ModernToSend(tls, data, length);
 	while(done < length) {
 		size_t n;
 		unsigned char *from = br_ssl_engine_sendrec_buf(&tls->client.eng, &n);
@@ -466,6 +533,7 @@ size_t TlsRead(struct Tls *tls, unsigned char *data, size_t length) {
 	unsigned char *from;
 
 	if(!tls->verified) return 0;
+	if(tls->modern) return ModernRead(tls, data, length);
 	from = br_ssl_engine_recvapp_buf(&tls->client.eng, &n);
 	if(!from) return 0;
 	if(n > length) n = length;
@@ -479,6 +547,7 @@ size_t TlsWrite(struct Tls *tls, const unsigned char *data, size_t length) {
 	unsigned char *to;
 
 	if(!tls->verified) return 0;
+	if(tls->modern) return ModernWrite(tls, data, length);
 	to = br_ssl_engine_sendapp_buf(&tls->client.eng, &n);
 	if(!to) return 0;
 	if(n > length) n = length;
@@ -488,11 +557,12 @@ size_t TlsWrite(struct Tls *tls, const unsigned char *data, size_t length) {
 }
 
 void TlsFlush(struct Tls *tls) {
-	br_ssl_engine_flush(&tls->client.eng, 0);
+	if(!tls->modern) br_ssl_engine_flush(&tls->client.eng, 0);
 }
 
 void TlsClose(struct Tls *tls) {
-	br_ssl_engine_close(&tls->client.eng);
+	if(tls->modern) ModernClose(tls);
+	else br_ssl_engine_close(&tls->client.eng);
 }
 
 /* --- checking the certificates --- */

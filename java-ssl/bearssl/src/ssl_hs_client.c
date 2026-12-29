@@ -178,6 +178,12 @@ static const unsigned char *HASH_OID[] = {
 	BR_HASH_OID_SHA512
 };
 
+/* JAmiga: see java-ssl/tls.h */
+int TlsSignatureByte(br_ssl_client_context *client, int byte);
+void TlsSignatureNext(br_ssl_client_context *client);
+int TlsUsesPss(br_ssl_client_context *client);
+int TlsCheckPss(int id, const unsigned char *hash, const br_rsa_public_key *key, const unsigned char *signature, size_t length);
+
 /*
  * Check the RSA signature on the ServerKeyExchange message.
  *
@@ -225,6 +231,13 @@ verify_SKE_sig(br_ssl_client_context *ctx,
 			return BR_ERR_INVALID_ALGORITHM;
 		}
 		hv_len = 36;
+	}
+	if (use_rsa && TlsUsesPss(ctx)) {
+		/* JAmiga: see java-ssl/tls.h */
+		if (!TlsCheckPss(hash, hv, &pk->key.rsa, ctx->eng.pad, sig_len)) {
+			return BR_ERR_BAD_SIGNATURE;
+		}
+		return 0;
 	}
 	if (use_rsa) {
 		unsigned char tmp[64];
@@ -1543,6 +1556,13 @@ br_ssl_hs_client_run(void *t0ctx)
 		if (ENG->record_type_in == BR_SSL_HANDSHAKE) {
 			br_multihash_update(&ENG->mhash, ENG->hbuf_in, clen);
 		}
+		/* JAmiga: the signature follows the point of the server */
+		if (len == clen && clen != 0 && addr + (uint32_t)clen
+			== offsetof(br_ssl_engine_context, ecdhe_point)
+			+ ENG->ecdhe_point_len)
+		{
+			TlsSignatureNext(CTX);
+		}
 		T0_PUSH(addr + (uint32_t)clen);
 		T0_PUSH(len - (uint32_t)clen);
 		ENG->hbuf_in += clen;
@@ -1561,8 +1581,8 @@ br_ssl_hs_client_run(void *t0ctx)
 		if (ENG->record_type_in == BR_SSL_HANDSHAKE) {
 			br_multihash_update(&ENG->mhash, &x, 1);
 		}
-		T0_PUSH(x);
 		ENG->hlen_in --;
+		T0_PUSH(TlsSignatureByte(CTX, x));	/* JAmiga */
 	} else {
 		T0_PUSHi(-1);
 	}
