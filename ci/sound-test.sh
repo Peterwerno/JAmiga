@@ -30,6 +30,7 @@ java >DH0:out/miditones.txt -cp DH0:test/ MidiTest tones
 Echo "done" >DH0:out/midi.txt
 java >DH0:out/order.txt -cp DH0:test/ MidiTest order
 java >DH0:out/midicheck.txt -cp DH0:test/ MidiTest check
+java >DH0:out/record.txt -cp DH0:test/ SoundTest record
 java >DH0:out/midirecord.txt -cp DH0:test/ MidiTest record
 java >DH0:out/midiport.txt -cp DH0:test/ MidiTest port
 Echo "all done" >DH0:out/done.txt
@@ -74,7 +75,7 @@ while [ $t -lt "${SOUND_TIMEOUT:-240}" ]; do
 done
 kill $UAE 2>/dev/null; sleep 1; kill $XVFB $LOOP 2>/dev/null
 cp "$WORK"/dh0/out/*.txt "$OUT/" 2>/dev/null
-cat "$OUT/play.txt" "$OUT/tones.txt" "$OUT/midicheck.txt" "$OUT/midirecord.txt" "$OUT/midiport.txt"
+cat "$OUT/play.txt" "$OUT/tones.txt" "$OUT/midicheck.txt" "$OUT/record.txt" "$OUT/midirecord.txt" "$OUT/midiport.txt"
 # The sequencer sends the same as the one of the JDK
 java -cp "$WORK/dh0/test" MidiTest order > "$OUT/jdk-order.txt" 2>/dev/null
 diff "$OUT/jdk-order.txt" "$OUT/order.txt" && echo "MidiTest order: like the JDK"
@@ -82,5 +83,5 @@ python3 "$ROOT/ci/soundcheck.py" "$WORK/sound.wav" --from "$start" --to "$midi" 
 python3 "$ROOT/ci/soundcheck.py" "$WORK/sound.wav" --from "$midi" --to "$end" --midi -v | tee "$OUT/midi.txt"
 rm -rf "$WORK"
 grep -q '^DONE' "$OUT/midi.txt" && grep -q '^ALL OK' "$OUT/midicheck.txt" &&
-  grep -q '^ALL OK' "$OUT/midirecord.txt" && grep -q '^ALL OK' "$OUT/midiport.txt" && cmp "$OUT/jdk-order.txt" "$OUT/order.txt" && grep -q '^DONE' "$OUT/order.txt" &&
+  grep -q '^DONE' "$OUT/record.txt" && grep -q '^ALL OK' "$OUT/midirecord.txt" && grep -q '^ALL OK' "$OUT/midiport.txt" && cmp "$OUT/jdk-order.txt" "$OUT/order.txt" && grep -q '^DONE' "$OUT/order.txt" &&
   grep -q '^DONE' "$OUT/play.txt" && grep -q '^DONE' "$OUT/tones.txt" && grep -q '^DONE' "$OUT/check.txt"

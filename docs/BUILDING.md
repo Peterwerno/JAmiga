@@ -473,7 +473,21 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   There the voices keep all 16 bits (`Voice.low`) and up to 48 kHz, and the
   synthesizer has a finer way to mix (`SynthRenderFine()`): 8 bits are a
   noise that the Paula hides better.
-  Missing: recording (`TargetDataLine`), MP3
+  **Recording** (`java-sound/de_jamiga_sound_Recorder.c`, `AmigaRecorder`):
+  a `TargetDataLine` reads a sampler at the parallel port, 8 bits and one
+  channel (of a stereo sampler the left one). A timer of the CIA B gives the
+  rate. Its interrupt has a vector of its own before that of Exec, because
+  the way through `cia.resource` alone takes all the time of a 68000 at 4000
+  samples a second; the other interrupts of the CIA are handed on. `open()`
+  measures how long the interrupt takes and chooses a rate that leaves about
+  half of the processor: about 8000 Hz on an A500, 22050 Hz on an A1200. Other
+  rates and formats are made of that. Nothing tells if there is a sampler.
+  MorphOS and AmigaOS 4 have no line to record with: that would need AHI.
+  Test: `SoundTest record`, with or without a sampler. The sampler of FS-UAE
+  3 is empty; to hear a tone let `sampler_getsample()` in `od-fs/stubs.cpp`
+  return one and set `win32_samplersoundcard` to 0. FS-UAE 5 records from the
+  host. Example: `examples/Tonaufnahme.java`.
+  Missing: MP3
   (a decoder as a plug-in is found through `META-INF/services`, but too slow
   for these processors).
   `ci/SoundTest.java files` prints the same as the JDK; `ci/sound-test.sh`

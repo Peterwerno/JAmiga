@@ -31,6 +31,7 @@ commands, from `SYS:`:
 | `java -cp Programs/examples.jar Abspielen [files or drawers]` | plays sound files (WAV, AU, AIFF, 8SVX) piece by piece with a SourceDataLine, and MIDI files |
 | `java -cp Programs/examples.jar MidiSpieler [files or drawers]` | AWT and `javax.sound.midi`: plays the pieces of a list, a keyboard shows the notes. The pieces in `musik` are made by `ci/music.py` |
 | `java -cp Programs/examples.jar MidiAufnahme [file]` | AWT and `javax.sound.midi`: records what is played on its keys or on an instrument at the serial port, plays it and saves it as a MIDI file |
+| `java -cp Programs/examples.jar Tonaufnahme` | AWT and `javax.sound.sampled`: records from a sampler at the parallel port with a TargetDataLine, shows how loud it is, plays it and saves it as a WAV file |
 | `java -cp Programs/scimark-2.0.jar jnt.scimark2.commandline` | SciMark 2.0 benchmark (NIST, public domain), takes minutes |
 | `java -cp Programs/bsh-1.3.0.jar bsh.Interpreter Programs/hallo.bsh` | BeanShell 1.3.0 script |
 | `java -cp Programs/js-1.5R4.1.jar org.mozilla.javascript.tools.shell.Main Programs/hallo.js` | Rhino 1.5R4.1 JavaScript |

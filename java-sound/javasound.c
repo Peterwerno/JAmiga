@@ -57,6 +57,8 @@
 #include "de_jamiga_sound_MidiPort.h"
 #include "soundserver.h"
 #include "midiport.h"
+#include "de_jamiga_sound_Recorder.h"
+#include "recorder.h"
 
 #define VERSION		1
 #define REVISION		0
@@ -348,6 +350,7 @@ static struct LibraryHeader * LIBFUNC LibInit(REG(a0, BPTR librarySegment), REG(
 	DOSBase = (struct DOSBase *)OpenLibrary("dos.library", 0);
 	SoundInit();
 	MidiInit();
+	RecorderInit();
 
 	return(base);
 }
@@ -464,6 +467,16 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 	{ "de/jamiga/sound/MidiPort", "now", "([I)V", &Java_de_jamiga_sound_MidiPort_now, 0 },
 	{ "de/jamiga/sound/MidiPort", "read", "([I)I", &Java_de_jamiga_sound_MidiPort_read, 0 },
 	{ "de/jamiga/sound/MidiPort", "write", "([BII)I", &Java_de_jamiga_sound_MidiPort_write, 0 },
+	{ "de/jamiga/sound/Recorder", "present", "()I", &Java_de_jamiga_sound_Recorder_present, 0 },
+	{ "de/jamiga/sound/Recorder", "open", "(II)I", &Java_de_jamiga_sound_Recorder_open, 0 },
+	{ "de/jamiga/sound/Recorder", "close", "()V", &Java_de_jamiga_sound_Recorder_close, 0 },
+	{ "de/jamiga/sound/Recorder", "start", "()I", &Java_de_jamiga_sound_Recorder_start, 0 },
+	{ "de/jamiga/sound/Recorder", "stop", "()I", &Java_de_jamiga_sound_Recorder_stop, 0 },
+	{ "de/jamiga/sound/Recorder", "flush", "()I", &Java_de_jamiga_sound_Recorder_flush, 0 },
+	{ "de/jamiga/sound/Recorder", "available", "()I", &Java_de_jamiga_sound_Recorder_available, 0 },
+	{ "de/jamiga/sound/Recorder", "position", "()I", &Java_de_jamiga_sound_Recorder_position, 0 },
+	{ "de/jamiga/sound/Recorder", "hardwareRate", "()I", &Java_de_jamiga_sound_Recorder_hardwareRate, 0 },
+	{ "de/jamiga/sound/Recorder", "read", "([BIIII)I", &Java_de_jamiga_sound_Recorder_read, 0 },
 	{ "", "JNI_OnUnload", "", &Java_de_jamiga_sound_Audio_unload, 0 },
 };
 

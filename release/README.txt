@@ -244,6 +244,8 @@ Example programs (in German)
                 that can take a quarter of a minute
   MidiAufnahme  records what you play on its keys or on an instrument with
                 a MIDI interface at the serial port, and saves MIDI files
+  Tonaufnahme   records sound from a sampler at the parallel port and saves
+                WAV files (classic Amigas only)
   Rechner       calculator in the Shell, an empty line ends it
   Umwandeln     turns XML into something else with a stylesheet (XSLT)
   Holen         gets a page or a file over http or https, for example
@@ -340,7 +342,9 @@ Known limits
     and two to three minutes on an A500
   - XML: no validation, no schemas
   - Sound: 8 bits (16 under MorphOS and AmigaOS 4), at most 28 kHz and
-    four sounds heard at a time; no sound recording, no MP3
+    four sounds heard at a time; no MP3.
+    Recording only from a sampler at the parallel port, 8 bits, mono, about
+    8000 Hz on an A500 and 22050 Hz on an A1200
   - MIDI: calculated sounds; interfaces only at the serial port, no CAMD
   - floating point is slow
   - AWT: animated GIFs show only their first picture

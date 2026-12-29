@@ -254,6 +254,8 @@ Beispielprogramme
   MidiAufnahme  nimmt auf, was du auf seiner Klaviatur oder auf einem
                 Instrument mit MIDI-Interface am seriellen Anschluss
                 spielst, und speichert MIDI-Dateien
+  Tonaufnahme   nimmt mit einem Sampler am Parallelport auf und speichert
+                WAV-Dateien (nur klassische Amigas)
   Rechner       Taschenrechner in der Shell, leere Zeile beendet
   Umwandeln     macht aus XML mit einem Stylesheet (XSLT) etwas anderes
   Holen         holt eine Seite oder Datei über http oder https, z. B.
@@ -353,7 +355,9 @@ Bekannte Grenzen
     Sekunden, auf einem A500 zwei bis drei Minuten
   - XML: keine Prüfung gegen DTD oder Schema
   - Ton: 8 Bit (16 unter MorphOS und AmigaOS 4), höchstens 28 kHz
-    und vier Klänge gleichzeitig hörbar; keine Tonaufnahme, kein MP3
+    und vier Klänge gleichzeitig hörbar; kein MP3.
+    Aufnahme nur mit einem Sampler am Parallelport, 8 Bit, mono, etwa
+    8000 Hz auf einem A500 und 22050 Hz auf einem A1200
   - MIDI: berechnete Klänge; Interfaces nur am seriellen Anschluss, kein
     CAMD
   - Fließkomma-Rechnung ist langsam
