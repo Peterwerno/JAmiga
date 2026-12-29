@@ -1125,6 +1125,104 @@ JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeCopy(JNIEnv *en
     return JNI_TRUE;
 }
 
+struct ByteSink {
+    struct ImageSink sink;
+    UBYTE *out;
+    LONG x, y, stepX, stepY, w, h, scan, stride, red, green, blue, alpha;	// box
+    LONG next, left;			// the next row that is wanted, how many
+};
+
+static BOOL BytesSize(struct ImageSink *sink, int width, int height) {
+    struct ByteSink *s = (struct ByteSink *)sink;
+    return s->x + UMUL16(s->w - 1, s->stepX) < width && s->y + UMUL16(s->h - 1, s->stepY) < height;
+}
+
+static void BytesRow(struct ImageSink *sink, int y, ULONG *argb) {
+    struct ByteSink *s = (struct ByteSink *)sink;
+    UBYTE *g;
+    LONG n = s->w, stepX = s->stepX, stride = s->stride, red, blue, alpha;
+
+    if(y != s->next || !s->left) return;
+    argb += s->x;
+    g = s->out + s->green;
+    if(s->red < 0) for(; n > 0; n--, argb += stepX, g += stride) *g = *argb >> 8;
+    else {
+	red = s->red - s->green;
+	blue = s->blue - s->green;
+	if(s->alpha < 0) for(; n > 0; n--, argb += stepX, g += stride) {
+	    ULONG c = *argb;
+	    g[blue] = c;
+	    c >>= 8;
+	    *g = c;
+	    c >>= 8;
+	    g[red] = c;
+	}
+	else for(alpha = s->alpha - s->green; n > 0; n--, argb += stepX, g += stride) {
+	    ULONG c = *argb;
+	    g[blue] = c;
+	    c >>= 8;
+	    *g = c;
+	    c >>= 8;
+	    g[red] = c;
+	    c >>= 8;
+	    g[alpha] = c;
+	}
+    }
+    s->out += s->scan;
+    s->next += s->stepY;
+    s->left--;
+}
+
+/**
+ * This method puts a part of a picture file into the array of a program
+ *
+ * Class:   de_jamiga_int_BitMap
+ * Method:  nativeDecodeBytes
+ * Type:    ([BI[B[I)I
+ *
+ * @param env (JNIEnv *) the environment
+ * @param clazz (jclass) the BitMap class
+ * @param data (jbyteArray) the file
+ * @param length (jint) its length
+ * @param out (jbyteArray) receives the colours
+ * @param box (jintArray) see BitMap.decodeBytes(); each row and pixel in it
+ *        must be inside of out
+ * @return IMG_OK, IMG_ERROR, IMG_NO_MEMORY
+ */
+JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeDecodeBytes(JNIEnv *env, jclass clazz, jbyteArray data, jint length, jbyteArray out, jintArray box) {
+    struct ByteSink s;
+    jbyte *bytes;
+    LONG size = (*env)->GetArrayLength(env, out), last;
+    int i, result = IMG_ERROR;
+
+    if((*env)->GetArrayLength(env, box) != 12 || (*env)->GetArrayLength(env, data) < length) return IMG_ERROR;
+    (*env)->GetIntArrayRegion(env, box, 0, 12, (jint *)&s.x);
+    if(s.x < 0 || s.y < 0 || s.stepX < 1 || s.stepY < 1 || s.w < 1 || s.h < 1 || s.stride < 1 || s.stride > 0x7FFF ||
+       s.x > 0x7FFF || s.y > 0x7FFF || s.stepX > 0x7FFF || s.stepY > 0x7FFF || s.w > 0x7FFF || s.h > 0x7FFF || s.scan < 0 || s.scan > size) return IMG_ERROR;
+    // The distances are small, so nothing gets too large here
+    last = UMUL16(s.w - 1, s.stride);
+    for(i = 1; i < s.h; i++) if((last += s.scan) > size) return IMG_ERROR;
+    for(i = 0; i < 4; i++) {
+	LONG at = (&s.red)[i];
+	if(at < 0 ? i == 1 : at >= size - last) return IMG_ERROR;
+    }
+    if((s.red < 0) != (s.blue < 0)) return IMG_ERROR;
+    bytes = (*env)->GetByteArrayElements(env, data, NULL);
+    s.out = (UBYTE *)(*env)->GetByteArrayElements(env, out, NULL);
+    if(bytes && s.out) {
+	UBYTE *start = s.out;
+	s.sink.size = BytesSize;
+	s.sink.row = BytesRow;
+	s.next = s.y;
+	s.left = s.h;
+	result = ImgDecode((const UBYTE *)bytes, length, &s.sink);
+	s.out = start;
+    }
+    if(s.out) (*env)->ReleaseByteArrayElements(env, out, (jbyte *)s.out, 0);
+    if(bytes) (*env)->ReleaseByteArrayElements(env, data, bytes, 0);
+    return result == IMG_STOPPED ? IMG_ERROR : result;
+}
+
 /**
  * This method prepares a picture for nativePixels()
  *

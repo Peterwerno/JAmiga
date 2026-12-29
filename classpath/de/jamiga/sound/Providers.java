@@ -68,7 +68,8 @@ public final class Providers implements Iterator
     return new Providers(kind, own);
   }
 
-  private static ArrayList search(Class kind)
+  /** Those that the program brings */
+  public static ArrayList search(Class kind)
   {
     ArrayList result = new ArrayList();
     try

@@ -36,8 +36,9 @@ about 22000 methods and fields are missing. The order below is a proposal:
 3. **`java.nio`:** done, with `Selector`, `ServerSocketChannel`, `Pipe` and
    `FileChannel.map` nothing of Java 1.4 is missing there (see
    [BUILDING.md](BUILDING.md)).
-4. **`javax.imageio`:** only `ImageIO.read` and `ImageIO.write` for PNG work;
-   the readers, writers and streams are missing.
+4. **`javax.imageio`:** done: readers for PNG, JPEG, GIF, BMP and IFF ILBM,
+   writers for PNG, JPEG and BMP, streams, registry and metadata (see
+   [BUILDING.md](BUILDING.md)).
 5. **`javax.crypto`** and a `KeyStore` provider.
 6. **Printing** (`javax.print`) and **drag and drop**.
 7. **Smaller gaps:** line numbers in stack traces, `java -ea`, `Robot`,

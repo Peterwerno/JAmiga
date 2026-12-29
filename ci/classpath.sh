@@ -345,11 +345,33 @@ for call in ("""    init(indexcolormodel,
 rep("""	 TYPE_CUSTOM);
     // TODO: perhaps try to identify type?
   }
-""", """	 typeOf(colormodel, premultiplied));
+""", """	 typeOf(colormodel, writableraster, premultiplied));
   }
 
-  private static int typeOf(ColorModel cm, boolean premultiplied)
+  private static int typeOf(ColorModel cm, WritableRaster raster, boolean premultiplied)
   {
+    if (raster.getDataBuffer() instanceof DataBufferByte
+        && raster.getSampleModel() instanceof ComponentSampleModel)
+      {
+        int[] order = ((ComponentSampleModel) raster.getSampleModel()).getBandOffsets();
+        if (cm instanceof IndexColorModel)
+          {
+            IndexColorModel m = (IndexColorModel) cm;
+            if (order.length != 1 || m.getPixelSize() != 8)
+              return TYPE_CUSTOM;
+            boolean grey = m.getMapSize() == 256;
+            for (int i = 0; grey && i < 256; i++)
+              grey = m.getRGB(i) == (0xff000000 | i * 0x10101);
+            return grey ? TYPE_BYTE_GRAY : TYPE_BYTE_INDEXED;
+          }
+        if (!cm.getColorSpace().isCS_sRGB())
+          return TYPE_CUSTOM;
+        int d = order.length - 3;
+        if (d < 0 || d > 1 || cm.hasAlpha() != (d == 1) || order[0] != d + 2
+            || order[1] != d + 1 || order[2] != d || d == 1 && order[3] != 0)
+          return TYPE_CUSTOM;
+        return d == 0 ? TYPE_3BYTE_BGR : premultiplied ? TYPE_4BYTE_ABGR_PRE : TYPE_4BYTE_ABGR;
+      }
     if (!(cm instanceof DirectColorModel)
         || cm.getTransferType() != DataBuffer.TYPE_INT)
       return TYPE_CUSTOM;
@@ -2249,6 +2271,42 @@ def crop(t):
 s = s[:a] + crop("byte") + crop("int") + "}\n"
 save()
 
+load('image/Raster.java')
+# The two distances were the wrong way round
+rep("""    SampleModel sm = new ComponentSampleModel(dataBuffer.getDataType(),
+					      w, h,
+					      scanlineStride,
+					      pixelStride,
+""", """    SampleModel sm = new PixelInterleavedSampleModel(dataBuffer.getDataType(),
+					      w, h,
+					      pixelStride,
+					      scanlineStride,
+""")
+rep("    SampleModel sm = new ComponentSampleModel(dataType,", "    SampleModel sm = new PixelInterleavedSampleModel(dataType,")
+save()
+# Equal models had to be the same object
+for name, ints, arrays in (('ComponentSampleModel', 'scanlineStride pixelStride', 'bandOffsets bankIndices'),
+                           ('SinglePixelPackedSampleModel', 'scanlineStride', 'bitMasks')):
+    load('image/%s.java' % name)
+    tests = ['m.%s == %s' % (f, f) for f in ('width height numBands dataType ' + ints).split()]
+    tests += ['java.util.Arrays.equals(m.%s, %s)' % (f, f) for f in arrays.split()]
+    s = s[:s.rindex('}')] + """
+  public boolean equals(Object o)
+  {
+    if (o == null || o.getClass() != getClass())
+      return false;
+    %s m = (%s) o;
+    return %s;
+  }
+
+  public int hashCode()
+  {
+    return ((width * 31 + height) * 31 + numBands) * 31 + scanlineStride;
+  }
+}
+""" % (name, name, ' && '.join(tests))
+    save()
+
 load('image/IndexColorModel.java')
 rep("  private BigInteger validBits = BigInteger.ZERO;", "  /** null: all of them (made when a program asks for it) */\n  private BigInteger validBits;")
 rep("""    // Generate a bigint with 1's for every pixel
@@ -3652,9 +3710,11 @@ PY2
   ROOTS="$ROOTS $(find "$ROOT/classpath/de/jamiga/intuition" -name "*.java") $(ls "$ROOT"/classpath/Test*.java)"
   # URL.getContent() of pictures, by name
   ROOTS="$ROOTS $(ls "$ROOT"/classpath/gnu/java/net/content/image/*.java)"
-  # The own one, not the one with plug-ins
+  # In extra.zip
   rm "$CP/javax/imageio/ImageIO.java"
-  ROOTS="$ROOTS $ROOT/classpath/javax/imageio/ImageIO.java"
+  # The own one
+  rm "$CP/java/awt/image/MultiPixelPackedSampleModel.java"
+  ROOTS="$ROOTS $ROOT/classpath/java/awt/image/MultiPixelPackedSampleModel.java"
   # Swing, with what is loaded by name
   ROOTS="$ROOTS $(find "$CP/javax/swing" "$CP/javax/accessibility" "$CP/gnu/javax/swing" "$ROOT/classpath/de/jamiga/swing" -name "*.java")"
 fi

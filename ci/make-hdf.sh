@@ -62,6 +62,7 @@ MineSweeper -cp $P/examples.jar MineSweeper
 Bedienelemente -cp $P/examples.jar Bedienelemente
 Zeichenbrett -cp $P/examples.jar Zeichenbrett|$P/Haus.bild
 Bilder -cp $P/examples.jar Bilder|$P/Galerie/Landschaft.jpg
+Bildwandler -cp $P/examples.jar Bildwandler|$P/Galerie/Landschaft.jpg
 Adressen -cp $P/examples.jar Adressen|$P/freunde.txt
 Browser -cp $P/examples.jar Browser|$P/Seiten/index.html
 Uhr -cp $P/examples.jar Uhr
@@ -93,6 +94,7 @@ WebServer -cp $P/examples.jar WebServer|SYS:
 XmlTest -cp $P/examples.jar XmlTest
 PrefsTest -cp $P/examples.jar PrefsTest
 ExtraTest -cp $P/examples.jar ExtraTest
+ImageIOTest -cp $P/examples.jar ImageIOTest|compare
 SoundTest -cp $P/examples.jar SoundTest|play
 MidiTest -cp $P/examples.jar MidiTest|check
 BreakTest -cp $P/examples.jar BreakTest|loop

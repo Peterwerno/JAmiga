@@ -240,6 +240,8 @@ Beispielprogramme
                 ein Popup-Menü
   Bilder        zeigt Bilder (GIF, PNG, JPEG, IFF) und benutzt die
                 Zwischenablage
+  Bildwandler   speichert ein Bild in einem anderen Format, zum Beispiel
+                Execute Bildwandler Galerie/Plasma.iff RAM:Plasma.png
   Browser       zeigt HTML-Seiten an (Swing), von der Platte, über http
                 oder https
   Adressen      Adressbuch mit Swing: Tabelle, Formular, Suche, Dateien

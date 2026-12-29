@@ -4,7 +4,7 @@
 # and takes screenshots. Expects src/java, build/libs
 # and classes.zip, swing.zip, extra.zip (from ci/classpath.sh with WITH_AWT=1). Results go to gui-out/.
 # CPU=68030, 68040 or 68060: with that processor, results in gui-out-<CPU>/ (see ci/fs-uae/cpu.sh).
-# ci/NioTest runs after NetTest.
+# ci/NioTest runs after NetTest, ci/ImageIOTest after ImageTest.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
@@ -28,6 +28,8 @@ javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/sw
 # Must print the same as with the JDK (the emulator lends its bsdsocket.library)
 java -cp "$WORK/dh0/test" NetTest > "$OUT/net-jdk.txt"
 javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/extra.zip" -d "$WORK/dh0/test" "$ROOT/ci/NioTest.java"
+javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/extra.zip" -d "$WORK/dh0/test" "$ROOT/ci/ImageIOTest.java"
+java -Djava.awt.headless=true -cp "$WORK/dh0/test" ImageIOTest > "$WORK/dh0/test/ImageIOTest.txt"
 (cd "$WORK" && java -cp dh0/test NioTest > "$OUT/nio-jdk.txt")
 java -cp "$WORK/dh0/test" ExtraTest > "$OUT/extra-jdk.txt"
 (java -Djava.util.prefs.userRoot="$WORK" -cp "$WORK/dh0/test" PrefsTest; java -Djava.util.prefs.userRoot="$WORK" -cp "$WORK/dh0/test" PrefsTest events) > "$OUT/prefs-jdk.txt" 2>/dev/null
@@ -55,7 +57,7 @@ while [ $t -lt "${GUI_TIMEOUT:-600}" ]; do
 done
 kill $UAE 2>/dev/null; sleep 1; kill $XVFB 2>/dev/null
 cp "$WORK"/dh0/out/* "$OUT/" 2>/dev/null
-for f in boot version hello threads sync objects init refs break net exec extra prefs serial image anim keys oldevents html frame avail status done; do
+for f in boot version hello threads sync objects init refs break net exec extra prefs serial image imageio anim keys oldevents html frame avail status done; do
   echo "----- $f.txt"; cat "$OUT/$f.txt" 2>/dev/null || echo "(missing)"
 done
 echo "----- nio.txt (what differs from the JDK)"; diff "$OUT/nio-jdk.txt" "$OUT/nio.txt" && echo "nothing"

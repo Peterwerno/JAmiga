@@ -233,6 +233,8 @@ Example programs (in German)
   Bedienelemente  menus, dialogs and all controls in one window
   Zeichenbrett  draw, load and save; the right button opens a popup menu
   Bilder        shows pictures (GIF, PNG, JPEG, IFF) and uses the clipboard
+  Bildwandler   saves a picture in another format, for example
+                Execute Bildwandler Galerie/Plasma.iff RAM:Plasma.png
   Browser       shows HTML pages (Swing), from a disk or over http(s)
   Adressen      address book with Swing: table, form, search, load and save
   Uhr           a clock, drawn with Graphics2D

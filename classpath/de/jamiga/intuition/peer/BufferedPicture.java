@@ -139,6 +139,10 @@ final class BufferedPicture implements ImageState.Copy {
         if(!b.start(width, height, false)) return b;
         int[] data = data(), row = new int[width];
         boolean alpha = image.getColorModel().hasAlpha();
+        if(data == null && bytes(b, row)) {
+            b.finish();
+            return b;
+        }
         if(data != null && alpha) b.setPixels(0, 0, width, height, data, offset(), scan());
         else {
             int offset = data == null ? 0 : offset(), scan = data == null ? 0 : scan();
@@ -150,6 +154,38 @@ final class BufferedPicture implements ImageState.Copy {
         }
         b.finish();
         return b;
+    }
+
+    /** Images with one byte for each part of the colour, as javax.imageio makes them; false: it is something else */
+    private boolean bytes(BitMap b, int[] row) {
+        Raster r = image.getRaster(state);
+        ColorModel m = image.getColorModel();
+        if(!(r.getDataBuffer() instanceof DataBufferByte) || r.getDataBuffer().getNumBanks() != 1 ||
+           !(r.getSampleModel() instanceof ComponentSampleModel) || image.isAlphaPremultiplied()) return false;
+        ComponentSampleModel c = (ComponentSampleModel)r.getSampleModel();
+        byte[] data = ((DataBufferByte)r.getDataBuffer()).getData();
+        int[] order = c.getBandOffsets();
+        int scan = c.getScanlineStride(), step = c.getPixelStride();
+        int offset = r.getDataBuffer().getOffset() + (r.getMinY() - r.getSampleModelTranslateY()) * scan +
+                     (r.getMinX() - r.getSampleModelTranslateX()) * step;
+        if(m instanceof IndexColorModel) {
+            if(step != 1 || order.length != 1) return false;
+            int[] colours = new int[256];
+            for(int i = Math.min(256, ((IndexColorModel)m).getMapSize()); i-- > 0;) colours[i] = m.getRGB(i);
+            b.setPixels(0, 0, width, height, data, colours, offset + order[0], scan);
+            return true;
+        }
+        if(order.length < 3 || order.length > 4 || !m.getColorSpace().isCS_sRGB()) return false;
+        int red = order[0], green = order[1], blue = order[2], alpha = order.length > 3 && m.hasAlpha() ? order[3] : -1;
+        for(int y = 0; y < height; y++, offset += scan) {
+            int at = offset;
+            if(alpha < 0) for(int x = 0; x < row.length; x++, at += step)
+                row[x] = 0xFF000000 | (data[at + red] & 255) << 16 | (data[at + green] & 255) << 8 | data[at + blue] & 255;
+            else for(int x = 0; x < row.length; x++, at += step)
+                row[x] = data[at + alpha] << 24 | (data[at + red] & 255) << 16 | (data[at + green] & 255) << 8 | data[at + blue] & 255;
+            b.setPixels(0, y, width, 1, row, 0, width);
+        }
+        return true;
     }
 
     private void pixels(int y, int[] row) {

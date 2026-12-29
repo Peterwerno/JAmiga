@@ -410,8 +410,24 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   (`ImageState`, `BufferedPicture`) has a bitmap in the colours of the
   screen besides its pixels, and only one of them is brought up to date when
   the other is asked for. Colours drawn with `createGraphics()` are
-  therefore those of the screen. `javax.imageio.ImageIO` reads what the AWT
-  reads and writes PNG.
+  therefore those of the screen.
+- **`javax.imageio`** (`classpath/javax/imageio`, `classpath/de/jamiga/imageio`,
+  `ci/extra.py`, in `extra.zip`): the whole API of Java 1.4. Readers for PNG,
+  JPEG, GIF, BMP and IFF ILBM, writers for PNG, JPEG and BMP. A file is read
+  into memory as a whole. PNG with 8 bit RGB(A), JPEG and ILBM are unpacked by
+  `imgdecode.c` right into the array of the image
+  (`BitMap.decodeBytes()`), the rest by Java, so in vamos only the last two
+  are missing. `BufferedPicture.bytes()` draws such images quickly. The metadata
+  trees (native and `javax_imageio_1.0`) are those of the JDK. Times on an
+  A1200 (14 MHz): JPEG 240x160 read in 1.1 s; 320x240 written as BMP in 3 s, as
+  JPEG in 9 s, as PNG in 17 s. Different from the JDK: 16 bits per colour
+  become 8, a progressive JPEG is written as a plain one (with a warning), BMP
+  is written without compression, `getMetadataFormat()` knows only the
+  standard format. Missing: CMYK JPEGs, a writer for GIF (Java 1.4 has none
+  either). `ci/ImageIOTest.java` prints the same as the JDK;
+  `ImageIOTest compare` compares with the output of the JDK in `examples.jar`;
+  `files` and `check` exchange files with it. `examples/Bildwandler.java`
+  converts pictures.
 - **JAR files** (`src/zipfile.c`, `src/inflate.c`): stored and deflated
   entries, unpacked straight from the read-ahead buffer into the memory for
   the class: about 25 KB of classes per second on a 7 MHz 68000, 120 KB on a

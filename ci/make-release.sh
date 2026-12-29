@@ -36,7 +36,7 @@ mkdir "$D/Programs/Seiten"
 cp "$ROOT"/examples/seiten/* "$D/Programs/Seiten/"
 # Start scripts, to be run in the drawer Programs ("/" is the parent drawer).
 # What follows the name goes to the program
-for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Adressen Browser Uhr Mandelbrot Schlange Klavier Abspielen MidiSpieler MidiAufnahme Tonaufnahme Rechner Umwandeln Holen WebServer; do
+for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Bildwandler Adressen Browser Uhr Mandelbrot Schlange Klavier Abspielen MidiSpieler MidiAufnahme Tonaufnahme Rechner Umwandeln Holen WebServer; do
   args='{args}'
   [ $p != Zeichenbrett ] || args='{args$Haus.bild}'
   [ $p != Adressen ] || args='{args$freunde.txt}'
@@ -45,6 +45,7 @@ for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Adressen Brows
   [ $p != Abspielen ] || args='{args$Klaenge}'
   [ $p != MidiSpieler ] || args='{args$Musik}'
   [ $p != Bilder ] || args='{args$Galerie/Landschaft.jpg}'
+  [ $p != Bildwandler ] || args='{args$Galerie/Landschaft.jpg}'
   printf '.KEY args/F\n.BRA {\n.KET }\n%s\n' "/java -cp examples.jar $p $args" > "$D/Programs/$p"
 done
 cp "$ROOT/release/Testlauf" "$D/"
@@ -65,7 +66,7 @@ cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"
 # Header level 0 for old LhA versions, script bit for the start scripts
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" JAmiga/Testlauf \
   JAmiga/Programs/TicTacToe JAmiga/Programs/MineSweeper JAmiga/Programs/Bedienelemente \
-  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Adressen JAmiga/Programs/Browser JAmiga/Programs/Uhr JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange JAmiga/Programs/Klavier JAmiga/Programs/Abspielen JAmiga/Programs/MidiSpieler JAmiga/Programs/MidiAufnahme JAmiga/Programs/Tonaufnahme \
+  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Bildwandler JAmiga/Programs/Adressen JAmiga/Programs/Browser JAmiga/Programs/Uhr JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange JAmiga/Programs/Klavier JAmiga/Programs/Abspielen JAmiga/Programs/MidiSpieler JAmiga/Programs/MidiAufnahme JAmiga/Programs/Tonaufnahme \
   JAmiga/Programs/Rechner JAmiga/Programs/Umwandeln JAmiga/Programs/Holen JAmiga/Programs/WebServer
 rm -rf "${WORK:?}"
 ls -l "$OUT/$ARCHIVE"
