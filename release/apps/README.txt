@@ -58,7 +58,8 @@ start; an A1200 without an accelerator takes ten minutes:
   jEdit         the largest text editor, about 16 MB
 
   NetBeans      a complete development environment. For reasons of its license
-                it is not included; NetBeans.txt tells how to get it
+                it is not included, but  Execute NetBeansHolen  fetches it
+                from the Internet and unpacks it, see NetBeans.txt
 
 Games, with a window, too:
 

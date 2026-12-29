@@ -157,7 +157,7 @@ PY
     done < "$ROOT/release/apps/big.txt"
     # NetBeans: only the guide and what starts it
     "$ROOT/ci/netbeans.sh" "$D/Apps"
-    SCRIPTS="$SCRIPTS Apps/NetBeans"
+    SCRIPTS="$SCRIPTS Apps/NetBeans Apps/NetBeansHolen"
   fi
 fi
 if [ -n "$AROS" ]; then

@@ -21,8 +21,10 @@ Else
 EndIf
 Assign >NIL: EXISTS NB:
 If WARN
-  Echo "NetBeans 3.5.1 is not in Work:NetBeans or Big/NetBeans, see NetBeans.txt"
-  Echo "NetBeans 3.5.1 fehlt in Work:NetBeans oder Big/NetBeans, siehe NetBeans.txt"
+  Echo "NetBeans 3.5.1 is not in Work:NetBeans or Big/NetBeans."
+  Echo "Execute NetBeansHolen  fetches it from the Internet, see NetBeans.txt"
+  Echo "NetBeans 3.5.1 fehlt in Work:NetBeans oder Big/NetBeans."
+  Echo "Execute NetBeansHolen  holt es aus dem Internet, siehe NetBeans.txt"
   Quit 5
 EndIf
 Assign NL: NB:lib/ext

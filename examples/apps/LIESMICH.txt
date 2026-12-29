@@ -40,7 +40,8 @@ Geduld; mit einem A1200 ohne Turbokarte dauert er zehn Minuten:
   Zorro-III-Speicher (zorro_iii_memory = 65536).
 
   NetBeans      eine ganze Entwicklungsumgebung. Sie liegt wegen ihrer Lizenz
-                nicht bei; wie man sie bekommt, steht in NetBeans.txt
+                nicht bei, aber  NetBeansHolen  holt sie aus dem
+                Internet und packt sie aus, siehe NetBeans.txt
 
 Spiele:
   Zork1 Zork2 Zork3   die drei Textabenteuer von Infocom (englisch).

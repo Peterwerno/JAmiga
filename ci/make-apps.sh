@@ -196,7 +196,7 @@ while read -r name line; do
 done < "$ROOT/release/apps/big.txt"
 # NetBeans: only the guide and what starts it
 "$ROOT/ci/netbeans.sh" "$D"
-SCRIPTS="$SCRIPTS JAmiga/Apps/NetBeans"
+SCRIPTS="$SCRIPTS JAmiga/Apps/NetBeans JAmiga/Apps/NetBeansHolen"
 for f in LIESMICH README; do
   sed "s/@VERSION@/$VERSION/g; s/@ARCHIVE@/$ARCHIVE/g; s/@SOURCES@/$SOURCES/g" "$ROOT/release/apps/$f.txt" |
     iconv -f UTF-8 -t ISO-8859-1 > "$D/$f"
