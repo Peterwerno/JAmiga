@@ -116,6 +116,53 @@ patch("java/net/InetSocketAddress.java", [
 for i in range(2):
     patch("java/net/URL.java", [("\"Protocol handler not found: \"", "\"unknown protocol: \"")])
 shutil.copy(os.path.join(sys.argv[2], "java/net/URI.java"), os.path.join(CP, "java/net/URI.java"))
+p = os.path.join(CP, "java/net/URI.java")
+s = open(p, encoding="latin-1").read()
+old = "    Matcher matcher = URI_PATTERN.matcher(str);\n"
+assert s.count(old) == 1
+# Its regular expression takes characters that no URI may have
+s = s.replace(old, """    for (int i = 0; i < str.length(); i++)
+      {
+        char c = str.charAt(i);
+        if (c <= ' ' || c == 0x7f || "\\"<>\\\\^`{|}".indexOf(c) >= 0)
+          throw new URISyntaxException(str, "Illegal character", i);
+      }
+""" + old)
+s = s.replace("	if ((legalCharacters.indexOf(c) == -1)", "	if ((legalCharacters.indexOf(c) == -1 || c == '%')")
+# and it lost characters that are not ASCII when it decoded %xx
+start = s.index("    byte[] buf = new byte[str.length()];\n")
+end = s.index("  }\n\n  /**", start)
+s = s[:start] + """    int i = str.indexOf('%');
+    if (i < 0)
+      return str;
+    StringBuffer sb = new StringBuffer();
+    byte[] buf = new byte[str.length() / 3];
+    int last = 0;
+    for (; i >= 0; i = str.indexOf('%', last))
+      {
+        sb.append(str.substring(last, i));
+        int n = 0;
+        for (; i < str.length() && str.charAt(i) == '%'; i += 3)
+          {
+            int hi = i + 2 < str.length() ? Character.digit(str.charAt(i + 1), 16) : -1;
+            int lo = hi < 0 ? -1 : Character.digit(str.charAt(i + 2), 16);
+            if (lo < 0)
+              throw new URISyntaxException(str, "Malformed escape pair", i);
+            buf[n++] = (byte) (hi * 16 + lo);
+          }
+        try
+          {
+            sb.append(new String(buf, 0, n, "utf-8"));
+          }
+        catch (Throwable e)
+          {
+            sb.append(new String(buf, 0, 0, n));
+          }
+        last = i;
+      }
+    return sb.append(str.substring(last)).toString();
+""" + s[end:]
+open(p, "w", encoding="latin-1").write(s)
 
 # --- NetworkInterface ---
 # The stacks have no common way to list their interfaces: the loopback and

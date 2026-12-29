@@ -295,7 +295,13 @@ Example programs (in German)
                 computers with LDAP (read only, but everybody in the network
                 can read them). Ctrl-C ends it.
 
-These four programs need a running TCP/IP stack, for example AmiTCP, Miami
+  Plauderei     people write to each other in windows. The first program
+                opens the room, the others come in, also from another
+                computer and from a PC with Java:
+                Execute Plauderei Anna
+                Execute Plauderei Bert 192.168.0.5   (address of the first)
+
+These five programs need a running TCP/IP stack, for example AmiTCP, Miami
 or Roadshow. JAmiga has not been tried with these yet, only with the stack
 of AROS and that of the emulator FS-UAE.
 
@@ -340,6 +346,11 @@ Common Public License, see Licenses/ECJ-CPL), without the parts for the
 Eclipse user interface. It comes without any warranty. Its source is there in
 the file eclipse-sourceBuild-srcIncluded-2.1.zip:
   https://archive.eclipse.org/eclipse/downloads/drops/R-2.1-200303272130/
+
+For programs that call methods in other programs (java.rmi) there are
+rmiregistry, rmid and rmic with the options of the JDK. You need rmic only if
+a computer with Java 1.4 or older takes part: JAmiga and Java since 1.5 make
+the stubs themselves. rmid starts further programs and needs 16 MB for that.
 
 A PC or Mac with JDK 8 is faster:
 

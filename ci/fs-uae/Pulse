@@ -1,0 +1,10 @@
+; Runs beside the tests that use the network: Run >NIL: Execute DH0:S/Pulse
+; FS-UAE 3.1.66 changes uae_int_requested, which tells its processor that
+; signals for the Amiga wait, in two threads without a lock. In roughly one of
+; 50 runs the mark gets lost: the signal of bsdsocket.library stays in
+; the emulator, and the program waits for good. An access to the disk sets
+; the mark again, and then everything that waits arrives.
+Lab next
+C:Wait 1
+C:List >NIL: DH0:S
+Skip next BACK

@@ -506,7 +506,10 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   Missing: IPv6.
   `ci/NetTest.java` needs no connection to the outside and prints the same as
   the JDK. In FS-UAE set `bsdsocket_library = 1`: programs then use the
-  network of the host, with Internet. vAmiga has no network, but the hard disk
+  network of the host, with Internet. (FS-UAE 3.1.66 sometimes loses a signal of
+  its bsdsocket.library, and the program waits for good. `ci/fs-uae/Pulse`,
+  which runs beside the tests, brings it back; its comment tells the cause.)
+  vAmiga has no network, but the hard disk
   image contains AROSTCP (`Programs/Netzwerk`), with which NetTest,
   `examples/WebServer.java` and `examples/Holen.java` talk to each other over
   127.0.0.1.
@@ -748,7 +751,7 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   Tried with JDOM 1.0, log4j 1.2.8 and the database HSQLDB 1.7.3 (which also
   showed what was wrong with the calendar of 0.12, now that of 0.92, and with
   `RandomAccessFile` on new files).
-  Not included: RMI (only its exceptions) and CORBA. Of printing
+  Not included: CORBA. Of printing
   there are the classes, but no printer.
 - **javax.naming and LDAP** (`classpath/javax/naming`, `classpath/de/jamiga/ldap`,
   in `extra.zip`): programs ask for `com.sun.jndi.ldap.LdapCtxFactory` as with
@@ -780,6 +783,45 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   against two OpenLDAP servers on the PC (`ci/ldapserver.py`, needs `slapd`) and
   compares with the output of JDK 8. `NamingTest 20000` tries that many random
   names. `examples/AdressServer.java` is a small server for the Amiga itself.
+- **Remote calls** (`java.rmi`; `classpath/de/jamiga/rmi`, in `extra.zip`):
+  JAmiga's own, nothing of GNU Classpath's RMI. It speaks the JRMP protocol of the
+  JDK (tested with 8 and 21, in both directions), with registry, distributed
+  garbage collection, `java.rmi.activation`, `javax.rmi.PortableRemoteObject`
+  (JRMP only) and `rmi:` names for `javax.naming`.
+  - *Stubs* are dynamic proxies as since Java 5, so `rmic` is not needed. A class
+    `X_Stub` is used if there is one; a partner with Java 1.4 or older needs
+    them. The command `rmic` (`tools/rmi.c`, `Rmic`) writes the class files
+    itself, without a compiler, only for the protocol 1.2 (no skeletons). So
+    the VM now keeps the `throws` clauses of methods (`Method.getExceptionTypes()`).
+  - *Few calls of the TCP/IP stack:* each costs 3 to 8 ms, so a message is
+    collected and goes out in one piece. Connections stay open for the next call.
+  - *The addresses in stubs:* an Amiga often does not know its own name, or its
+    stack names an address that is not its own (AROSTCP without a network card).
+    So an address counts only if a socket can be bound to it. Then comes the
+    one of the network interface, then the one through which the partner came.
+    `-Djava.rmi.server.hostname=` overrides this.
+  - *Memory:* a program with a window and RMI takes about 4 MB (`Plauderei`), one
+    without a window 3 MB. Each thread costs about 90 KB, so those that only wait
+    ask for a smaller stack (`Thread(group, target, name, stackSize)`, 32 KB
+    to 1 MB, is now obeyed). A thread that cannot start for lack of memory is
+    now an `OutOfMemoryError`, after a garbage collection; before it could vanish
+    without a word.
+  - *`rmid`* starts a VM for each group with `Runtime.exec()`, in the same
+    computer and memory: it needs about 16 MB. It keeps its state in
+    `log/Registered`. Only programs on the same computer may register something.
+  - *Missing:* tunneling through HTTP, and `Naming` with SSL needs factories of
+    the program. Classes come from the `codebase` of the partner only when
+    there is a security manager, as with the JDK. As in Java 1.4 there is no
+    filter for the objects that arrive: do not open a server to the Internet.
+  - *Times* (FS-UAE at real speed, A1200, server and client in one VM): the first
+    call 840 ms, a call without or with an `int` or a string 35 to 53 ms, with a small
+    object there and back 300 ms, 20000 bytes 340 ms.
+
+  `ci/rmi-test.sh` runs `ci/RmiTest.java` in FS-UAE alone, with the JDK as server
+  and as client, and `ci/ActivationTest.java` with `rmid`; `ci/rmic-test.sh` lets
+  the JDK check the stubs. `RmiTest check` compares with the JDK's output (in
+  `examples.jar`), `RmiTest time [host]` measures. Example:
+  `examples/Plauderei.java`.
 - **Regular expressions** (`classpath/java/util/regex`): JAmiga's own. Those of
   GNU Classpath 0.12 (`gnu.regexp`) do not know `(?i)`, `\p{L}`, `\x41`,
   `\Q...\E`, look-behind, possessive quantifiers or `[a-z&&[^b]]`. `Pattern`

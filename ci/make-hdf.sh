@@ -25,6 +25,7 @@ cp "$ROOT/src/java" "$D/java"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
 cp "$ROOT/classes.zip" "$D/classes.zip"
 for z in swing extra; do [ ! -f "$ROOT/$z.zip" ] || cp "$ROOT/$z.zip" "$D/"; done
+for c in rmic rmiregistry rmid; do [ ! -f "$ROOT/extra.zip" ] || cp "$ROOT/build/$c" "$D/"; done
 [ ! -f "$ROOT/ecj.jar" ] || cp "$ROOT/ecj.jar" "$ROOT/build/javac" "$D/"
 # Start scripts in a drawer; each line of the input: name, arguments of java, "|", default
 start_scripts() {
@@ -93,6 +94,8 @@ Holen -cp $P/examples.jar Holen|http://127.0.0.1:8080/
 WebServer -cp $P/examples.jar WebServer|SYS:
 LdapSuche -cp $P/examples.jar LdapSuche
 AdressServer -cp $P/examples.jar AdressServer|$P/freunde.txt
+Plauderei -cp $P/examples.jar Plauderei
+RmiTest -cp $P/examples.jar RmiTest|check
 XmlTest -cp $P/examples.jar XmlTest
 PrefsTest -cp $P/examples.jar PrefsTest
 ExtraTest -cp $P/examples.jar ExtraTest

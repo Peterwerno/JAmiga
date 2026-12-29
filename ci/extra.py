@@ -1060,11 +1060,50 @@ if AWT:
 
 # ----- java.rmi -----
 
-# Only the exceptions: programs (JDOM) look for them. MarshalledObject is in
-# classpath/java/rmi.
-for f in ('RemoteException', 'NotBoundException', 'AlreadyBoundException', 'NoSuchObjectException', 'Remote'):
-    take('java/rmi/%s.java' % f, root=True)
-roots.append(os.path.join(HERE, '../classpath/java/rmi/MarshalledObject.java'))
+# The interfaces and exceptions come from 0.92. What does the work is JAmiga's
+# own (de.jamiga.rmi and the classes in classpath/java/rmi): the server of 0.92
+# called the wrong object when two were exported, never freed an object and
+# never let the VM end.
+for d in ('java/rmi', 'java/rmi/registry', 'java/rmi/server', 'java/rmi/dgc', 'java/rmi/activation'):
+    take(d, root=True)
+    for f in sorted(os.listdir(os.path.join(OWN, d))):
+        if f.endswith('.java'):
+            if os.path.exists(os.path.join(SRC, d, f)):
+                drop(d + '/' + f)
+            roots.append(os.path.join(OWN, d, f))
+# (loaded by name)
+for f in ('Loader', 'RegistryImpl', 'UnicastRef2', 'UnicastServerRef2', 'Rmic', 'Rmid'):
+    roots.append(os.path.join(OWN, 'de/jamiga/rmi/%s.java' % f))
+patch('java/rmi/RemoteException.java', [('"; nested exception is:\\n\\t"', '"; nested exception is: \\n\\t"', 2)])
+patch('java/rmi/activation/ActivationException.java', [('"; nested exception is:\\n\\t"', '"; nested exception is: \\n\\t"', 2)])
+# The names of the fields as the JDK writes them
+patch('java/rmi/activation/ActivationDesc.java', [
+    ('ActivationGroupID groupid;', 'ActivationGroupID groupID;'), ('String classname;', 'String className;'),
+    ('this.groupid = groupID;', 'this.groupID = groupID;'), ('this.classname = className;', 'this.className = className;'),
+    ('return groupid;', 'return groupID;'), ('return classname;', 'return className;'),
+    ('eq(groupid, that.groupid)', 'eq(groupID, that.groupID)'), ('eq(classname, that.classname)', 'eq(className, that.className)'),
+    ('hash(groupid) ^ hash(classname)', 'hash(groupID) ^ hash(className)'),
+    ('ActivationGroup.currentGroupID()', 'ActivationGroup.groupID()', 2)])
+patch('java/rmi/activation/ActivationGroupDesc.java', [('this(DefaultActivationGroup.class.getName(), null,', 'this(null, null,'),
+    ('import gnu.java.rmi.activation.DefaultActivationGroup;\n', '')])
+# As in the JDK, and without asking the TCP/IP stack for a name
+cut('java/rmi/server/UID.java', '    int hostIpHash;\n', '  }\n  \n    /**', '''    return new Object().hashCode() ^ (int) (System.currentTimeMillis() * 0x9E3779B1L)
+           ^ (int) Runtime.getRuntime().freeMemory();
+''')
+cut('java/rmi/server/UID.java', '    int max = Character.MAX_RADIX;\n', None, '''    return Integer.toString(unique, 16) + ":" + Long.toString(time, 16) + ":"
+           + Integer.toString(count, 16);
+  }
+''')
+patch('java/rmi/server/UID.java', [('    unique = wellKnownId;\n', '    count = wellKnownId;\n')])
+patch('java/rmi/server/ObjID.java', [
+    ('    return (objNum + ":" + space);\n',
+     '    return "[" + (space.equals(new UID((short) 0)) ? "0:0:0" : space.toString()) + ", " + objNum + "]";\n')])
+
+roots.append(os.path.join(OWN, 'javax/rmi/PortableRemoteObject.java'))
+# javax.naming for the names in a registry
+if AWT:
+    for f in ('rmi/registry/RegistryContextFactory', 'rmi/registry/ReferenceWrapper', 'rmi/registry/ReferenceWrapper_Stub', 'url/rmi/rmiURLContextFactory'):
+        roots.append(os.path.join(OWN, 'com/sun/jndi/%s.java' % f))
 
 # ----- javax.naming -----
 

@@ -324,10 +324,10 @@ static const char *const swingNames[] = {
 };
 static const char *const extraNames[] = {
 	"java/awt/print/", "java/beans/", "java/nio/channels/Channels", "java/nio/charset/", "java/rmi/", "java/sql/", "java/text/Coll", "java/text/DictionaryC", "java/text/RuleB",
-	"java/util/logging/", "java/util/prefs/", "javax/crypto/", "javax/imageio/", "javax/naming/", "javax/net/", "javax/print/", "javax/security/cert/", "javax/sound/", "javax/sql/", "javax/xml/", "org/w3c/", "org/xml/",
+	"java/util/logging/", "java/util/prefs/", "javax/crypto/", "javax/imageio/", "javax/naming/", "javax/net/", "javax/print/", "javax/rmi/", "javax/security/cert/", "javax/sound/", "javax/sql/", "javax/xml/", "org/w3c/", "org/xml/",
 	"com/sun/crypto/", "com/sun/jndi/", "gnu/java/beans/", "gnu/java/io/ClassLoaderO", "gnu/java/lang/ArrayH", "gnu/java/lang/ClassH",
 	"gnu/java/net/protocol/https/", "gnu/java/nio/Channel", "gnu/java/nio/InputS", "gnu/java/nio/OutputS", "gnu/java/nio/charset/", "gnu/java/util/prefs/", "gnu/javax/sound/", "gnu/xml/",
-	"de/jamiga/crypto/", "de/jamiga/imageio/", "de/jamiga/ldap/", "de/jamiga/prefs/", "de/jamiga/sound/", "de/jamiga/ssl/", "de/jamiga/xml/", "de/jamiga/xpath/", "de/jamiga/xslt/", NULL
+	"de/jamiga/crypto/", "de/jamiga/imageio/", "de/jamiga/ldap/", "de/jamiga/prefs/", "de/jamiga/rmi/", "de/jamiga/sound/", "de/jamiga/ssl/", "de/jamiga/xml/", "de/jamiga/xpath/", "de/jamiga/xslt/", NULL
 };
 
 /* Tells if a path ends with the name of one of our files */
@@ -2713,7 +2713,7 @@ JA_DEBUGTRACE("jnienv.exception.30\n");
 
 	// Run Method
 	RunMethod(env, method, frame);
-	retVal = ((jlong *)&(frame->stack[--frame->stackPointer-2]))[0];
+	retVal = ((jlong *)&(frame->stack[frame->stackPointer-2]))[0];
 	RemoveFrame(env, frame);
 
 	return retVal;

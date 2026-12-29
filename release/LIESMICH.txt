@@ -307,7 +307,13 @@ Beispielprogramme
                 Programme und Rechner weiter (nur zum Lesen, aber für
                 jeden im Netz). Ctrl-C beendet ihn.
 
-Diese vier Programme brauchen einen laufenden TCP/IP-Stack, zum Beispiel
+  Plauderei     mehrere Leute schreiben sich in Fenstern. Das erste Programm
+                öffnet den Raum, die anderen kommen dazu, auch von einem
+                anderen Rechner und von einem PC mit Java:
+                Execute Plauderei Anna
+                Execute Plauderei Bert 192.168.0.5   (Adresse des ersten)
+
+Diese fünf Programme brauchen einen laufenden TCP/IP-Stack, zum Beispiel
 AmiTCP, Miami oder Roadshow. Damit ist JAmiga noch nicht erprobt, bisher
 nur mit dem Stack von AROS und dem des Emulators FS-UAE.
 
@@ -353,6 +359,11 @@ Common Public License, siehe Licenses/ECJ-CPL), ohne die Teile für die
 Eclipse-Oberfläche. Er kommt ohne jede Gewährleistung. Den Quelltext gibt es
 dort in der Datei eclipse-sourceBuild-srcIncluded-2.1.zip:
   https://archive.eclipse.org/eclipse/downloads/drops/R-2.1-200303272130/
+
+Für Programme, die Methoden in anderen Programmen aufrufen (java.rmi), gibt es
+rmiregistry, rmid und rmic mit den Optionen des JDK. rmic brauchst du nur, wenn
+ein Rechner mit Java 1.4 oder älter mitmacht: JAmiga und Java ab 1.5 machen die
+Stubs selbst. rmid startet weitere Programme und braucht dafür 16 MB.
 
 Schneller geht es auf einem PC oder Mac mit JDK 8:
 

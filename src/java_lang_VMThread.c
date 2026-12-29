@@ -45,6 +45,16 @@
 
 jobject nextThread = NULL;
 JavaVM *nextThreadVM = NULL;
+/* Of the thread that is being started: 1 = it runs, 2 = no memory for it */
+static volatile int nextThreadState;
+
+/* Tells the thread that waits in VMThread.start() */
+static void ThreadStarted(struct JavaHeapDescriptor *jhd, int state) {
+    JAmigaLock(&(jhd->lock));
+    nextThreadState = state;
+    JAmigaNotifyAll(&(jhd->lock));
+    JAmigaUnlock(&(jhd->lock));
+}
 
 /**
  * This method handles the starting of a new thread
@@ -64,31 +74,27 @@ startThread(void) {
     HEAPHANDLE h;
     JNIEnv *env;
 
-    // notify calling thread to continue
-    JAmigaLock(&(jhd->lock));
-    JAmigaNotifyAll(&(jhd->lock));
-    JAmigaUnlock(&(jhd->lock));
-
     // Create new environment & new thread structures
     h = RequestHeapMem(*vm, sizeof(struct JNINativeInterface), MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED);
-    if(!h) return;
-
     env = (struct JNINativeInterface **)h;
-    if(!(*env)) return;
+    if(!h || !(*env)) {
+        ThreadStarted(jhd, 2);
+        return;
+    }
 
     // Initialize libraries and register the vm-linked-in natives
     InitializeNativeInterface(vm, *env);
 
     // Create new Thread structure
     h = RequestHeapMem(*vm, sizeof(struct VMThread), MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_THREAD);
-    if(!h) {
+    thrd = h ? GetHeapAddress(*vm, h) : NULL;
+    if(!thrd) {
         ReleaseHeapMem(*vm, (HEAPHANDLE)env);
+        ThreadStarted(jhd, 2);
         return;
     }
 
     // Fill Thread structure
-    thrd = GetHeapAddress(*vm, h);
-    if(!thrd) return;
     thrd->javaThread = NULL; // COME BACK !!!! Assign the thread ID here!
     thrd->env = env;
     thrd->systemTask = FindTask(NULL);
@@ -105,6 +111,10 @@ startThread(void) {
     AddLockOwner(thrd);
 
     (*env)->reserved1 = (void *)thrd;
+
+    // The calling thread goes on (nextThread is not valid any more then)
+    ThreadStarted(jhd, 1);
+
     vmThrdCl = (*env)->FindClass(env, "java/lang/VMThread");
     fieldID  = (*env)->GetFieldID(env, vmThrdCl, "thread", "Ljava/lang/Thread;");
 
@@ -157,7 +167,12 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
     jclass clazz;
     jmethodID methodID;
 #endif
-//    jlong stackSize = ((jlong *)&frame->locals[1])[0];
+    // What the program asks for (a long, usually 0)
+    unsigned long wanted = frame->locals[1] ? MAXSTACKSIZE : frame->locals[2];
+    unsigned long stackSize = NATIVESTACKSIZE;
+    int attempt;
+
+    if(wanted) stackSize = wanted < MINSTACKSIZE ? MINSTACKSIZE : wanted > MAXSTACKSIZE ? MAXSTACKSIZE : (wanted + 3) & ~3UL;
 
     // The process gets the Java thread's name (shown by task lists and by
     // JAMIGAPROF=classes); CreateNewProc() copies it
@@ -180,29 +195,46 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
         }
     }
 
-    //lock complete vm
-    JAmigaLock(&(jhd->lock));
+    // The stack needs its memory in one piece: without that try the usual size,
+    // and then collect garbage
+    for(attempt = 0; !proc && attempt < 3; attempt++) {
+        if(attempt == 1) {
+            if(stackSize <= NATIVESTACKSIZE) continue;
+            stackSize = NATIVESTACKSIZE;
+        }
+        if(attempt == 2) {
+            RunGC(env);
+            RunGC(env);
+        }
 
-    while(nextThreadVM) JAmigaWaitTime(&(jhd->lock), 500, 0);
-    nextThread = thread;
-    nextThreadVM = vm;
+        //lock complete vm
+        JAmigaLock(&(jhd->lock));
+
+        while(nextThreadVM) JAmigaWaitTime(&(jhd->lock), 500, 0);
+        nextThread = thread;
+        nextThreadVM = vm;
+        nextThreadState = 0;
 #if JA_TARGETOS == JA_MORPHOS
-    proc = CreateNewProcTags(NP_Entry, startThread, NP_CodeType, CODETYPE_PPC, NP_StackSize, NATIVESTACKSIZE, TAG_END);
-    if(proc) JAmigaWaitNotify(&(jhd->lock));
+        proc = CreateNewProcTags(NP_Entry, startThread, NP_CodeType, CODETYPE_PPC, NP_StackSize, stackSize, TAG_END);
+        while(proc && !nextThreadState) JAmigaWaitNotify(&(jhd->lock));
+        if(nextThreadState == 2) proc = NULL;
 #elif (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
-    proc = CreateNewProcTags(NP_Entry, startThread, NP_StackSize, NATIVESTACKSIZE, NP_Name, procName, TAG_END);
-    // (not interruptible: the new process still needs nextThread)
-    if(proc) JAmigaWaitNotify(&(jhd->lock));
+        proc = CreateNewProcTags(NP_Entry, startThread, NP_StackSize, stackSize, NP_Name, procName, TAG_END);
+        // (not interruptible: the new process still needs nextThread)
+        while(proc && !nextThreadState) JAmigaWaitNotify(&(jhd->lock));
+        if(nextThreadState == 2) proc = NULL;
 #else
-    clazz = (*env)->FindClass(env, "java/lang/VMThread");
-    methodID = (*env)->GetMethodID(env, clazz, "run", "()V");
-    (*env)->CallVoidMethod(env, thread, methodID);
+        clazz = (*env)->FindClass(env, "java/lang/VMThread");
+        methodID = (*env)->GetMethodID(env, clazz, "run", "()V");
+        (*env)->CallVoidMethod(env, thread, methodID);
+        attempt = 2;
 #endif
 
-    nextThread = NULL;
-    nextThreadVM = NULL;
+        nextThread = NULL;
+        nextThreadVM = NULL;
 
-    JAmigaUnlock(&(jhd->lock));
+        JAmigaUnlock(&(jhd->lock));
+    }
 
 #if (JA_TARGETOS == JA_MORPHOS) || (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
     if(!proc) (*env)->ThrowNew(env, (*env)->FindClass(env, "java/lang/OutOfMemoryError"), "unable to create a process");

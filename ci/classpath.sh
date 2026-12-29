@@ -42,6 +42,18 @@ grep -nE "^ *[A-Za-z]+ [A-Za-z_]+ *=" "$CFG"
 # javalangreflect.library (loading it printed "Cannot open Library")
 sed -i '/System.loadLibrary("javalangreflect");/d' "$CP/java/lang/reflect/Array.java"
 
+# java.io.PrintWriter: checkError() after close() reported an error
+python3 - "$CP/java/io/PrintWriter.java" <<'PY'
+import sys
+s = open(sys.argv[1], encoding='latin-1').read()
+for old, new in (("  private boolean error;\n", "  private boolean error;\n\n  private boolean closed;\n"),
+                 ("    flush();\n    return error;\n", "    if (! closed)\n      flush();\n    return error;\n"),
+                 ("	out.close();\n", "	closed = true;\n	out.close();\n")):
+    assert s.count(old) == 1, old
+    s = s.replace(old, new)
+open(sys.argv[1], 'w', encoding='latin-1').write(s)
+PY
+
 # java.io.PrintStream: every print() went PrintWriter -> encoder ->
 # ForwardStream -> PrintStream.write(), which flushed the whole chain before
 # and after each piece, so a println() made two console writes and about
@@ -3248,6 +3260,12 @@ open(p, 'w', encoding='latin-1').write(s)
 patch('java/io/ObjectInputStream.java', '''		if (stream_field.getType() != real_field.getType())
 ''', '''		if ((stream_field.isPrimitive() || real_field.isPrimitive())
 		    && stream_field.getTypeCode() != real_field.getTypeCode())
+''')
+# A byte[] was read byte by byte: 1.2 seconds for 20000 of them (14 MHz 68020)
+patch('java/io/ObjectInputStream.java', '''	    byte[] cast_array = (byte[])array;
+	    for (int i=0; i < cast_array.length; i++)
+	      cast_array[i] = this.realInputStream.readByte();
+''', '''	    this.realInputStream.readFully((byte[])array);
 ''')
 p = sys.argv[1] + '/java/io/ObjectOutputStream.java'
 s = open(p, encoding='latin-1').read()
