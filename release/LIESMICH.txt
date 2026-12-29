@@ -288,6 +288,12 @@ Beispielprogramme
                 WAV-Dateien (nur klassische Amigas)
   Rechner       Taschenrechner in der Shell, leere Zeile beendet
   Umwandeln     macht aus XML mit einem Stylesheet (XSLT) etwas anderes
+  Tresor        verschließt eine Datei mit einem Passwort (AES) und öffnet
+                sie wieder:
+                Execute Tresor zu Brief.txt RAM:Brief.zu Passwort
+                Execute Tresor auf RAM:Brief.zu RAM:Brief.txt Passwort
+                "Tresor zeige" listet Zertifikate und Schlüssel einer
+                KeyStore-Datei auf.
   Holen         holt eine Seite oder Datei über http oder https, z. B.
                 Execute Holen http://aminet.net/ RAM:Seite.html
   WebServer     zeigt eine Schublade als Webseite an, zum Beispiel
@@ -383,6 +389,9 @@ Bekannte Grenzen
     Zertifikate des Clients; die Uhr des Amigas muss stimmen. Die erste
     Verbindung zu einem Server dauert auf einem A1200 etwa 10 bis 25
     Sekunden, auf einem A500 zwei bis drei Minuten
+  - Verschlüsselung (javax.crypto): ein neues Schlüsselpaar mit RSA 1024
+    dauert auf einem A1200 etwa eine halbe Minute, auf einem A500 bis zu
+    einer halben Stunde; kein keytool
   - XML: keine Prüfung gegen DTD oder Schema
   - Ton: 8 Bit (16 unter MorphOS und AmigaOS 4), höchstens 28 kHz
     und vier Klänge gleichzeitig hörbar; kein MP3.

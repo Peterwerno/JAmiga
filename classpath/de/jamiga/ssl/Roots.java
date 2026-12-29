@@ -32,7 +32,8 @@ import java.io.InputStream;
  * list of Mozilla in extra.zip, in 16 files after the first four bits of the
  * hash that Tls.issuer() has (ci/cacerts.py). A program can add its own with
  * the property de.jamiga.ssl.roots, the name of a file with certificates
- * (PEM or DER).
+ * (PEM or DER). As with the JDK, the property javax.net.ssl.trustStore names a
+ * keystore whose certificates are taken instead of all others.
  */
 final class Roots
 {
@@ -70,14 +71,18 @@ final class Roots
     if (standard == null)
       {
         String file = null;
+        String store = null;
         try
           {
+            store = System.getProperty("javax.net.ssl.trustStore");
             file = System.getProperty("de.jamiga.ssl.roots");
           }
         catch (SecurityException e)
           {
             // then without
           }
+        if (store != null && store.length() > 0 && ! store.equals("NONE"))
+          return standard = new Roots(ManagerFactory.read(store));
         standard = new Roots(file == null || file.length() == 0 ? NONE : read(file), true);
       }
     return standard;

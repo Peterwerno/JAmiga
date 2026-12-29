@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Collects the sources for extra.zip: packages of Java 1.4 that only few
-programs need (XML, java.util.prefs, java.beans, java.sql, javax.sound, javax.imageio, https, ...).
+programs need (XML, java.util.prefs, java.beans, java.sql, javax.sound, javax.imageio, https, javax.crypto, ...).
 
 They come from GNU Classpath 0.92, corrected here where they need something
 that JAmiga does not have or where they were wrong; JAmiga's own parts are in
-classpath/de/jamiga/xml, xpath, xslt, prefs, sound, imageio and ssl. The core stays as it is: a class that
+classpath/de/jamiga/xml, xpath, xslt, prefs, sound, imageio, ssl and crypto. The core stays as it is: a class that
 is in classes.zip or swing.zip already is not taken.
 
 - The SAX parser is AElfred 2 (gnu.xml.aelfred2). The other one of 0.92,
@@ -751,6 +751,12 @@ patch('javax/net/ssl/HttpsURLConnection.java', [
 ])
 for c in ('Trust', 'Key'):
     patch('javax/net/ssl/%sManagerFactory.java' % c, [('DEFAULT_ALGORITHM = "JessieX509"', 'DEFAULT_ALGORITHM = ' + ('"PKIX"' if c == 'Trust' else '"SunX509"'))])
+
+# ----- javax.crypto -----
+# All of it is JAmiga's own, with javacrypto.library: 0.12 has only the
+# classes for programs, without a provider, and with many errors
+for d in ('javax/crypto', 'javax/crypto/spec', 'javax/crypto/interfaces', 'de/jamiga/crypto', 'com/sun/crypto/provider'):
+    roots.extend(os.path.join(OWN, d, f) for f in sorted(os.listdir(os.path.join(OWN, d))) if f.endswith('.java'))
 
 if AWT:
     for d in ('java/beans', 'java/beans/beancontext', 'gnu/java/beans', 'gnu/java/beans/editors', 'gnu/java/beans/decoder',

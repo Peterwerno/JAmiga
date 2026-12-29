@@ -333,12 +333,3 @@ patch(X, [
 patch("gnu/java/security/x509/ext/GeneralNames.java", [
     ("name.getTagClass() != DER.APPLICATION", "name.getTagClass() != DER.CONTEXT"),
 ])
-# SSLContext and its friends (extra.zip), under the names that programs use
-names = ["SSLContext." + n for n in ("TLS", "TLSv1", "TLSv1.1", "TLSv1.2", "SSL", "SSLv3", "Default")]
-spi = [(n, "de.jamiga.ssl.TlsContext") for n in names]
-for n in ("PKIX", "SunX509", "X509", "X.509"):
-    spi += [("TrustManagerFactory." + n, "de.jamiga.ssl.ManagerFactory"),
-            ("KeyManagerFactory." + n, "de.jamiga.ssl.ManagerFactory$Keys")]
-patch("gnu/java/security/provider/Gnu.java", [
-    ("        return null;\n", "".join('        put("%s", "%s");\n' % x for x in spi) + "        return null;\n"),
-])
