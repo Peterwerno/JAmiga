@@ -20,9 +20,14 @@
 
 package de.jamiga.ssl;
 
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.security.InvalidAlgorithmParameterException;
 import java.security.KeyStore;
 import java.security.KeyStoreException;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateException;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import javax.net.ssl.KeyManager;
@@ -55,21 +60,49 @@ public final class ManagerFactory extends TrustManagerFactorySpi
         verifier = new Verifier(null);
         return;
       }
-    ArrayList list = new ArrayList();
     try
       {
-        for (Enumeration e = store.aliases(); e.hasMoreElements();)
-          {
-            String alias = (String) e.nextElement();
-            if (store.isCertificateEntry(alias))
-              list.add(store.getCertificate(alias).getEncoded());
-          }
+        verifier = new Verifier(new Roots(certificates(store)));
       }
-    catch (java.security.cert.CertificateEncodingException e)
+    catch (CertificateException e)
       {
         throw new KeyStoreException(e.toString());
       }
-    verifier = new Verifier(new Roots((byte[][]) list.toArray(new byte[list.size()][])));
+  }
+
+  /** The trusted ones, and the own ones of the keys */
+  private static byte[][] certificates(KeyStore store) throws KeyStoreException, CertificateException
+  {
+    ArrayList list = new ArrayList();
+    for (Enumeration e = store.aliases(); e.hasMoreElements();)
+      {
+        Certificate c = store.getCertificate((String) e.nextElement());
+        if (c != null)
+          list.add(c.getEncoded());
+      }
+    return (byte[][]) list.toArray(new byte[list.size()][]);
+  }
+
+  /** For the property javax.net.ssl.trustStore */
+  static byte[][] read(String file) throws IOException
+  {
+    String type = System.getProperty("javax.net.ssl.trustStoreType");
+    String password = System.getProperty("javax.net.ssl.trustStorePassword");
+    FileInputStream in = new FileInputStream(file);
+    try
+      {
+        KeyStore store = KeyStore.getInstance(type == null || type.length() == 0 ? KeyStore.getDefaultType() : type);
+        store.load(in, password == null || password.length() == 0 ? null : password.toCharArray());
+        return certificates(store);
+      }
+    catch (GeneralSecurityException e)
+      {
+        throw (IOException) new IOException(file + ": " + e).initCause(e);
+      }
+    finally
+      {
+        in.close();
+      }
   }
 
   /** Certificates of the client are not possible: there is never a manager */

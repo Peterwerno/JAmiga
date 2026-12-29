@@ -110,6 +110,18 @@ Miami oder Roadshow; ohne ihn melden die Programme das nur):
                 z. B.  WebServer RAM: 8000 . Ohne Nummer ist es Port 8080.
                 Er liest nur, aber jeder im Netz kann ihn erreichen.
                 Ctrl-C beendet ihn, nach dem Start mit Run aber nur Break.
+  LdapSuche     sucht Leute in einem Verzeichnis im Netz (LDAP), z. B.
+                  LdapSuche ldap://server/dc=firma,dc=de Meier
+                Ohne Angabe startet es für sich selbst einen AdressServer
+                und zeigt alle zehn Adressen aus freunde.txt. ldaps://...
+                verschlüsselt. Benutzer und Passwort kommen, wenn nötig,
+                als dritte und vierte Angabe.
+  AdressServer  gibt die Adressen aus freunde.txt über LDAP weiter, Port
+                3890. Er liest nur, aber jeder im Netz kann sie abfragen:
+                  Run AdressServer
+                  LdapSuche ldap://127.0.0.1:3890/o=JAmiga Amiga
+                Auch ein Mac kann das (Adresse des Amigas einsetzen):
+                  ldapsearch -x -H ldap://192.168.0.5:3890 -b o=JAmiga
   NetTest       prüft Sockets, UDP und http innerhalb des Amigas
   NioTest       prüft java.nio: Puffer, Dateien im Speicher (map), Pipe,
                 Selector und Netzwerkkanäle, und vergleicht mit den
@@ -146,6 +158,16 @@ XML und Einstellungen:
                 Welche Dateien zuletzt dran waren, merkt es sich in
                 SYS:Prefs/JAmiga (java.util.prefs).
                 Dauert auf einem A1200 gut 20 Sekunden.
+
+Verschlüsselung:
+  Tresor        verschließt eine Datei mit einem Passwort und öffnet sie
+                wieder (AES), dauert auf einem A1200 einige Sekunden:
+                  Tresor zu SYS:Programs/freunde.txt RAM:Freunde.zu geheim
+                  Tresor auf RAM:Freunde.zu RAM:Freunde.txt geheim
+                Was in einer KeyStore-Datei steht (JKS, JCEKS, PKCS 12):
+                  Tresor zeige <Datei> <Passwort>
+  CryptoTest    prüft javax.crypto und KeyStore und vergleicht mit den
+                Ergebnissen des JDK; am Ende muss "ALL OK" stehen
 
 Java-Programme übersetzen (Java bis 1.4):
   javac Hallo.java     übersetzt Hallo.java, danach startet es  java Hallo

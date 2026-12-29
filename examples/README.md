@@ -24,6 +24,7 @@ commands, from `SYS:`:
 | `java -cp Programs/examples.jar Zeichenbrett [file]` | AWT: drawing board; the sheet is in a ScrollPane, the right button opens a PopupMenu (colour, pen, grid, undo), the menu loads and saves with a FileDialog |
 | `java -cp Programs/examples.jar Bilder [drawer or picture]` | AWT: shows GIF (animated, too), PNG, JPEG and IFF pictures in several sizes, a transparent ball flies over them (double buffer), text goes to and from the clipboard |
 | `java -cp Programs/examples.jar Bildwandler picture [new file] [quality] [klein n]` | `javax.imageio`: tells what is in a picture (GIF, PNG, JPEG, BMP, IFF) or saves it as .png, .jpg or .bmp |
+| `java -cp Programs/examples.jar Tresor zu\|auf file new-file [password]` | `javax.crypto`: locks a file with a password (`zu`) and opens it (`auf`); `Tresor zeige file [password]` lists what is in a `KeyStore` |
 | `java -cp Programs/examples.jar Adressen [file]` | Swing: address book with a table, a form, search, menus and file chooser |
 | `java -cp Programs/examples.jar Browser [file or address]` | Swing: shows HTML pages (`seiten/`) with a JEditorPane, follows links, loads over http too |
 | `java -cp Programs/examples.jar Uhr` | Graphics2D: a clock with turned shapes, thick lines and a gradient, drawn through a BufferedImage |

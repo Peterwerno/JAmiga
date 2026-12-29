@@ -91,10 +91,14 @@ NetTest -cp $P/examples.jar NetTest
 NioTest -cp $P/examples.jar NioTest|check
 Holen -cp $P/examples.jar Holen|http://127.0.0.1:8080/
 WebServer -cp $P/examples.jar WebServer|SYS:
+LdapSuche -cp $P/examples.jar LdapSuche
+AdressServer -cp $P/examples.jar AdressServer|$P/freunde.txt
 XmlTest -cp $P/examples.jar XmlTest
 PrefsTest -cp $P/examples.jar PrefsTest
 ExtraTest -cp $P/examples.jar ExtraTest
 ImageIOTest -cp $P/examples.jar ImageIOTest|compare
+CryptoTest -cp $P/examples.jar CryptoTest|compare
+Tresor -cp $P/examples.jar Tresor
 SoundTest -cp $P/examples.jar SoundTest|play
 MidiTest -cp $P/examples.jar MidiTest|check
 BreakTest -cp $P/examples.jar BreakTest|loop

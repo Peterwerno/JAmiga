@@ -12,3 +12,4 @@ src/java
 examples/jars/
 ecj.jar
 ssl-out*/
+ldap-out*/
