@@ -2790,7 +2790,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
                                 }
 				else if(!frame->stack[frame->stackPointer-1]) {
         JA_DEBUGTRACE("Interpreter.exception.138\n");
-					RaiseException(env, "java/lang/ArithmeticException", NULL);
+					RaiseException(env, "java/lang/ArithmeticException", "/ by zero");
 				}
 				else {
 					/* signed (the stack slots are unsigned); MIN_VALUE / -1 = MIN_VALUE */
@@ -2810,7 +2810,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
                                 }
 				else if(!((signed long long *)&frame->stack[frame->stackPointer-2])[0]) {
         JA_DEBUGTRACE("Interpreter.exception.140\n");
-					RaiseException(env, "java/lang/ArithmeticException", NULL);
+					RaiseException(env, "java/lang/ArithmeticException", "/ by zero");
                                 }
 				else {
 					((signed long long *)&frame->stack[frame->stackPointer-4])[0] /= ((signed long long *)&frame->stack[frame->stackPointer-2])[0];
@@ -2850,7 +2850,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
                                 }
 				else if(!frame->stack[frame->stackPointer-1]) {
         JA_DEBUGTRACE("Interpreter.exception.144\n");
-					RaiseException(env, "java/lang/ArithmeticException", NULL);
+					RaiseException(env, "java/lang/ArithmeticException", "/ by zero");
                                 }
 				else {
 					long dividend = (long)frame->stack[frame->stackPointer-2];
@@ -2869,7 +2869,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
                                 }
 				else if(!((signed long long *)&frame->stack[frame->stackPointer-2])[0]) {
         JA_DEBUGTRACE("Interpreter.exception.146\n");
-					RaiseException(env, "java/lang/ArithmeticException", NULL);
+					RaiseException(env, "java/lang/ArithmeticException", "/ by zero");
                                 }
 				else {
 					((signed long long *)&frame->stack[frame->stackPointer-4])[0] %= ((signed long long *)&frame->stack[frame->stackPointer-2])[0];

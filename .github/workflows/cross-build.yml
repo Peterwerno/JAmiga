@@ -273,18 +273,22 @@ jobs:
               --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ InlineTest check 2>&1 | grep -v 'mem_alloc\|WARNING' > inline.txt
             echo "== $run"; diff jdk-inline.txt inline.txt
           done
-      - name: Stack traces with line numbers (ci/TraceTest.java) and java -ea (ci/AssertTest.java)
+      - name: Stack traces with line numbers (ci/TraceTest.java, ci/MessageTest.java) and java -ea (ci/AssertTest.java)
         run: |
           # The same output as with the JDK
           mkdir tracetest
-          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -sourcepath ci -d tracetest ci/TraceTest.java ci/AssertTest.java
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -sourcepath ci -d tracetest ci/TraceTest.java ci/AssertTest.java ci/MessageTest.java
           java -cp tracetest TraceTest > jdk-trace.txt
+          java -cp tracetest MessageTest > jdk-message.txt
           grep -q '^DONE' jdk-trace.txt
           for run in "68020 on" "68020 off" "68000 on" "68020 noinl"; do
             set -- $run
             timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
               --set-var JAMIGAJIT=$2 -- src/java -cp tracetest/ TraceTest 2>&1 | grep -v 'mem_alloc\|WARNING' > trace.txt
             echo "== $run"; diff jdk-trace.txt trace.txt
+            timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              --set-var JAMIGAJIT=$2 -- src/java -cp tracetest/ MessageTest 2>&1 | grep -v 'mem_alloc\|WARNING' > message.txt
+            diff jdk-message.txt message.txt
           done
           for options in "-Dnone=1" -ea "-ea -da:asserttest.a..." "-ea:asserttest.a... -da:asserttest.a.b..." \
                          "-ea:asserttest.a.b.B -esa" -ea:... "-enableassertions:AssertTest -dsa" "-ea -da"; do

@@ -1093,14 +1093,14 @@ long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 
 		case 0x69: SL(4) *= SL(2); frame->stackPointer -= 2; break;
 		case 0x6D:	/* ldiv */
-			if(!SL(2)) RaiseException(env, "java/lang/ArithmeticException", NULL);
+			if(!SL(2)) RaiseException(env, "java/lang/ArithmeticException", "/ by zero");
 			else {
 				SL(4) /= SL(2);
 				frame->stackPointer -= 2;
 			}
 			break;
 		case 0x71:	/* lrem */
-			if(!SL(2)) RaiseException(env, "java/lang/ArithmeticException", NULL);
+			if(!SL(2)) RaiseException(env, "java/lang/ArithmeticException", "/ by zero");
 			else {
 				SL(4) %= SL(2);
 				frame->stackPointer -= 2;
