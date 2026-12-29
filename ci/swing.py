@@ -2949,6 +2949,15 @@ s = s[:a] + """    protected void normalizeTabRuns(int tabPlacement, int tabCoun
 """ + s[b:]
 write(P, s)
 
+# The layout shows the component of the selected tab. With SCROLL_TAB_LAYOUT
+# 0.92 made no new layout, so always the first component stayed (GanttProject).
+patch(P, [
+    ("""      if (tabPane.getTabLayoutPolicy() == JTabbedPane.WRAP_TAB_LAYOUT)
+        tabPane.revalidate();
+""", """      tabPane.revalidate();
+"""),
+])
+
 # Tool tips: one at a time, never below the pointer, and gone when the pointer
 # leaves the component. A tip that covered its button stayed for ever.
 patch('javax/swing/ToolTipManager.java', [

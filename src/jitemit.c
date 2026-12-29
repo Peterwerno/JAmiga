@@ -3100,19 +3100,46 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 				ends = 1;
 				break;
 
+			/* The Z flag that subx leaves for all 64 bits is not used: the 68k
+			   emulation of MorphOS now and then translates a branch on it wrong,
+			   and then this method stays wrong. Equality takes an or.l, > and <=
+			   are < and >= with the operands exchanged. */
 			case OP_LCMP: {
 				struct Val ah, al, bh, bl;
-				int h, l, nop = (pc + 1 < codeLength) ? p[1] : 0;
+				int h, l, nop = (pc + 1 < codeLength) ? p[1] : 0, cc;
 				bl = Pop(e); bh = Pop(e); al = Pop(e); ah = Pop(e);
-				i = ToReg(e, bh);
-				l = ToOwnReg(e, al);
-				h = ToOwnReg(e, ah);
 				if(nop >= OP_IFEQ && nop <= OP_IFLE && !label[pc + 1] && pc + 3 < codeLength) {
 					/* followed by a branch: the flags of a - b are all it needs */
-					Flush(e);
-					OpVal(e, 0x9080 | (l << 9), Simplify(e, bl));    /* sub.l bl,al */
-					w16(e, 0x9180 | (h << 9) | i);                   /* subx.l bh,ah: Z for all 64 bits */
-					w16(e, 0x6000 | (condition[nop - OP_IFEQ] << 8));
+					cc = condition[nop - OP_IFEQ];
+					if(cc == CC_EQ || cc == CC_NE) {
+						int zero = (bl.t == V_CONST && bl.v == 0);
+						if(bh.t == V_CONST && bh.v == 0)
+							h = ToOwnReg(e, ah);
+						else {
+							i = ToReg(e, bh);
+							h = ToOwnReg(e, ah);
+							w16(e, 0x9080 | (h << 9) | i);           /* sub.l bh,ah */
+						}
+						l = zero ? ToReg(e, al) : ToOwnReg(e, al);
+						Flush(e);
+						if(!zero) OpVal(e, 0x9080 | (l << 9), Simplify(e, bl)); /* sub.l bl,al */
+						w16(e, 0x8080 | (h << 9) | l);               /* or.l al,ah */
+					}
+					else {
+						if(cc == CC_GT || cc == CC_LE) {
+							struct Val v;
+							v = al; al = bl; bl = v;
+							v = ah; ah = bh; bh = v;
+							cc = (cc == CC_GT) ? CC_LT : CC_GE;
+						}
+						i = ToReg(e, bh);
+						l = ToOwnReg(e, al);
+						h = ToOwnReg(e, ah);
+						Flush(e);
+						OpVal(e, 0x9080 | (l << 9), Simplify(e, bl)); /* sub.l bl,al */
+						w16(e, 0x9180 | (h << 9) | i);               /* subx.l bh,ah */
+					}
+					w16(e, 0x6000 | (cc << 8));
 					AddFixup(e, pc + 1 + rd16s(p + 2), 0);
 					nativeCount++;
 					native[pc + 1] = 3;
@@ -3120,9 +3147,13 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 					native[pc] = 3;
 					break;
 				}
+				i = ToReg(e, bh);
+				l = ToOwnReg(e, al);
+				h = ToOwnReg(e, ah);
 				OpVal(e, 0x9080 | (l << 9), Simplify(e, bl));
 				w16(e, 0x9180 | (h << 9) | i);
-				w16(e, 0x6D0A);                                      /* blt.s less */
+				w16(e, 0x6D0C);                                      /* blt.s less */
+				w16(e, 0x8080 | (l << 9) | h);                       /* or.l ah,al */
 				w16(e, 0x6704);                                      /* beq.s equal */
 				MOVEQ(e, l, 1);
 				w16(e, 0x6006);                                      /* bra.s done */
