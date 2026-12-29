@@ -1,0 +1,53 @@
+/*
+ * Copyright (C) 2026 Peter Werno
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, see
+ * <https://www.gnu.org/licenses/>.
+ *
+ * Peter Werno <pwerno@gmx.de>
+ */
+
+package de.jamiga.intuition.peer;
+
+import java.awt.Font;
+import java.awt.font.FontRenderContext;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.GeneralPath;
+
+/**
+ * Tells that a text is for paper, where letters have the widths of the fonts
+ * of the printer (de.jamiga.print), not those of the Amiga's bitmap fonts
+ */
+public abstract class PaperContext extends FontRenderContext {
+    protected PaperContext() {
+        super(null, true, true);
+    }
+
+    static PaperContext of(FontRenderContext c) {
+        return c instanceof PaperContext ? (PaperContext)c : null;
+    }
+
+    /** How wide a character is */
+    public abstract float advance(Font font, char c);
+
+    /** Above and below the baseline, and between two lines */
+    public abstract float ascent(Font font);
+
+    public abstract float descent(Font font);
+
+    public abstract float leading(Font font);
+
+    /** Appends the outline of a character that stands at 0, 0 */
+    public abstract void append(GeneralPath path, Font font, char c, AffineTransform t);
+}

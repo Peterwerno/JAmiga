@@ -43,7 +43,9 @@ import java.awt.image.BufferedImage;
 final class IntuiGlyphVector extends GlyphVector {
     private final Font font;
     private final FontRenderContext frc;
+    /** One of the two: for the screen or for paper */
     private final IntuiFontMetrics metrics;
+    private final PaperContext paper;
     private final char[] chars;
     /** x and y of each glyph, and of the end of the text */
     private final float[] positions;
@@ -55,17 +57,22 @@ final class IntuiGlyphVector extends GlyphVector {
         this.font = font;
         this.frc = frc;
         this.chars = chars;
-        metrics = new IntuiFontMetrics(font);
+        paper = PaperContext.of(frc);
+        metrics = paper == null ? new IntuiFontMetrics(font) : null;
         positions = new float[2 * chars.length + 2];
         performDefaultLayout();
     }
 
+    private float width(int i) {
+        return paper != null ? paper.advance(font, chars[i]) : metrics.width(chars[i]);
+    }
+
     public void performDefaultLayout() {
-        int x = 0;
+        float x = 0;
         for(int i = 0; i <= chars.length; i++) {
             positions[2 * i] = x;
             positions[2 * i + 1] = 0;
-            if(i < chars.length) x += metrics.width(chars[i]);
+            if(i < chars.length) x += width(i);
         }
         transforms = null;
         moved = false;
@@ -158,18 +165,21 @@ final class IntuiGlyphVector extends GlyphVector {
         return AffineTransform.getTranslateInstance(x, y).createTransformedShape(s);
     }
 
-    private Rectangle box(int i) {
-        return new Rectangle(0, -metrics.baseline(), metrics.width(chars[i]), metrics.height());
+    private Rectangle2D box(float width) {
+        if(paper == null) return new Rectangle2D.Float(0, -metrics.baseline(), width, metrics.height());
+        float a = paper.ascent(font);
+        return new Rectangle2D.Float(0, -a, width, a + paper.descent(font) + paper.leading(font));
     }
 
     public Shape getGlyphLogicalBounds(int i) {
         AffineTransform t = getGlyphTransform(i);
-        if(t != null) return at(box(i), t, positions[2 * i], positions[2 * i + 1]);
-        Rectangle b = box(i);
-        return new Rectangle2D.Float(positions[2 * i], positions[2 * i + 1] + b.y, b.width, b.height);
+        Rectangle2D b = box(width(i));
+        if(t != null) return at(b, t, positions[2 * i], positions[2 * i + 1]);
+        return new Rectangle2D.Float(positions[2 * i], positions[2 * i + 1] + (float)b.getY(), (float)b.getWidth(), (float)b.getHeight());
     }
 
     public Shape getGlyphVisualBounds(int i) {
+        if(paper != null) return getGlyphOutline(i).getBounds2D();
         return getGlyphLogicalBounds(i);
     }
 
@@ -178,12 +188,13 @@ final class IntuiGlyphVector extends GlyphVector {
     }
 
     public Rectangle2D getLogicalBounds() {
-        Rectangle2D all = new Rectangle2D.Float(0, -metrics.baseline(), moved ? 0 : positions[2 * chars.length], metrics.height());
+        Rectangle2D all = box(moved ? 0 : positions[2 * chars.length]);
         if(moved) for(int i = 0; i < chars.length; i++) all.add(getGlyphLogicalBounds(i).getBounds2D());
         return all;
     }
 
     public Rectangle2D getVisualBounds() {
+        if(paper != null) return getOutline().getBounds2D();
         return getLogicalBounds();
     }
 
@@ -192,20 +203,24 @@ final class IntuiGlyphVector extends GlyphVector {
     }
 
     public GlyphMetrics getGlyphMetrics(int i) {
-        return new GlyphMetrics(metrics.width(chars[i]), box(i),
+        return new GlyphMetrics(width(i), box(width(i)),
                 chars[i] == ' ' ? GlyphMetrics.WHITESPACE : GlyphMetrics.STANDARD);
     }
 
     public GlyphJustificationInfo getGlyphJustificationInfo(int i) {
         boolean space = chars[i] == ' ';
-        float w = metrics.width(chars[i]);
+        float w = width(i);
         return new GlyphJustificationInfo(w, false, space ? 1 : 2, w, w, false, space ? 1 : 2, w, w);
     }
 
-    /** The outline of a bitmap font: that of its pixels */
+    /** Of a font for the screen: the outline of its pixels */
     public Shape getGlyphOutline(int i) {
         GeneralPath path = new GeneralPath(GeneralPath.WIND_NON_ZERO);
-        Rectangle b = box(i);
+        if(paper != null) {
+            paper.append(path, font, chars[i], new AffineTransform());
+            return at(path, getGlyphTransform(i), positions[2 * i], positions[2 * i + 1]);
+        }
+        Rectangle b = box(width(i)).getBounds();
         if(b.width > 0 && chars[i] != ' ') {
             BufferedImage image = new BufferedImage(b.width, b.height, BufferedImage.TYPE_INT_RGB);
             Graphics g = image.getGraphics();

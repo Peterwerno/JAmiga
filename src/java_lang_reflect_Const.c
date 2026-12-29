@@ -357,7 +357,7 @@ void JAmiga_java_lang_reflect_Constructor_constructNative(JNIEnv *env, struct Me
 #if (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
 	params = malloc(sizeof(jvalue) * paramCount);
 #else
-	params = (jvalue *)AllocVec(sizeof(jvalue) * paramCount, MEMF_PUBLIC);
+	params = (jvalue *)AllocVec(sizeof(jvalue) * (paramCount + 1), MEMF_PUBLIC);
 #endif
 
 	// Next step: fill param values with appropriate values:
