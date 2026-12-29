@@ -91,6 +91,8 @@ NetTest -cp $P/examples.jar NetTest
 NioTest -cp $P/examples.jar NioTest|check
 Holen -cp $P/examples.jar Holen|http://127.0.0.1:8080/
 WebServer -cp $P/examples.jar WebServer|SYS:
+LdapSuche -cp $P/examples.jar LdapSuche
+AdressServer -cp $P/examples.jar AdressServer|$P/freunde.txt
 XmlTest -cp $P/examples.jar XmlTest
 PrefsTest -cp $P/examples.jar PrefsTest
 ExtraTest -cp $P/examples.jar ExtraTest

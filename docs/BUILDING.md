@@ -698,8 +698,38 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   Tried with JDOM 1.0, log4j 1.2.8 and the database HSQLDB 1.7.3 (which also
   showed what was wrong with the calendar of 0.12, now that of 0.92, and with
   `RandomAccessFile` on new files).
-  Not included: RMI (only its exceptions), CORBA, `javax.naming`. Of printing
+  Not included: RMI (only its exceptions) and CORBA. Of printing
   there are the classes, but no printer.
+- **javax.naming and LDAP** (`classpath/javax/naming`, `classpath/de/jamiga/ldap`,
+  in `extra.zip`): programs ask for `com.sun.jndi.ldap.LdapCtxFactory` as with
+  the JDK. Names, attributes, `InitialContext` and `NamingManager` are JAmiga's
+  own where Classpath 0.92 differed from the JDK. The provider speaks LDAP 3
+  (and 2, if a server knows only that):
+  - *There is:* searching and changing, `ldap:` and `ldaps:` URLs, also as
+    names, login with name and password, StartTLS, controls, referrals
+    (`ignore`, `follow`, `throw`), Java objects in a directory (serialized or
+    as a `Reference`) and reading the schema.
+  - *No thread reads* the answers, as each costs a stack: one of the threads
+    that wait reads for all of them. Contexts that came from the same one share
+    a connection, which is opened again when it is lost. After StartTLS it is
+    not: the password would go over the net for all to see. `reconnect()` does
+    it on request.
+  - *Missing:* SASL (also DIGEST-MD5; JAmiga has no JAAS), messages from the
+    server about changes (`EventDirContext`), changing the schema, a pool of
+    connections, and servers found by DNS. Classes are never loaded from where
+    an entry says they are (`javaCodebase`).
+  - *Careful with servers of others:* as in Java 1.4 serialized objects are read
+    by `lookup()`. `-Dcom.sun.jndi.ldap.object.trustSerialData=false` turns that
+    off.
+  - *Times* of the example `LdapSuche` (FS-UAE at real speed, server on the same
+    PC), from the connection to the last line: one entry 3.6 s on an A1200 and
+    14 s on an A500, 50 entries 4.5 s and 17 s, with `ldaps:` one entry 8.5 s and
+    49 s. Nearly all of the first number is loading classes.
+
+  `ci/ldap-test.sh` runs `ci/NamingTest.java` and `ci/LdapTest.java` in FS-UAE
+  against two OpenLDAP servers on the PC (`ci/ldapserver.py`, needs `slapd`) and
+  compares with the output of JDK 8. `NamingTest 20000` tries that many random
+  names. `examples/AdressServer.java` is a small server for the Amiga itself.
 - **Regular expressions** (`classpath/java/util/regex`): JAmiga's own. Those of
   GNU Classpath 0.12 (`gnu.regexp`) do not know `(?i)`, `\p{L}`, `\x41`,
   `\Q...\E`, look-behind, possessive quantifiers or `[a-z&&[^b]]`. `Pattern`

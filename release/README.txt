@@ -282,8 +282,15 @@ Example programs (in German)
   WebServer     shows a drawer as web pages, for example
                 Execute WebServer RAM: 8080  . It only reads, but everybody
                 in the network can reach it. Ctrl-C ends it.
+  LdapSuche     looks for people in a directory on the net (LDAP), such as
+                the address book of a company:
+                Execute LdapSuche ldap://server/dc=company,dc=com Smith
+                Without an address it looks in those of freunde.txt
+  AdressServer  gives the addresses of freunde.txt to other programs and
+                computers with LDAP (read only, but everybody in the network
+                can read them). Ctrl-C ends it.
 
-Holen and WebServer need a running TCP/IP stack, for example AmiTCP, Miami
+These four programs need a running TCP/IP stack, for example AmiTCP, Miami
 or Roadshow. JAmiga has not been tried with these yet, only with the stack
 of AROS and that of the emulator FS-UAE.
 

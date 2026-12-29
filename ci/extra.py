@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Collects the sources for extra.zip: packages of Java 1.4 that only few
-programs need (XML, java.util.prefs, java.beans, java.sql, javax.sound, javax.imageio, https, ...).
+programs need (XML, java.util.prefs, java.beans, java.sql, javax.sound, javax.imageio, https, javax.naming with LDAP, ...).
 
 They come from GNU Classpath 0.92, corrected here where they need something
 that JAmiga does not have or where they were wrong; JAmiga's own parts are in
-classpath/de/jamiga/xml, xpath, xslt, prefs, sound, imageio and ssl. The core stays as it is: a class that
+classpath/de/jamiga/xml, xpath, xslt, prefs, sound, imageio, ssl and ldap. The core stays as it is: a class that
 is in classes.zip or swing.zip already is not taken.
 
 - The SAX parser is AElfred 2 (gnu.xml.aelfred2). The other one of 0.92,
@@ -1062,21 +1062,65 @@ roots.append(os.path.join(HERE, '../classpath/java/rmi/MarshalledObject.java'))
 
 # ----- javax.naming -----
 
-# There is no provider for directory services: programs (NetBeans) have their
-# own Context, or get a NoInitialContextException. It needs java.applet,
-# so it is left out without AWT
-if AWT:
-    for d in ('javax/naming', 'javax/naming/directory', 'javax/naming/event', 'javax/naming/spi'):
-        take(d, root=True)
-    patch('javax/naming/spi/NamingManager.java', [
-        ('import gnu.classpath.VMStackWalker;\n', ''),
-        ('VMStackWalker.getClassContext()', """new SecurityManager()
-          {
-            Class[] context()
-            {
-              return getClassContext();
-            }
-          }.context()"""),
-    ])
+# With JAmiga's own LDAP provider (classpath/de/jamiga/ldap). What was too
+# different from the JDK is JAmiga's own, too (classpath/javax/naming).
+for d in ('javax/naming', 'javax/naming/directory', 'javax/naming/event', 'javax/naming/ldap', 'javax/naming/spi'):
+    take(d, root=True)
+    for f in sorted(os.listdir(os.path.join(OWN, d))) if os.path.isdir(os.path.join(OWN, d)) else ():
+        if f.endswith('.java'):
+            if os.path.exists(os.path.join(SRC, d, f)):
+                drop(d + '/' + f)
+            roots.append(os.path.join(OWN, d, f))
+# Loaded by name
+for f in ('ldap/LdapCtxFactory', 'url/ldap/ldapURLContextFactory', 'url/ldaps/ldapsURLContextFactory'):
+    roots.append(os.path.join(OWN, 'com/sun/jndi/%s.java' % f))
+N = 'javax/naming/'
+patch(N + 'NameClassPair.java', [('return name + ":" + className;', 'return (isRel ? "" : "(not relative)") + name + ": " + getClassName();')])
+patch(N + 'Binding.java', [('boundObj.toString ()', 'boundObj')])
+patch(N + 'directory/SearchResult.java', [('attrs.toString()', 'attrs')])
+patch(N + 'directory/ModificationItem.java', [
+    ('return "mod_op=" + mod_op + ":" + "attr=" + attr.toString();',
+     'return (mod_op == DirContext.ADD_ATTRIBUTE ? "Add" : mod_op == DirContext.REPLACE_ATTRIBUTE ? "Replace" : "Remove")\n'
+     '      + " attribute: " + attr;')])
+patch(N + 'directory/AttributeModificationException.java', [
+    ('return super.toString () + ": " + unexecs[0].toString ();',
+     'return super.toString () + (unexecs == null || unexecs.length == 0 ? ""\n'
+     '      : "First unexecuted modification: " + unexecs[0]);')])
+patch(N + 'RefAddr.java', [('return "[RefAddr type: " + getType() + " content: " + getContent() + \']\';',
+                            'return "Type: " + getType() + "\\nContent: " + getContent() + "\\n";')])
+cut(N + 'BinaryRefAddr.java', '    StringBuffer sb = new StringBuffer("[RefAddr', '    return sb.toString();', """\
+    StringBuffer sb = new StringBuffer("Address Type: " + getType() + "\\nAddressContents: ");
+    byte[] b = (byte[]) getContent();
+    for (int i=0; i < b.length && i < 32; i++)
+      sb.append(Integer.toHexString(b[i])).append(' ');
+    if (b.length >= 32)
+      sb.append(" ...\\n");
+""")
+cut(N + 'Reference.java', '    String x = getClass ().toString () + "[";', None, """\
+    StringBuffer b = new StringBuffer("Reference Class Name: " + className + "\\n");
+    for (int i = 0; i < addrs.size (); ++i)
+      b.append (addrs.get (i));
+    return b.toString ();
+  }
+""")
+patch(N + 'BinaryRefAddr.java', [('result = result^b[i];', 'result += b[i];')])
+patch(N + 'Reference.java', [('int h = 0;', 'int h = className == null ? 0 : className.hashCode ();')])
+patch(N + 'LinkRef.java', [
+    ('super ("LinkRef", ', 'super (LinkRef.class.getName (), '),
+    ('    StringRefAddr sra = (StringRefAddr) get (0);\n', """\
+    RefAddr sra = LinkRef.class.getName ().equals (className) ? get ("LinkAddress") : null;
+    if (! (sra instanceof StringRefAddr))
+      throw new MalformedLinkException ();
+"""),
+])
+patch(N + 'CannotProceedException.java', [('(Name) newName.clone()', 'newName == null ? null : (Name) newName.clone()')])
+# The class of the program, and no NullPointerException without a list
+patch(N + 'ldap/ControlFactory.java', [
+    ('    String path = (String) env.get (LdapContext.CONTROL_FACTORIES);\n',
+     '    String path = env == null ? null : (String) env.get (LdapContext.CONTROL_FACTORIES);\n'),
+    ('    if (path == null)\n      path = path2;\n', '    if (path == null || path.equals (path2))\n      path = path2;\n'),
+    ('    StringTokenizer tokens', '    if (path == null)\n      return control;\n\n    StringTokenizer tokens'),
+    ('Class.forName (name)', 'Class.forName (name, true, Thread.currentThread ().getContextClassLoader ())'),
+])
 
 print('\n'.join(roots))
