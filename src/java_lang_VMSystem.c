@@ -28,6 +28,7 @@
  */
 
 #include <string.h>
+#include "lines.h"
 #include "config.h"
 #include "natives.h"
 #include "java_lang_VMSystem.h"
@@ -250,59 +251,29 @@ void JAmiga_java_lang_VMString_intern(JNIEnv *env, struct MethodFrame *frame) {
 }
 
 /**
- * java.lang.VMThrowable.nativeTrace(): the Java frames of the current
- * thread as text, one "class method pc" line per frame, innermost first.
- * The frames that create the Throwable itself (fillInStackTrace and the
- * constructors of Throwable classes) are left out, as in the JDK.
+ * The frames of the current thread, for a new Throwable (see lines.c): method
+ * and pc of each, innermost first.
  *
  * Class:   java.lang.VMThrowable
- * Method:  nativeTrace
- * Type:    ()Ljava/lang/String;
+ * Method:  frames
+ * Type:    ()[I
  * STATICMETHOD
  */
-void JAmiga_java_lang_VMThrowable_nativeTrace(JNIEnv *env, struct MethodFrame *frame) {
-    JavaVM *vm = (JavaVM *)(*env)->reserved0;
-    struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
-    struct MethodFrame *f;
-    jclass throwable = (*env)->FindClass(env, "java/lang/Throwable");
-    char *buf, *p;
-    int size = 2048, top = 1, depth = 0;
-    jstring result = NULL;
+void JAmiga_java_lang_VMThrowable_frames(JNIEnv *env, struct MethodFrame *frame) {
+    jintArray result = StackFrames(env);
+    frame->stack[frame->stackPointer++] = (unsigned long)result;
+}
 
-    buf = malloc(size);
-    if(buf) {
-        p = buf;
-        for(f = thrd ? thrd->currentFrame : NULL; f && depth < 64; f = f->caller) {
-            struct MethodInfo *m = f->runningMethod;
-            struct ClassInfo *cl;
-            int need;
-            if(!m || !m->name) continue;
-            cl = (struct ClassInfo *)GetHeapAddress(*vm, m->clazz);
-            if(!cl || !cl->className) continue;
-            if(top) {
-                if(!strcmp(cl->className, "java/lang/VMThrowable") || !strcmp(m->name, "fillInStackTrace")) continue;
-                if(!strcmp(m->name, "<init>") && throwable &&
-                   (*env)->IsAssignableFrom(env, m->clazz, throwable) == JNI_TRUE) continue;
-                top = 0;
-            }
-            need = strlen(cl->className) + strlen(m->name) + 16;
-            if((p - buf) + need >= size) break;
-            strcpy(p, cl->className); p += strlen(p);
-            *p++ = ' ';
-            strcpy(p, m->name); p += strlen(p);
-            *p++ = ' ';
-            {
-                char num[12]; int n = 0, v = f->pc < 0 ? 0 : f->pc;
-                do { num[n++] = '0' + v % 10; v /= 10; } while(v);
-                while(n) *p++ = num[--n];
-            }
-            *p++ = '\n';
-            depth++;
-        }
-        *p = 0;
-        result = (*env)->NewStringUTF(env, buf);
-        free(buf);
-    }
+/**
+ * These frames as text, with file names and line numbers
+ *
+ * Class:   java.lang.VMThrowable
+ * Method:  describe
+ * Type:    ([I)Ljava/lang/String;
+ * STATICMETHOD
+ */
+void JAmiga_java_lang_VMThrowable_describe(JNIEnv *env, struct MethodFrame *frame) {
+    jstring result = DescribeFrames(env, (jintArray)frame->locals[0]);
     frame->stack[frame->stackPointer++] = (unsigned long)result;
 }
 

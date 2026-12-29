@@ -24,7 +24,7 @@ mkdir -p "$D/S" "$D/Libs" "$D/Fonts"
 cp "$ROOT/src/java" "$D/java"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
 cp "$ROOT/classes.zip" "$D/classes.zip"
-for z in swing extra; do [ ! -f "$ROOT/$z.zip" ] || cp "$ROOT/$z.zip" "$D/"; done
+for z in swing.zip extra.zip lines.dat; do [ ! -f "$ROOT/$z" ] || cp "$ROOT/$z" "$D/"; done
 for c in rmic rmiregistry rmid; do [ ! -f "$ROOT/extra.zip" ] || cp "$ROOT/build/$c" "$D/"; done
 [ ! -f "$ROOT/ecj.jar" ] || cp "$ROOT/ecj.jar" "$ROOT/build/javac" "$D/"
 # Start scripts in a drawer; each line of the input: name, arguments of java, "|", default

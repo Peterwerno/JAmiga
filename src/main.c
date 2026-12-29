@@ -14,6 +14,7 @@
 #include "zipfile.h"
 #include "ctrlc.h"
 #include "monitor.h"
+#include "java_lang_VMClassLoader.h"
 
 char *version = "JAMIGA V" JAMIGA_VERSION_NUMBER " (C) 2003-2026 P.Werno";
 
@@ -144,6 +145,38 @@ static void SetProperty(JNIEnv *env, const char *definition) {
     (*env)->ExceptionClear(env);
 }
 
+/*
+ * java -ea[:<package>...|:<class>], -da, -esa, -dsa and their long names.
+ * Returns 0 if it is something else. VMClassLoader (ci/classpath.sh) gets all
+ * of them as one text, a line for each: + or -, then S for the classes of the
+ * system, or what is behind the colon.
+ */
+static int AddAssertion(const char *option) {
+    static const struct { const char *name, *line; } names[] = {
+        { "-ea", "+" }, { "-enableassertions", "+" }, { "-da", "-" }, { "-disableassertions", "-" },
+        { "-esa", "+S" }, { "-enablesystemassertions", "+S" }, { "-dsa", "-S" }, { "-disablesystemassertions", "-S" }
+    };
+    const char *colon = strchr(option, ':');
+    int length = colon ? colon - option : (int)strlen(option), old, i;
+    char *text;
+
+    for(i = 0; i < 8; i++) {
+        if((int)strlen(names[i].name) != length || strncmp(option, names[i].name, length)) continue;
+        if(colon && names[i].line[1]) return 0;
+        old = jamigaAssertions ? strlen(jamigaAssertions) : 0;
+        text = malloc(old + 4 + (colon ? strlen(colon) : 0));
+        if(!text) return 1;
+        strcpy(text, jamigaAssertions ? jamigaAssertions : "");
+        strcat(text, names[i].line);
+        if(colon) strcat(text, colon);
+        strcat(text, "\n");
+        free(jamigaAssertions);
+        jamigaAssertions = text;
+        return 1;
+    }
+    return 0;
+}
+
 int main(int argc, char *argv[]) {
     struct JDK1_1InitArgs vmArgs;
     JavaVM *vm;
@@ -191,6 +224,11 @@ int main(int argc, char *argv[]) {
             Printf("                  classes.zip next to java is always searched first)\n");
             Printf("    -D<name>=<value>\n");
             Printf("                  set a system property\n");
+            Printf("    -ea[:<package>...|:<class>], -enableassertions\n");
+            Printf("                  check the assertions of the program (or of these classes)\n");
+            Printf("    -da[:<package>...|:<class>], -disableassertions\n");
+            Printf("                  do not check them (default)\n");
+            Printf("    -esa | -dsa   the same for the classes of the system\n");
             Printf("    -version\n");
             Printf("                  print produce version and exit\n");
             Printf("    -? -help\n");
@@ -217,6 +255,9 @@ int main(int argc, char *argv[]) {
         else if(!strcmp(argv[argp], "-version")) {
             Printf("JAmiga - Java for Amiga - Version %s\n", version);
             return 0;
+        }
+        else if(AddAssertion(argv[argp])) {
+            // Used when the first class asks for it
         }
         else if((argv[argp][0] == '-') && (argv[argp][1] == 'd')) {
             if(argv[argp][2] == '1')

@@ -66,7 +66,7 @@ void JAmiga_java_lang_reflect_Method_getModifiers(JNIEnv *env, struct MethodFram
     struct MethodInfo *method = FindMethodInfo(env, (jobject)frame->locals[0], frame);
 
     if(method) {
-        frame->stack[frame->stackPointer++] = method->flags;
+        frame->stack[frame->stackPointer++] = method->flags & METHOD_FLAGS_JAVA;
     }
 }
 

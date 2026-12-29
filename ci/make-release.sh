@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the release archive for real Amigas: JAmiga-<version>-68k.lha with
-# one drawer (VM, compiler, libraries, classes.zip, swing.zip, extra.zip, examples, guide, test run).
+# one drawer (VM, compiler, libraries, classes.zip, swing.zip, extra.zip, lines.dat, examples, guide, test run).
 # Expects src/java, build/libs, build/Farben, build/javac (ci/build.sh), classes.zip
 # (ci/classpath.sh with WITH_AWT=1), ecj.jar (ci/ecj.sh) and examples/jars/examples.jar (ci/examples.sh).
 # Usage: ci/make-release.sh <out-dir> <classpath-0.12.tar.gz>
@@ -21,7 +21,7 @@ import sys, zipfile
 if 'java/awt/Frame.class' not in zipfile.ZipFile(sys.argv[1]).namelist():
     sys.exit("classes.zip has no AWT: build it with WITH_AWT=1")
 PY
-cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$ROOT/build/javac" "$ROOT/ecj.jar" "$ROOT"/build/rmi[cdr]* "$D/"
+cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$ROOT/lines.dat" "$ROOT/build/javac" "$ROOT/ecj.jar" "$ROOT"/build/rmi[cdr]* "$D/"
 cp "$ROOT"/build/libs/*.library "$D/Libs/"
 cp "$ROOT/examples/jars/examples.jar" "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$ROOT/examples/buecher.xml" "$ROOT"/examples/*.xsl "$D/Programs/"
 # Runs a program on a screen with more colours (tools/Farben.c)

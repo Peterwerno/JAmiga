@@ -245,8 +245,10 @@ JAmiga ändert nichts am System. Zum Entfernen einfach die Schublade
 löschen. (Die Schublade hat kein Icon. Auf der Workbench siehst du sie,
 wenn du dir im Menü "Fenster" alle Dateien anzeigen lässt.)
 
-"java", "javac", "ecj.jar", "classes.zip", "swing.zip", "extra.zip" und
-"Libs" müssen zusammen in einer Schublade bleiben.
+"java", "javac", "ecj.jar", "classes.zip", "swing.zip", "extra.zip",
+"lines.dat" und "Libs" müssen zusammen in einer Schublade bleiben. (Ohne
+"lines.dat" läuft alles, nur zeigen Fehlermeldungen dann keine Zeilennummern
+der Klassenbibliothek.)
 
 
 Erster Start
@@ -421,6 +423,14 @@ funktioniert.
 Mehrere Einträge im Klassenpfad trennt ein Komma:
 
   java -cp prog.jar,lib.jar Main
+
+Eine nicht abgefangene Exception zeigt zu jedem Aufruf Datei und Zeile, zum
+Beispiel "at Hallo.main(Hallo.java:7)", außer wenn das Programm mit -g:none
+übersetzt wurde.
+
+java -ea Hallo  prüft die Zusicherungen (assert) des Programms,
+java -ea:mein.paket... Hallo  die eines Pakets,  java -ea:Name Hallo  die einer
+Klasse. -da schaltet sie wieder aus.
 
 
 Wenn etwas nicht geht

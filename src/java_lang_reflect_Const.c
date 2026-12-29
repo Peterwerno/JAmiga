@@ -120,7 +120,7 @@ void JAmiga_java_lang_reflect_Constructor_getModifiers(JNIEnv *env, struct Metho
 	if(!clInfo) return;
 
 	// return flags
-	frame->stack[frame->stackPointer++] = (int)clInfo->methods[slot].flags;
+	frame->stack[frame->stackPointer++] = (int)(clInfo->methods[slot].flags & METHOD_FLAGS_JAVA);
 }
 
 /**

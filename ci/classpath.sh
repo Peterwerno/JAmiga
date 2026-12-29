@@ -9,6 +9,7 @@
 # does that): java.net.URI and, with WITH_AWT=1, Swing come from there, see
 # ci/net.py and ci/swing.py. Swing gets a file of its own, swing.zip, and the
 # packages of ci/extra.py (XML, preferences, java.beans, java.sql, sound, https) extra.zip.
+# lines.dat has the line numbers of all these classes (ci/lines.py).
 # With WITH_AWT=1 classpath-0.98.tar.gz is needed too, for HTML (ci/html.py).
 # certifi.whl has the root certificates for https (ci/cacerts.py).
 # Usage: ci/classpath.sh <classpath-0.12.tar.gz>
@@ -2625,9 +2626,9 @@ new = new.replace("  private static final WeakHashMap internTable = new WeakHash
 open(p, 'w', encoding='latin-1').write(new)
 PY
 
-# java.lang.VMThrowable: stack traces. The VM gives the frames as text
-# (nativeTrace(), "class method pc" per line); printStackTrace() shows them
-# as "at Class.method(pc 12)" (JAmiga keeps no line numbers). The reference
+# java.lang.VMThrowable: stack traces. A Throwable keeps the methods and program
+# counters of the frames; the VM makes text of them, with file names and line
+# numbers, when somebody wants to see them (src/lines.c). The reference
 # version had none at all.
 cat > "$CP/vm/reference/java/lang/VMThrowable.java" <<'JAVA'
 package java.lang;
@@ -2635,43 +2636,130 @@ package java.lang;
 /** Stack traces for JAmiga, see ci/classpath.sh */
 final class VMThrowable
 {
-  private final String trace;
+  /** Two for each frame: the method (an address in the VM) and the pc */
+  private final int[] frames;
 
-  private VMThrowable(String trace)
+  private VMThrowable(int[] frames)
   {
-    this.trace = trace;
+    this.frames = frames;
   }
 
-  private static native String nativeTrace();
+  private static native int[] frames();
+
+  /** "class method line file" for each frame, see src/lines.h */
+  private static native String describe(int[] frames);
 
   static VMThrowable fillInStackTrace(Throwable t)
   {
-    String s = nativeTrace();
-    return s == null ? null : new VMThrowable(s);
+    int[] f = frames();
+    return f == null ? null : new VMThrowable(f);
   }
 
   StackTraceElement[] getStackTrace(Throwable t)
   {
-    int n = 0;
-    for (int i = trace.indexOf('\n'); i >= 0; i = trace.indexOf('\n', i + 1))
-      n++;
-    StackTraceElement[] result = new StackTraceElement[n];
+    String text = describe(frames);
+    if (text == null)
+      return new StackTraceElement[0];
+    StackTraceElement[] result = new StackTraceElement[frames.length / 2];
     int start = 0;
-    for (int k = 0; k < n; k++)
+    for (int k = 0; k < result.length; k++)
       {
-        int end = trace.indexOf('\n', start);
-        int a = trace.indexOf(' ', start);
-        int b = trace.indexOf(' ', a + 1);
-        String cls = trace.substring(start, a).replace('/', '.');
-        String method = trace.substring(a + 1, b);
-        result[k] = new StackTraceElement("pc " + trace.substring(b + 1, end), -1,
-                                          cls, method, false);
+        int end = text.indexOf('\n', start);
+        int a = text.indexOf(' ', start);
+        int b = text.indexOf(' ', a + 1);
+        int c = text.indexOf(' ', b + 1);
+        int line = Integer.parseInt(text.substring(b + 1, c));
+        result[k] = new StackTraceElement(c + 1 < end ? text.substring(c + 1, end) : null, line,
+                                          text.substring(start, a).replace('/', '.'),
+                                          text.substring(a + 1, b), line == -2);
         start = end + 1;
       }
     return result;
   }
 }
 JAVA
+
+# java.lang.StackTraceElement: as the JDK prints it, "Hello.main(Hello.java:5)"
+# without a space, and native methods have a file name.
+python3 - "$CP/java/lang/StackTraceElement.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+for old, new in (('sb.append(" (");\n    if (fileName != null)', 'sb.append(\'(\');\n    if (fileName != null && !isNative)'),):
+    assert s.count(old) == 1, old
+    s = s.replace(old, new)
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
+# java -ea: the options of the command line (src/main.c). Without them no class
+# checks its assertions, as with other VMs; the reference version had them
+# always on.
+python3 - "$CP/vm/reference/java/lang/VMClassLoader.java" "$CP/java/lang/Class.java" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+def rep(old, new):
+    global s
+    assert s.count(old) == 1, old
+    s = s.replace(old, new)
+rep("""  static final boolean defaultAssertionStatus()
+  {
+    return true;
+  }
+""", """  static final boolean defaultAssertionStatus()
+  {
+    return assertionStatus("");
+  }
+
+  /** The same for the classes of the system (java -esa) */
+  static final boolean systemAssertionStatus()
+  {
+    return assertionStatus("S");
+  }
+
+  /** One line for each option: + or -, then "S", ":package...", ":class" or nothing */
+  private static native String assertionOptions();
+
+  /** The last option of this kind counts */
+  private static boolean assertionStatus(String kind)
+  {
+    String options = assertionOptions();
+    if (options == null)
+      return false;
+    options = "\\n" + options;
+    return options.lastIndexOf("\\n+" + kind + "\\n") > options.lastIndexOf("\\n-" + kind + "\\n");
+  }
+
+  /** The options for packages, or those for classes */
+  private static Map assertionMap(boolean packages)
+  {
+    Map map = new HashMap();
+    String options = assertionOptions();
+    if (options == null)
+      return map;
+    int end;
+    for (int i = 0; (end = options.indexOf('\\n', i)) >= 0; i = end + 1)
+      {
+        String name = options.substring(i + 1, end);
+        if (! name.startsWith(":") || name.endsWith("...") != packages)
+          continue;
+        name = name.substring(1, name.length() - (packages ? 3 : 0));
+        // (null: the package without a name)
+        map.put(packages && name.length() == 0 ? null : name, Boolean.valueOf(options.charAt(i) == '+'));
+      }
+    return map;
+  }
+""")
+for name, packages in (("package", "true"), ("class", "false")):
+    rep("  static final Map %sAssertionStatus()\n  {\n    return new HashMap();\n" % name,
+        "  static final Map %sAssertionStatus()\n  {\n    return assertionMap(%s);\n" % (name, packages))
+s = s.replace("   * XXX - Not implemented yet; this requires native help.\n   *\n", "")
+open(p, 'w', encoding='latin-1').write(s)
+p = sys.argv[2]
+s = open(p, encoding='latin-1').read()
+rep("return VMClassLoader.defaultAssertionStatus();", "return VMClassLoader.systemAssertionStatus();")
+open(p, 'w', encoding='latin-1').write(s)
+PY
 
 # java.lang.VMClassLoader: the boot class loader is the VM's class path.
 # loadClass() returned null (so Class.forName(name, init, null), e.g. in
@@ -3760,8 +3848,15 @@ ROOTS="$ROOTS $(ls "$CP"/java/security/*.java "$CP"/java/security/cert/*.java "$
 ROOTS="$ROOTS $(ls "$CP"/java/nio/*.java "$CP"/java/nio/channels/*.java "$CP"/java/nio/channels/spi/*.java "$ROOT"/classpath/java/nio/*.java "$ROOT"/classpath/java/nio/channels/spi/*.java "$ROOT"/classpath/gnu/java/nio/*.java "$ROOT"/classpath/gnu/java/nio/channels/*.java "$ROOT"/classpath/java/nio/channels/*.java)"
 # Sockets, and http: URLs (by name, too)
 ROOTS="$ROOTS $(ls "$CP"/java/net/*.java "$CP"/gnu/java/net/protocol/http/*.java "$ROOT"/classpath/gnu/java/net/protocol/http/*.java)"
+# Twice: a second time with line numbers, which go to lines.dat (ci/lines.py)
+LINES=$WORK/lines
+mkdir -p "$LINES"
+javac -nowarn -g:source,lines -source 1.4 -target 1.4 -encoding ISO-8859-1 \
+  -bootclasspath "$LINES" -sourcepath "$SP" -d "$LINES" $ROOTS >"$WORK/lines.log" 2>&1 &
+LINES_PID=$!
 javac -nowarn -g:none -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$SP" -d "$OUT" $ROOTS >"$WORK/javac.log" 2>&1 || { grep -v '^Note:' "$WORK/javac.log" | tail -${ERRS:-40}; exit 1; }
+wait $LINES_PID || { grep -v '^Note:' "$WORK/lines.log" | tail -40; exit 1; }
 # What needs character sets goes to extra.zip, with those of 0.92 (ci/extra.py)
 rm -rf "$OUT/java/nio/charset" "$OUT/gnu/java/nio/charset" "$OUT/java/nio/channels/Channels.class" \
   "$OUT"/gnu/java/nio/Channel*.class "$OUT"/gnu/java/nio/InputStreamChannel.class "$OUT"/gnu/java/nio/OutputStreamChannel.class
@@ -3781,6 +3876,9 @@ mkdir -p "$OUT2" "$WORK/extra-src"
 python3 "$ROOT/ci/extra.py" "$CP" "$WORK/swing/classpath-0.92" "$OUT" "$WORK/extra-src" > "$WORK/extra-roots"
 javac -nowarn -g:none -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$WORK/extra-src:$ROOT/classpath" -d "$OUT2" @"$WORK/extra-roots" >"$WORK/javac.log" 2>&1 || { grep -v '^Note:' "$WORK/javac.log" | tail -40; exit 1; }
+mkdir -p "$WORK/extra-lines"
+javac -nowarn -g:source,lines -source 1.4 -target 1.4 -encoding ISO-8859-1 \
+  -bootclasspath "$OUT" -sourcepath "$WORK/extra-src:$ROOT/classpath" -d "$WORK/extra-lines" @"$WORK/extra-roots" >"$WORK/lines.log" 2>&1 || { grep -v '^Note:' "$WORK/lines.log" | tail -40; exit 1; }
 # The root certificates for https (de.jamiga.ssl.Roots)
 python3 "$ROOT/ci/cacerts.py" "$CERTS" "$OUT2/de/jamiga/ssl"
 echo "classes: $(find "$OUT" -name '*.class' | wc -l), size: $(du -sh "$OUT" | cut -f1)"
@@ -3865,5 +3963,7 @@ for z in classes swing extra; do
   python3 "$WORK/mkzip.py" "$FROM" "$ROOT/$z.zip" "$ROOT/ci/class-order.txt" "$ROOT/src/jnienv.c"
   echo "$z.zip: $(du -h "$ROOT/$z.zip" | cut -f1)"
 done
+# lines.dat: the line numbers of all three, for stack traces
+python3 "$ROOT/ci/lines.py" "$ROOT/lines.dat" "$LINES:$OUT" "$WORK/extra-lines:$OUT2"
 # classpath-build has everything
 cp -r "$OUT2/." "$OUT/"

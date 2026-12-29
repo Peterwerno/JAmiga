@@ -236,8 +236,9 @@ does not change your system. To remove it, delete the drawer. (It has no
 icon. To see it on the Workbench, choose to show all files in the Window
 menu.)
 
-"java", "javac", "ecj.jar", "classes.zip", "swing.zip", "extra.zip" and
-"Libs" must stay together in one drawer.
+"java", "javac", "ecj.jar", "classes.zip", "swing.zip", "extra.zip",
+"lines.dat" and "Libs" must stay together in one drawer. (Without "lines.dat"
+everything runs, but error messages show no line numbers of the class library.)
 
 
 First start
@@ -404,6 +405,13 @@ JAR files can be compressed as usual.  java -jar prog.jar  works, too.
 Entries of the class path are separated by commas:
 
   java -cp prog.jar,lib.jar Main
+
+An uncaught exception shows the file and the line of each call, for example
+"at Hello.main(Hello.java:7)", unless the program was compiled with -g:none.
+
+java -ea Hello  checks the assertions (assert) of the program,
+java -ea:my.package... Hello  those of one package,  java -ea:Name Hello  those
+of one class. -da switches them off again.
 
 
 If something does not work
