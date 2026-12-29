@@ -29,8 +29,9 @@ Neu seit 0.0.16
     abzubrechen.
   - jEdit: Der Dialog zum Öffnen zeigt alle Laufwerke und wechselt in
     Schubladen. Nach der Tab-Taste kommen die nächsten Buchstaben an.
-  - GanttProject: Der Reiter "Resources" zeigt die Personen, und ein Klick
-    neben eine Aufgabe führt nicht mehr zu Fehlermeldungen.
+  - GanttProject: Der Reiter "Resources" zeigt die Personen. Eine Aufgabe
+    umzubenennen oder neben sie zu klicken führt nicht mehr zu
+    Fehlermeldungen.
 
 
 Neu seit 0.0.15

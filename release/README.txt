@@ -26,8 +26,8 @@ New since 0.0.16
     their settings in RAM: instead of stopping with an error.
   - jEdit: the dialog for opening files shows all volumes and changes into
     drawers. The letters after the Tab key arrive.
-  - GanttProject: the tab "Resources" shows the people, and a click beside
-    a task no longer leads to error messages.
+  - GanttProject: the tab "Resources" shows the people. Renaming a task or
+    clicking beside it no longer leads to error messages.
 
 
 New since 0.0.15
