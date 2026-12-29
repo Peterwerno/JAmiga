@@ -366,17 +366,24 @@ public class NetBeansHolen {
             Entry index = directory(file, contents);
             if (index == null) throw new IOException("index");
             byte[] b = new byte[index.size];
-            readFully(open(file, index), b, b.length);
+            read(file, index, b);
             // The rest is compressed once more
             List items = items(inflate(b, 12), contents, all);
             long bytes = 0;
-            for (int i = 0; i < items.size(); i++) bytes += ((Item) items.get(i)).size;
-            Progress progress = new Progress("Auspacken / Unpack", bytes, 0);
-            long done = 0;
-            byte[] buffer = new byte[32768];
+            int packed = 0, largest = 0;
             for (int i = 0; i < items.size(); i++) {
                 Item item = (Item) items.get(i);
-                write(file, item, new File(top, item.name), buffer);
+                bytes += item.size;
+                packed = Math.max(packed, item.entry.size);
+                largest = Math.max(largest, item.size);
+            }
+            // The same arrays for all files: no work for the garbage collection
+            Inflate inflate = new Inflate(new byte[packed], new byte[largest]);
+            Progress progress = new Progress("Auspacken / Unpack", bytes, 0);
+            long done = 0;
+            for (int i = 0; i < items.size(); i++) {
+                Item item = (Item) items.get(i);
+                write(file, item, new File(top, item.name), inflate);
                 progress.show(done += item.size);
             }
             return items.size();
@@ -413,14 +420,33 @@ public class NetBeansHolen {
         return b[at] & 255 | (b[at + 1] & 255) << 8 | (b[at + 2] & 255) << 16 | (b[at + 3] & 255) << 24;
     }
 
-    /** The content of an entry */
-    static InputStream open(final RandomAccessFile file, Entry e) throws IOException {
+    /**
+     * Reads the content of an entry. The files are compressed already, so
+     * the ZIP archive holds nearly all of them in stored blocks: these only
+     * need to be read. The others go through the Inflater.
+     */
+    static void read(final RandomAccessFile file, Entry e, byte[] to) throws IOException {
         byte[] head = new byte[30];
         file.seek(e.offset);
         file.readFully(head);
         if (little(head, 0) != 0x04034b50) throw new IOException("ZIP: " + e.offset);
-        file.seek(e.offset + 30 + (head[26] & 255 | (head[27] & 255) << 8) + (head[28] & 255 | (head[29] & 255) << 8));
-        return new InflaterInputStream(new InputStream() {
+        int start = e.offset + 30 + (head[26] & 255 | (head[27] & 255) << 8) + (head[28] & 255 | (head[29] & 255) << 8);
+        file.seek(start);
+        for (int done = 0;;) {
+            // A byte with the kind of the block, its length, the same inverted
+            file.readFully(head, 0, 5);
+            int length = head[1] & 255 | (head[2] & 255) << 8;
+            if ((head[0] & 6) != 0 || (length ^ 0xffff) != (head[3] & 255 | (head[4] & 255) << 8)
+                    || length > e.size - done)
+                break;
+            file.readFully(to, done, length);
+            done += length;
+            if ((head[0] & 1) == 0) continue;
+            if (done == e.size) return;
+            break;
+        }
+        file.seek(start);
+        InputStream in = new InflaterInputStream(new InputStream() {
             public int read() throws IOException {
                 return file.read();
             }
@@ -429,6 +455,10 @@ public class NetBeansHolen {
                 return file.read(b, offset, length);
             }
         }, new Inflater(true), 16384);
+        for (int done = 0, n; done < e.size; done += n) {
+            n = in.read(to, done, e.size - done);
+            if (n < 0) throw new EOFException();
+        }
     }
 
     static byte[] inflate(byte[] b, int offset) throws IOException {
@@ -439,13 +469,6 @@ public class NetBeansHolen {
         byte[] exact = new byte[length];
         System.arraycopy(all, 0, exact, 0, length);
         return exact;
-    }
-
-    static void readFully(InputStream in, byte[] b, int length) throws IOException {
-        for (int done = 0, n; done < length; done += n) {
-            n = in.read(b, done, length - done);
-            if (n < 0) throw new EOFException();
-        }
     }
 
     /** The files to write. In the list: MD5 of the content, length and text of the name, ..., size */
@@ -498,24 +521,252 @@ public class NetBeansHolen {
         return MODULES.contains(name.substring(8, name.length() - 4));
     }
 
-    static void write(RandomAccessFile file, Item item, File to, byte[] buffer) throws IOException {
+    static void write(RandomAccessFile file, Item item, File to, Inflate inflate) throws IOException {
         File folder = to.getParentFile();
         if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException(folder.getPath());
-        InputStream in = open(file, item.entry);
-        // Most files are compressed twice, those that got no smaller are not
-        if (item.entry.size != item.size) in = new InflaterInputStream(in, new Inflater(), 16384);
+        read(file, item.entry, inflate.in);
+        byte[] content = inflate.in;
+        // Files that got no smaller are not compressed
+        if (item.entry.size != item.size) {
+            if (inflate.run(item.entry.size) != item.size) throw new IOException(item.name);
+            content = inflate.out;
+        }
         OutputStream out = new FileOutputStream(to);
-        int done = 0;
         try {
-            int n;
-            while ((n = in.read(buffer)) > 0) {
-                out.write(buffer, 0, n);
-                done += n;
+            for (int done = 0, n; done < item.size; done += n) {
+                n = Math.min(65536, item.size - done);
+                out.write(content, done, n);
             }
         } finally {
             out.close();
         }
-        if (done != item.size) throw new IOException(item.name + ": " + done + " / " + item.size);
+    }
+
+    /**
+     * Unpacks a whole file in memory (RFC 1950 and 1951), several times
+     * faster on an Amiga than java.util.zip.Inflater, which takes it in
+     * pieces and calls methods for each code. The checksum at the end is
+     * not looked at: the installer had the right SHA-1.
+     */
+    static class Inflate {
+        static final int FAST = 9;
+        final byte[] in, out;
+        private int at, bits, count, done;
+        /** By the next FAST bits: symbol << 4 | length of its code, 0: a longer one */
+        private final int[] literalFast = new int[1 << FAST], distanceFast = new int[1 << FAST];
+        /** How many codes of each length, and their symbols in order */
+        private final int[] literalCount = new int[16], distanceCount = new int[16];
+        private final int[] literals = new int[288], distances = new int[288];
+        private final int[] lengths = new int[320], next = new int[16];
+
+        private static final int[] LENGTH = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59,
+            67, 83, 99, 115, 131, 163, 195, 227, 258 };
+        private static final int[] LENGTH_BITS = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3,
+            4, 4, 4, 4, 5, 5, 5, 5, 0 };
+        private static final int[] DISTANCE = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385,
+            513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 };
+        private static final int[] ORDER = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
+
+        Inflate(byte[] in, byte[] out) {
+            this.in = in;
+            this.out = out;
+        }
+
+        /** Unpacks what is in the array in; returns the length in out */
+        int run(int length) throws IOException {
+            if (length < 6 || (in[0] & 15) != 8 || ((in[0] & 255) << 8 | in[1] & 255) % 31 != 0 || (in[1] & 32) != 0)
+                throw new IOException("zlib");
+            at = 2;
+            bits = count = done = 0;
+            try {
+                boolean last;
+                do {
+                    last = get(1) == 1;
+                    int kind = get(2);
+                    if (kind == 0) stored();
+                    else if (kind == 3) throw new IOException("zlib");
+                    else {
+                        if (kind == 1) fixedCodes(); else readCodes();
+                        while (!codes()) {
+                            // goes on
+                        }
+                    }
+                } while (!last);
+            } catch (ArrayIndexOutOfBoundsException e) {
+                throw new IOException("zlib: " + e);
+            }
+            return done;
+        }
+
+        private int get(int n) {
+            while (count < n) {
+                bits |= (in[at++] & 255) << count;
+                count += 8;
+            }
+            int value = bits & (1 << n) - 1;
+            bits >>>= n;
+            count -= n;
+            return value;
+        }
+
+        private void stored() {
+            get(count & 7);
+            int length = get(16);
+            get(16);
+            at -= count >> 3;
+            bits = count = 0;
+            System.arraycopy(in, at, out, done, length);
+            at += length;
+            done += length;
+        }
+
+        private void fixedCodes() {
+            for (int i = 0; i < 288; i++) lengths[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+            table(0, 288, literalFast, literalCount, literals);
+            for (int i = 0; i < 30; i++) lengths[i] = 5;
+            table(0, 30, distanceFast, distanceCount, distances);
+        }
+
+        private void readCodes() {
+            int literal = get(5) + 257, distance = get(5) + 1, n = get(4) + 4;
+            for (int i = 0; i < 19; i++) lengths[ORDER[i]] = i < n ? get(3) : 0;
+            table(0, 19, literalFast, literalCount, literals);
+            for (int i = 0; i < literal + distance;) {
+                int symbol = symbol(literalFast, literalCount, literals);
+                if (symbol < 16) {
+                    lengths[i++] = symbol;
+                    continue;
+                }
+                int value = symbol == 16 ? lengths[i - 1] : 0;
+                int times = symbol == 16 ? 3 + get(2) : symbol == 17 ? 3 + get(3) : 11 + get(7);
+                while (times-- > 0) lengths[i++] = value;
+            }
+            table(literal, distance, distanceFast, distanceCount, distances);
+            table(0, literal, literalFast, literalCount, literals);
+        }
+
+        /** Makes the tables for the codes with lengths[from ...] */
+        private void table(int from, int n, int[] fast, int[] counts, int[] symbols) {
+            for (int i = 0; i < 16; i++) counts[i] = 0;
+            for (int i = 0; i < n; i++) counts[lengths[from + i]]++;
+            counts[0] = 0;
+            next[1] = 0;
+            for (int i = 1; i < 15; i++) next[i + 1] = next[i] + counts[i];
+            for (int i = 0; i < n; i++) if (lengths[from + i] != 0) symbols[next[lengths[from + i]]++] = i;
+            for (int i = 0; i < 1 << FAST; i++) fast[i] = 0;
+            int code = 0, index = 0;
+            for (int length = 1; length <= FAST; length++) {
+                for (int i = counts[length]; i > 0; i--, code++, index++) {
+                    // The bits of a code come in the other direction
+                    int turned = 0;
+                    for (int j = 0; j < length; j++) turned |= (code >> j & 1) << length - 1 - j;
+                    int entry = symbols[index] << 4 | length;
+                    for (; turned < 1 << FAST; turned += 1 << length) fast[turned] = entry;
+                }
+                code <<= 1;
+            }
+        }
+
+        private int symbol(int[] fast, int[] counts, int[] symbols) {
+            while (count < 15) {
+                // A few zeros after the end do no harm
+                bits |= (at < in.length ? in[at] & 255 : 0) << count;
+                at++;
+                count += 8;
+            }
+            int entry = fast[bits & (1 << FAST) - 1];
+            if (entry == 0) entry = slow(bits, counts, symbols);
+            bits >>>= entry & 15;
+            count -= entry & 15;
+            return entry >> 4;
+        }
+
+        /** Codes with more than FAST bits */
+        private static int slow(int bits, int[] counts, int[] symbols) {
+            int code = 0, first = 0, index = 0;
+            for (int length = 1; length < 16; length++) {
+                code |= bits & 1;
+                bits >>>= 1;
+                int n = counts[length];
+                if (code - n < first) return symbols[index + code - first] << 4 | length;
+                index += n;
+                first = first + n << 1;
+                code <<= 1;
+            }
+            throw new ArrayIndexOutOfBoundsException("code");
+        }
+
+        /**
+         * The inner loop, for up to 32 KB of the output, so that it is called
+         * often enough to be translated early. Returns true at the end of the
+         * block.
+         */
+        private boolean codes() {
+            final byte[] in = this.in, out = this.out;
+            final int[] literalFast = this.literalFast, distanceFast = this.distanceFast;
+            int at = this.at, bits = this.bits, count = this.count, done = this.done;
+            int stop = done + 32768;
+            boolean end = false;
+            while (done < stop) {
+                while (count < 15) {
+                    bits |= (at < in.length ? in[at] & 255 : 0) << count;
+                    at++;
+                    count += 8;
+                }
+                int entry = literalFast[bits & (1 << FAST) - 1];
+                if (entry == 0) entry = slow(bits, literalCount, literals);
+                bits >>>= entry & 15;
+                count -= entry & 15;
+                int symbol = entry >> 4;
+                if (symbol < 256) {
+                    out[done++] = (byte) symbol;
+                    continue;
+                }
+                if (symbol == 256) {
+                    end = true;
+                    break;
+                }
+                int length = LENGTH[symbol - 257], more = LENGTH_BITS[symbol - 257];
+                // Up to 5 bits and a code of 15
+                while (count < 20) {
+                    bits |= (at < in.length ? in[at] & 255 : 0) << count;
+                    at++;
+                    count += 8;
+                }
+                length += bits & (1 << more) - 1;
+                bits >>>= more;
+                count -= more;
+                entry = distanceFast[bits & (1 << FAST) - 1];
+                if (entry == 0) entry = slow(bits, distanceCount, distances);
+                bits >>>= entry & 15;
+                count -= entry & 15;
+                symbol = entry >> 4;
+                int distance = DISTANCE[symbol];
+                if (symbol > 3) {
+                    more = (symbol >> 1) - 1;
+                    while (count < more) {
+                        bits |= (at < in.length ? in[at] & 255 : 0) << count;
+                        at++;
+                        count += 8;
+                    }
+                    distance += bits & (1 << more) - 1;
+                    bits >>>= more;
+                    count -= more;
+                }
+                int from = done - distance;
+                if (length > 15 && distance >= length) {
+                    System.arraycopy(out, from, out, done, length);
+                    done += length;
+                } else {
+                    for (int to = done + length; done < to;) out[done++] = out[from++];
+                }
+            }
+            this.at = at;
+            this.bits = bits;
+            this.count = count;
+            this.done = done;
+            return end;
+        }
     }
 
     /** A line for each tenth */

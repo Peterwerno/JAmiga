@@ -26,7 +26,7 @@ Was man braucht
   Das Programm lädt das Installationsprogramm für Windows (30 MB) von
   archive.org, prüft es und packt NetBeans nach Work:NetBeans aus. Gibt es
   kein Work:, dann nach Apps/Big/NetBeans. Nach dem Herunterladen dauert es im
-  emulierten 68060 etwa drei Minuten. Ein anderer Platz:
+  emulierten 68060 etwa zwei Minuten. Ein anderer Platz:
     Execute NetBeansHolen DH1:Tools/NetBeans
   - Bricht die Verbindung ab, macht derselbe Befehl dort weiter, wo er
     aufgehört hat. Ctrl-C hält ihn an.
@@ -108,7 +108,7 @@ What you need
     Execute NetBeansHolen
   The program downloads the installer for Windows (30 MB) from archive.org,
   checks it and unpacks NetBeans to Work:NetBeans, or to Apps/Big/NetBeans if
-  there is no Work:. After the download it takes about three minutes on an
+  there is no Work:. After the download it takes about two minutes on an
   emulated 68060. For another place:
     Execute NetBeansHolen DH1:Tools/NetBeans
   - If the connection breaks, the same command goes on where it stopped.
