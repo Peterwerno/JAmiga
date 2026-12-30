@@ -3626,6 +3626,289 @@ patch('javax/swing/tree/DefaultTreeSelectionModel.java', [
     ('  public void setSelectionPath(TreePath path)\n  {\n', '  public void setSelectionPath(TreePath path)\n  {\n    if (path == null)\n      {\n        clearSelection();\n        return;\n      }\n'),
     ('  public void addSelectionPath(TreePath path)\n  {\n    if (! isPathSelected(path))', '  public void addSelectionPath(TreePath path)\n  {\n    if (path != null && ! isPathSelected(path))'),
 ])
+# The selection of the rows, for a table with a tree in one column (TreeTable,
+# the options of NetBeans): listSelectionModel was never made. The rows change
+# as well when a node opens or closes.
+M = 'javax/swing/tree/DefaultTreeSelectionModel.java'
+patch(M, [
+    ('    setSelectionMode(DISCONTIGUOUS_TREE_SELECTION);\n',
+     '    listSelectionModel = new DefaultListSelectionModel();\n    leadIndex = -1;\n    setSelectionMode(DISCONTIGUOUS_TREE_SELECTION);\n'),
+    ('    cloned.selection = (TreePath[]) selection.clone();\n',
+     '    if (selection != null)\n      cloned.selection = (TreePath[]) selection.clone();\n'
+     '    cloned.listenerList = new EventListenerList();\n    cloned.changeSupport = null;\n'),
+    ('    rowMapper = mapper;\n', '    rowMapper = mapper;\n    resetRowSelection();\n'),
+    ('  int getRow(TreePath path)\n  {\n    RowMapper mapper = getRowMapper();\n',
+     '  int getRow(TreePath path)\n  {\n    RowMapper mapper = getRowMapper();\n    if (mapper == null || path == null)\n      return -1;\n'),
+    ('    fireValueChanged(event);\n  }\n  \n', '    resetRowSelection();\n    fireValueChanged(event);\n  }\n  \n'),
+    ('        leadIndex = selection.length - 1;\n        fireValueChanged(',
+     '        leadIndex = selection.length - 1;\n        resetRowSelection();\n        fireValueChanged('),
+    ("""                                                        oldLead, leadPath));
+              }
+          }
+        insureRowContinuity();
+""", """                                                        oldLead, leadPath));
+              }
+          }
+        resetRowSelection();
+        insureRowContinuity();
+""", 2),
+    ('          leadPath = null;\n\n        fireValueChanged(', '          leadPath = null;\n\n        resetRowSelection();\n        fireValueChanged('),
+    # looked at the wrong path when more than one was given
+    ('                    if (selection[i].equals(v0))\n', '                    if (selection[x].equals(v0))\n'),
+    ('        selection = null;\n        fireValueChanged(event);\n', '        selection = null;\n        leadIndex = -1;\n        resetRowSelection();\n        fireValueChanged(event);\n'),
+    ('                  ns[i] = getPath(j);\n', '                  ns[j] = getPath(rows[j]);\n'),
+    ('    if (rowMapper == null)\n      return null;\n', '    if (rowMapper == null || selection == null)\n      return null;\n'),
+    ("""  public void resetRowSelection()
+  {
+    // Nothing to do here.
+  }
+""", """  public void resetRowSelection()
+  {
+    DefaultListSelectionModel rows = listSelectionModel;
+    if (rows == null)
+      return;
+    leadRow = getRow(leadPath);
+    boolean wasAdjusting = rows.getValueIsAdjusting();
+    rows.setValueIsAdjusting(true);
+    rows.clearSelection();
+    if (selection != null && rowMapper != null)
+      {
+        for (int i = 0; i < selection.length; i++)
+          {
+            int row = selection[i].equals(leadPath) ? -1 : getRow(selection[i]);
+            if (row >= 0)
+              rows.addSelectionInterval(row, row);
+          }
+        // the lead of the rows is the last one
+        if (leadRow >= 0 && isPathSelected(leadPath))
+          rows.addSelectionInterval(leadRow, leadRow);
+      }
+    rows.setValueIsAdjusting(wasAdjusting);
+  }
+"""),
+    ('    changeSupport.addPropertyChangeListener(listener);\n',
+     '    if (changeSupport == null)\n      changeSupport = new SwingPropertyChangeSupport(this);\n    changeSupport.addPropertyChangeListener(listener);\n'),
+    ('    changeSupport.removePropertyChangeListener(listener);\n',
+     '    if (changeSupport != null)\n      changeSupport.removePropertyChangeListener(listener);\n'),
+    ('    return changeSupport.getPropertyChangeListeners();\n',
+     '    return changeSupport == null ? new PropertyChangeListener[0] : changeSupport.getPropertyChangeListeners();\n'),
+])
+patch('javax/swing/plaf/basic/BasicTreeUI.java', [
+    ('      treeState.setExpandedState(event.getPath(), %s);\n' % b,
+     '      treeState.setExpandedState(event.getPath(), %s);\n      if (treeSelectionModel != null)\n        treeSelectionModel.resetRowSelection();\n' % b)
+    for b in ('true', 'false')])
+# A renderer may leave its Graphics moved (the tree in a table does: from the
+# second row on all was drawn in the wrong place). Labels, nearly all
+# renderers, do not and need no Graphics of their own.
+patch('javax/swing/CellRendererPane.java', [
+    ('        c.paint(graphics);\n', """        if (c instanceof JLabel)
+          c.paint(graphics);
+        else
+          {
+            Graphics own = graphics.create();
+            try
+              {
+                c.paint(own);
+              }
+            finally
+              {
+                own.dispose();
+              }
+          }
+"""),
+])
+# A program's own cell editor gets the mouse press, decides whether it starts
+# and then gets the mouse. The nodes of a tree in a table open that way.
+# JTable took every click as the start of an editor. The plain editors go on
+# as before.
+patch('javax/swing/JTable.java', [
+    ('  public boolean editCellAt(int row, int column)\n  {\n',
+     '  public boolean editCellAt(int row, int column)\n  {\n    if (hasOwnEditor(row, column))\n      return editCellAt(row, column, null);\n\n'),
+    ('  public boolean editCellAt (int row, int column, EventObject e)\n  {\n    return editCellAt(row, column);\n',
+     """  public boolean editCellAt (int row, int column, EventObject e)
+  {
+    if (! hasOwnEditor(row, column))
+      return editCellAt(row, column);
+
+    if (isEditing())
+      {
+        if (cellEditor != null && ! cellEditor.stopCellEditing())
+          return false;
+        if (isEditing())
+          removeEditor();
+      }
+    TableCellEditor editor = getCellEditor(row, column);
+    if (! isCellEditable(row, column) || ! editor.isCellEditable(e))
+      return false;
+    Component c = prepareEditor(editor, row, column);
+    if (c == null)
+      return false;
+    editingRow = row;
+    editingColumn = column;
+    setCellEditor(editor);
+    editorComp = c;
+    removeAll();
+    c.setBounds(getCellRect(row, column, false));
+    add(c);
+    c.validate();
+    c.repaint();
+    // (a mouse press goes on to the editor, which takes the focus then)
+    if (! (e instanceof java.awt.event.MouseEvent))
+      c.requestFocusInWindow();
+    return true;
+  }
+
+  /** Whether the program brought its own class of editor for a cell */
+  private boolean hasOwnEditor(int row, int column)
+  {
+    if (row < 0 || column < 0 || row >= getRowCount()
+        || column >= getColumnCount())
+      return false;
+    TableCellEditor editor = getCellEditor(row, column);
+    return editor != null && editor.getClass() != DefaultCellEditor.class;
+"""),
+    ('        repaint(editorComp.getBounds());        \n        editorComp = null;\n',
+     '        repaint(editorComp.getBounds());        \n        editorComp = null;\n        setCellEditor(null);\n'),
+    ('        repaint(editorComp.getBounds());\n        editorComp = null;\n',
+     '        repaint(editorComp.getBounds());\n        editorComp = null;\n        setCellEditor(null);\n'),
+])
+patch('javax/swing/plaf/basic/BasicTableUI.java', [
+    ('  public class MouseInputHandler implements MouseInputListener\n  {\n    Point begin, curr;\n',
+     """  public class MouseInputHandler implements MouseInputListener
+  {
+    Point begin, curr;
+
+    /** The part of an editor that gets the mouse until the button is up */
+    private java.awt.Component inEditor;
+
+    /**
+     * Offers a press to the program's own editor of the cell
+     *
+     * @return true if an editor started with it
+     */
+    private boolean pressEditor(MouseEvent e)
+    {
+      inEditor = null;
+      int row = table.rowAtPoint(begin);
+      int column = table.columnAtPoint(begin);
+      if (row == -1 || column == -1 || ! table.isCellEditable(row, column)
+          || table.getCellEditor(row, column).getClass() == DefaultCellEditor.class
+          || ! table.editCellAt(row, column, e))
+        return false;
+      java.awt.Component c = table.getEditorComponent();
+      if (c != null)
+        {
+          Point p = javax.swing.SwingUtilities.convertPoint(table, begin, c);
+          inEditor = javax.swing.SwingUtilities.getDeepestComponentAt(c, p.x, p.y);
+          toEditor(e);
+        }
+      return true;
+    }
+
+    private boolean toEditor(MouseEvent e)
+    {
+      if (inEditor == null)
+        return false;
+      inEditor.dispatchEvent(javax.swing.SwingUtilities.convertMouseEvent(table, e, inEditor));
+      return true;
+    }
+"""),
+    ("""          TableCellEditor editor = table.getCellEditor(row, col);
+          if (editor instanceof DefaultCellEditor)
+""", """          TableCellEditor editor = table.getCellEditor(row, col);
+          if (editor.getClass() != DefaultCellEditor.class)
+            return;     // got the press
+          if (editor instanceof DefaultCellEditor)
+"""),
+    ("""      if (table.isEnabled())
+        {
+          curr = new Point(e.getX(), e.getY());
+""", """      if (table.isEnabled() && ! toEditor(e) && begin != null)
+        {
+          curr = new Point(e.getX(), e.getY());
+"""),
+    ("""          curr = new Point(e.getX(), e.getY());
+          //if control""", """          curr = new Point(e.getX(), e.getY());
+          boolean started = pressEditor(e);
+          if (started && table.isEditing()
+              && ! table.getCellEditor().shouldSelectCell(e))
+            return;
+          //if control"""),
+    ("""            if (table.isEditing())
+              table.editingStopped(new ChangeEvent(e));
+
+          // Must request focus explicitly.
+          table.requestFocusInWindow();
+""", """            if (table.isEditing() && ! started)
+              table.editingStopped(new ChangeEvent(e));
+
+          // Must request focus explicitly.
+          if (! started)
+            table.requestFocusInWindow();
+"""),
+    ("""          begin = null;
+          curr = null;
+""", """          toEditor(e);
+          inEditor = null;
+          begin = null;
+          curr = null;
+"""),
+])
+# (nothing selected before or after: no cell to tell about. This exception
+# ended every click in a table whose accessible name was set. The selection
+# was also taken away first, a tree in the table told its listeners so.)
+patch('javax/swing/JTable.java', [
+    ('    public Accessible getAccessibleAt(int r, int c)\n    {\n      TableCellRenderer cellRenderer',
+     '    public Accessible getAccessibleAt(int r, int c)\n    {\n      if (r < 0 || c < 0 || r >= getRowCount() || c >= getColumnCount())\n        return null;\n      TableCellRenderer cellRenderer'),
+    # the press that starts such an editor also selects its cell
+    ('    if (isEditing())\n      editingStopped(null);\n', '    if (isEditing() && (cellEditor == null || cellEditor.getClass() == DefaultCellEditor.class))\n      editingStopped(null);\n'),
+    ('         selectionModel.clearSelection();\n        selectionModel.setSelectionInterval', '        selectionModel.setSelectionInterval'),
+    ('        getColumnModel().getSelectionModel().clearSelection();\n        getColumnModel().getSelectionModel().setSelectionInterval(', '        getColumnModel().getSelectionModel().setSelectionInterval('),
+])
+# All data are new (fireTableDataChanged(), the last row is then
+# Integer.MAX_VALUE): the height of the part to draw became 0 and the table
+# did not get its new size
+patch('javax/swing/JTable.java', [
+    ('  private void handleUpdate(TableModelEvent ev)\n  {\n', """  private void handleUpdate(TableModelEvent ev)
+  {
+    if (ev.getLastRow() == Integer.MAX_VALUE)
+      {
+        clearSelection();
+        checkSelection();
+        rowHeights = null;
+        resizeAndRepaint();
+        return;
+      }
+"""),
+    ('        dirty.height = (lastRow + 1) * getRowHeight();\n', '        dirty.height = (lastRow - firstRow + 1) * getRowHeight();\n'),
+])
+# The lines down to nodes below the part that is drawn: only those of the last
+# visible row and of the nodes it is in can cross it. All rows below were
+# looked at, in a table with a tree again for each row.
+patch('javax/swing/plaf/basic/BasicTreeUI.java', [
+    ("""          for (int i = endIndex + 1; i < rows; i++)
+            {
+              TreePath path = treeState.getPathForRow(i);
+              if (isLastChild(path))
+                paintVerticalPartOfLeg(g, clip, insets, path);
+            }
+""", """          {
+            TreePath open = treeState.getPathForRow(endIndex);
+            if (open != null && ! tree.isExpanded(open))
+              open = open.getParentPath();
+            for (; open != null; open = open.getParentPath())
+              {
+                Object node = open.getLastPathComponent();
+                int n = treeModel.getChildCount(node);
+                if (n == 0)
+                  continue;
+                TreePath last = open.pathByAddingChild(treeModel.getChild(node, n - 1));
+                if (treeState.getRowForPath(last) > endIndex)
+                  paintVerticalPartOfLeg(g, clip, insets, last);
+              }
+          }
+"""),
+])
 end_of('javax/swing/JTree.java', '''
   void repaintPath(TreePath path)
   {

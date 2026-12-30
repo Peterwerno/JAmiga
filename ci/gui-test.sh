@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs HelloWorld, TestThreads, ci/SyncTest, ci/ObjectTest, ci/InitTest, ci/RefTest, ci/BreakTest (Ctrl-C),
-# ci/ImageTest, ci/AnimTest, ci/RobotTest, ci/ResizeTest, ci/KeyTest, ci/OldEventTest, ci/HtmlTest, ci/NetTest, ci/ExecTest, ci/PrefsTest, ci/ExtraTest, ci/SerialTest (fonts) and TestFrame in FS-UAE (built-in AROS ROM) under Xvfb
+# ci/ImageTest, ci/AnimTest, ci/RobotTest, ci/ResizeTest, ci/KeyTest, ci/TreeTableTest, ci/OldEventTest, ci/HtmlTest, ci/NetTest, ci/ExecTest, ci/PrefsTest, ci/ExtraTest, ci/SerialTest (fonts) and TestFrame in FS-UAE (built-in AROS ROM) under Xvfb
 # and takes screenshots. Expects src/java, build/libs
 # and classes.zip, swing.zip, extra.zip (from ci/classpath.sh with WITH_AWT=1). Results go to gui-out/.
 # CPU=68030, 68040 or 68060: with that processor, results in gui-out-<CPU>/ (see ci/fs-uae/cpu.sh).
@@ -24,7 +24,7 @@ echo "Peter" > "$WORK/dh0/in.txt"
 # Several threads on the same locks: only possible here, vamos has no processes
 mkdir -p "$WORK/dh0/test"
 javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/swing.zip:$ROOT/extra.zip" -d "$WORK/dh0/test" "$ROOT/ci/SyncTest.java" "$ROOT/ci/ObjectTest.java" "$ROOT/ci/ImageTest.java" "$ROOT/ci/AnimTest.java" "$ROOT/ci/RobotTest.java" "$ROOT/ci/ResizeTest.java" \
-  "$ROOT/ci/InitTest.java" "$ROOT/ci/RefTest.java" "$ROOT/ci/BreakTest.java" "$ROOT/ci/KeyTest.java" "$ROOT/ci/OldEventTest.java" "$ROOT/ci/HtmlTest.java" "$ROOT/ci/NetTest.java" "$ROOT/ci/ExecTest.java" "$ROOT/ci/PrefsTest.java" "$ROOT/ci/ExtraTest.java" "$ROOT/ci/SerialTest.java"
+  "$ROOT/ci/InitTest.java" "$ROOT/ci/RefTest.java" "$ROOT/ci/BreakTest.java" "$ROOT/ci/KeyTest.java" "$ROOT/ci/TreeTableTest.java" "$ROOT/ci/OldEventTest.java" "$ROOT/ci/HtmlTest.java" "$ROOT/ci/NetTest.java" "$ROOT/ci/ExecTest.java" "$ROOT/ci/PrefsTest.java" "$ROOT/ci/ExtraTest.java" "$ROOT/ci/SerialTest.java"
 # Must print the same as with the JDK (the emulator lends its bsdsocket.library)
 java -cp "$WORK/dh0/test" NetTest > "$OUT/net-jdk.txt"
 javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/extra.zip" -d "$WORK/dh0/test" "$ROOT/ci/NioTest.java"
@@ -58,7 +58,7 @@ while [ $t -lt "${GUI_TIMEOUT:-600}" ]; do
 done
 kill $UAE 2>/dev/null; sleep 1; kill $XVFB 2>/dev/null
 cp "$WORK"/dh0/out/* "$OUT/" 2>/dev/null
-for f in boot version hello threads sync objects init refs break net exec extra prefs serial image imageio anim robot resize keys oldevents html frame avail status done; do
+for f in boot version hello threads sync objects init refs break net exec extra prefs serial image imageio anim robot resize keys treetable oldevents html frame avail status done; do
   echo "----- $f.txt"; cat "$OUT/$f.txt" 2>/dev/null || echo "(missing)"
 done
 echo "----- nio.txt (what differs from the JDK)"; diff "$OUT/nio-jdk.txt" "$OUT/nio.txt" && echo "nothing"
