@@ -2,11 +2,30 @@ JAmiga @VERSION@ - Java for the Amiga
 ==============================
 
 JAmiga runs Java programs (Java 1.4) on classic Amigas, including programs
-with windows (AWT and Swing). This is a test version: so far it has only
-run in emulators, with the free AROS Kickstart and under MorphOS 3.22 and
-AmigaOS 4.1 (both in QEMU). It has NOT been tried on real Amigas with
-AmigaOS or on real PowerPC machines yet, which is what this package is for.
+with windows (AWT and Swing). The version number now says which Java it is:
+with 1.4.0 Java 1.4 is finished, except for what "Known limits" lists.
+So far JAmiga has only run in emulators, with the free AROS Kickstart and
+under MorphOS 3.22 and AmigaOS 4.1 (both in QEMU). It has NOT been tried on
+real Amigas with AmigaOS or on real PowerPC machines yet. A report from there
+helps a lot, see "Test run".
 Please save your work first, a crash is possible.
+
+
+New since 0.0.18
+----------------
+  - Text encodings: texts can be read and written in 55 encodings, for example
+    windows-1252, ISO-8859-15, UTF-16 and Cp850, also in XML and with
+    java -Dfile.encoding=...
+  - Threads: yield(), stop(), suspend() and resume() work.
+  - Reflection finds inner classes (getDeclaredClasses, getClasses,
+    getDeclaringClass).
+  - An object of the wrong class in an array now gives an
+    ArrayStoreException. Programs take about 1 % longer because of it.
+    Exceptions for arrays and casts say what was wrong.
+  - ftp: and mailto: addresses
+  - JAR files load the libraries that their manifest names under
+    Class-Path.
+  - 632 time zones with all changes since 1900.
 
 
 New since 0.0.17
@@ -296,6 +315,11 @@ goes to the file Testbericht.txt. Please send that file back and add:
 If the test run hangs or the machine crashes, the unfinished
 Testbericht.txt is still useful.
 
+To test more: Test14 compares what is new in 1.4.0 with the JDK on a PC. It
+takes about 3 minutes on an A1200 and must end with "ALL OK".
+
+  java -cp Programs/examples.jar Test14
+
 
 Example programs
 ----------------
@@ -501,7 +525,11 @@ If something does not work
 
 Known limits
 ------------
-  - Java 1.4, only a part of the class library
+  - Of Java 1.4, CORBA, JAAS (javax.security.auth) and JGSS
+    (org.ietf.jgss) are missing, and about 40 classes that are hardly used
+  - Thread.setPriority() has no effect, as with Java on Linux
+  - The built-in SecurityManager allows everything, so only run programs
+    that you trust
   - Network (sockets, http, https) needs a TCP/IP stack with
     bsdsocket.library. https: no SSLServerSocket, no
     certificates of the client; the clock of the Amiga must be right. The
@@ -529,9 +557,9 @@ Known limits
     if it has 256 colours or less
   - Swing: HTML without JavaScript
   - Graphics2D: no smooth edges, no partial transparency
-  - AmigaOS 4.1: once in a while NetBeans opens no window when it starts
-    and hangs (so far only seen in one test set-up in QEMU, cause unknown).
-    Restarting the emulator helps then.
+  - AmigaOS 4.1: about one start of NetBeans in five takes several times as
+    long as usual (measured in QEMU). It does not hang then, the 68k
+    emulation of AmigaOS is busy.
 
 
 Source code and license
