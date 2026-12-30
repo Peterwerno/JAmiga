@@ -68,7 +68,7 @@ public class IntuiComponentPeer implements ComponentPeer {
     }
     
     public void createBuffers(int x, BufferCapabilities capabilities) throws AWTException {
-        // COME BACK !!!!
+        throw new AWTException("A window cannot flip pages");
     }
     
     public Image createImage(java.awt.image.ImageProducer prod) {
@@ -77,16 +77,20 @@ public class IntuiComponentPeer implements ComponentPeer {
     
     /** An image to draw into, in the component's background colour */
     public Image createImage(int width, int height) {
+        return IntuiImage.offscreen(width, height, background());
+    }
+
+    Color background() {
         Color color = null;
         for(Component c = component; c != null && color == null; c = c.getParent()) {
             if(c.isBackgroundSet()) color = c.getBackground();
             if(c instanceof java.awt.Window) break;
         }
-        return IntuiImage.offscreen(width, height, color);
+        return color;
     }
     
     public java.awt.image.VolatileImage createVolatileImage(int width, int height) {
-        return null;    // COME BACK !!!!
+        return new IntuiVolatileImage(width, height, background(), null);
     }
     
     public void destroyBuffers() {
@@ -274,7 +278,7 @@ public class IntuiComponentPeer implements ComponentPeer {
                 focusChanged(false);
                 break;
             case ComponentEvent.COMPONENT_SHOWN:
-                if(!(component instanceof java.awt.Window)) repaintAll();
+                if(!(component instanceof java.awt.Window) && !component.getIgnoreRepaint()) repaintAll();
                 break;
             case ComponentEvent.COMPONENT_HIDDEN:
                 if(!(component instanceof java.awt.Window)) repaintParent();
@@ -351,7 +355,8 @@ public class IntuiComponentPeer implements ComponentPeer {
         }
         // What the children need, before paint() can change it
         IntuiWindowGfx own = k == null ? null : (IntuiWindowGfx)g.create();
-        if(p instanceof IntuiComponentPeer) {
+        if(p instanceof IntuiComponentPeer && c.getIgnoreRepaint() && !update) showBuffer(c);
+        else if(p instanceof IntuiComponentPeer) {
             IntuiComponentPeer peer = (IntuiComponentPeer)p;
             if(peer instanceof IntuiControlPeer) {
                 peer.draw(g);
@@ -391,6 +396,17 @@ public class IntuiComponentPeer implements ComponentPeer {
             if(control) shared = cg;
             paint(child, cg, false);
         }
+    }
+
+    /**
+     * After setIgnoreRepaint() the program draws when it wants to, and there
+     * is only a paint() after its own repaint(). But the container may just have cleared the place: what
+     * is in the buffer comes back, if there is one.
+     */
+    private static void showBuffer(Component c) {
+        java.awt.image.BufferStrategy s = c instanceof Canvas ? ((Canvas)c).getBufferStrategy() :
+            c instanceof java.awt.Window ? ((java.awt.Window)c).getBufferStrategy() : null;
+        if(s != null && !s.contentsLost()) s.show();
     }
 
     /**

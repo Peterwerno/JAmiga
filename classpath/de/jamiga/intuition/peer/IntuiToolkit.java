@@ -398,6 +398,16 @@ public class IntuiToolkit extends ClasspathToolkit {
         }
     }
 
+    /* ----- java.awt.Robot ----- */
+
+    public RobotPeer createRobot(GraphicsDevice screen) {
+        return new IntuiRobot();
+    }
+
+    public void waitForInput() {
+        IntuiWindowPeer.waitForInput();
+    }
+
     public boolean dragBegan() {
         boolean b = IntuiWindowPeer.dragBegan;
         if(b) IntuiWindowPeer.dragBegan = false;
