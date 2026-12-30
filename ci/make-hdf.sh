@@ -54,6 +54,8 @@ if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   cp "$ROOT/LICENSE" "$D/Programs/lizenz.txt"
   # Runs a program on a screen with more colours (tools/Farben.c)
   [ ! -f "$ROOT/build/Farben" ] || cp "$ROOT/build/Farben" "$D/Programs/"
+  # Looks for errors of an emulator with transparent pictures (tools/BlitTest.c)
+  [ ! -f "$ROOT/build/BlitTest" ] || cp "$ROOT/build/BlitTest" "$D/Programs/"
   # One-word start scripts (script bit set below): CD SYS:Programs, TicTacToe
   # What follows the name goes to the program; after "|": the default for it
   P=SYS:Programs

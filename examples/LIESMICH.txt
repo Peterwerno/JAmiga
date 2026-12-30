@@ -214,6 +214,8 @@ Bewegte Bilder und Robot:
                 Tastatur bitte nicht anfassen.
   RobotTest     prüft Robot und BufferStrategy, bewegt dabei die Maus und
                 drückt Tasten; am Ende muss "ALL OK" stehen
+  BlitTest      prüft, ob der Blitter durchsichtige Bilder richtig zeichnet
+                (für Emulatoren); hinter jeder Zeile muss "ok" stehen
 
 Verschlüsselung:
   Tresor        verschließt eine Datei mit einem Passwort und öffnet sie

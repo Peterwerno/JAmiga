@@ -175,11 +175,23 @@ JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_Input_nativeMove(JNIEnv *env
  */
 JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_Input_nativeSend(JNIEnv *env, jclass clazz, jboolean key, jint code, jint qualifier) {
     struct InputEvent event;
+    BOOL ok;
+
     Clear(&event);
     event.ie_Class = key ? IECLASS_RAWKEY : IECLASS_RAWMOUSE;
     event.ie_Code = code;
     event.ie_Qualifier = key ? qualifier : qualifier | IEQUALIFIER_RELATIVEMOUSE;
-    return Send(&event) ? JNI_TRUE : JNI_FALSE;
+    ok = Send(&event);
+    /* AmigaOS 4 keeps the press of the right button back until the next event
+       or tick, and mixes up the order when the release follows at once. A
+       motion by nothing, a little later, makes it hand out the press. (Other
+       systems tell the window about such a motion.) */
+    if(ok && !key && code == IECODE_RBUTTON && FindResident((CONST_STRPTR)"petunia.library")) {
+        Delay(1);
+        event.ie_Code = IECODE_NOBUTTON;
+        Send(&event);
+    }
+    return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 /**
