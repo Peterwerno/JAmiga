@@ -298,6 +298,7 @@
 #define JOP_JSR_W				0xC9
 
 void RaiseException(JNIEnv *env, const char *clName, const char *info);
+void MakeSpareNoMemory(JNIEnv *env);
 void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame);
 void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int skipJit);
 

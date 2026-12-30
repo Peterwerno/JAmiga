@@ -205,6 +205,10 @@ def icons():
                      circle(42, 21, 4.4, 'url(#red)', INK, 1.4) + path('M42 16.500q0-3 2.500-3.500', 'none', '#2a7a20', 1.8))
     d['Plauderei'] = (path('M6 4h24q4 0 4 4v11q0 4-4 4H16l-8 7 1-7H6q-4 0-4-4V8q0-4 4-4z', 'url(#yellow)') + lines(8, 9, [20, 14], 5, '#8a5a10', 2.2) +
                       path('M20 20h22q4 0 4 4v11q0 4-4 4h-2l1 7-9-7H20q-4 0-4-4V24q0-4 4-4z', 'url(#blue)') + ''.join(dot(x, 29.5, 2.4, '#fff') for x in (23, 31, 39)))
+    small = lambda x, y, f, back: window('', x, y, 27, 25, f, back)
+    d['Ziehen'] = (small(2, 3, 'url(#blue)', 'url(#paper)') + lines(6, 15, [15, 9], 5) + small(19, 20, 'url(#orange)', 'url(#paper)') + lines(23, 40, [12]) +
+                   rect(20, 12, 17, 9, 'url(#yellow)', 1.5) + plain(23, 15.4, 11, 2.2, '#8a5a10') +
+                   path('M31 19v15l3.600-3.400 2.700 6 3.200-1.500-2.700-5.700h5z', '#fff', INK, 1.6))
     # ---- Apps
     d['JIU'] = (rect(3, 8, 36, 30, 'url(#wood)', 1) + landscape(7, 12, 28, 22) + rect(7, 12, 28, 22, 'none', 0, INK, 1) +
                 path('M44 11L30 30', 'none', INK, 6) + path('M44 11L30 30', 'none', '#e8c060', 3) +
