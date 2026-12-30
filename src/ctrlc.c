@@ -39,8 +39,10 @@
 #include "jnienv.h"
 #include "locking.h"
 #include "monitor.h"
+#include "threads.h"
 
 #define WATCH_MICROS	200000	/* how often the watcher looks */
+#define LIFT_MICROS	20000	/* so long threads with a low priority come first */
 #define WATCH_STACK	8192
 
 /* If main does not react to a CTRL-C or a System.exit(), it waits for an object that another
@@ -53,12 +55,15 @@ static struct Task *watcher = NULL;
 static volatile int watcherStop = 0;	/* 1: end, 2: has ended */
 static volatile int breaks = 0;		/* CTRL-C so far */
 static volatile int breaksDone = 0;	/* of these main has seen */
-static volatile int loopsOpen = 0;
+static volatile int loopsOpen = 0;	/* why, LOOPS_... */
+#define LOOPS_END	1	/* the VM ends (or so it seems) */
+#define LOOPS_THREADS	2	/* suspend() or stop() */
+static struct SignalSemaphore loopSem;
 static volatile int endBusy = 0;
 static int exiting = 0;
 
-/* Calls f for every thread of the VM but the calling one */
-static void ForThreads(JavaVM *vm, void (*f)(struct VMThread *thrd)) {
+/* Calls f for every thread of the VM (but the calling one, if others is set) */
+static void ForThreads(JavaVM *vm, void (*f)(struct VMThread *thrd), int others) {
 	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)(*vm)->reserved0;
 	struct Task *me = FindTask(NULL);
 	struct VMThread *thrd;
@@ -68,7 +73,7 @@ static void ForThreads(JavaVM *vm, void (*f)(struct VMThread *thrd)) {
 	for(i = 0; i < heap->entryCount; i++) {
 		if(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) {
 			thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;
-			if(thrd && thrd->systemTask && thrd->systemTask != me) f(thrd);
+			if(thrd && thrd->systemTask && (!others || thrd->systemTask != me)) f(thrd);
 		}
 	}
 	JAmigaUnlock(&(heap->lock));
@@ -90,25 +95,42 @@ static void WakeThread(struct VMThread *thrd) {
  * Now every loop and every call gets to the interpreter, which calls
  * JaPoll(). Again for threads that were just starting.
  */
-void JaOpenLoops(JavaVM *vm) {
-	loopsOpen = 1;
+static void OpenLoops(JavaVM *vm, int why) {
+	ObtainSemaphore(&loopSem);
+	loopsOpen |= why;
 	debug |= DEBUG_POLL;
 #ifdef JAMIGA_JIT
 	JitOpenLoops(1);
 #endif
-	ForThreads(vm, OpenCalls);
+	ForThreads(vm, OpenCalls, 0);
+	ReleaseSemaphore(&loopSem);
 }
 
-/* Called by main */
-void JaCloseLoops(JavaVM *vm) {
-	if(!loopsOpen) return;
-	loopsOpen = 0;
-	debug &= ~DEBUG_POLL;
+static void CloseLoops(JavaVM *vm, int why) {
+	if(!(loopsOpen & why)) return;
+	ObtainSemaphore(&loopSem);
+	loopsOpen &= ~why;
+	if(!loopsOpen) {
+		debug &= ~DEBUG_POLL;
 #ifdef JAMIGA_JIT
-	JitOpenLoops(0);
+		JitOpenLoops(0);
 #endif
-	ForThreads(vm, CloseCalls);
-	CloseCalls((struct VMThread *)(*jamigaMainEnv)->reserved1);
+		ForThreads(vm, CloseCalls, 0);
+	}
+	ReleaseSemaphore(&loopSem);
+}
+
+void JaOpenLoops(JavaVM *vm) {
+	OpenLoops(vm, LOOPS_END);
+}
+
+void JaCloseLoops(JavaVM *vm) {
+	CloseLoops(vm, LOOPS_END);
+}
+
+void JaLoopsForThreads(JavaVM *vm, int open) {
+	if(open) OpenLoops(vm, LOOPS_THREADS);
+	else CloseLoops(vm, LOOPS_THREADS);
 }
 
 void JaEndBusyThreads(JavaVM *vm) {
@@ -190,6 +212,14 @@ static void Watcher(void) {
 		DateStamp(&now);
 		if(now.ds_Tick == before.ds_Tick && now.ds_Minute == before.ds_Minute) break;
 
+		if(JaLiftStarving(vm)) {
+			timer->tr_node.io_Command = TR_ADDREQUEST;
+			timer->tr_time.tv_secs = 0;
+			timer->tr_time.tv_micro = LIFT_MICROS;
+			DoIO((struct IORequest *)timer);
+			JaLowerLifted(vm);
+		}
+
 		Disable();
 		got = (jamigaMainTask->tc_SigRecvd & SIGBREAKF_CTRL_C) != 0;
 		jamigaMainTask->tc_SigRecvd &= ~SIGBREAKF_CTRL_C;
@@ -206,7 +236,7 @@ static void Watcher(void) {
 		if(looks >= WATCH_STOP) {
 			jamigaStopping = 1;
 			if(looks >= WATCH_BUSY) endBusy = 1;
-			ForThreads(vm, WakeThread);
+			ForThreads(vm, WakeThread, 1);
 			JaFreeLocks(vm, 0);
 		}
 		// main in a wait() or sleep()
@@ -224,10 +254,12 @@ static void Watcher(void) {
 }
 
 void JaStartWatcher(JNIEnv *env) {
+	InitSemaphore(&loopSem);
+	jamigaBasePri = jamigaMainTask->tc_Node.ln_Pri;
 #if (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
 	watcher = (struct Task *)CreateNewProcTags(NP_Entry, (ULONG)Watcher, NP_StackSize, WATCH_STACK,
 	                                           NP_Name, (ULONG)"JAmiga Ctrl-C",
-	                                           NP_Priority, jamigaMainTask->tc_Node.ln_Pri + 1, TAG_END);
+	                                           NP_Priority, jamigaBasePri + 4, TAG_END);
 	// (without it the program cannot be stopped, but it runs)
 	if(watcher) (*env)->reserved2 = (void *)JaPoll;
 #endif
@@ -235,6 +267,11 @@ void JaStartWatcher(JNIEnv *env) {
 
 void JaStopWatcher(void) {
 	exiting = 1;
+	// the Shell gets its process back as it was (Thread.setPriority())
+	if(jamigaMainTask && FindTask(NULL) == jamigaMainTask) {
+		JaForgetBoost();
+		SetTaskPri(jamigaMainTask, jamigaBasePri);
+	}
 	if(!watcher) return;
 	Forbid();
 	if(!watcherStop) {
@@ -319,7 +356,8 @@ void JaCheckExitRequest(void) {
    other than main: a reason to end)? */
 int JaMainInterrupted(void) {
 	if(!jamigaMainEnv || FindTask(NULL) != jamigaMainTask) return 1;
-	return ((struct VMThread *)(*jamigaMainEnv)->reserved1)->interrupted;
+	return ((struct VMThread *)(*jamigaMainEnv)->reserved1)->interrupted ||
+	       (((struct VMThread *)(*jamigaMainEnv)->reserved1)->requests & THREAD_STOP);
 }
 
 /* Threads that own a window close it when the VM ends. They must not end
@@ -337,9 +375,13 @@ void JaPoll(JNIEnv *env) {
 
 	if(FindTask(NULL) == jamigaMainTask) {
 		// (not in a finalizer, which the GC runs with its own environment)
-		if(env == jamigaMainEnv) JaCheckExitRequest();
+		if(env == jamigaMainEnv) {
+			JaCheckExitRequest();
+			JaRequests(env);
+		}
 		return;
 	}
+	JaRequests(env);
 	if(!jamigaStopping) return;
 	thrd = (struct VMThread *)(*env)->reserved1;
 	if(endBusy && thrd && thrd->exitJump && !OwnsWindow(env, thrd)) JaEndThread(env);

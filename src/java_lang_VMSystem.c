@@ -34,6 +34,7 @@
 #include "java_lang_VMSystem.h"
 #include "interpreter.h"
 #include "gc.h"
+#include "fastsem.h"
 #include <stdlib.h>
 #include <proto/exec.h>
 
@@ -171,7 +172,7 @@ static void InternLock(void) {
     Forbid();
     if(!internSemReady) { InitSemaphore(&internSem); internSemReady = 1; }
     Permit();
-    ObtainSemaphore(&internSem);
+    SemObtain(&internSem);
 }
 
 /*

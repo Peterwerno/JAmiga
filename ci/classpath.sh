@@ -2975,6 +2975,11 @@ p = sys.argv[1]
 s = open(p, encoding='latin-1').read()
 a = s.index('    static boolean holdsLock(Object obj)')
 s = s[:a] + '    static native boolean holdsLock(Object obj);\n}\n'
+# (src/threads.c: from here on no stop() any more. The VM stops no thread
+# whose current method is in this class)
+a = '\t    running = false;\n'
+assert s.count(a) == 1
+s = s.replace(a, '\t    nativeStop(null);\n' + a)
 open(p, 'w', encoding='latin-1').write(s)
 PY2
 

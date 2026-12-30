@@ -42,9 +42,14 @@
 #include "gc.h"
 #include "jnienv.h"
 #include "ctrlc.h"
+#include "threads.h"
 
 jobject nextThread = NULL;
 JavaVM *nextThreadVM = NULL;
+static int nextThreadLevel = 0;
+/* The calling thread waits until the new one has begun: until then it comes
+   before those that work */
+#define START_PRI 2
 /* Of the thread that is being started: 1 = it runs, 2 = no memory for it */
 static volatile int nextThreadState;
 
@@ -95,6 +100,8 @@ startThread(void) {
     }
 
     // Fill Thread structure
+    JaInitThread(thrd);
+    thrd->level = nextThreadLevel;
     thrd->javaThread = NULL; // COME BACK !!!! Assign the thread ID here!
     thrd->env = env;
     thrd->systemTask = FindTask(NULL);
@@ -114,6 +121,7 @@ startThread(void) {
 
     // The calling thread goes on (nextThread is not valid any more then)
     ThreadStarted(jhd, 1);
+    JaChangePri(thrd->systemTask, thrd->level - START_PRI);
 
     vmThrdCl = (*env)->FindClass(env, "java/lang/VMThread");
     fieldID  = (*env)->GetFieldID(env, vmThrdCl, "thread", "Ljava/lang/Thread;");
@@ -136,6 +144,7 @@ startThread(void) {
     }
 
     // Finally, thread has finished, so remove thread from list
+    JaEndRequests(vm, thrd);
     FreeFrameCache(env);
     RemoveLockOwner(thrd);
     thrd->env = NULL;
@@ -170,7 +179,7 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
     // What the program asks for (a long, usually 0)
     unsigned long wanted = frame->locals[1] ? MAXSTACKSIZE : frame->locals[2];
     unsigned long stackSize = NATIVESTACKSIZE;
-    int attempt;
+    int attempt, level = 0;
 
     if(wanted) stackSize = wanted < MINSTACKSIZE ? MINSTACKSIZE : wanted > MAXSTACKSIZE ? MAXSTACKSIZE : (wanted + 3) & ~3UL;
 
@@ -183,8 +192,10 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
         jfieldID tf = vmtCls ? (*env)->GetFieldID(env, vmtCls, "thread", "Ljava/lang/Thread;") : 0;
         jobject jt = tf ? (*env)->GetObjectField(env, thread, tf) : NULL;
         jclass tCls = jt ? (*env)->GetObjectClass(env, jt) : NULL;
+        jfieldID pf = tCls ? (*env)->GetFieldID(env, tCls, "priority", "I") : 0;
         jfieldID nf = tCls ? (*env)->GetFieldID(env, tCls, "name", "Ljava/lang/String;") : 0;
         jstring jn = nf ? (jstring)(*env)->GetObjectField(env, jt, nf) : NULL;
+        if(pf) level = JaThreadLevel((*env)->GetIntField(env, jt, pf));
         if(jn) {
             const char *n = (*env)->GetStringUTFChars(env, jn, NULL);
             if(n) {
@@ -213,13 +224,15 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
         while(nextThreadVM) JAmigaWaitTime(&(jhd->lock), 500, 0);
         nextThread = thread;
         nextThreadVM = vm;
+        nextThreadLevel = level;
         nextThreadState = 0;
 #if JA_TARGETOS == JA_MORPHOS
         proc = CreateNewProcTags(NP_Entry, startThread, NP_CodeType, CODETYPE_PPC, NP_StackSize, stackSize, TAG_END);
         while(proc && !nextThreadState) JAmigaWaitNotify(&(jhd->lock));
         if(nextThreadState == 2) proc = NULL;
 #elif (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
-        proc = CreateNewProcTags(NP_Entry, startThread, NP_StackSize, stackSize, NP_Name, procName, TAG_END);
+        proc = CreateNewProcTags(NP_Entry, startThread, NP_StackSize, stackSize, NP_Name, procName,
+                                  NP_Priority, jamigaBasePri + START_PRI, TAG_END);
         // (not interruptible: the new process still needs nextThread)
         while(proc && !nextThreadState) JAmigaWaitNotify(&(jhd->lock));
         if(nextThreadState == 2) proc = NULL;
@@ -241,6 +254,15 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
 #endif
 }
 
+/* The java.lang.Thread of the VMThread whose method was called */
+static jobject ThreadOf(JNIEnv *env, struct MethodFrame *frame) {
+    static jfieldID fieldID = 0;    // the event thread asks after every event
+    jobject vmThread = (jobject)frame->locals[0];
+
+    if(!fieldID) fieldID = (*env)->GetFieldID(env, (*env)->GetObjectClass(env, vmThread), "thread", "Ljava/lang/Thread;");
+    return (*env)->GetObjectField(env, vmThread, fieldID);
+}
+
 /**
  * This method interrupts a thread
  *
@@ -253,19 +275,12 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
  */
 void JAmiga_java_lang_VMThread_interrupt(JNIEnv *env, struct MethodFrame *frame) {
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct JavaHeapDescriptor *jhd = (struct JavaHeapDescriptor *)((*vm)->reserved0);
+    jobject thread = ThreadOf(env, frame);
     struct VMThread *thrd;
-    jobject vmThread = (jobject)frame->locals[0];
-    jobject thread;
-    jclass vmtCls;
-    jfieldID fieldID;
 
-
-    // Find underlying thread object first
-    vmtCls = (*env)->GetObjectClass(env, vmThread);
-    fieldID = (*env)->GetFieldID(env, vmtCls, "thread", "Ljava/lang/Thread;");
-    thread = (*env)->GetObjectField(env, vmThread, fieldID);
-
-    // find thread
+    // (locked, so that the thread does not end meanwhile)
+    JAmigaLock(&(jhd->lock));
     thrd = FindThreadMem(*vm, thread);
     if(thrd) {
         thrd->interrupted = 1;
@@ -273,6 +288,7 @@ void JAmiga_java_lang_VMThread_interrupt(JNIEnv *env, struct MethodFrame *frame)
         // CTRL-E is JAmiga's interrupt signal
         if(thrd->systemTask) Signal(thrd->systemTask, SIGBREAKF_CTRL_E);
     }
+    JAmigaUnlock(&(jhd->lock));
 }
 
 /**
@@ -288,14 +304,7 @@ void JAmiga_java_lang_VMThread_interrupt(JNIEnv *env, struct MethodFrame *frame)
 void JAmiga_java_lang_VMThread_isInterrupted(JNIEnv *env, struct MethodFrame *frame) {
     JavaVM *vm = (JavaVM *)(*env)->reserved0;
     struct VMThread *thrd;
-    jobject vmThread = (jobject)frame->locals[0];
-    jobject thread;
-    static jfieldID fieldID = 0;    // the event thread asks after every event
-
-    // Find underlying thread object first
-    if(!fieldID)
-        fieldID = (*env)->GetFieldID(env, (*env)->GetObjectClass(env, vmThread), "thread", "Ljava/lang/Thread;");
-    thread = (*env)->GetObjectField(env, vmThread, fieldID);
+    jobject thread = ThreadOf(env, frame);
 
     // find thread (usually the one that asks) and return interrupted flag
     thrd = (struct VMThread *)(*env)->reserved1;
@@ -314,9 +323,7 @@ void JAmiga_java_lang_VMThread_isInterrupted(JNIEnv *env, struct MethodFrame *fr
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMThread_suspend(JNIEnv *env, struct MethodFrame *frame) {
-//    jobject thread = (jobject)frame->locals[0];
-
-    // COME BACK !!!!
+    JaSuspend(env, (HEAPHANDLE)ThreadOf(env, frame));
 }
 
 /**
@@ -330,9 +337,7 @@ void JAmiga_java_lang_VMThread_suspend(JNIEnv *env, struct MethodFrame *frame) {
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMThread_resume(JNIEnv *env, struct MethodFrame *frame) {
-//    jobject thread = (jobject)frame->locals[0];
-
-    // COME BACK !!!!
+    JaResume(env, (HEAPHANDLE)ThreadOf(env, frame));
 }
 
 /**
@@ -346,10 +351,7 @@ void JAmiga_java_lang_VMThread_resume(JNIEnv *env, struct MethodFrame *frame) {
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMThread_nativeSetPriority(JNIEnv *env, struct MethodFrame *frame) {
-//    jobject thread = (jobject)frame->locals[0];
-//    jint priority = frame->locals[1];
-
-    // COME BACK !!!!
+    JaSetPriority(env, (HEAPHANDLE)ThreadOf(env, frame), (jint)frame->locals[1]);
 }
 
 /**
@@ -357,16 +359,13 @@ void JAmiga_java_lang_VMThread_nativeSetPriority(JNIEnv *env, struct MethodFrame
  *
  * Class:   java.lang.VMThread
  * Method:  nativeStop
- * Type:    (Ljava/lang/Throwable;)V
+ * Type:    (Ljava/lang/Throwable;)V   (null: the calling thread is about to end, stop() does nothing any more)
  *
  * @param env (JNIEnv *) the environment
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMThread_nativeStop(JNIEnv *env, struct MethodFrame *frame) {
-//    jobject thread = (jobject)frame->locals[0];
-//    jthrowable exc = (jthrowable)frame->locals[1];
-
-    // COME BACK !!!!
+    JaStop(env, (HEAPHANDLE)ThreadOf(env, frame), (HEAPHANDLE)frame->locals[1]);
 }
 
 /**
@@ -418,7 +417,8 @@ void JAmiga_java_lang_VMThread_holdsLock(JNIEnv *env, struct MethodFrame *frame)
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMThread_yield(JNIEnv *env, struct MethodFrame *frame) {
-    // COME BACK !!!!
+    JaYield();
+    JaRequests(env);
 }
 
 /**
@@ -447,7 +447,8 @@ void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
     ULONG sig = 0;
     jclass excCl;
 
-    if(thrd && thrd->interrupted) sig = SIGBREAKF_CTRL_E;
+    JaWaitBegins(env);
+    if(thrd && (thrd->interrupted || (thrd->requests & THREAD_STOP))) sig = SIGBREAKF_CTRL_E;
     else if(ms > 0 || ns > 0) {
         port = CreateMsgPort();
         if(port) req = (struct timerequest *)CreateIORequest(port, sizeof(struct timerequest));
@@ -472,8 +473,9 @@ void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
         if(req) DeleteIORequest((struct IORequest *)req);
         if(port) DeleteMsgPort(port);
     }
+    if(sig) SetSignal(0L, SIGBREAKF_CTRL_E);
+    if(JaWaitEnds(env)) return;     // stop()
     if(sig) {
-        SetSignal(0L, SIGBREAKF_CTRL_E);
         JaCheckExitRequest();   // main: CTRL-C, System.exit() in another thread
         if(thrd) thrd->interrupted = JNI_FALSE;
         if(JaEndsHere(env, frame)) JaEndThread(env);

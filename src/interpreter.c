@@ -2022,7 +2022,10 @@ static void FastByteCodes(struct MethodInfo *method, struct MethodFrame *frame) 
 			case JOP_IF_ICMPGE: left = sp[-2]; right = sp[-1]; BRANCH(2, left >= right);
 			case JOP_IF_ICMPGT: left = sp[-2]; right = sp[-1]; BRANCH(2, left > right);
 			case JOP_IF_ICMPLE: left = sp[-2]; right = sp[-1]; BRANCH(2, left <= right);
-			case JOP_GOTO: BRANCH(0, 1);
+			case JOP_GOTO:
+				// (an empty loop: nothing would ever end it)
+				if(!INDEX) break;
+				BRANCH(0, 1);
 
 			case JOP_GETFIELD: case JOP_PUTFIELD: case JOP_GETSTATIC: case JOP_PUTSTATIC: {
 				struct ConstPoolEntry *e = &POOL(INDEX);
@@ -2135,7 +2138,16 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 		// Trace output only when debugging: this ran before every byte code
 		// or while the VM looks for a place to end this thread
 		if(debug) {
-			if(debug & DEBUG_POLL) JaPoll(env);
+			if(debug & DEBUG_POLL) {
+				JaPoll(env);
+				if(thrd->exception) {
+					// Thread.stop(): as if this byte code had
+					// thrown it (a handler looks behind it)
+					frame->pc++;
+					wide = 0;
+					continue;
+				}
+			}
 			if(debug & DEBUG_TRACE) TraceByteCode(env, method, frame);
 		}
 		// (where there is native code it goes on after one byte code)

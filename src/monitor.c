@@ -160,7 +160,7 @@ int ObjectWait(JNIEnv *env, HEAPHANDLE obj, int milliseconds, int nanosecs) {
 	if(!ObjectOwned(env, obj)) return LOCK_NOLOCKERROR;
 	m = Monitor((struct JavaHeapEntry *)obj);
 	if(!m) return LOCK_MEMERROR;
-	return milliseconds < 0 ? JAmigaWait(m) : JAmigaWaitTime(m, milliseconds, nanosecs);
+	return JAmigaWaitThread(m, milliseconds < 0 ? -1 : milliseconds, nanosecs, (struct VMThread *)(*env)->reserved1);
 }
 
 int ObjectNotify(JNIEnv *env, HEAPHANDLE obj, int all) {

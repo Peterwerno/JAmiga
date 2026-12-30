@@ -41,6 +41,7 @@
 #include "monitor.h"
 #include "runtime.h"
 #include "interpreter.h"
+#include "fastsem.h"
 
 /**
  * the following variables store links to the primitive classes which
@@ -635,7 +636,7 @@ jclass J_FindClass(JNIEnv *env, const char *name) {
 		Permit();
 	}
 
-	ObtainSemaphore(&classLoaderSemaphore);
+	SemObtain(&classLoaderSemaphore);
 	retVal = FindClassLocked(env, name);
 	ReleaseSemaphore(&classLoaderSemaphore);
 	return retVal;
@@ -799,7 +800,7 @@ static void LockClassLoader(void) {
 		classLoaderSemaphoreReady = 1;
 		Permit();
 	}
-	ObtainSemaphore(&classLoaderSemaphore);
+	SemObtain(&classLoaderSemaphore);
 }
 
 /* Asks a class loader written in Java (loadClass()) */
@@ -1028,7 +1029,7 @@ jbyteArray JaReadResource(JNIEnv *env, const char *name) {
 		Permit();
 	}
 
-	ObtainSemaphore(&classLoaderSemaphore);
+	SemObtain(&classLoaderSemaphore);
 	size = ReadResourceLocked(env, name, NULL, 0);
 	ReleaseSemaphore(&classLoaderSemaphore);
 	if(size < 0) return NULL;
@@ -1038,7 +1039,7 @@ jbyteArray JaReadResource(JNIEnv *env, const char *name) {
 	if(size == 0) return arr;
 	data = (*env)->GetByteArrayElements(env, arr, NULL);
 	if(!data) return NULL;
-	ObtainSemaphore(&classLoaderSemaphore);
+	SemObtain(&classLoaderSemaphore);
 	got = ReadResourceLocked(env, name, (unsigned char *)data, size);
 	ReleaseSemaphore(&classLoaderSemaphore);
 	(*env)->ReleaseByteArrayElements(env, arr, data, 0);

@@ -50,6 +50,7 @@
 #include "java_lang_VMSystem.h"
 #include "java_lang_VMThread.h"
 #include "ctrlc.h"
+#include "fastsem.h"
 
 /* Offsets in the generated code and the stubs below (JIT_... in jitemit.h).
    A wrong one stops the compiler here. */
@@ -1006,6 +1007,10 @@ long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 	if(debug & DEBUG_POLL) {	// recursion without a loop, see ctrlc.h
 		frame->pc = pc;
 		JaPoll(env);
+		if(thrd->exception) {		// Thread.stop()
+			frame->pc = pc + 1;
+			return -1;
+		}
 	}
 	if(thrd->jitDepth >= JIT_MAXDEPTH || &here < thrd->nativeStackLimit) {
 		frame->pc = pc;			// let the interpreter make the call
@@ -1631,7 +1636,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 	struct JitLoops *loops;
 	int est, scr, size, i, enter, isStatic = method->flags & METHOD_FLAG_STATIC;
 
-	ObtainSemaphore(&jitSem);
+	SemObtain(&jitSem);
 	if(method->jitState != 0 || jitLoopsOpen) {
 		ReleaseSemaphore(&jitSem);
 		return;
@@ -1727,7 +1732,7 @@ void JitOpenLoops(int open) {
 	long i;
 
 	if(!jitEnabled) return;
-	ObtainSemaphore(&jitSem);
+	SemObtain(&jitSem);
 	if(open != jitLoopsOpen) {
 		jitLoopsOpen = open;
 		for(l = jitLoops; l; l = l->next)

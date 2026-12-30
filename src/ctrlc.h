@@ -59,6 +59,14 @@ void JaReportBreak(void);
 
 void JaOpenLoops(JavaVM *vm);
 void JaCloseLoops(JavaVM *vm);
+/* The same for suspend() and stop(): both reasons have to be gone before
+   the loops are closed */
+void JaLoopsForThreads(JavaVM *vm, int open);
+/* (locking.c, see JaObtainContended() there) */
+void JaForgetBoost(void);
+void JaChangePri(struct Task *task, int by);
+
+void JaCheckExitRequest(void);
 
 /* The VM ends and the other threads do not end by themselves */
 void JaEndBusyThreads(JavaVM *vm);

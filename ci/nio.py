@@ -487,6 +487,9 @@ patch("java/nio/channels/FileLock.java", [
     ("    if (position + size < this.position)\n", "    end = position + size;\n    if (end > 0 && end <= this.position)\n"),
 ])
 
+# (a thread that suspends itself must not keep its lock: nobody could resume it)
+patch("java/lang/Thread.java", [("  public final synchronized void %s()\n" % m, "  public final void %s()\n" % m) for m in ("suspend", "resume")])
+
 # A thread that waits in a channel or a selector
 patch("java/lang/Thread.java", [
     ("  public synchronized void interrupt()\n  {\n    checkAccess();\n    VMThread t = vmThread;\n    if (t != null)\n	t.interrupt();\n",

@@ -36,6 +36,8 @@
 #include "locking.h"
 #include "fastsem.h"
 #include "gc.h"
+#include "jnienv.h"
+#include "threads.h"
 
 int init = 1;
 struct SignalSemaphore notifySemaphore;
@@ -95,6 +97,90 @@ int ReleaseLock(JavaVM *vm, JAMIGALOCK *lock) {
 }
 
 #ifndef LOCK_PTHREAD
+/*
+ * Exec runs no process as long as one with a higher priority wants to run. A
+ * thread with a low priority that has locked something would then keep the
+ * others waiting for as long as a third one works. So whoever has to wait for
+ * a semaphore lends its own priority to the thread that has it.
+ */
+#define MAX_BOOSTS 16
+static struct Boost {
+	struct Task *task;
+	int raised;		/* by so much */
+	int waiting;		/* tasks that did that */
+} boosts[MAX_BOOSTS];
+
+static struct Boost *BoostOf(struct Task *task) {
+	int i;
+
+	for(i = 0; i < MAX_BOOSTS; i++) if(boosts[i].task == task) return &boosts[i];
+	return NULL;
+}
+
+void JaObtainContended(struct SignalSemaphore *s) {
+	struct Task *me = FindTask(NULL), *owner;
+	struct Boost *b = NULL;
+	int by;
+
+	Forbid();
+	owner = s->ss_Owner;
+	if(owner && owner != me && (by = me->tc_Node.ln_Pri - owner->tc_Node.ln_Pri) > 0) {
+		b = BoostOf(owner);
+		if(!b && (b = BoostOf(NULL)) != NULL) {
+			b->task = owner;
+			b->raised = b->waiting = 0;
+		}
+		if(b) {
+			b->waiting++;
+			b->raised += by;
+			SetTaskPri(owner, me->tc_Node.ln_Pri);
+		}
+	}
+	if(b) {
+		// (Forbid() ends while it waits)
+		ObtainSemaphore(s);
+		// The owner may have ended: then JaForgetBoost() was called
+		if(b->task == owner && --b->waiting == 0) {
+			b->task = NULL;
+			SetTaskPri(owner, owner->tc_Node.ln_Pri - b->raised);
+		}
+		Permit();
+		return;
+	}
+	Permit();
+	ObtainSemaphore(s);
+}
+
+/* The calling thread ends */
+void JaForgetBoost(void) {
+	struct Task *me = FindTask(NULL);
+	struct Boost *b;
+
+	Forbid();
+	b = BoostOf(me);
+	if(b) {
+		b->task = NULL;
+		SetTaskPri(me, me->tc_Node.ln_Pri - b->raised);
+	}
+	Permit();
+}
+
+/* Changes a task's own priority (not what it has borrowed) */
+void JaChangePri(struct Task *task, int by) {
+	struct Boost *b;
+	int lent;
+
+	Forbid();
+	b = BoostOf(task);
+	if(b) {
+		lent = by > b->raised ? b->raised : by;
+		b->raised -= lent;
+		by -= lent;
+	}
+	SetTaskPri(task, task->tc_Node.ln_Pri + by);
+	Permit();
+}
+
 /*
  * vamos, which runs the tests on Linux, ignores ObtainSemaphore() if another
  * task has the semaphore: then try again until it is free. (With a real exec
@@ -162,9 +248,10 @@ int JaMainInterrupted(void);
  * @param milliseconds (int) the timeout, or -1 to wait without timeout
  * @param nanosecs (int) additional nanoseconds
  * @param interruptible (int) 0: only a notify or the timeout end the wait
+ * @param thrd (struct VMThread *) of the calling thread: ends at once if it was interrupted or stopped before; or NULL
  * @return LOCK_OK, LOCK_INTERRUPTED, LOCK_NOLOCKERROR or LOCK_MEMERROR
  */
-static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int interruptible) {
+static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int interruptible, struct VMThread *thrd) {
 	int i, j, nest, waiting, leave = 0;
 	ULONG interrupt = interruptible ? SIGBREAKF_CTRL_E : 0;
 	ULONG sig, waitMask = SIGBREAKF_CTRL_F | interrupt;
@@ -206,6 +293,7 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 	// Register as waiting, release the lock completely and wait
 	lock->taskList[lock->waitCount++] = myTask;
 	SetSignal(0L, SIGBREAKF_CTRL_F | interrupt);
+	if(thrd && (thrd->interrupted || (thrd->requests & THREAD_STOP))) Signal(myTask, SIGBREAKF_CTRL_E);
 	if(timerOpen) SendIO((struct IORequest *)timerReq);
 	nest = lock->semaphore.ss_NestCount;
 	for(i=0; i<nest; i++) SemRelease(&(lock->semaphore));
@@ -284,7 +372,7 @@ int JAmigaWait(JAMIGALOCK *lock) {
 	}
 	return LOCK_OK;
 #else
-	return WaitOnLock(lock, -1, 0, 1);
+	return WaitOnLock(lock, -1, 0, 1, NULL);
 #endif
 }
 
@@ -316,7 +404,23 @@ int JAmigaWaitTime(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 	return LOCK_OK;
 #else
 	if(milliseconds < 0) milliseconds = 0;
-	return WaitOnLock(lock, milliseconds, nanosecs, 1);
+	return WaitOnLock(lock, milliseconds, nanosecs, 1, NULL);
+#endif
+}
+
+/**
+ * Object.wait(): like JAmigaWait() or, if milliseconds >= 0, JAmigaWaitTime()
+ *
+ * @param lock (JAMIGALOCK *) the generic lock
+ * @param milliseconds (int) the number of milliseconds
+ * @param nanosecs (int) additional number of nanosecs
+ * @param thrd (struct VMThread *) the calling thread
+ */
+int JAmigaWaitThread(JAMIGALOCK *lock, int milliseconds, int nanosecs, struct VMThread *thrd) {
+#ifdef LOCK_PTHREAD
+	return milliseconds < 0 ? JAmigaWait(lock) : JAmigaWaitTime(lock, milliseconds, nanosecs);
+#else
+	return WaitOnLock(lock, milliseconds, nanosecs, 1, thrd);
 #endif
 }
 
@@ -329,7 +433,7 @@ int JAmigaWaitNotify(JAMIGALOCK *lock) {
 #ifdef LOCK_PTHREAD
 	return JAmigaWait(lock);
 #else
-	return WaitOnLock(lock, -1, 0, 0);
+	return WaitOnLock(lock, -1, 0, 0, NULL);
 #endif
 }
 

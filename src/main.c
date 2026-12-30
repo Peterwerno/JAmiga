@@ -351,6 +351,8 @@ runClass:
                 jstring msg = NULL;
                 const char *msgUtf = NULL;
                 (*env)->ExceptionClear(env);
+                // Thread.stop() ends a thread without a message
+                if(excInfo && !strcmp((char *)excInfo->className, "java/lang/ThreadDeath")) goto ended;
                 getMsg = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, exc), "getMessage", "()Ljava/lang/String;");
                 if(getMsg) msg = (jstring)(*env)->CallObjectMethod(env, exc, getMsg);
                 (*env)->ExceptionClear(env);
@@ -370,6 +372,7 @@ runClass:
                 if(msgUtf) (*env)->ReleaseStringUTFChars(env, msg, msgUtf);
             }
 
+ended:
             // When finished, wait for all non-daemon threads to finish
             EndMainThread(env);
             WaitForUserThreads(env);

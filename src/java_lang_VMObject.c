@@ -35,6 +35,7 @@
 #include "gc.h"
 #include "locking.h"
 #include "monitor.h"
+#include "threads.h"
 #include "class.h"
 #include "interpreter.h"
 
@@ -194,10 +195,13 @@ void JAmiga_java_lang_VMObject_wait(JNIEnv *env, struct MethodFrame *frame) {
     }
 //    Printf(">>>>>>Now entering WAIT on %lx process: %lx<<<<<\n", (int)obj, (int)FindTask(NULL));
     if(obj) {
+        JaWaitBegins(env);
         if((ms <= 0) && (ns <= 0)) result = ObjectWait(env, (HEAPHANDLE)obj, -1, 0);
         else result = ObjectWait(env, (HEAPHANDLE)obj, ms, ns);
     }
     thrd->currentLock = outerLock;
+    // suspend() or stop() meanwhile
+    if(obj && JaWaitEnds(env)) return;
 //    Printf(">>>>>Leaving wait on %lx process: %lx<<<<<\n", (int)obj, FindTask(NULL));
 
     if(result == LOCK_INTERRUPTED) {

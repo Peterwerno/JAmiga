@@ -38,6 +38,9 @@
  */
 extern struct ExecBase *SysBase;
 
+/* Somebody else has the semaphore (locking.c) */
+void JaObtainContended(struct SignalSemaphore *s);
+
 /* the FORBID and PERMIT macros of exec/ables.i */
 #define FastForbid() __asm__ __volatile__("addq.b #1,%0" : "+m" (SysBase->TDNestCnt) : : "cc", "memory")
 #define FastPermit() do { \
@@ -64,7 +67,7 @@ static __inline__ void SemObtain(struct SignalSemaphore *s) {
 		return;
 	}
 	FastPermit();
-	ObtainSemaphore(s);
+	JaObtainContended(s);
 }
 
 static __inline__ void SemRelease(struct SignalSemaphore *s) {

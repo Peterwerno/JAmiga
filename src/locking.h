@@ -71,6 +71,8 @@ int ReleaseLock(JavaVM *vm, JAMIGALOCK *);
 int JAmigaLock(JAMIGALOCK *);
 int JAmigaUnlock(JAMIGALOCK *);
 int JAmigaWait(JAMIGALOCK *);
+struct VMThread;
+int JAmigaWaitThread(JAMIGALOCK *lock, int milliseconds, int nanosecs, struct VMThread *thrd);
 int JAmigaWaitTime(JAMIGALOCK *, int, int);
 int JAmigaWaitNotify(JAMIGALOCK *);
 int JAmigaNotify(JAMIGALOCK *);

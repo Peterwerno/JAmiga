@@ -298,6 +298,14 @@ void JAmiga_java_lang_VMClass_getModifiers(JNIEnv *env, struct MethodFrame *fram
     int flags = own ? own->flags : clInfo->accessFlags & ~(CLASS_FLAG_ARRAY | CLASS_FLAG_PRIMITIVE);
 
     // (a primitive type is public final abstract)
+    if(clInfo->accessFlags & CLASS_FLAG_ARRAY) {
+        // an array is as public as what is in it
+        struct ClassInfo *element = clInfo;
+        while((element->accessFlags & CLASS_FLAG_ARRAY) && element->elementClass)
+            element = (struct ClassInfo *)GetHeapAddress(*vm, element->elementClass);
+        own = OwnEntry(element);
+        if(own) flags = (flags & ~7) | (own->flags & 7);
+    }
     if(clInfo->accessFlags & CLASS_FLAG_PRIMITIVE) flags = CLASS_FLAG_PUBLIC | CLASS_FLAG_FINAL | CLASS_FLAG_ABSTRACT;
     frame->stack[frame->stackPointer++] = (unsigned long)(flags & ~CLASS_FLAG_SUPER);
 }
