@@ -56,6 +56,14 @@ for f in LIESMICH README; do
   sed "s/@VERSION@/$VERSION/g; s/@ARCHIVE@/$ARCHIVE/g" "$ROOT/release/$f.txt" |
     iconv -f UTF-8 -t ISO-8859-1 > "$D/$f"
 done
+# Icons (tools/icons/make.py): for the drawers, the programs with a window and the guides
+cp "$ROOT/release/icons/JAmiga.info" "$WORK/"
+cp "$ROOT/release/icons/Programs.info" "$D/"
+for f in LIESMICH README; do cp "$ROOT/release/icons/Text.info" "$D/$f.info"; done
+for i in "$ROOT"/release/icons/*.info; do
+  p=$(basename "$i" .info)
+  [ ! -f "$D/Programs/$p" ] || cp "$i" "$D/Programs/"
+done
 cp "$ROOT/LICENSE" "$D/Licenses/JAmiga-LGPL"
 cp "$ROOT/release/CPL-1.0.txt" "$D/Licenses/ECJ-CPL"
 cp "$ROOT/classpath/de/jamiga/print/fonts/OFL.txt" "$D/Licenses/Liberation-OFL"
@@ -66,7 +74,7 @@ tar xzf "$CPTAR" -C "$WORK" --wildcards '*/COPYING' '*/LICENSE'
 cat "$WORK"/classpath*/LICENSE > "$D/Licenses/Classpath-LICENSE"
 cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"
 
-(cd "$WORK" && jlha a level2.lha JAmiga) >/dev/null
+(cd "$WORK" && jlha a level2.lha JAmiga JAmiga.info) >/dev/null
 # Header level 0 for old LhA versions, script bit for the start scripts
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" JAmiga/Testlauf \
   JAmiga/Programs/TicTacToe JAmiga/Programs/MineSweeper JAmiga/Programs/Bedienelemente \

@@ -19,6 +19,9 @@ The programs are then in the drawer Work:JAmiga/Apps.
 
 Starting
 --------
+The programs with a window have an icon in the drawer Apps: double-click
+it. All of them start in the Shell, too:
+
   CD Work:JAmiga/Apps
   Execute LuaJ
 
