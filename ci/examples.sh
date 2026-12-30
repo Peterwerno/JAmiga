@@ -38,7 +38,8 @@ BOOT=$ROOT/classes.zip:$ROOT/extra.zip
 [ "$HAVE_AWT" = 1 ] && BOOT=$BOOT:$ROOT/swing.zip
 SRC="$SRC $ROOT/ci/SoundTest.java $ROOT/ci/MidiTest.java $ROOT/ci/FloatTest.java"
 # java.beans and pictures need AWT, and java.rmi is tested with them
-[ "$HAVE_AWT" = 1 ] && SRC="$SRC $ROOT/ci/ExtraTest.java $ROOT/ci/ImageIOTest.java $ROOT/ci/RmiTest.java $ROOT/ci/PrintTest.java $ROOT/ci/RobotTest.java"
+[ "$HAVE_AWT" = 1 ] && SRC="$SRC $ROOT/ci/ExtraTest.java $ROOT/ci/ImageIOTest.java $ROOT/ci/RmiTest.java $ROOT/ci/PrintTest.java $ROOT/ci/RobotTest.java $ROOT/ci/InnerClassTest.java"
+[ "$HAVE_AWT" = 1 ] && SRC="$SRC $ROOT/ci/Test14.java $ROOT/ci/ArrayStoreTest.java $ROOT/ci/EncodingTest.java $ROOT/ci/UrlTest.java $ROOT/ci/ZoneTest.java $ROOT/ci/ThreadTest.java"
 for f in "$ROOT"/examples/*.java; do
   if [ "$HAVE_AWT" = 1 ] || ! grep -q '^import javax*\.\(awt\|swing\)' "$f"; then SRC="$SRC $f"; fi
 done
@@ -57,6 +58,8 @@ python3 "$ROOT/ci/texte.py" "$TMP"
 [ "$HAVE_AWT" = 0 ] || (cd "$TMP" && java -Djava.awt.headless=true -cp . ImageIOTest > ImageIOTest.txt && tail -1 ImageIOTest.txt | grep -q '^DONE$')
 [ "$HAVE_AWT" = 0 ] || (cd "$TMP" && java -cp . RmiTest > RmiTest.txt && tail -1 RmiTest.txt | grep -q '^DONE$')
 [ "$HAVE_AWT" = 0 ] || (cd "$TMP" && java -Djava.awt.headless=true -Djavax.accessibility.assistive_technologies= -cp . PrintTest > PrintTest.txt && tail -1 PrintTest.txt | grep -q '^OWN$')
+# What Test14 compares with
+[ "$HAVE_AWT" = 0 ] || (cd "$TMP" && java -XX:-OmitStackTraceInFastThrow -Dfile.encoding=ISO-8859-1 -cp . Test14 jdk . && cp "$ROOT/ci/zones.txt" .)
 (cd "$TMP" && python3 - "$OUT/examples.jar" <<'PY'
 import os, sys, zipfile
 with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_STORED) as z:

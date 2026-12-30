@@ -6,7 +6,7 @@ import java.util.*;
 /**
  * Time zones with their history. The output must be that of a JDK 8 with the
  * same tz database (ci/TimeZones.java). "all first step": checksums of all
- * zones; else: names, dates and calendars of some.
+ * zones; "short" or nothing: names, dates and calendars of some.
  */
 public class ZoneTest {
     static final long YEAR = 31556952000L;
@@ -87,14 +87,14 @@ public class ZoneTest {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length > 0) {
+        if (args.length > 1) {
             all(Integer.parseInt(args[1]), Integer.parseInt(args[2]));
             return;
         }
         String[] ids = { "Europe/Berlin", "Asia/Kolkata", "America/New_York", "Europe/London", "Australia/Sydney", "Africa/Casablanca",
             "Europe/Moscow", "PST" };
         for (int i = 0; i < ids.length; i++) dates(ids[i]);
-        rules();
+        if (args.length == 0) rules(); // ("short": without them)
         String[] custom = { "GMT+5", "GMT-05:30", "GMT+0530", "GMT+530", "GMT+24", "GMT+5:3", "GMT+", "GMT", "UTC", "gmt", "Nowhere/Land", "GMT+00:00", "GMT5", "GMT+1:60" };
         for (int i = 0; i < custom.length; i++) {
             TimeZone z = TimeZone.getTimeZone(custom[i]);

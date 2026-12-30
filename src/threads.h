@@ -49,6 +49,8 @@
 
 /* In a new struct VMThread */
 void JaInitThread(struct VMThread *thrd);
+/* Is there a note that a thread has not seen yet? (the loops stay open) */
+int JaUnseenRequests(JavaVM *vm);
 /* The thread ends */
 void JaEndRequests(JavaVM *vm, struct VMThread *thrd);
 

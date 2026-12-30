@@ -22,8 +22,8 @@ chmod -R u+rwX,go+rX "$WORK/dh0"
 javac -nowarn -source 1.4 -target 1.4 -bootclasspath "$ROOT/classes.zip:$ROOT/extra.zip" -d "$WORK/dh0/test" "$ROOT/ci/LdapTest.java" "$ROOT/ci/NamingTest.java" "$ROOT/ci/UrlTest.java"
 python3 "$ROOT/ci/ldapserver.py" "$WORK/ldap" "$PORT" & SERVER=$!
 # FTP: a server each for the JDK and for JAmiga, as the test writes files, too
-python3 "$ROOT/ci/ftpserver.py" $((PORT + 1)) & FTP1=$!
-ROUTER=1 python3 "$ROOT/ci/ftpserver.py" $((PORT + 2)) & FTP2=$!
+python3 "$ROOT/ci/ftpserver.py" $((PORT + 4)) & FTP1=$!
+ROUTER=1 python3 "$ROOT/ci/ftpserver.py" $((PORT + 5)) & FTP2=$!
 i=0
 while [ ! -f "$WORK/ldap/ready" ] && [ $i -lt 60 ]; do sleep 1; i=$((i+1)); done
 cp "$WORK/ldap/root.pem" "$WORK/dh0/"
@@ -31,7 +31,7 @@ cp "$WORK/ldap/root.pem" "$WORK/dh0/"
 java -Dfile.encoding=ISO-8859-1 -cp "$WORK/dh0/test" NamingTest > "$OUT/naming-jdk.txt"
 java -Dfile.encoding=ISO-8859-1 -Dport="$PORT" -Dcom.sun.jndi.ldap.object.trustSerialData=true "-Djdk.jndi.ldap.object.factoriesFilter=*" \
   -cp "$WORK/dh0/test" LdapTest "$@" > "$OUT/ldap-jdk.txt"
-java -Dfile.encoding=ISO-8859-1 -cp "$WORK/dh0/test" UrlTest $((PORT + 1)) | sed "s/127.0.0.1:$((PORT + 1))/127.0.0.1:$((PORT + 2))/" > "$OUT/ftp-jdk.txt"
+java -Dfile.encoding=ISO-8859-1 -cp "$WORK/dh0/test" UrlTest $((PORT + 4)) | sed "s/127.0.0.1:$((PORT + 4))/127.0.0.1:$((PORT + 5))/" > "$OUT/ftp-jdk.txt"
 cat > "$WORK/dh0/S/Startup-Sequence" <<SEQ
 Stack 65536
 FailAt 30
@@ -42,7 +42,7 @@ Run >NIL: Execute DH0:S/Pulse
 java >DH0:out/naming.txt -cp DH0:test/ NamingTest
 java >DH0:out/ldap.txt -Dport=$PORT -cp DH0:test/ LdapTest $*
 java >DH0:out/tls.txt -Dde.jamiga.ssl.roots=root.pem -Dport=$PORT -cp DH0:test/ LdapTest tls
-java >DH0:out/ftp.txt -cp DH0:test/ UrlTest $((PORT + 2))
+java >DH0:out/ftp.txt -cp DH0:test/ UrlTest $((PORT + 5))
 Echo "all done" >DH0:out/done.txt
 SEQ
 sed "s|^kickstart_file = .*|kickstart_file = $AROS_FILES/../aros-rom/aros-rom.bin\nkickstart_ext_file = $AROS_FILES/../aros-rom/aros-ext.bin|" \

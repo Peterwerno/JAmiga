@@ -382,12 +382,13 @@ jobs:
         run: |
           # The same output as with the JDK (which leaves out the messages of
           # exceptions in hot code, if it may)
-          javac -nowarn -source 1.4 -target 1.4 -d jittest ci/InnerClassTest.java ci/ArrayStoreTest.java
+          mkdir awt/innertest
+          javac -nowarn -source 1.4 -target 1.4 -d awt/innertest ci/InnerClassTest.java ci/ArrayStoreTest.java
           for t in InnerClassTest ArrayStoreTest; do
-            java -XX:-OmitStackTraceInFastThrow -cp jittest $t > jdk-$t.txt
+            java -XX:-OmitStackTraceInFastThrow -cp awt/innertest $t > jdk-$t.txt
             for run in "68020 on" "68020 off" "68000 on"; do
               set -- $run
-              CPU=$1 JIT=$2 MEM=8192 ci/vamos.sh -cp jittest/ $t > $t.txt
+              (cd awt && CPU=$1 JIT=$2 MEM=8192 ../ci/vamos.sh -cp innertest/ $t) > $t.txt
               echo "== $t $run"; diff jdk-$t.txt $t.txt
             done
           done

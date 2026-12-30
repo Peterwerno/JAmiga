@@ -126,6 +126,6 @@ public class UrlTest {
             }
         }
         System.out.println("end");
-        System.exit(0);
+        if (args.length > 0) System.exit(0);
     }
 }

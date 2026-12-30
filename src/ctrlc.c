@@ -109,7 +109,9 @@ static void OpenLoops(JavaVM *vm, int why) {
 static void CloseLoops(JavaVM *vm, int why) {
 	if(!(loopsOpen & why)) return;
 	ObtainSemaphore(&loopSem);
-	loopsOpen &= ~why;
+	// (looked at in here: who leaves a note for a thread opens the loops
+	// afterwards, so they never stay closed for a note that is not seen yet)
+	if(why != LOOPS_THREADS || !JaUnseenRequests(vm)) loopsOpen &= ~why;
 	if(!loopsOpen) {
 		debug &= ~DEBUG_POLL;
 #ifdef JAMIGA_JIT

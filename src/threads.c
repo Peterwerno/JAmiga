@@ -52,13 +52,13 @@ void JaInitThread(struct VMThread *thrd) {
 	thrd->lifted = 0;
 }
 
-/* Must the loops stay open for a thread that has not seen its note yet? */
+/* Has the thread a note that it has not seen yet? */
 static int Unseen(unsigned long requests) {
 	if(requests & THREAD_STOP) return 1;
 	return (requests & (THREAD_SUSPEND | THREAD_PARKED | THREAD_WAITS)) == THREAD_SUSPEND;
 }
 
-static void CloseLoops(JavaVM *vm) {
+int JaUnseenRequests(JavaVM *vm) {
 	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)(*vm)->reserved0;
 	struct VMThread *thrd;
 	int i, unseen = 0;
@@ -71,7 +71,7 @@ static void CloseLoops(JavaVM *vm) {
 		}
 	}
 	JAmigaUnlock(&(heap->lock));
-	if(!unseen) JaLoopsForThreads(vm, 0);
+	return unseen;
 }
 
 void JaEndRequests(JavaVM *vm, struct VMThread *thrd) {
@@ -82,7 +82,7 @@ void JaEndRequests(JavaVM *vm, struct VMThread *thrd) {
 	thrd->requests = THREAD_ENDING;
 	thrd->stopWith = NULL;
 	Permit();
-	if(Unseen(old)) CloseLoops(vm);
+	if(Unseen(old)) JaLoopsForThreads(vm, 0);
 	JaForgetBoost();
 }
 
@@ -93,7 +93,7 @@ static void Park(JNIEnv *env, struct VMThread *thrd) {
 	Forbid();
 	thrd->requests |= THREAD_PARKED;
 	Permit();
-	CloseLoops(vm);
+	JaLoopsForThreads(vm, 0);
 	while((thrd->requests & THREAD_SUSPEND) && !jamigaStopping) {
 		Wait(SIGBREAKF_CTRL_E);
 		// main: CTRL-C or System.exit() in another thread
@@ -150,7 +150,7 @@ int JaRequests(JNIEnv *env) {
 			stopped = 1;
 		}
 		Permit();
-		if(stopped) CloseLoops((JavaVM *)(*env)->reserved0);
+		if(stopped) JaLoopsForThreads((JavaVM *)(*env)->reserved0, 0);
 	}
 	return stopped;
 }
@@ -227,7 +227,7 @@ void JaSuspend(JNIEnv *env, HEAPHANDLE thread) {
 }
 
 void JaResume(JNIEnv *env, HEAPHANDLE thread) {
-	if(Ask(env, thread, 0, THREAD_SUSPEND, NULL)) CloseLoops((JavaVM *)(*env)->reserved0);
+	if(Ask(env, thread, 0, THREAD_SUSPEND, NULL)) JaLoopsForThreads((JavaVM *)(*env)->reserved0, 0);
 }
 
 void JaStop(JNIEnv *env, HEAPHANDLE thread, HEAPHANDLE throwable) {
