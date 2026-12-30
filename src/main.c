@@ -39,31 +39,17 @@ __attribute__((used)) void (*const stackSwapper)(void) = __stkinit;
  */
 static int JarMainClass(const char *jarName, char *mainClass, int size) {
     struct ZipIndex *zip = ZipOpenIndex(jarName);
-    unsigned char *buf;
-    char *p, *q;
-    int len, found = 0;
+    char *value, *p, *q = mainClass;
 
     if(!zip) return 0;
-    len = ZipEntrySize(zip, "META-INF/MANIFEST.MF");
-    if(len > 0 && len < 65536 && (buf = malloc(len + 1)) != NULL) {
-        if(ZipReadEntry(zip, "META-INF/MANIFEST.MF", buf, len) == len) {
-            buf[len] = 0;
-            for(p = (char *)buf; p && *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL) {
-                if(!strncmp(p, "Main-Class:", 11)) {
-                    p += 11;
-                    while(*p == ' ') p++;
-                    for(q = mainClass; *p && *p != '\r' && *p != '\n' && *p != ' ' && q < mainClass + size - 1; p++)
-                        *q++ = (*p == '.') ? '/' : *p;
-                    *q = 0;
-                    found = q > mainClass;
-                    break;
-                }
-            }
-        }
-        free(buf);
+    value = ZipManifestValue(zip, "Main-Class");
+    if(value) {
+        for(p = value; *p && *p != ' ' && q < mainClass + size - 1; p++) *q++ = (*p == '.') ? '/' : *p;
+        free(value);
     }
+    *q = 0;
     ZipFreeIndex(zip);
-    return found;
+    return q > mainClass;
 }
 
 extern struct Task *jamigaMainTask;   /* java_lang_VMRuntime.c */
@@ -124,6 +110,8 @@ static void EndMainThread(JNIEnv *env) {
     ObjectNotify(env, (HEAPHANDLE)vmThread, 1);
     (*env)->MonitorExit(env, vmThread);
 }
+
+extern const char *jaFileEncoding;  // java_lang_VMRuntime.c
 
 /* java -Dname=value: System.setProperty(name, value). definition: name=value */
 static void SetProperty(JNIEnv *env, const char *definition) {
@@ -267,6 +255,7 @@ int main(int argc, char *argv[]) {
         }
         else if((argv[argp][0] == '-') && (argv[argp][1] == 'D')) {
             // System property: set below, when the VM runs
+            if(!strncmp(argv[argp], "-Dfile.encoding=", 16) && argv[argp][16]) jaFileEncoding = argv[argp] + 16;
         }
         else {
             // Class name as given, with '/' for '.' (java my.pkg.Main)
@@ -351,6 +340,8 @@ runClass:
                 jstring msg = NULL;
                 const char *msgUtf = NULL;
                 (*env)->ExceptionClear(env);
+                // Thread.stop() ends a thread without a message
+                if(excInfo && !strcmp((char *)excInfo->className, "java/lang/ThreadDeath")) goto ended;
                 getMsg = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, exc), "getMessage", "()Ljava/lang/String;");
                 if(getMsg) msg = (jstring)(*env)->CallObjectMethod(env, exc, getMsg);
                 (*env)->ExceptionClear(env);
@@ -370,6 +361,7 @@ runClass:
                 if(msgUtf) (*env)->ReleaseStringUTFChars(env, msg, msgUtf);
             }
 
+ended:
             // When finished, wait for all non-daemon threads to finish
             EndMainThread(env);
             WaitForUserThreads(env);

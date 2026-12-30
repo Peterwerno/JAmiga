@@ -36,6 +36,8 @@
 #include "locking.h"
 #include "fastsem.h"
 #include "gc.h"
+#include "jnienv.h"
+#include "threads.h"
 
 int init = 1;
 struct SignalSemaphore notifySemaphore;
@@ -162,9 +164,10 @@ int JaMainInterrupted(void);
  * @param milliseconds (int) the timeout, or -1 to wait without timeout
  * @param nanosecs (int) additional nanoseconds
  * @param interruptible (int) 0: only a notify or the timeout end the wait
+ * @param thrd (struct VMThread *) of the calling thread: ends at once if it was interrupted or stopped before; or NULL
  * @return LOCK_OK, LOCK_INTERRUPTED, LOCK_NOLOCKERROR or LOCK_MEMERROR
  */
-static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int interruptible) {
+static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int interruptible, struct VMThread *thrd) {
 	int i, j, nest, waiting, leave = 0;
 	ULONG interrupt = interruptible ? SIGBREAKF_CTRL_E : 0;
 	ULONG sig, waitMask = SIGBREAKF_CTRL_F | interrupt;
@@ -206,6 +209,7 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 	// Register as waiting, release the lock completely and wait
 	lock->taskList[lock->waitCount++] = myTask;
 	SetSignal(0L, SIGBREAKF_CTRL_F | interrupt);
+	if(thrd && (thrd->interrupted || (thrd->requests & THREAD_STOP))) Signal(myTask, SIGBREAKF_CTRL_E);
 	if(timerOpen) SendIO((struct IORequest *)timerReq);
 	nest = lock->semaphore.ss_NestCount;
 	for(i=0; i<nest; i++) SemRelease(&(lock->semaphore));
@@ -284,7 +288,7 @@ int JAmigaWait(JAMIGALOCK *lock) {
 	}
 	return LOCK_OK;
 #else
-	return WaitOnLock(lock, -1, 0, 1);
+	return WaitOnLock(lock, -1, 0, 1, NULL);
 #endif
 }
 
@@ -316,7 +320,23 @@ int JAmigaWaitTime(JAMIGALOCK *lock, int milliseconds, int nanosecs) {
 	return LOCK_OK;
 #else
 	if(milliseconds < 0) milliseconds = 0;
-	return WaitOnLock(lock, milliseconds, nanosecs, 1);
+	return WaitOnLock(lock, milliseconds, nanosecs, 1, NULL);
+#endif
+}
+
+/**
+ * Object.wait(): like JAmigaWait() or, if milliseconds >= 0, JAmigaWaitTime()
+ *
+ * @param lock (JAMIGALOCK *) the generic lock
+ * @param milliseconds (int) the number of milliseconds
+ * @param nanosecs (int) additional number of nanosecs
+ * @param thrd (struct VMThread *) the calling thread
+ */
+int JAmigaWaitThread(JAMIGALOCK *lock, int milliseconds, int nanosecs, struct VMThread *thrd) {
+#ifdef LOCK_PTHREAD
+	return milliseconds < 0 ? JAmigaWait(lock) : JAmigaWaitTime(lock, milliseconds, nanosecs);
+#else
+	return WaitOnLock(lock, milliseconds, nanosecs, 1, thrd);
 #endif
 }
 
@@ -329,7 +349,7 @@ int JAmigaWaitNotify(JAMIGALOCK *lock) {
 #ifdef LOCK_PTHREAD
 	return JAmigaWait(lock);
 #else
-	return WaitOnLock(lock, -1, 0, 0);
+	return WaitOnLock(lock, -1, 0, 0, NULL);
 #endif
 }
 

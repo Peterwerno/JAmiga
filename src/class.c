@@ -730,7 +730,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	    if(i < retVal->methodCount) break;
         }
 
-	// Class attributes: only the name of the source file
+	// Class attributes: the name of the source file and the inner classes
 	for(j = readWordFromClass(&bufReader); j > 0 && (int)bufReader - (int)buf + 6 <= bufLen; j--) {
 	    i = readWordFromClass(&bufReader);
 	    attr = readLongFromClass(&bufReader);
@@ -738,6 +738,18 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	       !strcmp("SourceFile", (char *)retVal->constPool[i].content)) {
 		i = (bufReader[0] << 8) | bufReader[1];
 		if(i > 0 && i < retVal->constPoolCount && retVal->constPool[i].type == CONSTPOOL_TYPE_UTF8) retVal->sourceFile = i;
+	    }
+	    else if(attr >= 10 && !retVal->innerInfo && i > 0 && i < retVal->constPoolCount && retVal->constPool[i].type == CONSTPOOL_TYPE_UTF8 &&
+	            !strcmp("InnerClasses", (char *)retVal->constPool[i].content)) {
+		len = (bufReader[0] << 8) | bufReader[1];
+		if(attr == 2 + 8 * len && (int)bufReader - (int)buf + attr <= bufLen) {
+		    retVal->innerInfo = ClassMemAlloc(sizeof(struct InnerInfo) + sizeof(struct InnerEntry) * len);
+		    if(!retVal->innerInfo) break;
+		    retVal->innerInfo->count = len;
+		    // (the bytes of the file are four 16 bit words each, too)
+		    for(i=0; i<4 * len; i++)
+			((unsigned short *)retVal->innerInfo->entries)[i] = (bufReader[2 + 2 * i] << 8) | bufReader[3 + 2 * i];
+		}
 	    }
 	    bufReader += attr;
 	}

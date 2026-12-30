@@ -204,8 +204,23 @@ struct ClassInfo {
 	unsigned short arrayFlags;
 	unsigned short elementsMixed;
 	HEAPHANDLE volatile elementClass;
+	// For aastore: may any object be stored (Object[], or elementClass is
+	// not known), and the classes of the last objects that passed the check
+	long volatile storeAny;
+	HEAPHANDLE volatile storePass, storeMore[3];
 
 	struct ThrowsInfo *throwsInfo;	// one for each method with a throws clause
+	struct InnerInfo *innerInfo;	// the InnerClasses attribute, NULL: none
+};
+
+// The InnerClasses attribute: the classes inside of this one, this class
+// itself if it is inside of another one, and others that it uses. The indices
+// are those of the constant pool (0: a local or anonymous class)
+struct InnerInfo {
+	unsigned short count;
+	struct InnerEntry {
+		unsigned short inner, outer, name, flags;
+	} entries[1];
 };
 
 // Structure(s) that store information about fields

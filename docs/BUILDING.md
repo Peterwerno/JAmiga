@@ -540,8 +540,40 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   14 MHz 68020 (cycles counted in vamos). `ci/ziptest.py` compares the code
   with Python's `zipfile` on the host, also with damaged files.
   `ci/JarTest.java` tests resources, `java.util.zip`, `java.util.jar`,
-  `URLClassLoader` and `RandomAccessFile` (same output as the JDK). Missing:
-  the `Class-Path` line of a manifest.
+  `URLClassLoader` and `RandomAccessFile` (same output as the JDK).
+  `Class-Path` in a manifest adds JARs and directories right behind the JAR,
+  in the class path of the VM (`AddManifestPath()` in `src/jnienv.c`) and in
+  `URLClassLoader`, when the JAR is first used (`ci/classpath-test.sh`).
+- **Threads** (`src/threads.c`, `src/ctrlc.c`): a Java thread is a process.
+  Java's priorities have no effect, as with the JDK on Linux: with Exec the
+  highest priority always wins, so a busy thread above the others stops the
+  whole system, and with threads below them NetBeans took almost twice as
+  long to start. `stop()`, `suspend()` and Ctrl-C reach a thread
+  when it jumps back in a loop, calls a method or waits; to do so the JIT
+  opens the loops of its code for as long as it takes. On MorphOS and
+  AmigaOS 4, which translate 68k code themselves, the loops look at a flag
+  instead (`JitTarget.pollFlag`; `JAMIGAJIT=poll` does the same elsewhere):
+  MorphOS crashes now and then if the code of a running loop changes.
+  No thread is stopped in the static initializer of a library class.
+  `ci/ThreadTest.java` runs in FS-UAE.
+- **`ArrayStoreException`** (`JaCanStore()` in `src/interpreter.c`, JIT:
+  `src/jit68k.c`): an array class remembers which classes fitted last, so
+  most checks are two comparisons. Measured in FS-UAE, one store in a loop
+  before and after: A1200 `Object[]` 6 and 8 us, `String[]` 6 and 10.5 us;
+  A500 33 and 42, 33 and 57 us. Sorting 200 strings takes 7 % longer, whole
+  programs 1 %.
+- **Text encodings** (`classpath/gnu/java/io/decode`, `encode`,
+  `ci/classpath.sh`, `ci/extra.py`): UTF-8, ASCII and ISO 8859-1, 2, 4 and 5
+  have small classes of their own, all others come from `java.nio.charset`
+  in `extra.zip`. Tables, names, aliases and what happens with wrong input
+  are those of the JDK (`ci/encoding-test.sh`).
+- **Time zones** (`java.util.HistoricTimeZone`, `gnu.java.util.ZoneFiles`,
+  `ci/timezones.py`): the zones of the tz database with all changes since 1900
+  are in `gnu/java/util/zones`. For dates of today a zone is a
+  `SimpleTimeZone`; the history is only read for a date that needs it.
+  `ci/TimeZones.java` makes the files with a JDK 8 that has the newest tz
+  database, then `ci/zone-test.sh jdk` the expected results for
+  `ci/ZoneTest.java`.
 - **Serialization** (`ObjectOutputStream`, `ObjectInputStream`): the classes
   of GNU Classpath 0.92, those of 0.12 looked up the methods and fields of a
   class again for each object and left out constructors. The computed
@@ -550,8 +582,8 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `serialVersionUID`, comes straight from the provider `Gnu`, which is built
   in: `java.security.Security` reads no `.security` files.
 - **Network** (`java-net`, `de.jamiga.io.Net`, `classpath/gnu/java/net`,
-  `ci/net.py`): `Socket`, `ServerSocket`, `DatagramSocket`, `InetAddress`
-  and `http:` URLs on top of `bsdsocket.library` (AmiTCP, Miami, Roadshow,
+  `ci/net.py`): `Socket`, `ServerSocket`, `DatagramSocket`, `InetAddress`,
+  `http:`, `ftp:` (passive mode) and `mailto:` URLs on top of `bsdsocket.library` (AmiTCP, Miami, Roadshow,
   AROSTCP). The library and its sockets belong to the process that opened
   them, so one process, started with the first socket, owns all sockets of a
   program. They do not block; the threads send it messages, and it waits for
@@ -722,7 +754,7 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   too many notes, the least important one ends.
   The clock of the sequencer is the sound itself (`MidiEngine`): it renders up
   to three quarters of a second ahead, in a thread that goes before the other
-  Java threads (`Synth.urgent()`; `Thread.setPriority()` does nothing), while
+  Java threads (`Synth.urgent()`), while
   notes that a program sends itself are heard after about a tenth of a
   second. Listeners and receivers of a program get a message when it is
   heard. After `start()` the sounds are calculated first, up to 3 seconds on

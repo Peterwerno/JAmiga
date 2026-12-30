@@ -116,6 +116,12 @@ struct VMThread {
         // A check value, if this thread has been interrupted
         int interrupted;
 
+        // What other threads ask of it (suspend(), stop(), see threads.h),
+        // and what stop() throws
+        unsigned long volatile requests;
+        HEAPHANDLE stopWith;
+        int finalizing;        // runs finalize() methods: requests have to wait
+
         struct VMThread *next;  // To allow a chained list of threads
 
         HEAPHANDLE currentLock;

@@ -181,6 +181,22 @@ struct JitTarget {
 	/* The method an invoke (op) calls: 1 = in is set, 0 = not to be inlined,
 	   -1 = this call was never made so far. May be NULL. */
 	int (*resolveInline)(void *ctx, int op, int cpIndex, struct JitInline *in);
+
+	/* aastore, the class of the element. storeStub: called with the address
+	   of the array's class and the handle of the object's class on the
+	   stack; sets Z if the interpreter has to do the byte code, changes no
+	   register. 0 = no check. The offsets are in the class of the array:
+	   storeAny is not 0 if any object may be stored (Object[]), storePass
+	   is the class of the last object that passed the check. */
+	unsigned long storeStub;
+	int storeAnyOffset;
+	int storePassOffset;
+
+	/* 0, or the address of a long: every branch backwards looks at it and
+	   leaves to the interpreter if it is not 0. For systems that translate
+	   68k code themselves, where the code of a running loop must not be
+	   changed (struct JitLoop); there are no JitLoops then. */
+	unsigned long pollFlag;
 };
 
 /* A branch backwards: every loop has one. The word at pos in the code (a

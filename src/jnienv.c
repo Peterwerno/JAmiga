@@ -41,6 +41,7 @@
 #include "monitor.h"
 #include "runtime.h"
 #include "interpreter.h"
+#include "fastsem.h"
 
 /**
  * the following variables store links to the primitive classes which
@@ -325,8 +326,8 @@ static const char *const swingNames[] = {
 static const char *const extraNames[] = {
 	"java/awt/print/", "java/beans/", "java/nio/channels/Channels", "java/nio/charset/", "java/rmi/", "java/sql/", "java/text/Coll", "java/text/DictionaryC", "java/text/RuleB",
 	"java/util/logging/", "java/util/prefs/", "javax/crypto/", "javax/imageio/", "javax/naming/", "javax/net/", "javax/print/", "javax/rmi/", "javax/security/cert/", "javax/sound/", "javax/sql/", "javax/xml/", "org/w3c/", "org/xml/",
-	"com/sun/crypto/", "com/sun/jndi/", "gnu/java/beans/", "gnu/java/io/ClassLoaderO", "gnu/java/lang/ArrayH", "gnu/java/lang/ClassH", "gnu/java/locale/data/names/", "de/jamiga/io/words/",
-	"gnu/java/net/protocol/https/", "gnu/java/nio/Channel", "gnu/java/nio/InputS", "gnu/java/nio/OutputS", "gnu/java/nio/charset/", "gnu/java/util/prefs/", "gnu/javax/sound/", "gnu/xml/",
+	"com/sun/crypto/", "com/sun/jndi/", "gnu/java/beans/", "gnu/java/io/ClassLoaderO", "gnu/java/io/decode/DecoderCh", "gnu/java/io/encode/EncoderCh", "gnu/java/lang/ArrayH", "gnu/java/lang/ClassH", "gnu/java/locale/data/names/", "de/jamiga/io/words/",
+	"gnu/java/net/protocol/ftp/", "gnu/java/net/protocol/https/", "gnu/java/net/protocol/mailto/", "gnu/java/nio/Channel", "gnu/java/nio/InputS", "gnu/java/nio/OutputS", "gnu/java/nio/charset/", "gnu/java/util/prefs/", "gnu/javax/sound/", "gnu/xml/",
 	"de/jamiga/crypto/", "de/jamiga/imageio/", "de/jamiga/ldap/", "de/jamiga/prefs/", "de/jamiga/print/", "de/jamiga/rmi/", "de/jamiga/sound/", "de/jamiga/ssl/", "de/jamiga/xml/", "de/jamiga/xpath/", "de/jamiga/xslt/", NULL
 };
 
@@ -480,6 +481,7 @@ static jclass GenerateClass(JNIEnv *env, char *name, jclass clazz, jclass superC
     if(name[0] == '[') {
         for(i=T_BOOLEAN; i<=T_LONG && primitiveArrays[i].name[1] != name[1]; i++);
         retVal->arrayFlags = i <= T_LONG ? primitiveArrays[i].flags : ARRAY_TYPE_REF;
+        retVal->storeAny = 1;		// until J_NewObjectArray() knows the elements
     }
     RegisterHeapClass(*vm, h, loader);
     retVal->interfaceCount = 0;
@@ -634,7 +636,7 @@ jclass J_FindClass(JNIEnv *env, const char *name) {
 		Permit();
 	}
 
-	ObtainSemaphore(&classLoaderSemaphore);
+	SemObtain(&classLoaderSemaphore);
 	retVal = FindClassLocked(env, name);
 	ReleaseSemaphore(&classLoaderSemaphore);
 	return retVal;
@@ -657,6 +659,116 @@ static void MarkAppClass(JNIEnv *env, jclass cls, const char *pathEntry) {
 	if(!cls || IsSystemZip(pathEntry)) return;
 	clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls);
 	if(clInfo) clInfo->status |= CLASS_STATUS_APPCLASS;
+}
+
+/* (FileExists() is not for directories) */
+static int PathExists(const char *name) {
+	BPTR lock = Lock((STRPTR)name, ACCESS_READ);
+	if(lock) UnLock(lock);
+	return lock != 0;
+}
+
+/*
+ * Class-Path in the manifest of a JAR: more JARs and directories, whose names
+ * begin where the JAR is. They come right behind it in the class path, those
+ * that do not exist are left out. The arrays of before stay (the others may be
+ * using them; this happens once or twice). The caller has the class loader's
+ * semaphore. Returns the number of new entries.
+ */
+static int AddManifestPath(struct VMInfo *vmInfo, int jar) {
+	const char *own = vmInfo->classPaths[jar], *end;
+	char *value, *item, *p, *q, *name, **found = NULL, **paths;
+	struct ZipIndex **zips;
+	signed char *state;
+	int dir = 0, i, count = 0, max = 1, total;
+
+	if(IsSystemZip(own)) return 0;
+	value = ZipManifestValue(vmInfo->zips[jar], "Class-Path");
+	if(!value) return 0;
+	for(i = 0; own[i]; i++) if(own[i] == '/' || own[i] == ':') dir = i + 1;
+	for(p = value; *p; p++) if(*p == ' ') max++;
+	found = malloc(max * sizeof(char *));
+	for(item = value; found && *item; item = p) {
+		for(p = item; *p && *p != ' '; p++) ;
+		end = p;
+		while(*p == ' ') p++;
+		if(end == item) continue;
+		name = malloc(dir + (end - item) + 1);
+		if(!name) break;
+		q = name;
+		if(!strncmp(item, "file:", 5)) {
+			// An URL with the whole path (file:/Work:dir/x.jar)
+			for(item += 5; item < end && *item == '/'; item++) ;
+		}
+		else {
+			memcpy(name, own, dir);
+			q += dir;
+			// One level up: without the last directory, or with an empty
+			// name, as the Amiga has it (else the same JAR had many names)
+			for(;;) {
+				if(end - item >= 2 && item[0] == '.' && item[1] == '/') item += 2;
+				else if(end - item >= 3 && item[0] == '.' && item[1] == '.' && item[2] == '/') {
+					char *up = q - 1;
+					item += 3;
+					while(up > name && up[-1] != '/' && up[-1] != ':') up--;
+					if(q - name >= 2 && up < q - 1) q = up;
+					else *q++ = '/';
+				}
+				else break;
+			}
+		}
+		while(item < end) {
+			unsigned int c;
+			if(*item == '%' && end - item > 2 && sscanf(item + 1, "%2x", &c) == 1) {
+				*q++ = (char)c;
+				item += 3;
+			}
+			else *q++ = *item++;
+		}
+		*q = 0;
+		for(i = 0; i < vmInfo->classPathCount && strcmp(vmInfo->classPaths[i], name); i++) ;
+		if(name[0] && i == vmInfo->classPathCount && PathExists(name)) found[count++] = name;
+		else free(name);
+	}
+	total = vmInfo->classPathCount + count;
+	if(count) {
+		paths = malloc(total * sizeof(char *));
+		zips = calloc(total, sizeof(struct ZipIndex *));
+		state = calloc(total, 1);
+		if(paths && zips && state) {
+			int rest = vmInfo->classPathCount - jar - 1;
+			memcpy(paths, vmInfo->classPaths, (jar + 1) * sizeof(char *));
+			memcpy(zips, vmInfo->zips, (jar + 1) * sizeof(struct ZipIndex *));
+			memcpy(state, vmInfo->zipState, jar + 1);
+			memcpy(paths + jar + 1, found, count * sizeof(char *));
+			memcpy(paths + jar + 1 + count, vmInfo->classPaths + jar + 1, rest * sizeof(char *));
+			memcpy(zips + jar + 1 + count, vmInfo->zips + jar + 1, rest * sizeof(struct ZipIndex *));
+			memcpy(state + jar + 1 + count, vmInfo->zipState + jar + 1, rest);
+			Forbid();
+			vmInfo->classPaths = paths;
+			vmInfo->zips = zips;
+			vmInfo->zipState = state;
+			vmInfo->classPathCount = total;
+			Permit();
+		}
+		else count = 0;
+	}
+	free(found);
+	free(value);
+	return count;
+}
+
+/* Opens a JAR of the class path at its first use. Returns 1 if it is there */
+static int OpenClassPathZip(struct VMInfo *vmInfo, int i, int *added) {
+	if(!vmInfo->zips || !vmInfo->zipState) return 0;
+	if(vmInfo->zipState[i] == 0) {
+		PROF_ENTER(PROF_READ, profSave);
+		vmInfo->zips[i] = ZipOpenIndex(vmInfo->classPaths[i]);
+		vmInfo->zipState[i] = vmInfo->zips[i] ? 1 : -1;
+		if(vmInfo->zips[i]) *added += AddManifestPath(vmInfo, i);
+		PROF_LEAVE(profSave);
+	}
+	return vmInfo->zipState[i] == 1;
 }
 
 static jclass FindClassLocked(JNIEnv *env, const char *name) {
@@ -695,15 +807,14 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 		if(n < 0 && IsSystemZip(vmInfo->classPaths[i])) continue;
 		if(strstr(vmInfo->classPaths[i], ".jar") || strstr(vmInfo->classPaths[i], ".zip")) {
 			// In zipped file (see zipfile.h)
+			int added = 0;
 			if(NotInZip(vmInfo->classPaths[i], name)) continue;
-			if(!vmInfo->zips || !vmInfo->zipState) continue;
-			if(vmInfo->zipState[i] == 0) {
-				PROF_ENTER(PROF_READ, profSave);
-				vmInfo->zips[i] = ZipOpenIndex(vmInfo->classPaths[i]);
-				PROF_LEAVE(profSave);
-				vmInfo->zipState[i] = vmInfo->zips[i] ? 1 : -1;
+			if(!OpenClassPathZip(vmInfo, i, &added)) continue;
+			if(n < 0) {
+				// (the first round has more to do, too)
+				first += added;
+				n -= added;
 			}
-			if(vmInfo->zipState[i] != 1) continue;
 
 			h = RequestHeapMem(*vm, strlen(name) + 8, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
 			if(!h) break;
@@ -798,7 +909,7 @@ static void LockClassLoader(void) {
 		classLoaderSemaphoreReady = 1;
 		Permit();
 	}
-	ObtainSemaphore(&classLoaderSemaphore);
+	SemObtain(&classLoaderSemaphore);
 }
 
 /* Asks a class loader written in Java (loadClass()) */
@@ -983,13 +1094,9 @@ static int ReadResourceLocked(JNIEnv *env, const char *name, unsigned char *buf,
 	if(!*name || strlen(name) > 200) return -1;
 	for(i=0; i<vmInfo->classPathCount; i++) {
 		if(strstr(vmInfo->classPaths[i], ".jar") || strstr(vmInfo->classPaths[i], ".zip")) {
+			int added = 0;
 			if(NotInZip(vmInfo->classPaths[i], name)) continue;
-			if(!vmInfo->zips || !vmInfo->zipState) continue;
-			if(vmInfo->zipState[i] == 0) {
-				vmInfo->zips[i] = ZipOpenIndex(vmInfo->classPaths[i]);
-				vmInfo->zipState[i] = vmInfo->zips[i] ? 1 : -1;
-			}
-			if(vmInfo->zipState[i] != 1) continue;
+			if(!OpenClassPathZip(vmInfo, i, &added)) continue;
 			size = ZipEntrySize(vmInfo->zips[i], name);
 			if(size < 0) continue;
 			if(!buf) return size;
@@ -1027,7 +1134,7 @@ jbyteArray JaReadResource(JNIEnv *env, const char *name) {
 		Permit();
 	}
 
-	ObtainSemaphore(&classLoaderSemaphore);
+	SemObtain(&classLoaderSemaphore);
 	size = ReadResourceLocked(env, name, NULL, 0);
 	ReleaseSemaphore(&classLoaderSemaphore);
 	if(size < 0) return NULL;
@@ -1037,7 +1144,7 @@ jbyteArray JaReadResource(JNIEnv *env, const char *name) {
 	if(size == 0) return arr;
 	data = (*env)->GetByteArrayElements(env, arr, NULL);
 	if(!data) return NULL;
-	ObtainSemaphore(&classLoaderSemaphore);
+	SemObtain(&classLoaderSemaphore);
 	got = ReadResourceLocked(env, name, (unsigned char *)data, size);
 	ReleaseSemaphore(&classLoaderSemaphore);
 	(*env)->ReleaseByteArrayElements(env, arr, data, 0);
@@ -5926,7 +6033,7 @@ jobjectArray J_NewObjectArray(JNIEnv *env, jsize length, jclass elementClass, jo
 
 	if(!clInfo) return NULL;
 	if(length < 0) {
-		RaiseException(env, "java/lang/NegativeArraySizeException", NULL);
+		RaiseNumber(env, "java/lang/NegativeArraySizeException", length);
 		return NULL;
 	}
 	clazz = (jclass)clInfo->arrayClass;
@@ -5950,6 +6057,8 @@ jobjectArray J_NewObjectArray(JNIEnv *env, jsize length, jclass elementClass, jo
 		Forbid();
 		if(arrInfo->elementClass && arrInfo->elementClass != (HEAPHANDLE)elementClass) arrInfo->elementsMixed = 1;
 		arrInfo->elementClass = arrInfo->elementsMixed ? NULL : (HEAPHANDLE)elementClass;
+		// (Object is the only class without a superclass)
+		arrInfo->storeAny = !arrInfo->elementClass || !clInfo->superClass;
 		Permit();
 		clInfo->arrayClass = (HEAPHANDLE)clazz;
 	}
@@ -5987,7 +6096,7 @@ JA_DEBUGTRACE("jnienv.exception.150\n");
 
 	if((index < 0) || (index >= objInf->arrayLength)) {
 JA_DEBUGTRACE("jnienv.exception.151\n");
-		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index);
 		return retVal;
 	}
 
@@ -6016,14 +6125,12 @@ void J_SetObjectArrayElement(JNIEnv *env, jobjectArray array, jsize index, jobje
 	}
 
 	if((index < 0) || (index >= objInf->arrayLength)) {
-		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index);
 		UnlockHeapMem(*vm, array);
 		return;
 	}
 	// Check if class is assignable (null always is)
-	if(value && ARRAY_ELEMENTS(objInf) &&
-	   (*env)->IsAssignableFrom(env, (*env)->GetObjectClass(env, value), ARRAY_ELEMENTS(objInf)) != JNI_TRUE) {
-		RaiseException(env, "java/lang/ArrayStoreException", NULL);
+	if(!JaCanStore(env, objInf, (HEAPHANDLE)value)) {
 		UnlockHeapMem(*vm, array);
 		return;
 	}

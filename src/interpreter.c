@@ -89,6 +89,95 @@ void RaiseException(JNIEnv *env, const char *clName, const char *info) {
 	}
 }
 
+/* The same with a number as the message: an array index or size */
+void RaiseNumber(JNIEnv *env, const char *clName, long number) {
+	char text[16];
+
+	sprintf(text, "%ld", number);
+	RaiseException(env, clName, text);
+}
+
+/* The name of an object's class as Java writes it, shortened if necessary */
+static char *ClassNameOf(HEAPHANDLE object, char *buf, int size) {
+	struct ClassInfo *cl = *(struct ClassInfo **)(*(struct ObjectInfo **)object)->clazz;
+	int i;
+
+	for(i = 0; i < size - 1 && cl->className[i]; i++) buf[i] = cl->className[i] == '/' ? '.' : cl->className[i];
+	buf[i] = 0;
+	return buf;
+}
+
+/**
+ * ClassCastException with the names of both classes
+ *
+ * @param object (jobject) the object
+ * @param index (int) the class it is not: number in the constant pool of the method's class
+ */
+void RaiseCastError(JNIEnv *env, struct MethodInfo *method, int index, jobject object) {
+	struct ClassInfo *cl = *(struct ClassInfo **)method->clazz;
+	struct ConstPoolClassContent *target = (struct ConstPoolClassContent *)cl->constPool[index].content;
+	const char *name = (const char *)cl->constPool[target->nameIndex].content;
+	char text[300];
+	int n;
+
+	// The class could not be loaded: that is the error
+	if((*env)->ExceptionOccurred(env)) return;
+	ClassNameOf((HEAPHANDLE)object, text, 140);
+	strcat(text, " cannot be cast to ");
+	for(n = strlen(text); n < (int)sizeof(text) - 1 && *name; name++) text[n++] = *name == '/' ? '.' : *name;
+	text[n] = 0;
+	RaiseException(env, "java/lang/ClassCastException", text);
+}
+
+/* Remembers a class whose objects may be stored in the arrays of this class.
+   storePass is what native code looks at first. */
+static void StorePassed(struct ClassInfo *arrayClass, HEAPHANDLE clazz) {
+	arrayClass->storeMore[2] = arrayClass->storeMore[1];
+	arrayClass->storeMore[1] = arrayClass->storeMore[0];
+	arrayClass->storeMore[0] = arrayClass->storePass;
+	arrayClass->storePass = clazz;
+}
+
+/**
+ * May this object be stored in the array? If not, there is an
+ * ArrayStoreException afterwards.
+ *
+ * @param array (struct ArrayObjectInfo *) an array of references
+ * @param value (HEAPHANDLE) the object or null
+ */
+int JaCanStore(JNIEnv *env, struct ArrayObjectInfo *array, HEAPHANDLE value) {
+	struct ClassInfo *cl = *(struct ClassInfo **)array->object.clazz;
+	HEAPHANDLE clazz, elements;
+	char text[200];
+
+	if(cl->storeAny || !value) return 1;
+	clazz = (*(struct ObjectInfo **)value)->clazz;
+	if(clazz == cl->storePass || clazz == cl->storeMore[0] || clazz == cl->storeMore[1] || clazz == cl->storeMore[2]) return 1;
+	elements = cl->elementClass;
+	if(!elements) return 1;
+	if((*env)->IsAssignableFrom(env, (jclass)clazz, (jclass)elements) == JNI_TRUE) {
+		StorePassed(cl, clazz);
+		return 1;
+	}
+	RaiseException(env, "java/lang/ArrayStoreException", ClassNameOf(value, text, sizeof(text)));
+	return 0;
+}
+
+/*
+ * The same for native code, for classes that are not storePass (JitStoreStub):
+ * 0 = the interpreter has to do it. That is so for arrays of arrays, too, where
+ * the check may have to load classes.
+ */
+long JitStoreCheck(JNIEnv *env, struct ClassInfo *arrayClass, HEAPHANDLE clazz) {
+	HEAPHANDLE elements = arrayClass->elementClass;
+
+	if(!elements) return 1;
+	if((*(struct ClassInfo **)elements)->accessFlags & CLASS_FLAG_ARRAY) return 0;
+	if((*env)->IsAssignableFrom(env, (jclass)clazz, (jclass)elements) != JNI_TRUE) return 0;
+	StorePassed(arrayClass, clazz);
+	return 1;
+}
+
 /*
  * NoSuchMethodError/NoSuchFieldError naming the member ("Class.name(desc)"),
  * so a failing program says what it missed
@@ -681,7 +770,7 @@ unsigned long Jop_ArrayLoad(JNIEnv *env, jarray array, int index) {
 	}
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         JA_DEBUGTRACE("Interpreter.exception.23\n");
-		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index);
 		return retVal;
 	}
 
@@ -734,7 +823,7 @@ unsigned long long Jop_ArrayLoad64(JNIEnv *env, jarray array, int index) {
 	}
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         JA_DEBUGTRACE("Interpreter.exception.25\n");
-		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index);
 		return retVal;
 	}
 
@@ -771,12 +860,14 @@ void Jop_ArrayStore(JNIEnv *env, jarray array, int index, unsigned long value) {
 	}
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         JA_DEBUGTRACE("Interpreter.exception.27\n");
-		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index);
 		return;
 	}
 
 	switch(ARRAY_FLAGS(arrInf)) {
 		case ARRAY_TYPE_REF:
+			if(!JaCanStore(env, arrInf, (HEAPHANDLE)value)) break;
+			/* fall through */
 		case ARRAY_TYPE_FLOAT:
 		case ARRAY_TYPE_INT:
 			((signed long *)((int)arrInf + sizeof(struct ArrayObjectInfo)))[index] = (signed long)value;
@@ -822,7 +913,7 @@ void Jop_ArrayStore64(JNIEnv *env, jarray array, int index, unsigned long long v
 	}
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         JA_DEBUGTRACE("Interpreter.exception.29\n");
-		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index);
 		return;
 	}
 
@@ -1742,7 +1833,7 @@ void Jop_MultiANewArray(JNIEnv *env, struct MethodInfo *method, struct MethodFra
     for(i = 0; i < dimensions; i++) {
         counts[i] = (long)frame->stack[frame->stackPointer + i];
         if(counts[i] < 0) {
-            RaiseException(env, "java/lang/NegativeArraySizeException", NULL);
+            RaiseNumber(env, "java/lang/NegativeArraySizeException", counts[i]);
             return;
         }
     }
@@ -1931,7 +2022,10 @@ static void FastByteCodes(struct MethodInfo *method, struct MethodFrame *frame) 
 			case JOP_IF_ICMPGE: left = sp[-2]; right = sp[-1]; BRANCH(2, left >= right);
 			case JOP_IF_ICMPGT: left = sp[-2]; right = sp[-1]; BRANCH(2, left > right);
 			case JOP_IF_ICMPLE: left = sp[-2]; right = sp[-1]; BRANCH(2, left <= right);
-			case JOP_GOTO: BRANCH(0, 1);
+			case JOP_GOTO:
+				// (an empty loop: nothing would ever end it)
+				if(!INDEX) break;
+				BRANCH(0, 1);
 
 			case JOP_GETFIELD: case JOP_PUTFIELD: case JOP_GETSTATIC: case JOP_PUTSTATIC: {
 				struct ConstPoolEntry *e = &POOL(INDEX);
@@ -2044,7 +2138,16 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 		// Trace output only when debugging: this ran before every byte code
 		// or while the VM looks for a place to end this thread
 		if(debug) {
-			if(debug & DEBUG_POLL) JaPoll(env);
+			if(debug & DEBUG_POLL) {
+				JaPoll(env);
+				if(thrd->exception) {
+					// Thread.stop(): as if this byte code had
+					// thrown it (a handler looks behind it)
+					frame->pc++;
+					wide = 0;
+					continue;
+				}
+			}
 			if(debug & DEBUG_TRACE) TraceByteCode(env, method, frame);
 		}
 		// (where there is native code it goes on after one byte code)
@@ -3770,7 +3873,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					addr = frame->stack[--frame->stackPointer];
 					if((signed long)addr < 0) {
         JA_DEBUGTRACE("Interpreter.exception.195\n");
-						RaiseException(env, "java/lang/NegativeArraySizeException", NULL);
+						RaiseNumber(env, "java/lang/NegativeArraySizeException", (long)addr);
                                         }
 					else {
 						switch(addr2) {
@@ -3864,7 +3967,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					if(addr2) {
 						if(!Jop_CheckCast(env, method, addr, (jobject)addr2)) {
         JA_DEBUGTRACE("Interpreter.exception.200\n");
-							RaiseException(env, "java/lang/ClassCastException", NULL);
+							RaiseCastError(env, method, addr, (jobject)addr2);
                                                 }
 					}
 				}

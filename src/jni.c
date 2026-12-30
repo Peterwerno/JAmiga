@@ -54,6 +54,7 @@
 #include "java_lang_VMSystem.h"
 #include "java_lang_VMThread.h"
 #include "ctrlc.h"
+#include "threads.h"
 
 /**
  * These variables store the virtual machines array
@@ -1094,6 +1095,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 	}
 
 	thrd = GetHeapAddress(vm, h);
+	JaInitThread(thrd);
 	thrd->javaThread = NULL; // COME BACK !!!! Assign the thread ID here!
         thrd->env = env;
         thrd->systemTask = FindTask(NULL);
@@ -1130,6 +1132,9 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
         // Now setting the "Thread" field in VMThread
         fieldID = (*env)->GetFieldID(env, vmThrCls, "thread", "Ljava/lang/Thread;");
         (*env)->SetObjectField(env, vmThrObj, fieldID, thrObj);
+        // (stop() asks for that)
+        fieldID = (*env)->GetFieldID(env, vmThrCls, "running", "Z");
+        (*env)->SetBooleanField(env, vmThrObj, fieldID, JNI_TRUE);
 
         // Assign to Thread Group
         thrGrpCls = (*env)->FindClass(env, "java/lang/ThreadGroup");

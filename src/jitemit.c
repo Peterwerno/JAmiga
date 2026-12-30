@@ -568,9 +568,9 @@ static int ToOwnReg(struct Emit *e, struct Val v) {
 static int Operands(int op) {
 	switch(op) {
 		case OP_LADD: case OP_LSUB: case OP_LMUL: case OP_LAND: case OP_LOR: case OP_LXOR:
-		case OP_LCMP: case OP_LASTORE: case OP_DASTORE:
+		case OP_LCMP: case OP_LASTORE: case OP_DASTORE: case OP_AASTORE:
 			return 4;
-		case OP_PUTFIELD: case OP_IASTORE: case OP_FASTORE: case OP_AASTORE: case OP_BASTORE:
+		case OP_PUTFIELD: case OP_IASTORE: case OP_FASTORE: case OP_BASTORE:
 		case OP_CASTORE: case OP_SASTORE: case OP_LSHL: case OP_LSHR: case OP_LUSHR:
 			return 3;
 		default:
@@ -1476,9 +1476,10 @@ static void EmitLongShift(struct Emit *e, int op, struct Val hi, struct Val lo, 
 }
 
 /* The address of an array element: checks the array and the index, returns
-   the address register (0/1) and the extension word for d8(An,Xn) */
+   the address register (0/1) and the extension word for d8(An,Xn). keep: the
+   byte code may still be left through the stub afterwards, which needs the index */
 static int EmitElement(struct Emit *e, struct Val arr, struct Val idx, int shift,
-                       struct Stub *s, unsigned int *ext) {
+                       struct Stub *s, unsigned int *ext, int keep) {
 	int k, ri;
 
 	ri = ToReg(e, idx);
@@ -1490,13 +1491,60 @@ static int EmitElement(struct Emit *e, struct Val arr, struct Val idx, int shift
 		*ext = (ri << 12) | 0x0800 | (shift << 9);
 	else {
 		if(shift) {
-			ri = ToOwnReg(e, MkReg(ri));
+			if(keep) {
+				idx = MkReg(ri);
+				ri = AllocReg(e);
+				LoadInto(e, ri, idx);
+			}
+			else ri = ToOwnReg(e, MkReg(ri));
 			while(shift-- > 0) w16(e, 0xD080 | (ri << 9) | ri);   /* add.l Di,Di */
 		}
 		*ext = (ri << 12) | 0x0800;
 	}
 	*ext |= e->t->arrayDataOffset & 0xFF;
 	return k;
+}
+
+/* A short branch forward, and its target */
+static int Skip(struct Emit *e, int cc) {
+	w16(e, 0x6000 | (cc << 8));
+	return e->pos;
+}
+
+static void SkipTo(struct Emit *e, int from) {
+	if(!e->err) e->buf[from - 1] = (unsigned char)(e->pos - from);
+}
+
+/* aastore: may the object in Dr be stored in the array at Ak? If not, the
+   interpreter makes the exception. Needs the other address register. */
+static void StoreCheck(struct Emit *e, int k, int r, struct Stub *s) {
+	int m = k ^ 1, t = AllocReg(e), any, null, same;
+
+	e->abusy |= 1u << m;
+	e->atag[m] = -1;
+	w16(e, 0x2050 | (m << 9) | k);               /* movea.l (Ak),Am */
+	w16(e, 0x2050 | (m << 9) | m);               /* movea.l (Am),Am: the class of the array */
+	w16(e, 0x4AA8 | m);                          /* tst.l storeAny(Am) */
+	w16(e, e->t->storeAnyOffset);
+	any = Skip(e, CC_NE);
+	w16(e, 0x4A80 | r);                          /* tst.l Dr */
+	null = Skip(e, CC_EQ);
+	w16(e, 0x2040 | (m << 9) | r);               /* movea.l Dr,Am */
+	w16(e, 0x2050 | (m << 9) | m);               /* movea.l (Am),Am */
+	w16(e, 0x2010 | (t << 9) | m);               /* move.l (Am),Dt: the class of the object */
+	w16(e, 0x2050 | (m << 9) | k);
+	w16(e, 0x2050 | (m << 9) | m);
+	w16(e, 0xB0A8 | (t << 9) | m);               /* cmp.l storePass(Am),Dt */
+	w16(e, e->t->storePassOffset);
+	same = Skip(e, CC_EQ);
+	w16(e, 0x2F00 | t);                          /* move.l Dt,-(sp) */
+	w16(e, 0x4850 | m);                          /* pea (Am) */
+	w16(e, 0x4EB9); w32(e, e->t->storeStub);     /* jsr storeStub */
+	w16(e, 0x504F);                              /* addq.w #8,sp (keeps the flags) */
+	StubBranch(e, s, CC_EQ);
+	SkipTo(e, any);
+	SkipTo(e, null);
+	SkipTo(e, same);
 }
 
 /* Sign extends the low byte or word of a register */
@@ -2067,7 +2115,7 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 			int k;
 			b = Pop(e); a = Pop(e);
 			k = EmitElement(e, a, b, (op == OP_BALOAD) ? 0 : (op == OP_CALOAD || op == OP_SALOAD) ? 1 :
-			                (op == OP_LALOAD || op == OP_DALOAD) ? 3 : 2, s, &ext);
+			                (op == OP_LALOAD || op == OP_DALOAD) ? 3 : 2, s, &ext, 0);
 			if(op == OP_DALOAD && target->fpu && !e->inl) {
 				i = AllocFp(e);
 				w16(e, 0xF230 | k); w16(e, FP_D | (i << 7)); w16(e, ext);   /* fmove.d d(Ak,Di.l),FPi */
@@ -2106,7 +2154,6 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 		case OP_IASTORE: case OP_FASTORE: case OP_AASTORE:
 		case OP_BASTORE: case OP_CASTORE: case OP_SASTORE:
 		case OP_LASTORE: case OP_DASTORE: {
-			/* aastore: the interpreter does not check the element type either */
 			struct Stub *s = NewStub(e, pc);
 			int f = PopFp(e);
 			struct Val v = MkConst(0), v2 = v;
@@ -2118,7 +2165,12 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 			}
 			b = Pop(e); a = Pop(e);
 			k = EmitElement(e, a, b, (op == OP_BASTORE) ? 0 : (op == OP_CASTORE || op == OP_SASTORE) ? 1 :
-			                two ? 3 : 2, s, &ext);
+			                two ? 3 : 2, s, &ext, op == OP_AASTORE);
+			if(op == OP_AASTORE && target->storeStub && !(v.t == V_CONST && v.v == 0)) {
+				i = ToReg(e, v);
+				StoreCheck(e, k, i, s);
+				v = MkReg(i);
+			}
 			if(f >= 0) {
 				w16(e, 0xF230 | k); w16(e, 0x7400 | (f << 7)); w16(e, ext);   /* fmove.d FPf,d(Ak,Di.l) */
 			}
@@ -3254,6 +3306,12 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 			e->fix[i].exit = e->fix[n].exit;
 		else {
 			e->fix[i].exit = e->pos;
+			if(target->pollFlag) {
+				w16(e, 0x4AB9);                      /* tst.l pollFlag */
+				w32(e, target->pollFlag);
+				w16(e, 0x6700);                      /* beq.w target */
+				w16(e, (t - e->pos) & 0xFFFF);
+			}
 			EmitExit(e, e->fix[i].target);
 		}
 	}
@@ -3265,6 +3323,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 		unsigned short t = entry[e->fix[i].target];
 		long d;
 		if(t == JIT_NOENTRY) goto done;
+		if(e->fix[i].exit && target->pollFlag) t = (unsigned short)e->fix[i].exit;
 		d = e->fix[i].abs ? (long)t : (long)t - (long)e->fix[i].pos;
 		if(d < -32768 || d > 32767) goto done;
 		out[e->fix[i].pos] = (unsigned char)((d >> 8) & 0xFF);
@@ -3277,7 +3336,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 		struct JitLoop *loops = (struct JitLoop *)e->fix;
 		for(i = n = 0; i < e->nfix; i++) {
 			struct Fixup f = e->fix[i];
-			if(!f.exit) continue;
+			if(!f.exit || target->pollFlag) continue;
 			loops[n].pos = (unsigned short)f.pos;
 			loops[n++].other = (unsigned short)(f.abs ? f.exit : f.exit - f.pos);
 		}

@@ -78,23 +78,23 @@ that exist, 42 of about 23500 methods and fields are missing.
    [BUILDING.md](BUILDING.md)), and so are `Robot`, `BufferStrategy` and more
    languages than English and German.
 
-Tests against the JDK on 30 December 2026 showed more gaps. They come after
-release 0.0.18, in one round, and then the version is called 1.4 (decided on
-30 December 2026):
+Tests against the JDK on 30 December 2026 showed more gaps. They were closed
+in one round after release 0.0.18, and with it the version is called 1.4
+(decided on 30 December 2026; see [BUILDING.md](BUILDING.md)):
 
-9. **Text encodings:** `String.getBytes()`, `InputStreamReader`,
-   `OutputStreamWriter` and the XML parser know only ASCII, UTF-8 and
-   ISO-8859-1 to -5. windows-1252, ISO-8859-15, UTF-16, Cp850 and others are
-   in `java.nio.charset` already and have to be connected.
-10. **Threads:** `setPriority()`, `yield()`, `stop()`, `suspend()` and
-    `resume()` do nothing.
-11. **Reflection:** inner classes are not found (`getDeclaredClasses()`,
-    `getClasses()`, `getDeclaringClass()`), and their modifiers are wrong.
-12. **`ArrayStoreException`:** storing an object of the wrong class in an array
-    is not noticed. The check costs speed, so it is measured first.
-13. **Small things:** `ftp:` and `mailto:` URLs, the `Class-Path` line of a
-    JAR's manifest, messages of the exceptions for arrays and casts, and
-    missing time zones.
+9. **Text encodings:** done, `String.getBytes()`, `InputStreamReader`,
+   `OutputStreamWriter`, the XML parser and `-Dfile.encoding` know the same 55
+   encodings as `java.nio.charset`.
+10. **Threads:** done, `yield()`, `stop()`, `suspend()` and `resume()` work.
+    `setPriority()` is only remembered, as with the JDK on Linux: real
+    priorities made programs such as NetBeans much slower.
+11. **Reflection:** done, `getDeclaredClasses()`, `getClasses()`,
+    `getDeclaringClass()` and the modifiers of inner classes.
+12. **`ArrayStoreException`:** done. Storing an object in an array takes about
+    a third longer, whole programs about 1 %.
+13. **Small things:** done: `ftp:` and `mailto:` URLs, the `Class-Path` line of
+    a JAR's manifest, messages of the exceptions for arrays and casts, and all
+    time zones with their history.
 
 Not planned for 1.4: partly transparent areas, smooth edges and clips that are
 not rectangles in `Graphics2D`, `SSLServerSocket` and certificates of the

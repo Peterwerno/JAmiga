@@ -50,6 +50,7 @@
 #include "java_lang_VMSystem.h"
 #include "java_lang_VMThread.h"
 #include "ctrlc.h"
+#include "fastsem.h"
 
 /* Offsets in the generated code and the stubs below (JIT_... in jitemit.h).
    A wrong one stops the compiler here. */
@@ -87,6 +88,8 @@ JIT_CHECK(CacheMethod, offsetof(struct ConstPoolRefContent, cacheMethod) == JIT_
 JIT_CHECK(Special, offsetof(struct ConstPoolRefContent, specialMethod) == JIT_REF_SPECIAL);
 JIT_CHECK(CastPass, offsetof(struct ConstPoolClassContent, castPass) == JIT_CLASS_PASS);
 JIT_CHECK(CastFail, offsetof(struct ConstPoolClassContent, castFail) == JIT_CLASS_FAIL);
+#define JIT_ARRAY_MORE     120   /* struct ClassInfo: storeMore */
+JIT_CHECK(More, offsetof(struct ClassInfo, storeMore) == JIT_ARRAY_MORE);
 JIT_CHECK(Direct, offsetof(struct MethodInfo, jitDirect) == JIT_METHOD_DIRECT);
 /* native methods */
 #define JIT_METHOD_CLASS    12
@@ -131,6 +134,9 @@ struct JitLoops {
 };
 static struct JitLoops *jitLoops = NULL;
 static int jitLoopsOpen = 0;
+/* What the branches backwards look at if they must not be changed, see
+   JitTarget.pollFlag */
+static volatile long jitPoll = 0;
 static JNIEnv *jitEnv;			// of the thread that translates a method
 long jitCacheUsed = 0;
 static long jitCacheMax = 0;		// 0: depends on the free memory, see JitInit()
@@ -199,7 +205,7 @@ long JitFinish(JNIEnv *env, struct MethodFrame *frame);
 long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc);
 long JitEnterStub(void *code, unsigned long *locals, unsigned long *stackTop,
                   struct MethodFrame *frame, JNIEnv *env);
-extern char JitExitStub[], JitOpStub[], JitNoRoomStub[], JitCastStub[], JitInstanceStub[];
+extern char JitExitStub[], JitOpStub[], JitNoRoomStub[], JitCastStub[], JitInstanceStub[], JitStoreStub[];
 extern char JitCallVirtual[], JitCallSpecial[], JitCallStatic[];
 extern char JitNewStub[], JitNewArrayStub[], JitAnewArrayStub[], JitEmptyStub[];
 extern char JitSyncStub[], JitEnterMonitor[], JitExitMonitor[], JitCopyStub[], JitThreadStub[], JitHashStub[];
@@ -311,7 +317,7 @@ __asm__(
 	"	.even\n"
 	"	.globl	_JitEnterStub, _JitExitStub, _JitOpStub, _JitNoRoomStub\n"
 	"	.globl	_JitCallVirtual, _JitCallSpecial, _JitCallStatic\n"
-	"	.globl	_JitCastStub, _JitInstanceStub\n"
+	"	.globl	_JitCastStub, _JitInstanceStub, _JitStoreStub\n"
 	"	.globl	_JitNewStub, _JitNewArrayStub, _JitAnewArrayStub, _JitEmptyStub\n"
 	"	.globl	_JitSyncStub, _JitEnterMonitor, _JitExitMonitor, _JitCopyStub, _JitThreadStub, _JitHashStub\n"
 	"	.globl	_JitNativeStub, _JitJniStub\n"
@@ -433,6 +439,31 @@ __asm__(
 	"	cmp.l	" JSTR(JIT_CLASS_FAIL) "(a1),d1\n"
 	"	bne	_JitOpStub\n"
 	"	clr.l	-4(a3)\n"
+	"	rts\n"
+
+/* aastore of an object whose class is not storePass. On the stack: the
+   class of the array (struct ClassInfo), the handle of the object's class.
+   Changes no register; Z is set if the interpreter has to do it */
+	"_JitStoreStub:\n"
+	"	movem.l	d0-d1/a0-a1,-(sp)\n"
+	"	move.l	20(sp),a0\n"
+	"	move.l	24(sp),d1\n"
+	"	moveq	#1,d0\n"
+	"	lea	" JSTR(JIT_ARRAY_MORE) "(a0),a1\n"
+	"	cmp.l	(a1)+,d1\n"
+	"	beq	.Ljstore\n"
+	"	cmp.l	(a1)+,d1\n"
+	"	beq	.Ljstore\n"
+	"	cmp.l	(a1),d1\n"
+	"	beq	.Ljstore\n"
+	"	move.l	d1,-(sp)\n"
+	"	move.l	a0,-(sp)\n"
+	"	move.l	a5,-(sp)\n"
+	"	jsr	_JitStoreCheck\n"
+	"	lea	12(sp),sp\n"
+	".Ljstore:\n"
+	"	tst.l	d0\n"
+	"	movem.l	(sp)+,d0-d1/a0-a1\n"		/* (keeps the flags) */
 	"	rts\n"
 
 /* new, newarray, anewarray: A1 = the class entry or the type code */
@@ -979,6 +1010,10 @@ long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 	if(debug & DEBUG_POLL) {	// recursion without a loop, see ctrlc.h
 		frame->pc = pc;
 		JaPoll(env);
+		if(thrd->exception) {		// Thread.stop()
+			frame->pc = pc + 1;
+			return -1;
+		}
 	}
 	if(thrd->jitDepth >= JIT_MAXDEPTH || &here < thrd->nativeStackLimit) {
 		frame->pc = pc;			// let the interpreter make the call
@@ -1162,7 +1197,7 @@ long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			frame->pc = pc + 2;
 			a = frame->stack[--frame->stackPointer];
 			if((signed long)a < 0) {
-				RaiseException(env, "java/lang/NegativeArraySizeException", NULL);
+				RaiseNumber(env, "java/lang/NegativeArraySizeException", (long)a);
 				break;
 			}
 			switch(ip[1]) {
@@ -1197,7 +1232,7 @@ long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 				if(Jop_CheckCast(env, method, index, (jobject)a))
 					JitCacheCast(*vm, method, index, a, thrd->exception ? -1 : 1);
 				else
-					RaiseException(env, "java/lang/ClassCastException", NULL);
+					RaiseCastError(env, method, index, (jobject)a);
 			}
 			break;
 		case 0xC1:	/* instanceof */
@@ -1467,7 +1502,7 @@ static long JitFpuTest(void) {
 
 void JitInit(void) {
 	char *var = getenv("JAMIGAJIT");
-	int force000 = 0, noFpu = 0, noInvoke = 0, noOps = 0, noInline = 0;
+	int force000 = 0, poll = 0, noFpu = 0, noInvoke = 0, noOps = 0, noInline = 0;
 	char *p;
 	unsigned int i;
 
@@ -1479,6 +1514,8 @@ void JitInit(void) {
 		if(!strncmp(p, "off", 3) || (p[0] == '0' && (p[1] == 0 || p[1] == ','))) return;
 		if(!strncmp(p, "68000", 5))
 			force000 = 1;
+		else if(!strncmp(p, "poll", 4))		// as on MorphOS and AmigaOS 4
+			poll = 1;
 		else if(!strncmp(p, "noinv", 5))	// no calls (and helper ops) in native code
 			noInvoke = 1;
 		else if(!strncmp(p, "noinl", 5))	// every call with a frame of its own
@@ -1509,6 +1546,14 @@ void JitInit(void) {
 	jitTarget.iremHelper = (unsigned long)&JitIRem;
 	jitTarget.arrayLengthOffset = offsetof(struct ArrayObjectInfo, arrayLength);
 	jitTarget.arrayDataOffset = sizeof(struct ArrayObjectInfo);
+	jitTarget.storeStub = (unsigned long)JitStoreStub;
+	jitTarget.storeAnyOffset = offsetof(struct ClassInfo, storeAny);
+	jitTarget.storePassOffset = offsetof(struct ClassInfo, storePass);
+	// MorphOS and AmigaOS 4 run 68k code in translated form. If the code of a
+	// loop is changed while a thread is in it, MorphOS now and then goes on at
+	// a wrong address, or never notices (for(;;) ;)
+	if(poll || FindResident((CONST_STRPTR)"MorphOS") || FindResident((CONST_STRPTR)"petunia.library"))
+		jitTarget.pollFlag = (unsigned long)&jitPoll;
 	jitTarget.resolveField = JitResolveField;
 	jitTarget.resolveConst = JitResolveConst;
 	jitTarget.resolveCall = JitResolveCall;
@@ -1601,7 +1646,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 	struct JitLoops *loops;
 	int est, scr, size, i, enter, isStatic = method->flags & METHOD_FLAG_STATIC;
 
-	ObtainSemaphore(&jitSem);
+	SemObtain(&jitSem);
 	if(method->jitState != 0 || jitLoopsOpen) {
 		ReleaseSemaphore(&jitSem);
 		return;
@@ -1697,9 +1742,10 @@ void JitOpenLoops(int open) {
 	long i;
 
 	if(!jitEnabled) return;
-	ObtainSemaphore(&jitSem);
+	SemObtain(&jitSem);
 	if(open != jitLoopsOpen) {
 		jitLoopsOpen = open;
+		jitPoll = open;
 		for(l = jitLoops; l; l = l->next)
 			for(i = 0; i < l->count; i++) {
 				p = (unsigned short *)(l->code + l->loops[i].pos);
@@ -1707,7 +1753,7 @@ void JitOpenLoops(int open) {
 				*p = l->loops[i].other;
 				l->loops[i].other = word;
 			}
-		if(SysBase->LibNode.lib_Version >= 37) CacheClearU();
+		if(jitLoops && SysBase->LibNode.lib_Version >= 37) CacheClearU();
 	}
 	ReleaseSemaphore(&jitSem);
 }

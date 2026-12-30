@@ -175,11 +175,7 @@ public class Sprachtest {
         System.arraycopy(arr, 2, copy, 0, 5);
         check("System.arraycopy", copy[0] == 4 && copy[4] == 36);
         check("Index ausserhalb wirft", outOfBounds());
-        // JAmiga does not check the element type on stores into Object[]
-        // arrays (saves time on every store); known, not counted as error
-        boolean as = arrayStore();
-        if (as) check("ArrayStoreException", true);
-        else System.out.println("bekannt ArrayStoreException (JAmiga prueft Array-Elementtypen nicht)");
+        check("ArrayStoreException", arrayStore());
 
         // --- objects
         Shape[] shapes = { new Rect(2, 3), new Square(4), new Circle(1) };

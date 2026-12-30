@@ -44,6 +44,7 @@
 #include "runtime.h"
 #include "vmprof.h"
 #include "ctrlc.h"
+#include "threads.h"
 
 /**
  * This method tries to initialize the Java Heap by requesting a certain
@@ -360,6 +361,15 @@ static struct JavaHeapEntry *NextThread(struct JavaHeapDescriptor *heap, int *i)
         (*i)++;
         if(e->status & MEM_STATUS_THREAD) return e;
     }
+    return NULL;
+}
+
+/* The same for others: the next thread, or NULL */
+struct VMThread *NextVMThread(struct JavaHeapDescriptor *heap, int *i) {
+    struct JavaHeapEntry *e;
+
+    while((e = NextThread(heap, i)) != NULL)
+        if(e->address) return (struct VMThread *)e->address;
     return NULL;
 }
 
@@ -1455,6 +1465,7 @@ JNIEnv *CreateEnvironment(JavaVM *vm) {
     if(!h) return NULL;
 
     thrd = GetHeapAddress(*vm, h);
+    JaInitThread(thrd);
     thrd->javaThread = NULL; // COME BACK !!!! Assign the thread ID here!
     thrd->env = retVal;
     thrd->systemTask = FindTask(NULL);
@@ -1864,7 +1875,7 @@ static void RunGCInner(JNIEnv *env) {
     // priority, the one of the MIDI synthesizer one more): they would only
     // make the round longer and change what is being marked. Input and
     // Intuition have higher priorities and go on.
-    pri = SetTaskPri(FindTask(NULL), FindTask(NULL)->tc_Node.ln_Pri + 2);
+    SetTaskPri(FindTask(NULL), FindTask(NULL)->tc_Node.ln_Pri + 2);
 #endif
     // Held until the end of the round: if the GC had to wait for it in the
     // middle (for a larger mark stack), other Java threads would run
@@ -1911,6 +1922,8 @@ static void RunGCInner(JNIEnv *env) {
             }
             if(IsEntry(heap, (unsigned long)thrd->exception))
                 TagAsReached(heap, (struct JavaHeapEntry *)thrd->exception);
+            if(IsEntry(heap, (unsigned long)thrd->stopWith))
+                TagAsReached(heap, (struct JavaHeapEntry *)thrd->stopWith);
             MarkTaskStack(heap, thrd);
             // Its frame area up to the end of the current frame. All longs
             // in there, not frame by frame: the thread may be anywhere in a
@@ -2030,7 +2043,7 @@ static void RunGCInner(JNIEnv *env) {
 
     inGC = 0;
 #if (JA_TARGETOS == JA_CLASSIC)
-    SetTaskPri(FindTask(NULL), pri);
+    SetTaskPri(FindTask(NULL), FindTask(NULL)->tc_Node.ln_Pri - 2);
 #endif
     JAmigaUnlock(&(heap->lock));
     if(vmProfOn && profOut) FPrintf(profOut, "GC: %ld entries, %ld used, %ld missed (%ld by finalize()), %ld references cleared, %ld garbage so far, %ld KB garbage, %ld KB in use, %ld KB classes, %ld KB JIT, free: %ld chip %ld fast\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)missed, (LONG)javaFinalized, (LONG)cleared, (LONG)removed, (LONG)(deadBytes / 1024), (LONG)(OSMemoryInUse() / 1024), (LONG)(classMemUsed / 1024), (LONG)(jitCacheUsed / 1024), (LONG)(AvailMem(MEMF_CHIP) / 1024), (LONG)(AvailMem(MEMF_FAST) / 1024));
@@ -2369,6 +2382,7 @@ static int inFinalizers = 0;	/* (also puts References into their queues) */
 static void RunFinalizers(JNIEnv *env) {
     JavaVM *vm = (JavaVM *)((*env)->reserved0);
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)((*vm)->reserved0);
+    struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
     jmethodID method = 0, toQueue = 0;
     int i;
 
@@ -2381,6 +2395,7 @@ static void RunFinalizers(JNIEnv *env) {
     inFinalizers = 1;
     waiting = 0;
     Permit();
+    thrd->finalizing = 1;
 
     for(i=0; i<heap->entryCount; i++) {
         struct JavaHeapEntry *e = HeapEntryAt(heap, i);
@@ -2398,6 +2413,7 @@ static void RunFinalizers(JNIEnv *env) {
         javaFinalized++;
         StatusOff(e, MEM_STATUS_FINALIZE);
     }
+    thrd->finalizing = 0;
     inFinalizers = 0;
 }
 

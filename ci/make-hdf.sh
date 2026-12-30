@@ -112,6 +112,7 @@ PrefsTest -cp $P/examples.jar PrefsTest
 ExtraTest -cp $P/examples.jar ExtraTest
 ImageIOTest -cp $P/examples.jar ImageIOTest|compare
 PrintTest -cp $P/examples.jar PrintTest|compare
+Test14 -cp $P/examples.jar Test14
 RobotTest -cp $P/examples.jar RobotTest|time
 CryptoTest -cp $P/examples.jar CryptoTest|compare
 Tresor -cp $P/examples.jar Tresor
