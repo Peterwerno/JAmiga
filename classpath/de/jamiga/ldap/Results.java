@@ -87,7 +87,7 @@ final class Results implements NamingEnumeration
     this.filter = filter;
     this.cons = cons;
     String list = (String) asker.environment().get("java.naming.ldap.attributes.binary");
-    StringTokenizer t = new StringTokenizer(list == null ? "" : list.toLowerCase());
+    StringTokenizer t = new StringTokenizer(list == null ? "" : list.toLowerCase(java.util.Locale.ENGLISH));
     binary = new String[t.countTokens()];
     for (int i = 0; i < binary.length; i++)
       binary[i] = t.nextToken();
@@ -224,7 +224,7 @@ final class Results implements NamingEnumeration
 
   private boolean isBinary(String id)
   {
-    String s = id.toLowerCase();
+    String s = id.toLowerCase(java.util.Locale.ENGLISH);
     int option = s.indexOf(';');
     if (option >= 0)
       {

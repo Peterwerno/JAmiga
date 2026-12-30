@@ -99,7 +99,7 @@ public final class Formats {
         }
 
         public String getDescription(Locale locale) {
-            return "JAmiga " + names[0].toUpperCase() + " Image Reader";
+            return "JAmiga " + names[0].toUpperCase(java.util.Locale.ENGLISH) + " Image Reader";
         }
     }
 
@@ -169,7 +169,7 @@ public final class Formats {
         }
 
         public String getDescription(Locale locale) {
-            return "JAmiga " + names[0].toUpperCase() + " Image Writer";
+            return "JAmiga " + names[0].toUpperCase(java.util.Locale.ENGLISH) + " Image Writer";
         }
     }
 

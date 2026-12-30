@@ -224,7 +224,7 @@ public class DataFlavor implements Externalizable, Cloneable {
     /** One name for each charset */
     private static String charset(String s) {
         if(s == null) s = System.getProperty("file.encoding", "ISO-8859-1");
-        s = s.toLowerCase();
+        s = s.toLowerCase(java.util.Locale.ENGLISH);
         if(s.equals("unicode") || s.equals("utf16")) return "utf-16";
         if(s.equals("utf8")) return "utf-8";
         if(s.equals("ascii") || s.equals("ansi_x3.4-1968")) return "us-ascii";

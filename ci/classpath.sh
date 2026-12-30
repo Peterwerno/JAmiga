@@ -84,6 +84,45 @@ rep("  public void print (char[] charArray)\n  {\n    pw.print (charArray);\n  }
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# In the console, letters that ISO 8859-1 does not have look like others
+# (de.jamiga.io.Latin), not like question marks
+python3 - "$CP/java/io/PrintStream.java" "$CP/gnu/java/io/encode/EncoderEightBitLookup.java" <<'PY'
+import sys
+def patch(p, old, new):
+    s = open(p, encoding='latin-1').read()
+    assert s.count(old) == 1, old
+    open(p, 'w', encoding='latin-1').write(s.replace(old, new))
+patch(sys.argv[1], """    ForwardStream ()
+    {
+    }
+""", """    ForwardStream ()
+    {
+    }
+
+    /** For EncoderEightBitLookup */
+    public String toString ()
+    {
+      return PrintStream.this == System.out || PrintStream.this == System.err ? "console" : super.toString ();
+    }
+""")
+patch(sys.argv[2], """  convertToBytes(buf, offset, len, bbuf, 0);
+""", """  for (int i = offset; i < offset + len; i++)
+    if (buf[i] > 0xff)
+      {
+        if (out.toString().equals("console"))
+          {
+            char[] like = new char[len];
+            for (int k = 0; k < len; k++)
+              like[k] = de.jamiga.io.Latin.map(buf[offset + k]);
+            buf = like;
+            offset = 0;
+          }
+        break;
+      }
+  convertToBytes(buf, offset, len, bbuf, 0);
+""")
+PY
+
 # java.util.zip.ZipFile: the central directory was read with two or three file
 # accesses per entry. Now it goes through a buffer (javac reads the 2600
 # entries of classes.zip and swing.zip with it).
@@ -3762,6 +3801,9 @@ patch('java/applet/Applet.java', '''    // This requires an implementation of Au
 ''')
 PY
 
+# Languages and countries
+python3 "$ROOT/ci/i18n.py" "$CP"
+
 # java.nio
 python3 "$ROOT/ci/nio.py" "$CP" "$WORK/swing/classpath-0.92"
 
@@ -3939,14 +3981,10 @@ PY2
   ROOTS="$ROOTS $(find "$CP/javax/swing" "$CP/javax/accessibility" "$CP/gnu/javax/swing" "$ROOT/classpath/de/jamiga/swing" -name "*.java")"
 fi
 ROOTS="$ROOTS $(find "$ROOT/classpath/de/jamiga/io" "$ROOT/classpath/de/jamiga/msg" -name "*.java") $ROOT/classpath/HelloWorld.java $ROOT/classpath/Bench.java"
-# Loaded by name: resource URLs, locale data (ResourceBundle) for English
-# and German
+# Loaded by name: resource URLs
 ROOTS="$ROOTS $ROOT/classpath/gnu/java/net/protocol/jres/Handler.java"
-for f in LocaleInformation LocaleInformation_en LocaleInformation_en_US LocaleInformation_en_GB \
-         LocaleInformation_de LocaleInformation_de_DE LocaleInformation_de_AT LocaleInformation_de_CH \
-         Calendar Calendar_en Calendar_de; do
-  ROOTS="$ROOTS $CP/gnu/java/locale/$f.java"
-done
+# Languages (ci/i18n.py)
+ROOTS="$ROOTS $(ls "$ROOT"/classpath/gnu/java/locale/*.java "$ROOT"/classpath/java/text/D[ae]*.java "$ROOT"/classpath/java/text/SimpleDateFormat.java "$ROOT"/classpath/java/util/Currency.java)"
 # Regular expressions: the own ones, those of 0.12 (gnu.regexp) know only a part
 rm "$CP/java/util/regex/Pattern.java" "$CP/java/util/regex/Matcher.java"
 ROOTS="$ROOTS $CP/java/util/regex/PatternSyntaxException.java $(ls "$ROOT"/classpath/java/util/regex/*.java)"
@@ -3977,12 +4015,10 @@ wait $LINES_PID || { grep -v '^Note:' "$WORK/lines.log" | tail -40; exit 1; }
 # What needs character sets goes to extra.zip, with those of 0.92 (ci/extra.py)
 rm -rf "$OUT/java/nio/charset" "$OUT/gnu/java/nio/charset" "$OUT/java/nio/channels/Channels.class" \
   "$OUT"/gnu/java/nio/Channel*.class "$OUT"/gnu/java/nio/InputStreamChannel.class "$OUT"/gnu/java/nio/OutputStreamChannel.class
-# Resources read through ClassLoader.getResource()
-for r in java/util/iso3166.properties java/util/iso639.properties \
-         java/util/iso3166_de.properties java/util/iso639_de.properties; do
-  mkdir -p "$OUT/$(dirname "$r")"
-  cp "$CP/resource/$r" "$OUT/$r"
-done
+# Data of the languages (ci/locales.py); the names of languages and countries
+# are in extra.zip
+mkdir -p "$OUT/gnu/java/locale/data"
+cp "$ROOT"/classpath/gnu/java/locale/data/[a-z][a-z] "$OUT/gnu/java/locale/data/"
 if [ "${WITH_AWT:-0}" = 1 ]; then
   cp "$CP/resource/javax/swing/text/html/default.css" "$OUT/javax/swing/text/html/"
 fi
@@ -3998,6 +4034,12 @@ javac -nowarn -g:source,lines -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$WORK/extra-src:$ROOT/classpath" -d "$WORK/extra-lines" @"$WORK/extra-roots" >"$WORK/lines.log" 2>&1 || { grep -v '^Note:' "$WORK/lines.log" | tail -40; exit 1; }
 # The root certificates for https (de.jamiga.ssl.Roots)
 python3 "$ROOT/ci/cacerts.py" "$CERTS" "$OUT2/de/jamiga/ssl"
+# Names of languages and countries (ci/locales.py)
+mkdir -p "$OUT2/gnu/java/locale/data"
+cp -r "$ROOT/classpath/gnu/java/locale/data/names" "$OUT2/gnu/java/locale/data/"
+# The words of the library itself (de.jamiga.io.Words)
+mkdir -p "$OUT2/de/jamiga/io"
+cp -r "$ROOT/classpath/de/jamiga/io/words" "$OUT2/de/jamiga/io/"
 # The fonts for printing (ci/printfonts.py)
 cp -r "$ROOT/classpath/de/jamiga/print/fonts" "$OUT2/de/jamiga/print/"
 echo "classes: $(find "$OUT" -name '*.class' | wc -l), size: $(du -sh "$OUT" | cut -f1)"

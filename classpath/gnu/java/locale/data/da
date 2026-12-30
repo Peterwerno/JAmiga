@@ -1,0 +1,15 @@
+months=januar|februar|marts|april|maj|juni|juli|august|september|oktober|november|december
+shortMonths=jan.|feb.|mar.|apr.|maj|jun.|jul.|aug.|sep.|okt.|nov.|dec.
+weekdays=søndag|mandag|tirsdag|onsdag|torsdag|fredag|lørdag
+shortWeekdays=søn|man|tir|ons|tor|fre|lør
+ampms=AM|PM
+eras=f.Kr.|e.Kr.
+dates=EEEE 'den' d. MMMM yyyy|d. MMMM yyyy|d. MMM yyyy|dd/MM/yyyy
+times=HH.mm.ss z|HH.mm.ss z|HH.mm.ss|HH.mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0 %
+currency=#,##0.00 ¤
+zones=GMT|GMT|GMT|GMT|GMT|WET|Vesteuropæisk tid|WET|Vesteuropæisk sommertid|WEST|CET|Centraleuropæisk tid|CET|Centraleuropæisk sommertid|CEST|EET|Østeuropæisk tid|EET|Østeuropæisk sommertid|EEST|PST|Pacific-normaltid|PST|Pacific-sommertid|PDT|MST|Mountain-normaltid|MST|Mountain-sommertid|MDT|CST|Central-normaltid|CST|Central-sommertid|CDT|EST|Eastern-normaltid|EST|Eastern-sommertid|EDT
+symbols=EUR|€|USD|$|GBP|£|JPY|JP¥|DKK|kr.

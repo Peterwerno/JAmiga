@@ -26,10 +26,12 @@ import javax.swing.text.html.HTMLDocument;
 import javax.swing.text.html.HTMLFrameHyperlinkEvent;
 
 public class Browser extends JFrame implements ActionListener, HyperlinkListener, PropertyChangeListener {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Browser");
     final JEditorPane page = new JEditorPane();
     final JTextField address = new JTextField();
     final JLabel status = new JLabel(" ");
-    final JButton back = button("Zur\u00fcck", "back");
+    final JButton back = button(T.get("back"), "back");
     /** The addresses of the pages before this one */
     final Stack earlier = new Stack();
     /** The page that is shown or being loaded */
@@ -48,10 +50,10 @@ public class Browser extends JFrame implements ActionListener, HyperlinkListener
         JPanel top = new JPanel(new BorderLayout(4, 0));
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         buttons.add(back);
-        buttons.add(button("Datei...", "file"));
+        buttons.add(button(T.get("file"), "file"));
         top.add(buttons, BorderLayout.WEST);
         top.add(address, BorderLayout.CENTER);
-        top.add(button("\u00d6ffnen", "open"), BorderLayout.EAST);
+        top.add(button(T.get("open"), "open"), BorderLayout.EAST);
 
         Container c = getContentPane();
         c.add(top, BorderLayout.NORTH);
@@ -80,12 +82,12 @@ public class Browser extends JFrame implements ActionListener, HyperlinkListener
         try {
             open(toURL(text), true);
         } catch (MalformedURLException e) {
-            status.setText("Diese Adresse geht nicht: " + text);
+            status.setText(T.get("badAddress", text));
         }
     }
 
     void open(URL url, boolean remember) {
-        status.setText("Lade " + url + " ...");
+        status.setText(T.get("loading", url));
         try {
             // Returns at once; propertyChange() is called when the page is there
             page.setPage(url);
@@ -96,7 +98,7 @@ public class Browser extends JFrame implements ActionListener, HyperlinkListener
             address.setText(url.toString());
             back.setEnabled(!earlier.empty());
         } catch (IOException e) {
-            status.setText("Fehler: " + e.getMessage());
+            status.setText(T.get("error", e.getMessage()));
         }
     }
 
@@ -116,7 +118,7 @@ public class Browser extends JFrame implements ActionListener, HyperlinkListener
         } else if (e.getURL() != null) {
             open(e.getURL(), true);
         } else {
-            status.setText("Diese Adresse geht nicht: " + e.getDescription());
+            status.setText(T.get("badAddress", e.getDescription()));
         }
     }
 
@@ -127,7 +129,7 @@ public class Browser extends JFrame implements ActionListener, HyperlinkListener
         } else if (command.equals("back")) {
             open((URL)earlier.pop(), false);
         } else {
-            FileDialog d = new FileDialog(this, "HTML-Seite \u00f6ffnen", FileDialog.LOAD);
+            FileDialog d = new FileDialog(this, T.get("openTitle"), FileDialog.LOAD);
             d.show();
             if (d.getFile() != null) open(new File(d.getDirectory(), d.getFile()).getPath());
         }

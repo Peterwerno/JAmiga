@@ -139,7 +139,7 @@ public class BasicAttributes implements Attributes
         Attribute a = (Attribute) all.get(i);
         if (i > 0)
           b.append(", ");
-        b.append(ignoreCase ? a.getID().toLowerCase() : a.getID()).append('=').append(a);
+        b.append(ignoreCase ? a.getID().toLowerCase(java.util.Locale.ENGLISH) : a.getID()).append('=').append(a);
       }
     return b.append('}').toString();
   }

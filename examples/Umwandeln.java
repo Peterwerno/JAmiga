@@ -31,6 +31,8 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.SAXParseException;
 
 public class Umwandeln {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Umwandeln");
     /** The text of the nodes that the expression finds, or its value */
     static void suche(String file, String expression) throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
@@ -48,7 +50,7 @@ public class Umwandeln {
             Node n = found.item(i);
             System.out.println(n.getNodeName() + ": " + xpath.evaluate("normalize-space(.)", n));
         }
-        System.out.println(found.getLength() + " gefunden");
+        System.out.println(T.get("found", "" + found.getLength()));
     }
 
     static void umwandeln(String xml, String xsl, String out) throws Exception {
@@ -56,12 +58,12 @@ public class Umwandeln {
         StreamResult result = out == null ? new StreamResult(System.out) : new StreamResult(new File(out));
         t.transform(new StreamSource(new File(xml)), result);
         System.out.flush();
-        if (out != null) System.out.println(out + " geschrieben");
+        if (out != null) System.out.println(T.get("written", out));
     }
 
     public static void main(String[] args) {
         try {
-            if (args.length == 3 && args[0].equals("suche")) {
+            if (args.length == 3 && (args[0].equals("suche") || args[0].equals("search"))) {
                 suche(args[1], args[2]);
                 return;
             }
@@ -71,8 +73,7 @@ public class Umwandeln {
                 return;
             }
             if (args.length < 2 || args.length > 3) {
-                System.out.println("Aufruf: java Umwandeln <XML-Datei> <Stylesheet> [<Ausgabedatei>]");
-                System.out.println("        java Umwandeln suche <XML-Datei> <XPath-Ausdruck>");
+                System.out.println(T.get("usage"));
                 return;
             }
             umwandeln(args[0], args[1], args.length > 2 ? args[2] : null);
@@ -80,7 +81,7 @@ public class Umwandeln {
             last.put("xsl", new File(args[1]).getAbsolutePath());
             last.flush();
         } catch (SAXParseException e) {
-            System.out.println("Zeile " + e.getLineNumber() + ", Spalte " + e.getColumnNumber() + ": " + e.getMessage());
+            System.out.println(T.get("line", "" + e.getLineNumber(), "" + e.getColumnNumber(), e.getMessage()));
         } catch (TransformerException e) {
             System.out.println(e.getMessageAndLocation());
         } catch (Exception e) {

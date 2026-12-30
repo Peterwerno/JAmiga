@@ -6,6 +6,7 @@
 
 package de.jamiga.intuition.peer;
 
+import de.jamiga.io.Latin;
 import java.awt.*;
 
 /**
@@ -40,7 +41,7 @@ public class IntuiFontMetrics extends FontMetrics {
     }
 
     int width(char c) {
-        return m[2 + (c < 256 ? c : '?')];
+        return m[2 + (c < 256 ? c : Latin.map(c))];
     }
 
     /** The width of a text */
@@ -53,7 +54,7 @@ public class IntuiFontMetrics extends FontMetrics {
         int w = 0;
         for(int i = chars.length; --i >= 0; ) {
             char c = chars[i];
-            w += m[2 + (c < 256 ? c : '?')];
+            w += m[2 + (c < 256 ? c : Latin.map(c))];
         }
         return w;
     }
@@ -64,7 +65,7 @@ public class IntuiFontMetrics extends FontMetrics {
         int[] w = new int[chars.length];
         for(int i = w.length; --i >= 0; ) {
             char c = chars[i];
-            w[i] = m[2 + (c < 256 ? c : '?')];
+            w[i] = m[2 + (c < 256 ? c : Latin.map(c))];
         }
         return w;
     }

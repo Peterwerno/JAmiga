@@ -50,7 +50,7 @@ public final class HtmlText {
                 if(end < 0) end = n;
                 int e = i + 1;
                 while(e < end && (Character.isLetterOrDigit(s.charAt(e)) || s.charAt(e) == '/')) e++;
-                String tag = s.substring(i + 1, e).toLowerCase();
+                String tag = s.substring(i + 1, e).toLowerCase(java.util.Locale.ENGLISH);
                 if(tag.equals("head") || tag.equals("style") || tag.equals("title")) hidden = true;
                 else if(tag.equals("/head") || tag.equals("/style") || tag.equals("/title")) hidden = false;
                 else tag(tag);

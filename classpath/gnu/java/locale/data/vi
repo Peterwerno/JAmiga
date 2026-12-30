@@ -1,0 +1,15 @@
+months=tháng 1|tháng 2|tháng 3|tháng 4|tháng 5|tháng 6|tháng 7|tháng 8|tháng 9|tháng 10|tháng 11|tháng 12
+shortMonths=thg 1|thg 2|thg 3|thg 4|thg 5|thg 6|thg 7|thg 8|thg 9|thg 10|thg 11|thg 12
+weekdays=Chủ Nhật|Thứ Hai|Thứ Ba|Thứ Tư|Thứ Năm|Thứ Sáu|Thứ Bảy
+shortWeekdays=CN|Th 2|Th 3|Th 4|Th 5|Th 6|Th 7
+ampms=SA|CH
+eras=Trước CN|sau CN
+dates=EEEE, d MMMM, yyyy|d MMMM, yyyy|d MMM, yyyy|dd/MM/yyyy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0%
+currency=#,##0.00 ¤
+zones=GMT|Giờ Trung bình Greenwich|GMT|Giờ Trung bình Greenwich|GMT|WET|Giờ Tây Âu|WET|Giờ mùa hè Tây Âu|WEST|CET|Giờ Trung Âu|CET|Giờ mùa hè Trung Âu|CEST|EET|Giờ Đông Âu|EET|Giờ mùa hè Đông Âu|EEST|PST|Giờ chuẩn Thái Bình Dương|PST|Giờ mùa hè Thái Bình Dương|PDT|MST|Giờ chuẩn miền núi|MST|Giờ mùa hè miền núi|MDT|CST|Giờ chuẩn miền Trung|CST|Giờ mùa hè miền Trung|CDT|EST|Giờ chuẩn miền Đông|EST|Giờ mùa hè miền Đông|EDT
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|VND|₫

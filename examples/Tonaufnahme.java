@@ -15,13 +15,15 @@ import java.io.*;
 import javax.sound.sampled.*;
 
 public class Tonaufnahme extends Frame implements ActionListener, Runnable {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Tonaufnahme");
     static final String[] RATES = { "8000 Hz", "11025 Hz", "22050 Hz" };
     static final int LEVEL_WIDTH = 256, LEVEL_HEIGHT = 16;
 
-    final Button listen = new Button("Pegel"), record = new Button("Aufnehmen"), stop = new Button("Halt");
-    final Button play = new Button("Abspielen"), save = new Button("Speichern...");
+    final Button listen = new Button(T.get("level")), record = new Button(T.get("record")), stop = new Button(T.get("stop"));
+    final Button play = new Button(T.get("play")), save = new Button(T.get("save"));
     final Choice rate = new Choice();
-    final Label state = new Label("Sampler am Parallelport anschlie\u00dfen, dann \"Pegel\"");
+    final Label state = new Label(T.get("hint"));
     final Level level = new Level();
 
     TargetDataLine line;
@@ -60,7 +62,7 @@ public class Tonaufnahme extends Frame implements ActionListener, Runnable {
     }
 
     Tonaufnahme() {
-        super("Tonaufnahme");
+        super(T.get("title"));
         Panel buttons = new Panel(), middle = new Panel();
         Button[] all = { listen, record, stop, play, save };
         for (int i = 0; i < all.length; i++) {
@@ -115,7 +117,7 @@ public class Tonaufnahme extends Frame implements ActionListener, Runnable {
         AudioFormat f = new AudioFormat(Integer.parseInt(name.substring(0, name.indexOf(' '))), 8, 1, true, true);
         DataLine.Info info = new DataLine.Info(TargetDataLine.class, f);
         if (!AudioSystem.isLineSupported(info)) {
-            state.setText("Hier gibt es keinen Parallelport f\u00fcr einen Sampler");
+            state.setText(T.get("noPort"));
             return;
         }
         TargetDataLine l = (TargetDataLine) AudioSystem.getLine(info);
@@ -126,7 +128,7 @@ public class Tonaufnahme extends Frame implements ActionListener, Runnable {
         ended = false;
         line = l;
         allow(true);
-        state.setText(keep ? "Aufnahme l\u00e4uft" : "Pegel: nichts wird gespeichert");
+        state.setText(keep ? T.get("recording") : T.get("levelOnly"));
         l.start();
         new Thread(this).start();
     }
@@ -150,13 +152,13 @@ public class Tonaufnahme extends Frame implements ActionListener, Runnable {
                 total += n;
                 if (total / rate != second) {
                     second = total / rate;
-                    state.setText((keep ? "Aufnahme: " : "Pegel: ") + second + " s"
-                                  + (silent >= rate ? ", es kommt nichts vom Parallelport" : ""));
+                    state.setText(T.get(keep ? "recordingTime" : "levelTime", "" + second)
+                                  + (silent >= rate ? ", " + T.get("nothing") : ""));
                 }
             }
         }
         catch (OutOfMemoryError e) {
-            state.setText("Der Speicher ist voll");
+            state.setText(T.get("full"));
         }
         level.show(0);
         synchronized (this) {
@@ -180,7 +182,7 @@ public class Tonaufnahme extends Frame implements ActionListener, Runnable {
         line = null;
         if (keep) {
             sound = data.toByteArray();
-            state.setText("Aufgenommen: " + sound.length * 10L / (int) format.getSampleRate() / 10.0 + " s");
+            state.setText(T.get("recorded", "" + sound.length * 10L / (int) format.getSampleRate() / 10.0));
         }
         data = null;
         allow(false);
@@ -193,19 +195,19 @@ public class Tonaufnahme extends Frame implements ActionListener, Runnable {
         clip = (Clip) AudioSystem.getLine(new DataLine.Info(Clip.class, format));
         clip.open(format, sound, 0, sound.length);
         clip.start();
-        state.setText("Wird abgespielt");
+        state.setText(T.get("playing"));
         stop.setEnabled(true);
     }
 
     void save() throws IOException {
-        FileDialog d = new FileDialog(this, "Speichern als", FileDialog.SAVE);
-        d.setFile("Aufnahme.wav");
+        FileDialog d = new FileDialog(this, T.get("saveAs"), FileDialog.SAVE);
+        d.setFile(T.get("file") + ".wav");
         d.setVisible(true);
         if (d.getFile() == null) return;
         File file = new File(d.getDirectory(), d.getFile());
         AudioInputStream in = new AudioInputStream(new ByteArrayInputStream(sound), format, sound.length);
         AudioSystem.write(in, AudioFileFormat.Type.WAVE, file);
-        state.setText(file.getName() + " gespeichert");
+        state.setText(T.get("saved", file.getName()));
     }
 
     public static void main(String[] args) {

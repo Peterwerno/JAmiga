@@ -21,17 +21,19 @@ import java.net.MalformedURLException;
 import java.net.URL;
 
 public class Holen {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Holen");
     public static void main(String[] args) throws IOException {
         if (args.length < 1) {
-            System.out.println("Aufruf: java Holen <Adresse> [<Datei>]");
+            System.out.println(T.get("usage"));
             return;
         }
         try {
             fetch(args[0].indexOf(":/") < 0 ? "http://" + args[0] : args[0], args.length > 1 ? args[1] : null);
         } catch (MalformedURLException e) {
-            System.out.println("Diese Adresse geht nicht: " + e.getMessage());
+            System.out.println(T.get("badAddress", e.getMessage()));
         } catch (IOException e) {
-            System.out.println("Fehler: " + e);
+            System.out.println(T.get("error", e));
         }
     }
 
@@ -41,7 +43,7 @@ public class Holen {
         int code = c.getResponseCode();
         System.out.println(c.getURL() + ": " + code + " " + c.getResponseMessage() + ", " + c.getContentType());
         if (code >= 300 && code < 400) {
-            System.out.println("Weiter geht es bei " + c.getHeaderField("Location"));
+            System.out.println(T.get("goesOn", c.getHeaderField("Location")));
             return;
         }
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
@@ -56,7 +58,7 @@ public class Holen {
         in.close();
         if (file != null) out.close();
         else System.out.println();
-        System.out.println(all + " Bytes in " + (System.currentTimeMillis() - start) + " ms"
-                + (file == null ? "" : ", gespeichert in " + file));
+        System.out.println(T.get("done", "" + all, "" + (System.currentTimeMillis() - start))
+                + (file == null ? "" : T.get("saved", file)));
     }
 }

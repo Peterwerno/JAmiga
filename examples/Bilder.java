@@ -20,15 +20,17 @@ import java.awt.image.ImageObserver;
 import java.io.File;
 
 public class Bilder extends Frame implements ActionListener, ItemListener, ClipboardOwner {
-    static final String[] SIZES = { "Original", "Halb", "Doppelt", "Fenster", "Gespiegelt" };
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Bilder");
+    static final String[] SIZES = T.list("sizes");
     static final int NORMAL = 0, HALF = 1, DOUBLE = 2, FIT = 3, MIRROR = 4;
     static final String[] ENDS = { ".gif", ".png", ".jpg", ".jpeg", ".iff", ".ilbm", ".lbm", ".pic" };
 
     final List names = new List(6);
     final Choice size = new Choice();
-    final Checkbox ball = new Checkbox("Ball");
-    final Label status = new Label("Bitte ein Bild w\u00e4hlen");
-    final TextField text = new TextField("Gr\u00fc\u00dfe von JAmiga", 20);
+    final Checkbox ball = new Checkbox(T.get("ball"));
+    final Label status = new Label(T.get("choose"));
+    final TextField text = new TextField(T.get("greeting"), 20);
     final View view = new View();
     File drawer;
     Image ballImage;
@@ -61,7 +63,7 @@ public class Bilder extends Frame implements ActionListener, ItemListener, Clipb
         /** Called while the picture is being loaded */
         public boolean imageUpdate(Image i, int flags, int x, int y, int w, int h) {
             if (i == picture) {
-                if ((flags & ImageObserver.ERROR) != 0) status.setText("Kein lesbares Bild");
+                if ((flags & ImageObserver.ERROR) != 0) status.setText(T.get("notReadable"));
                 else if ((flags & (ImageObserver.ALLBITS | ImageObserver.FRAMEBITS)) != 0 && !known) {
                     known = true;
                     status.setText(i.getWidth(null) + " x " + i.getHeight(null) + ", " + (System.currentTimeMillis() - started) + " ms");
@@ -136,7 +138,7 @@ public class Bilder extends Frame implements ActionListener, ItemListener, Clipb
                 t.waitForAll();
                 int bw = ballImage.getWidth(null), bh = ballImage.getHeight(null);
                 if (t.isErrorAny()) {
-                    status.setText("Ball.png fehlt");
+                    status.setText(T.get("missing", "Ball.png"));
                     return;
                 }
                 while (thread == Thread.currentThread()) {
@@ -168,7 +170,7 @@ public class Bilder extends Frame implements ActionListener, ItemListener, Clipb
     }
 
     public Bilder(String start) {
-        super("Bilder");
+        super(T.get("title"));
         for (int i = 0; i < SIZES.length; i++) size.add(SIZES[i]);
 
         Panel left = new Panel(new BorderLayout(2, 2));
@@ -176,7 +178,7 @@ public class Bilder extends Frame implements ActionListener, ItemListener, Clipb
         Panel p = new Panel(new GridLayout(0, 1));
         p.add(size);
         p.add(ball);
-        p.add(button("\u00d6ffnen...", "open"));
+        p.add(button(T.get("open"), "open"));
         left.add(p, BorderLayout.SOUTH);
         add(left, BorderLayout.WEST);
         add(view, BorderLayout.CENTER);
@@ -185,8 +187,8 @@ public class Bilder extends Frame implements ActionListener, ItemListener, Clipb
         below.add(status, BorderLayout.NORTH);
         below.add(text, BorderLayout.CENTER);
         p = new Panel(new GridLayout(1, 0));
-        p.add(button("Kopieren", "copy"));
-        p.add(button("Einf\u00fcgen", "paste"));
+        p.add(button(T.get("copy"), "copy"));
+        p.add(button(T.get("paste"), "paste"));
         below.add(p, BorderLayout.EAST);
         add(below, BorderLayout.SOUTH);
 
@@ -234,7 +236,7 @@ public class Bilder extends Frame implements ActionListener, ItemListener, Clipb
     }
 
     void show(String name) {
-        status.setText(name + " wird geladen ...");
+        status.setText(T.get("loading", name));
         view.show(getToolkit().createImage(new File(drawer, name).getPath()));
     }
 
@@ -252,24 +254,24 @@ public class Bilder extends Frame implements ActionListener, ItemListener, Clipb
         Clipboard clipboard = getToolkit().getSystemClipboard();
         if (c.equals("copy")) {
             clipboard.setContents(new StringSelection(text.getText()), this);
-            status.setText("In die Zwischenablage kopiert");
+            status.setText(T.get("copied"));
         }
         else if (c.equals("paste")) {
             Transferable t = clipboard.getContents(this);
             try {
-                if (t == null) status.setText("In der Zwischenablage ist kein Text");
+                if (t == null) status.setText(T.get("noText"));
                 else {
                     String s = (String) t.getTransferData(DataFlavor.stringFlavor);
                     text.setText(s);
-                    status.setText(s.length() + " Zeichen eingef\u00fcgt");
+                    status.setText(T.get("pasted", "" + s.length()));
                 }
             }
             catch (Exception x) {
-                status.setText("In der Zwischenablage ist kein Text");
+                status.setText(T.get("noText"));
             }
         }
         else if (c.equals("open")) {
-            FileDialog d = new FileDialog(this, "Bild \u00f6ffnen");
+            FileDialog d = new FileDialog(this, T.get("openTitle"));
             d.setDirectory(drawer.getPath());
             d.show();
             if (d.getFile() != null) list(new File(d.getDirectory()), d.getFile());
@@ -278,7 +280,7 @@ public class Bilder extends Frame implements ActionListener, ItemListener, Clipb
 
     /** Somebody else has put something into the clipboard */
     public void lostOwnership(Clipboard c, Transferable t) {
-        status.setText("Neuer Text in der Zwischenablage");
+        status.setText(T.get("newText"));
     }
 
     public static void main(String[] args) {

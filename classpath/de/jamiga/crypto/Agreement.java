@@ -123,7 +123,7 @@ public final class Agreement extends KeyAgreementSpi
   {
     if (algorithm == null)
       throw new NoSuchAlgorithmException("null algorithm");
-    String a = algorithm.toUpperCase();
+    String a = algorithm.toUpperCase(java.util.Locale.ENGLISH);
     int most = a.equals("DES") ? 8 : a.equals("DESEDE") || a.equals("TRIPLEDES") ? 24 : a.equals("AES") ? 32
       : a.equals("BLOWFISH") ? 56 : 0;
     if (most == 0 && ! a.equals("TLSPREMASTERSECRET"))

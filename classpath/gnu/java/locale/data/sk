@@ -1,0 +1,15 @@
+months=januára|februára|marca|apríla|mája|júna|júla|augusta|septembra|októbra|novembra|decembra
+shortMonths=jan|feb|mar|apr|máj|jún|júl|aug|sep|okt|nov|dec
+weekdays=nedeľa|pondelok|utorok|streda|štvrtok|piatok|sobota
+shortWeekdays=ne|po|ut|st|št|pi|so
+ampms=AM|PM
+eras=pred Kr.|po Kr.
+dates=EEEE d. MMMM yyyy|d. MMMM yyyy|d. M. yyyy|d. M. yyyy
+times=H:mm:ss z|H:mm:ss z|H:mm:ss|H:mm
+decimal=,
+group= 
+number=#,##0.###
+percent=#,##0 %
+currency=#,##0.00 ¤
+zones=GMT|greenwichský čas|GMT|greenwichský čas|GMT|WET|západoeurópsky čas|WET|západoeurópsky letný čas|WEST|CET|stredoeurópsky čas|SEČ|stredoeurópsky letný čas|SELČ|EET|východoeurópsky čas|EET|východoeurópsky letný čas|EEST|PST|severoamerický tichomorský štandardný čas|PST|severoamerický tichomorský letný čas|PDT|MST|severoamerický horský štandardný čas|MST|severoamerický horský letný čas|MDT|CST|severoamerický centrálny štandardný čas|CST|severoamerický centrálny letný čas|CDT|EST|severoamerický východný štandardný čas|EST|severoamerický východný letný čas|EDT
+symbols=EUR|€

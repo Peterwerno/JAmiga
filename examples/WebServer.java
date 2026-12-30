@@ -24,11 +24,14 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.text.DateFormat;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.StringTokenizer;
 
 public class WebServer extends Thread {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("WebServer");
     static File root;
     static int visitors;
 
@@ -45,15 +48,14 @@ public class WebServer extends Thread {
         try {
             server = new ServerSocket(port);
         } catch (IOException e) {
-            System.out.println("Fehler: " + e);
+            System.out.println(T.get("error", e));
             return;
         }
-        System.out.println("Der Webserver zeigt die Schublade " + root.getAbsolutePath());
-        System.out.println("Adresse: http://" + InetAddress.getLocalHost().getHostAddress() + ":" + port
-                + "/ (auf diesem Amiga: http://127.0.0.1:" + port + "/)");
+        System.out.println(T.get("shows", root.getAbsolutePath()));
+        System.out.println(T.get("address", "http://" + InetAddress.getLocalHost().getHostAddress() + ":" + port + "/",
+                "http://127.0.0.1:" + port + "/"));
         // (the Shell sends Ctrl-C to the program in the foreground only)
-        System.out.println("Ctrl-C beendet ihn. Wurde er mit Run gestartet: Status zeigt seine Nummer,");
-        System.out.println("und Break <Nummer> beendet ihn.");
+        System.out.println(T.get("stopIt"));
         for (;;)
             new WebServer(server.accept()).start();
     }
@@ -63,7 +65,7 @@ public class WebServer extends Thread {
             socket.setSoTimeout(30000);
             answer();
         } catch (IOException e) {
-            System.out.println("Abgebrochen: " + e);
+            System.out.println(T.get("aborted", e));
         } finally {
             try { socket.close(); } catch (IOException e) { }
         }
@@ -81,7 +83,7 @@ public class WebServer extends Thread {
         String path = parts.hasMoreTokens() ? parts.nextToken() : "/";
         boolean head = method.equals("HEAD");
         if (!head && !method.equals("GET")) {
-            page("405 Method Not Allowed", "Das geht nicht", "Nur GET und HEAD.", head);
+            page("405 Method Not Allowed", T.get("impossible"), T.get("onlyGet"), head);
             return;
         }
         if (path.indexOf('?') >= 0) path = path.substring(0, path.indexOf('?'));
@@ -101,7 +103,7 @@ public class WebServer extends Thread {
             else if (new File(file, "index.html").exists()) file(new File(file, "index.html"), head);
             else list(file, path, head);
         } else if (file != null && file.exists()) file(file, head);
-        else page("404 Not Found", "Nicht gefunden", text(path), head);
+        else page("404 Not Found", T.get("notFound"), text(path), head);
     }
 
     void send(String status, String type, long length, String more) throws IOException {
@@ -110,10 +112,23 @@ public class WebServer extends Thread {
     }
 
     void page(String status, String title, String body, boolean head) throws IOException {
+        title = entities(title);
+        body = entities(body);
         byte[] page = ("<html><head><title>" + title + "</title></head>\n<body><h1>" + title + "</h1>\n" + body
-                + "\n<hr>JAmiga, Java f\u00fcr den Amiga</body></html>\n").getBytes("ISO-8859-1");
+                + "\n<hr>" + T.get("footer") + "</body></html>\n").getBytes("ISO-8859-1");
         send(status, "text/html; charset=ISO-8859-1", page.length, "");
         if (!head) socket.getOutputStream().write(page);
+    }
+
+    /** Letters that ISO 8859-1 does not have become &#322; and so on */
+    static String entities(String s) {
+        StringBuffer b = new StringBuffer();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < 256) b.append(c);
+            else b.append("&#").append((int) c).append(';');
+        }
+        return b.toString();
     }
 
     void list(File dir, String path, boolean head) throws IOException {
@@ -127,11 +142,11 @@ public class WebServer extends Thread {
                 File f = new File(dir, names[i]);
                 boolean drawer = f.isDirectory();
                 b.append("<li><a href=\"").append(link(names[i])).append(drawer ? "/\">" : "\">").append(text(names[i]))
-                 .append("</a>").append(drawer ? " (Schublade)" : " " + f.length() + " Bytes").append("</li>\n");
+                 .append("</a>").append(drawer ? " (" + T.get("drawer") + ")" : " " + f.length() + " Bytes").append("</li>\n");
             }
         }
-        b.append("</ul>\nAufruf Nummer ").append(number).append(", ").append(new Date());
-        page("200 OK", "Schublade " + text(path), b.toString(), head);
+        b.append("</ul>\n").append(T.get("visit", "" + number, DateFormat.getDateTimeInstance().format(new Date())));
+        page("200 OK", T.get("drawerTitle", text(path)), b.toString(), head);
     }
 
     void file(File file, boolean head) throws IOException {

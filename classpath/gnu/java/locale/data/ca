@@ -1,0 +1,15 @@
+months=de gener|de febrer|de març|d'abril|de maig|de juny|de juliol|d'agost|de setembre|d'octubre|de novembre|de desembre
+shortMonths=de gen.|de febr.|de març|d'abr.|de maig|de juny|de jul.|d'ag.|de set.|d'oct.|de nov.|de des.
+weekdays=diumenge|dilluns|dimarts|dimecres|dijous|divendres|dissabte
+shortWeekdays=dg.|dl.|dt.|dc.|dj.|dv.|ds.
+ampms=a. m.|p. m.
+eras=aC|dC
+dates=EEEE, d MMMM 'de' yyyy|d MMMM 'de' yyyy|d MMM yyyy|d/M/yy
+times=H:mm:ss z|H:mm:ss z|H:mm:ss|H:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0%
+currency=#,##0.00 ¤
+zones=GMT|Hora del Meridià de Greenwich|GMT|Hora del Meridià de Greenwich|GMT|WET|Hora de l'Oest d'Europa|WET|Hora d'estiu de l'Oest d'Europa|WEST|CET|Hora del Centre d'Europa|CET|Hora d'estiu del Centre d'Europa|CEST|EET|Hora de l'Est d'Europa|EET|Hora d'estiu de l'Est d'Europa|EEST|PST|Hora estàndard del Pacífic|PST|Hora d'estiu del Pacífic|PDT|MST|Hora estàndard de muntanya d'Amèrica del Nord|MST|Hora d'estiu de muntanya d'Amèrica del Nord|MDT|CST|Hora estàndard central d'Amèrica del Nord|CST|Hora d'estiu central d'Amèrica del Nord|CDT|EST|Hora estàndard oriental d'Amèrica del Nord|EST|Hora d'estiu oriental d'Amèrica del Nord|EDT
+symbols=EUR|€|GBP|£|JPY|JP¥

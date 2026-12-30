@@ -24,6 +24,8 @@ import javax.print.attribute.*;
 import javax.print.attribute.standard.*;
 
 public class Drucken extends Frame implements ActionListener, Runnable {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Drucken");
     static final int PAGES = 3;
     static final Color[] COLOURS = { Color.red, Color.orange, Color.yellow, Color.green, Color.cyan, Color.blue, Color.magenta };
 
@@ -51,11 +53,11 @@ public class Drucken extends Frame implements ActionListener, Runnable {
             g.translate(x, y);
             g.setColor(new Color(0, 60, 140));
             g.setFont(new Font("SansSerif", Font.BOLD, 20));
-            g.drawString(page == 0 ? "Schriften" : page == 1 ? "Zeichnungen" : "Bild", 0, 20);
+            g.drawString(T.get(page == 0 ? "fonts" : page == 1 ? "drawings" : "picture"), 0, 20);
             g.fill(new Rectangle2D.Double(0, 27, w, 2));
             g.setColor(Color.black);
             g.setFont(new Font("SansSerif", Font.PLAIN, 9));
-            String s = "JAmiga, Seite " + (page + 1) + " von " + PAGES;
+            String s = "JAmiga, " + T.get("page", "" + (page + 1), "" + PAGES);
             g.drawString(s, (float)(w - g.getFontMetrics().stringWidth(s)) / 2, (float)h - 4);
             g.translate(0, 40);
             if(page == 0) letters(g, w);
@@ -66,16 +68,16 @@ public class Drucken extends Frame implements ActionListener, Runnable {
 
         void letters(Graphics2D g, double w) {
             String[] names = { "SansSerif", "Serif", "Monospaced" };
-            String[] styles = { "normal", "fett", "kursiv", "fett kursiv" };
+            String[] styles = T.list("styles");
             int y = 0;
             for(int i = 0; i < 3; i++) for(int k = 0; k < 4; k++) {
                 g.setFont(new Font(names[i], k, 14));
-                g.drawString(names[i] + " " + styles[k] + ": \u00c4pfel, \u00d6l, Stra\u00dfe", 0, y += 20);
+                g.drawString(names[i] + " " + styles[k] + ": " + T.get("sample"), 0, y += 20);
             }
             y += 10;
             for(int size = 6; size <= 36; size += size / 3 + 1) {
                 g.setFont(new Font("Serif", Font.PLAIN, size));
-                g.drawString(size + " Punkt", 0, y += size + 3);
+                g.drawString(T.get("points", "" + size), 0, y += size + 3);
             }
         }
 
@@ -132,7 +134,7 @@ public class Drucken extends Frame implements ActionListener, Runnable {
 
         void picture(Graphics2D g, double w, double h) {
             if(picture == null) {
-                g.drawString("Kein Bild angegeben: Drucken bild.jpg", 0, 20);
+                g.drawString(T.get("noPicture"), 0, 20);
                 return;
             }
             int iw = picture.getWidth(null), ih = picture.getHeight(null);
@@ -172,13 +174,16 @@ public class Drucken extends Frame implements ActionListener, Runnable {
     final View view = new View();
     final Label status = new Label();
 
+    static final String[] COMMANDS = { "<", ">", "page", "print", "pdf", "window" };
+
     Drucken(String picture) {
-        super("Drucken");
+        super(T.get("title"));
         pages = new Pages(picture);
         Panel top = new Panel();
-        String[] names = { "<", ">", "Seite...", "Drucken...", "Als PDF...", "Fenster" };
+        String[] names = { "<", ">", T.get("pageButton"), T.get("print"), T.get("asPdf"), T.get("window") };
         for(int i = 0; i < names.length; i++) {
             Button b = new Button(names[i]);
+            b.setActionCommand(COMMANDS[i]);
             b.addActionListener(this);
             top.add(b);
         }
@@ -191,7 +196,7 @@ public class Drucken extends Frame implements ActionListener, Runnable {
             }
         });
         PrintService s = job.getPrintService();
-        status.setText(s == null ? "Kein Drucker eingestellt" : "Drucker: " + s.getName());
+        status.setText(s == null ? T.get("noPrinter") : T.get("printer", s.getName()));
         pack();
         setVisible(true);
     }
@@ -211,24 +216,24 @@ public class Drucken extends Frame implements ActionListener, Runnable {
 
     public void run() {
         try {
-            if(task.equals("Seite...")) {
+            if(task.equals("page")) {
                 format = job.pageDialog(format);
                 view.repaint();
             }
-            else if(task.equals("Als PDF...")) {
-                FileDialog d = new FileDialog(this, "PDF speichern", FileDialog.SAVE);
-                d.setFile("Drucken.pdf");
+            else if(task.equals("pdf")) {
+                FileDialog d = new FileDialog(this, T.get("savePdf"), FileDialog.SAVE);
+                d.setFile("JAmiga.pdf");
                 d.show();
                 if(d.getFile() != null) {
                     File f = new File(d.getDirectory(), d.getFile());
-                    status.setText("Schreibe " + f.getName() + "...");
+                    status.setText(T.get("writing", f.getName()));
                     write(pages, format, f);
                     status.setText(f + ": " + f.length() + " Bytes");
                 }
             }
             else {
                 job.setJobName("JAmiga");
-                if(task.equals("Fenster")) job.setPrintable(new Printable() {
+                if(task.equals("window")) job.setPrintable(new Printable() {
                     public int print(Graphics g, PageFormat f, int page) {
                         if(page > 0) return NO_SUCH_PAGE;
                         g.translate((int)f.getImageableX(), (int)f.getImageableY());
@@ -238,17 +243,17 @@ public class Drucken extends Frame implements ActionListener, Runnable {
                 }, format);
                 else job.setPrintable(pages, format);
                 if(job.printDialog()) {
-                    status.setText("Drucke...");
+                    status.setText(T.get("printing"));
                     job.print();
-                    status.setText("Gedruckt.");
+                    status.setText(T.get("printed"));
                 }
             }
         }
         catch(PrinterAbortException e) {
-            status.setText("Abgebrochen.");
+            status.setText(T.get("cancelled"));
         }
         catch(Exception e) {
-            status.setText("Fehler: " + e.getMessage());
+            status.setText(T.get("error", e.getMessage()));
             e.printStackTrace();
         }
         task = null;
@@ -258,7 +263,7 @@ public class Drucken extends Frame implements ActionListener, Runnable {
     static void write(Printable what, PageFormat format, File file) throws Exception {
         String type = file.getName().toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/postscript";
         StreamPrintServiceFactory[] f = PrinterJob.lookupStreamPrintServices(type);
-        if(f.length == 0) throw new PrinterException("Kein Dienst f\u00fcr " + type);
+        if(f.length == 0) throw new PrinterException(T.get("noService", type));
         FileOutputStream out = new FileOutputStream(file);
         try {
             PrinterJob job = PrinterJob.getPrinterJob();
@@ -274,7 +279,7 @@ public class Drucken extends Frame implements ActionListener, Runnable {
     /** A text file goes to the printer as it is, see javax.print */
     static void text(String name) throws Exception {
         PrintService s = PrintServiceLookup.lookupDefaultPrintService();
-        if(s == null) throw new PrintException("Kein Drucker eingestellt");
+        if(s == null) throw new PrintException(T.get("noPrinter"));
         PrintRequestAttributeSet a = new HashPrintRequestAttributeSet();
         a.add(new JobName(name, null));
         FileInputStream in = new FileInputStream(name);
@@ -284,12 +289,10 @@ public class Drucken extends Frame implements ActionListener, Runnable {
         finally {
             in.close();
         }
-        System.out.println(name + ": gedruckt mit " + s.getName());
+        System.out.println(T.get("textPrinted", name, s.getName()));
     }
 
     public static void main(String[] args) throws Exception {
-        // This program speaks German, so the dialogs do too
-        Locale.setDefault(Locale.GERMANY);
         long start = System.currentTimeMillis();
         String first = args.length == 0 ? "" : args[0];
         if(first.equals("-text")) text(args[1]);
@@ -300,11 +303,11 @@ public class Drucken extends Frame implements ActionListener, Runnable {
         }
         else if(first.equals("-drucker")) {
             PrinterJob job = PrinterJob.getPrinterJob();
-            if(job.getPrintService() == null) throw new PrinterException("Kein Drucker eingestellt");
+            if(job.getPrintService() == null) throw new PrinterException(T.get("noPrinter"));
             job.setPrintable(new Pages(args.length > 1 ? args[1] : null));
             job.setJobName("JAmiga");
             job.print();
-            System.out.println("Gedruckt mit " + job.getPrintService().getName());
+            System.out.println(T.get("printedWith", job.getPrintService().getName()));
         }
         else {
             new Drucken(first.length() == 0 ? null : first);

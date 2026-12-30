@@ -1,0 +1,15 @@
+months=siječnja|veljače|ožujka|travnja|svibnja|lipnja|srpnja|kolovoza|rujna|listopada|studenoga|prosinca
+shortMonths=sij|velj|ožu|tra|svi|lip|srp|kol|ruj|lis|stu|pro
+weekdays=nedjelja|ponedjeljak|utorak|srijeda|četvrtak|petak|subota
+shortWeekdays=ned|pon|uto|sri|čet|pet|sub
+ampms=AM|PM
+eras=pr. Kr.|po. Kr.
+dates=EEEE, d. MMMM yyyy.|d. MMMM yyyy.|d. MMM yyyy.|dd. MM. yyyy.
+times=HH:mm:ss (z)|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0%
+currency=#,##0.00 ¤
+zones=GMT|univerzalno vrijeme|GMT|univerzalno vrijeme|GMT|WET|zapadnoeuropsko vrijeme|WET|zapadnoeuropsko ljetno vrijeme|WEST|CET|srednjoeuropsko vrijeme|CET|srednjoeuropsko ljetno vrijeme|CEST|EET|istočnoeuropsko vrijeme|EET|istočnoeuropsko ljetno vrijeme|EEST|PST|pacifičko standardno vrijeme|PST|pacifičko ljetno vrijeme|PDT|MST|planinsko standardno vrijeme|MST|planinsko ljetno vrijeme|MDT|CST|središnje standardno vrijeme|CST|središnje ljetno vrijeme|CDT|EST|istočno standardno vrijeme|EST|istočno ljetno vrijeme|EDT
+symbols=EUR|€

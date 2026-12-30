@@ -1,0 +1,15 @@
+months=Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember
+shortMonths=Jan|Feb|Mar|Apr|Mei|Jun|Jul|Agt|Sep|Okt|Nov|Des
+weekdays=Minggu|Senin|Selasa|Rabu|Kamis|Jumat|Sabtu
+shortWeekdays=Min|Sen|Sel|Rab|Kam|Jum|Sab
+ampms=AM|PM
+eras=SM|M
+dates=EEEE, dd MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd/MM/yy
+times=HH.mm.ss z|HH.mm.ss z|HH.mm.ss|HH.mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0%
+currency=¤#,##0.00
+zones=GMT|Greenwich Mean Time|GMT|Greenwich Mean Time|GMT|WET|Waktu Eropa Barat|WET|Waktu Musim Panas Eropa Barat|WEST|CET|Waktu Eropa Tengah|CET|Waktu Musim Panas Eropa Tengah|CEST|EET|Waktu Eropa Timur|EET|Waktu Musim Panas Eropa Timur|EEST|PST|Waktu Standar Pasifik|PST|Waktu Musim Panas Pasifik|PDT|MST|Waktu Standar Pegunungan|MST|Waktu Musim Panas Pegunungan|MDT|CST|Waktu Standar Tengah|CST|Waktu Musim Panas Tengah|CDT|EST|Waktu Standar Timur|EST|Waktu Musim Panas Timur|EDT
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|IDR|Rp

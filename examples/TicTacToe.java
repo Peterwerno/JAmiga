@@ -12,9 +12,11 @@ import java.awt.*;
 import java.awt.event.*;
 
 public class TicTacToe extends Frame {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("TicTacToe");
     static final int CELL = 56;     // field size at the start
     final char[] board = new char[9];
-    String status = "Du bist X - klick ein Feld";
+    String status = T.get("start");
     boolean over;
 
     public TicTacToe() {
@@ -32,7 +34,7 @@ public class TicTacToe extends Frame {
     void clear() {
         for (int i = 0; i < 9; i++) board[i] = ' ';
         over = false;
-        status = "Du bist X - klick ein Feld";
+        status = T.get("start");
     }
 
     // Board size from the inner window size: room for the status line below
@@ -54,10 +56,10 @@ public class TicTacToe extends Frame {
         if (board[i] != ' ') return;
         board[i] = 'X';
         if (!finished()) {
-            status = "Amiga denkt ...";
+            status = T.get("thinking");
             paintNow();
             board[bestMove()] = 'O';
-            if (!finished()) status = "Du bist dran";
+            if (!finished()) status = T.get("yourTurn");
         }
         repaint();
     }
@@ -69,9 +71,9 @@ public class TicTacToe extends Frame {
 
     boolean finished() {
         char w = winner();
-        if (w == 'X') status = "Du hast gewonnen! (Klick: neues Spiel)";
-        else if (w == 'O') status = "Amiga gewinnt! (Klick: neues Spiel)";
-        else if (full()) status = "Unentschieden (Klick: neues Spiel)";
+        if (w == 'X') status = T.get("won");
+        else if (w == 'O') status = T.get("lost");
+        else if (full()) status = T.get("draw");
         else return false;
         over = true;
         return true;

@@ -49,7 +49,7 @@ public class RechnerTest extends TestCase {
             fail("Division durch Null erwartet");
         }
         catch (ArithmeticException e) {
-            assertEquals("Division durch Null", e.getMessage());
+            assertEquals(new Texte("Rechner").get("division"), e.getMessage());
         }
         try {
             r.calculate("2*(3");

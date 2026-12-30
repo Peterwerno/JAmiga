@@ -36,8 +36,12 @@
 extern struct JNINativeLibrary vmLibrary;
 
 /* A Java String as a C string in the Amiga's character set (ISO 8859-1,
- * other characters become '?'). AllocVec memory, NULL when there is none. */
+ * other characters: JamintChar()). AllocVec memory, NULL when there is none. */
 char *JamintLatin1(JNIEnv *env, jstring str);
+
+/* The character of ISO 8859-1 for one of a Java String */
+unsigned char JamintChar(jchar c);
+#define JAMINT_CHAR(c) ((c) < 0x100 ? (unsigned char)(c) : JamintChar(c))
 
 /* The other way round, null: out of memory */
 jstring JamintNewLatin1(JNIEnv *env, const char *s);

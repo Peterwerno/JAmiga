@@ -111,7 +111,7 @@ abstract class Store extends KeyStoreSpi
 
   static String name(String alias)
   {
-    return alias.toLowerCase();
+    return alias.toLowerCase(java.util.Locale.ENGLISH);
   }
 
   final Entry get(String alias)

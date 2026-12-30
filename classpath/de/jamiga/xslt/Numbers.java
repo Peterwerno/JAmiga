@@ -246,7 +246,7 @@ final class Numbers
         if ((c == 'i' || c == 'I') && value < 4000)
           {
             String s = roman(value);
-            to.append(c == 'i' ? s.toLowerCase() : s);
+            to.append(c == 'i' ? s.toLowerCase(java.util.Locale.ENGLISH) : s);
             return;
           }
       }

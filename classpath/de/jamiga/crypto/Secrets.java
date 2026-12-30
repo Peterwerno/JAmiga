@@ -428,7 +428,7 @@ public abstract class Secrets extends KeyGeneratorSpi
 
     public int hashCode()
     {
-      return new String(password).hashCode() ^ name.toLowerCase().hashCode();
+      return new String(password).hashCode() ^ name.toLowerCase(java.util.Locale.ENGLISH).hashCode();
     }
   }
 

@@ -414,7 +414,7 @@ public class HtmlParser extends HTMLEditorKit.Parser {
         String name() {
             int from = pos;
             while(pos < end && b[pos] > ' ' && b[pos] != '>' && b[pos] != '/' && b[pos] != '=') pos++;
-            return new String(b, from, pos - from).toLowerCase();
+            return new String(b, from, pos - from).toLowerCase(java.util.Locale.ENGLISH);
         }
 
         void skipSpace() {

@@ -68,6 +68,6 @@ public class FileRequest extends FileFilter {
 
     public String getDescription() {
         String s = UIManager.getString("FileChooser.acceptAllFileFilterText");
-        return s == null ? "All Files" : s;
+        return s == null ? de.jamiga.io.Words.get("All Files") : s;
     }
 }

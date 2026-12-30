@@ -79,7 +79,7 @@ final class Face {
         Object o = plain.get(key);
         if(o == null) {
             o = NONE;
-            String file = name.toLowerCase().endsWith(".font") ? name : name + ".font";
+            String file = name.toLowerCase(java.util.Locale.ENGLISH).endsWith(".font") ? name : name + ".font";
             Font f = Font.open(file, height, true);
             if(f != null) {
                 int[] m = f.getMetrics();

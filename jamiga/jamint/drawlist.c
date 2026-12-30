@@ -53,6 +53,7 @@
 
 #include "jni.h"
 #include "de_jamiga_int_RastPort.h"
+#include "jamint.h"
 #include "de_jamiga_int_BitMap.h"
 
 extern struct SysBase *SysBase;
@@ -343,7 +344,7 @@ static void DrawText(struct Canvas *c, int pen, int flags, int underline, const 
     int i, width = 0;
 
     for(i = 0; i < n; i++) {
-        int cw = GlyphWidth(f, GlyphIndex(f, s[i] < 256 ? s[i] : '?'));
+        int cw = GlyphWidth(f, GlyphIndex(f, JAMINT_CHAR(s[i])));
         if((flags & TEXT_FIT) && width + cw > w) break;
         width += cw;
     }
@@ -360,7 +361,7 @@ static void DrawText(struct Canvas *c, int pen, int flags, int underline, const 
 
     if(c->plane[0]) {
         for(i = 0; i < n && x <= c->cx2; i++) {
-            int g = GlyphIndex(f, s[i] < 256 ? s[i] : '?');
+            int g = GlyphIndex(f, JAMINT_CHAR(s[i]));
             x += GlyphKern(f, g);
             Glyph(c, pen, g, x, y);
             x += f->tf_CharSpace ? ((WORD *)f->tf_CharSpace)[g] : f->tf_XSize;
@@ -390,7 +391,7 @@ static void DrawText(struct Canvas *c, int pen, int flags, int underline, const 
         for(done = 0; done < n; done += k) {
             k = n - done;
             if(k > (int)sizeof(buf)) k = sizeof(buf);
-            for(i = 0; i < k; i++) buf[i] = s[done + i] < 256 ? (char)s[done + i] : '?';
+            for(i = 0; i < k; i++) buf[i] = (char)JAMINT_CHAR(s[done + i]);
             Text(c->rp, (CONST_STRPTR)buf, k);
         }
         if(region) {

@@ -20,6 +20,7 @@
 
 package de.jamiga.print;
 
+import de.jamiga.io.Words;
 import java.awt.Checkbox;
 import java.awt.CheckboxGroup;
 import java.awt.Choice;
@@ -47,30 +48,30 @@ public final class PrintDialog extends Form {
 
     /** @param attributes what is chosen first, and in the end */
     public PrintDialog(PrintService[] services, int first, PrintRequestAttributeSet attributes) {
-        super(text("Print", "Drucken"), text("Print", "Drucken"));
+        super(Words.get("Print"), Words.get("Print"));
         this.services = services;
         this.attributes = attributes;
         for(int i = 0; i < services.length; i++) where.add(services[i].getName());
-        where.add(text("PDF file", "PDF-Datei"));
-        where.add(text("PostScript file", "PostScript-Datei"));
+        where.add(Words.get("PDF file"));
+        where.add(Words.get("PostScript file"));
         Destination d = (Destination)attributes.get(Destination.class);
-        where.select(d == null ? first : services.length + (d.getURI().getPath().toLowerCase().endsWith(".pdf") ? 0 : 1));
-        line(text("Printer:", "Drucker:"), where);
+        where.select(d == null ? first : services.length + (d.getURI().getPath().toLowerCase(java.util.Locale.ENGLISH).endsWith(".pdf") ? 0 : 1));
+        line(Words.get("Printer:"), where);
 
         PageRanges r = (PageRanges)attributes.get(PageRanges.class);
         int[][] m = r == null ? null : r.getMembers();
         boolean known = m != null && m.length > 0 && m[m.length - 1][1] != Integer.MAX_VALUE;
         CheckboxGroup g = new CheckboxGroup();
-        all = new Checkbox(text("All", "Alle"), g, !known || m[0][0] == 1);
-        some = new Checkbox(text("From", "Von"), g, !all.getState());
+        all = new Checkbox(Words.get("All"), g, !known || m[0][0] == 1);
+        some = new Checkbox(Words.get("From"), g, !all.getState());
         from = field(known ? "" + m[0][0] : "1", 4);
         to = field(known ? "" + m[m.length - 1][1] : "", 4);
-        line(text("Pages:", "Seiten:"), group(new Component[] { all, some, from, new Label(text("to", "bis")), to }));
+        line(Words.get("Pages:"), group(new Component[] { all, some, from, new Label(Words.get("to")), to }));
 
         Copies c = (Copies)attributes.get(Copies.class);
         copies = field(c == null ? "1" : "" + c.getValue(), 4);
-        collate = new Checkbox(text("Collate", "Sortiert"), !SheetCollate.UNCOLLATED.equals(attributes.get(SheetCollate.class)));
-        line(text("Copies:", "Exemplare:"), group(new Component[] { copies, collate }));
+        collate = new Checkbox(Words.get("Collate"), !SheetCollate.UNCOLLATED.equals(attributes.get(SheetCollate.class)));
+        line(Words.get("Copies:"), group(new Component[] { copies, collate }));
     }
 
     boolean accept() {
@@ -88,17 +89,17 @@ public final class PrintDialog extends Form {
         }
         if(chosen >= services.length) {
             String end = chosen == services.length ? ".pdf" : ".ps";
-            FileDialog f = new FileDialog((Frame)dialog.getOwner(), text("Print to file", "In Datei drucken"), FileDialog.SAVE);
+            FileDialog f = new FileDialog((Frame)dialog.getOwner(), Words.get("Print to file"), FileDialog.SAVE);
             Destination d = (Destination)attributes.get(Destination.class);
             File old = d != null && "file".equals(d.getURI().getScheme()) ? new File(d.getURI()) : null;
             if(old != null && old.getParent() != null) f.setDirectory(old.getParent());
-            f.setFile(old != null && old.getName().toLowerCase().endsWith(end) ? old.getName() : text("Printout", "Ausdruck") + end);
+            f.setFile(old != null && old.getName().toLowerCase(java.util.Locale.ENGLISH).endsWith(end) ? old.getName() : Words.get("Printout") + end);
             f.setVisible(true);
             String name = f.getFile(), directory = f.getDirectory();
             f.dispose();
             if(name == null) return false;
             // The end of the name decides what is written
-            if(chosen == services.length ? !name.toLowerCase().endsWith(end) : name.toLowerCase().endsWith(".pdf")) name += end;
+            if(chosen == services.length ? !name.toLowerCase(java.util.Locale.ENGLISH).endsWith(end) : name.toLowerCase(java.util.Locale.ENGLISH).endsWith(".pdf")) name += end;
             attributes.add(new Destination(new File(directory, name).toURI()));
         }
         else attributes.remove(Destination.class);

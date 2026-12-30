@@ -63,7 +63,7 @@ final class Printers {
      */
     boolean isPostScript() {
         String s = System.getProperty("de.jamiga.print", "");
-        return !s.equals("bitmap") && !s.equals("strips") && driver.toLowerCase().indexOf("postscript") >= 0;
+        return !s.equals("bitmap") && !s.equals("strips") && driver.toLowerCase(java.util.Locale.ENGLISH).indexOf("postscript") >= 0;
     }
 
     /** A4, or what is usual in North America */

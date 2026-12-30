@@ -1,0 +1,15 @@
+months=januar|februar|mars|april|mai|juni|juli|august|september|oktober|november|desember
+shortMonths=jan|feb|mar|apr|mai|jun|jul|aug|sep|okt|nov|des
+weekdays=søndag|mandag|tirsdag|onsdag|torsdag|fredag|lørdag
+shortWeekdays=søn.|man.|tir.|ons.|tor.|fre.|lør.
+ampms=a.m.|p.m.
+eras=f.Kr.|e.Kr.
+dates=EEEE d. MMMM yyyy|d. MMMM yyyy|d. MMM yyyy|dd.MM.yyyy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group= 
+number=#,##0.###
+percent=#,##0 %
+currency=¤ #,##0.00
+zones=GMT|Greenwich middeltid|GMT|Greenwich middeltid|GMT|WET|vesteuropeisk tid|WET|vesteuropeisk sommertid|WEST|CET|sentraleuropeisk tid|CET|sentraleuropeisk sommertid|CEST|EET|østeuropeisk tid|EET|østeuropeisk sommertid|EEST|PST|normaltid for den nordamerikanske Stillehavskysten|PST|sommertid for den nordamerikanske Stillehavskysten|PDT|MST|normaltid for Rocky Mountains (USA)|MST|sommertid for Rocky Mountains (USA)|MDT|CST|normaltid for det sentrale Nord-Amerika|CST|sommertid for det sentrale Nord-Amerika|CDT|EST|normaltid for den nordamerikanske østkysten|EST|sommertid for den nordamerikanske østkysten|EDT
+symbols=EUR|€|GBP|£|NOK|kr

@@ -92,9 +92,9 @@ public class LogStream extends PrintStream {
         }
         catch(NumberFormatException e) {
         }
-        if("SILENT".startsWith(s.toUpperCase())) return SILENT;
-        if("BRIEF".startsWith(s.toUpperCase())) return BRIEF;
-        if("VERBOSE".startsWith(s.toUpperCase())) return VERBOSE;
+        if("SILENT".startsWith(s.toUpperCase(java.util.Locale.ENGLISH))) return SILENT;
+        if("BRIEF".startsWith(s.toUpperCase(java.util.Locale.ENGLISH))) return BRIEF;
+        if("VERBOSE".startsWith(s.toUpperCase(java.util.Locale.ENGLISH))) return VERBOSE;
         return -1;
     }
 }

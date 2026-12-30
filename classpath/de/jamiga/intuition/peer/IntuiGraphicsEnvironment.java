@@ -63,7 +63,7 @@ final class IntuiGraphicsEnvironment extends GraphicsEnvironment {
             de.jamiga.intuition.Font[] f = de.jamiga.intuition.Font.getAvailableFonts();
             for(int i = 0; f != null && i < f.length; i++) {
                 String s = f[i].getName();
-                if(s.toLowerCase().endsWith(".font")) s = s.substring(0, s.length() - 5);
+                if(s.toLowerCase(java.util.Locale.ENGLISH).endsWith(".font")) s = s.substring(0, s.length() - 5);
                 if((f[i].getStyle() & de.jamiga.intuition.Font.FONT_STYLE_COLORFONT) == 0 && !v.contains(s)) v.addElement(s);
             }
             families = new String[v.size()];

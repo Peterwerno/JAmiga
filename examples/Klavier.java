@@ -14,11 +14,13 @@ import java.awt.event.*;
 import javax.sound.sampled.*;
 
 public class Klavier extends Frame implements ItemListener, AdjustmentListener, ActionListener, Runnable {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Klavier");
     static final int KEYS = 25, WHITE = 15, KEY_WIDTH = 24, KEY_HEIGHT = 110, BLACK_WIDTH = 14, BLACK_HEIGHT = 65;
     static final int WAVE = 32;             // samples in a wave, so the lowest C needs 32 * 130.8 of them each second
     static final int[] RATES = { 4186, 4435, 4699, 4978, 5274, 5588, 5920, 6272, 6645, 7040, 7459, 7902 };
     static final boolean[] BLACK = { false, true, false, true, false, false, true, false, true, false, true, false };
-    static final String LETTERS = "awsedftgzhujk";
+    static final String LETTERS = T.get("keys");
     static final int PIANO = 0, ORGAN = 1, BELL = 2;
     // key number and length in quarters of a beat, -1 is a rest
     static final int[] SONG = { 16,4, 16,4, 17,4, 19,4, 19,4, 17,4, 16,4, 14,4, 12,4, 12,4, 14,4, 16,4, 16,6, 14,2, 14,8,
@@ -30,8 +32,8 @@ public class Klavier extends Frame implements ItemListener, AdjustmentListener, 
     final Keyboard keyboard = new Keyboard();
     final Choice sound = new Choice();
     final Scrollbar loud = new Scrollbar(Scrollbar.HORIZONTAL, 80, 10, 0, 110);
-    final Button song = new Button("Lied");
-    final Label message = new Label("Maus oder Tasten A bis K");
+    final Button song = new Button(T.get("song"));
+    final Label message = new Label(T.get("hint"));
     volatile Thread player;
 
     /** The keys, drawn and played */
@@ -138,13 +140,13 @@ public class Klavier extends Frame implements ItemListener, AdjustmentListener, 
     }
 
     Klavier() {
-        super("Klavier");
+        super(T.get("title"));
         addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent e) { System.exit(0); }
         });
-        sound.add("Klavier");
-        sound.add("Orgel");
-        sound.add("Glocke");
+        sound.add(T.get("piano"));
+        sound.add(T.get("organ"));
+        sound.add(T.get("bell"));
         sound.addItemListener(this);
         loud.addAdjustmentListener(this);
         song.addActionListener(this);
@@ -201,7 +203,7 @@ public class Klavier extends Frame implements ItemListener, AdjustmentListener, 
                 setVolume(c);
                 clips[kind][key] = c;
             } catch (LineUnavailableException e) {
-                message.setText("Kein Ton: " + e.getMessage());
+                message.setText(T.get("noSound", e.getMessage()));
             }
         return clips[kind][key];
     }
@@ -247,7 +249,7 @@ public class Klavier extends Frame implements ItemListener, AdjustmentListener, 
     public void actionPerformed(ActionEvent e) {
         if (player == null) {
             player = new Thread(this);
-            song.setLabel("Halt");
+            song.setLabel(T.get("stop"));
             player.start();
         }
         else player = null;
@@ -288,13 +290,13 @@ public class Klavier extends Frame implements ItemListener, AdjustmentListener, 
         if (note >= 0) release(note);
         if (bass >= 0) release(bass);
         if (player == me) player = null;
-        song.setLabel("Lied");
+        song.setLabel(T.get("song"));
     }
 
     public static void main(String[] args) {
         Klavier k = new Klavier();
         k.setVisible(true);
         k.keyboard.requestFocus();
-        if (args.length > 0 && args[0].equals("lied")) k.actionPerformed(null);
+        if (args.length > 0 && (args[0].equals("lied") || args[0].equals("song"))) k.actionPerformed(null);
     }
 }

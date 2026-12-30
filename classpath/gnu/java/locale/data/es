@@ -1,0 +1,140 @@
+months=enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sept.|oct.|nov.|dic.
+weekdays=domingo|lunes|martes|miércoles|jueves|viernes|sábado
+shortWeekdays=dom.|lun.|mar.|mié.|jue.|vie.|sáb.
+ampms=a. m.|p. m.
+eras=a. C.|d. C.
+dates=EEEE, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|d MMM yyyy|d/M/yy
+times=H:mm:ss (z)|H:mm:ss z|H:mm:ss|H:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0 %
+currency=#,##0.00 ¤
+zones=GMT|hora del meridiano de Greenwich|GMT|hora del meridiano de Greenwich|GMT|WET|hora de Europa occidental|WET|hora de verano de Europa occidental|WEST|CET|hora de Europa central|CET|hora de verano de Europa central|CEST|EET|hora de Europa oriental|EET|hora de verano de Europa oriental|EEST|PST|hora estándar del Pacífico|PST|hora de verano del Pacífico|PDT|MST|hora estándar de las Montañas Rocosas|MST|hora de verano de las Montañas Rocosas|MDT|CST|hora estándar central|CST|hora de verano central|CDT|EST|hora estándar oriental|EST|hora de verano oriental|EDT
+symbols=EUR|€|USD|US$
+[AR]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+currency=¤ #,##0.00
+symbols=USD|US$|ARS|$
+[BO]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+dates=EEEE, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|d MMM 'de' yyyy|d/M/yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+currency=¤#,##0.00
+symbols=BOB|Bs
+[CL]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+dates=EEEE, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|dd-MM-yyyy|dd-MM-yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+currency=¤#,##0.00;¤-#,##0.00
+symbols=USD|US$|CLP|$
+[CO]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+dates=EEEE, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|d/MM/yyyy|d/MM/yy
+times=h:mm:ss a z|h:mm:ss a z|h:mm:ss a|h:mm a
+currency=¤ #,##0.00
+symbols=USD|US$|COP|$
+[CR]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+group= 
+currency=¤#,##0.00
+symbols=CRC|₡
+[DO]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+times=h:mm:ss a z|h:mm:ss a z|h:mm:ss a|h:mm a
+decimal=.
+group=,
+currency=¤#,##0.00
+symbols=USD|US$|DOP|$
+[EC]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+currency=¤#,##0.00;¤-#,##0.00
+symbols=USD|$
+[GT]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+dates=EEEE, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|d/MM/yyyy|d/MM/yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=.
+group=,
+currency=¤#,##0.00
+symbols=GTQ|Q
+[HN]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+dates=EEEE dd 'de' MMMM 'de' yyyy|dd 'de' MMMM 'de' yyyy|d MMM yyyy|d/M/yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=.
+group=,
+currency=¤#,##0.00
+symbols=HNL|L
+[MX]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+dates=EEEE, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|d MMM yyyy|dd/MM/yy
+times=H:mm:ss z|H:mm:ss z|H:mm:ss|H:mm
+decimal=.
+group=,
+currency=¤#,##0.00
+symbols=MXN|$
+[NI]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=.
+group=,
+currency=¤#,##0.00
+symbols=NIO|C$
+[PA]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+dates=EEEE, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MM/dd/yyyy|MM/dd/yy
+times=h:mm:ss a z|h:mm:ss a z|h:mm:ss a|h:mm a
+decimal=.
+group=,
+currency=¤#,##0.00
+symbols=PAB|B/.
+[PE]
+months=enero|febrero|marzo|abril|mayo|junio|julio|agosto|setiembre|octubre|noviembre|diciembre
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|set.|oct.|nov.|dic.
+dates=EEEE, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|d MMM yyyy|d/MM/yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=.
+group=,
+currency=¤#,##0.00
+symbols=PEN|S/
+[PR]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+dates=EEEE, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|MM/dd/yyyy|MM/dd/yy
+times=h:mm:ss a z|h:mm:ss a z|h:mm:ss a|h:mm a
+decimal=.
+group=,
+currency=¤#,##0.00
+symbols=USD|$
+[PY]
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+currency=¤ #,##0.00;¤ -#,##0.00
+symbols=PYG|Gs.
+[SV]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=.
+group=,
+currency=¤#,##0.00
+symbols=USD|$
+[US]
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|sep.|oct.|nov.|dic.
+times=h:mm:ss a z|h:mm:ss a z|h:mm:ss a|h:mm a
+decimal=.
+group=,
+currency=¤#,##0.00
+symbols=USD|$|JPY|¥
+[UY]
+months=enero|febrero|marzo|abril|mayo|junio|julio|agosto|setiembre|octubre|noviembre|diciembre
+shortMonths=ene.|feb.|mar.|abr.|may.|jun.|jul.|ago.|set.|oct.|nov.|dic.
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+currency=¤ #,##0.00
+symbols=USD|US$|UYU|$
+[VE]
+times=h:mm:ss a z|h:mm:ss a z|h:mm:ss a|h:mm a
+currency=¤#,##0.00;¤-#,##0.00
+symbols=

@@ -1,0 +1,15 @@
+months=tammikuuta|helmikuuta|maaliskuuta|huhtikuuta|toukokuuta|kesäkuuta|heinäkuuta|elokuuta|syyskuuta|lokakuuta|marraskuuta|joulukuuta
+shortMonths=tammik.|helmik.|maalisk.|huhtik.|toukok.|kesäk.|heinäk.|elok.|syysk.|lokak.|marrask.|jouluk.
+weekdays=sunnuntaina|maanantaina|tiistaina|keskiviikkona|torstaina|perjantaina|lauantaina
+shortWeekdays=su|ma|ti|ke|to|pe|la
+ampms=ap.|ip.
+eras=eKr.|jKr.
+dates=EEEE d. MMMM yyyy|d. MMMM yyyy|d.M.yyyy|d.M.yyyy
+times=H.mm.ss z|H.mm.ss z|H.mm.ss|H.mm
+decimal=,
+group= 
+number=#,##0.###
+percent=#,##0 %
+currency=#,##0.00 ¤
+zones=GMT|Greenwichin normaaliaika|GMT|Greenwichin normaaliaika|GMT|WET|Länsi-Euroopan aika|WET|Länsi-Euroopan kesäaika|WEST|CET|Keski-Euroopan aika|CET|Keski-Euroopan kesäaika|CEST|EET|Itä-Euroopan aika|EET|Itä-Euroopan kesäaika|EEST|PST|Yhdysvaltain Tyynenmeren normaaliaika|PST|Yhdysvaltain Tyynenmeren kesäaika|PDT|MST|Kalliovuorten normaaliaika|MST|Kalliovuorten kesäaika|MDT|CST|Yhdysvaltain keskinen normaaliaika|CST|Yhdysvaltain keskinen kesäaika|CDT|EST|Yhdysvaltain itäinen normaaliaika|EST|Yhdysvaltain itäinen kesäaika|EDT
+symbols=EUR|€|USD|$|GBP|£|JPY|¥

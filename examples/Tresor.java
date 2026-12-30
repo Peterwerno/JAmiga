@@ -19,12 +19,15 @@
 import java.io.*;
 import java.security.*;
 import java.security.cert.X509Certificate;
+import java.text.DateFormat;
 import java.util.Date;
 import java.util.Enumeration;
 import javax.crypto.*;
 import javax.crypto.spec.*;
 
 public class Tresor {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Tresor");
     private static final byte[] MARK = { 'T', 'R', 'E', 'S', 'O', 'R', '1' };
     private static final int CHECK = 20;
 
@@ -95,16 +98,16 @@ public class Tresor {
             for (int pass = 0; pass < 2; pass++) {
                 DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file)));
                 try {
-                    if (left < 16) throw new IOException(from + " ist kein Tresor");
+                    if (left < 16) throw new IOException(T.get("notVault", from));
                     in.readFully(head);
                     Mac mac = null;
                     if (pass == 0) {
                         DataInputStream h = new DataInputStream(new ByteArrayInputStream(head));
                         for (int i = 0; i < MARK.length; i++)
-                            if (h.readByte() != MARK[i]) throw new IOException(from + " ist kein Tresor");
+                            if (h.readByte() != MARK[i]) throw new IOException(T.get("notVault", from));
                         int rounds = h.readInt();
                         // (a changed file must not keep the Amiga busy for days)
-                        if (rounds < 1 || rounds > 1000000) throw new IOException(from + " ist beschädigt");
+                        if (rounds < 1 || rounds > 1000000) throw new IOException(T.get("damaged", from));
                         byte[] salt = new byte[16], iv = new byte[16];
                         h.readFully(salt);
                         h.readFully(iv);
@@ -133,7 +136,7 @@ public class Tresor {
                         byte[] check = new byte[CHECK];
                         in.readFully(check);
                         if (!MessageDigest.isEqual(check, mac.doFinal()))
-                            throw new IOException("Falsches Passwort, oder die Datei wurde verändert");
+                            throw new IOException(T.get("wrong"));
                     } else {
                         out.write(cipher.doFinal());
                     }
@@ -158,36 +161,36 @@ public class Tresor {
         } finally {
             in.close();
         }
-        System.out.println(file + " (" + store.getType() + "), Einträge: " + store.size());
+        System.out.println(T.get("entries", file, store.getType(), "" + store.size()));
         for (Enumeration e = store.aliases(); e.hasMoreElements();) {
             String name = (String) e.nextElement();
             java.security.cert.Certificate[] chain = store.getCertificateChain(name);
             java.security.cert.Certificate c = store.getCertificate(name);
-            System.out.println(name + ": " + (store.isCertificateEntry(name) ? "Zertifikat" : chain == null ? "geheimer Schlüssel" : "Schlüssel mit " + chain.length + " Zertifikat(en)"));
+            System.out.println(name + ": " + (store.isCertificateEntry(name) ? T.get("certificate") : chain == null ? T.get("secretKey") : T.get("keyWith", "" + chain.length)));
             if (c instanceof X509Certificate) {
                 X509Certificate x = (X509Certificate) c;
-                System.out.println("  für " + x.getSubjectX500Principal());
-                System.out.println("  von " + x.getIssuerX500Principal());
-                System.out.println("  " + c.getPublicKey().getAlgorithm() + ", " + x.getSigAlgName() + ", gültig bis " + x.getNotAfter()
-                    + (x.getNotAfter().before(new Date()) ? " (abgelaufen)" : ""));
+                System.out.println("  " + T.get("subject", x.getSubjectX500Principal()));
+                System.out.println("  " + T.get("issuer", x.getIssuerX500Principal()));
+                System.out.println("  " + c.getPublicKey().getAlgorithm() + ", " + x.getSigAlgName() + ", " + T.get("valid", DateFormat.getDateTimeInstance().format(x.getNotAfter()))
+                    + (x.getNotAfter().before(new Date()) ? " (" + T.get("expired") + ")" : ""));
             }
         }
     }
 
     public static void main(String[] args) throws Exception {
+        // The words of the usage are German or English
+        if (args.length > 0) args[0] = args[0].equals("close") ? "zu" : args[0].equals("open") ? "auf" : args[0].equals("show") ? "zeige" : args[0];
         boolean show = args.length > 0 && args[0].equals("zeige");
         int files = show ? 1 : 2;
         if (args.length < 1 + files || args.length > 2 + files || !show && !args[0].equals("zu") && !args[0].equals("auf")) {
-            System.out.println("Tresor zu <Datei> <verschlossene Datei> [<Passwort>]");
-            System.out.println("Tresor auf <verschlossene Datei> <Datei> [<Passwort>]");
-            System.out.println("Tresor zeige <KeyStore> [<Passwort>]");
+            System.out.println(T.get("usage"));
             return;
         }
         String password;
         if (args.length == 2 + files) {
             password = args[1 + files];
         } else {
-            System.out.print("Passwort (sichtbar): ");
+            System.out.print(T.get("password"));
             System.out.flush();
             password = new BufferedReader(new InputStreamReader(System.in)).readLine();
             if (password == null) return;
@@ -199,16 +202,16 @@ public class Tresor {
                 return;
             }
             if (new File(args[1]).getCanonicalFile().equals(new File(args[2]).getCanonicalFile())) {
-                System.out.println("Bitte zwei verschiedene Dateien angeben");
+                System.out.println(T.get("twoFiles"));
                 return;
             }
             if (args[0].equals("zu")) close(args[1], args[2], password.toCharArray());
             else open(args[1], args[2], password.toCharArray());
-            System.out.println(args[2] + " geschrieben, " + new File(args[2]).length() + " Bytes, " + (System.currentTimeMillis() - start) + " ms");
+            System.out.println(T.get("written", args[2], "" + new File(args[2]).length(), "" + (System.currentTimeMillis() - start)));
         } catch (IOException e) {
-            System.out.println("Fehler: " + e.getMessage());
+            System.out.println(T.get("error", e.getMessage()));
         } catch (GeneralSecurityException e) {
-            System.out.println("Fehler: " + e.getMessage());
+            System.out.println(T.get("error", e.getMessage()));
         }
     }
 }

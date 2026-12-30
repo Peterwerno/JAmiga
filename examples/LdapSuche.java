@@ -30,9 +30,11 @@ import javax.naming.directory.SearchControls;
 import javax.naming.directory.SearchResult;
 
 public class LdapSuche {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("LdapSuche");
     static final String[][] SHOWN = {
-        { "cn", "Name" }, { "street", "Stra\u00dfe" }, { "postalCode", "Postleitzahl" }, { "l", "Ort" },
-        { "telephoneNumber", "Telefon" }, { "mail", "E-Mail" }
+        { "cn", T.get("name") }, { "street", T.get("street") }, { "postalCode", T.get("zip") }, { "l", T.get("town") },
+        { "telephoneNumber", T.get("phone") }, { "mail", T.get("mail") }
     };
 
     public static void main(String[] args) {
@@ -40,7 +42,7 @@ public class LdapSuche {
         try {
             url = args.length > 0 ? args[0] : ownServer();
         } catch (IOException e) {
-            System.out.println("Fehler: " + e.getMessage());
+            System.out.println(T.get("error", e.getMessage()));
             return;
         }
         long start = System.currentTimeMillis();
@@ -51,7 +53,7 @@ public class LdapSuche {
             env.put(Context.SECURITY_PRINCIPAL, args[2]);
             env.put(Context.SECURITY_CREDENTIALS, args[3]);
         }
-        System.out.println("Suche in " + url);
+        System.out.println(T.get("searching", url));
         int found = 0;
         try {
             DirContext directory = new InitialDirContext(env);
@@ -71,15 +73,15 @@ public class LdapSuche {
                     show((SearchResult) e.next());
                 }
             } catch (SizeLimitExceededException e) {
-                System.out.println("\nEs gibt noch mehr.");
+                System.out.println("\n" + T.get("more"));
             } finally {
                 directory.close();
             }
         } catch (NamingException e) {
-            System.out.println("Fehler: " + e);
-            if (e.getRootCause() != null) System.out.println("Grund: " + e.getRootCause());
+            System.out.println(T.get("error", e));
+            if (e.getRootCause() != null) System.out.println(T.get("reason", e.getRootCause()));
         }
-        System.out.println("\n" + found + " gefunden in " + (System.currentTimeMillis() - start) + " ms");
+        System.out.println("\n" + T.get("found", "" + found, "" + (System.currentTimeMillis() - start)));
         // (our own server would go on for ever)
         if (args.length == 0) System.exit(0);
     }
@@ -91,7 +93,7 @@ public class LdapSuche {
         for (int i = 0; i < SHOWN.length; i++) {
             Attribute one = a.get(SHOWN[i][0]);
             for (int j = 0; one != null && j < one.size(); j++)
-                System.out.println("  " + (SHOWN[i][1] + ":            ").substring(0, 14) + one.get(j));
+                System.out.println("  " + (SHOWN[i][1] + ":                    ").substring(0, 16) + one.get(j));
         }
     }
 
@@ -104,7 +106,7 @@ public class LdapSuche {
                 try {
                     AdressServer.serve(server, entries);
                 } catch (IOException e) {
-                    System.out.println("Fehler: " + e);
+                    System.out.println(T.get("error", e));
                 }
             }
         };

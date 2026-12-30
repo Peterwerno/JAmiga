@@ -1,0 +1,15 @@
+months=janúar|febrúar|mars|apríl|maí|júní|júlí|ágúst|september|október|nóvember|desember
+shortMonths=jan.|feb.|mar.|apr.|maí|jún.|júl.|ágú.|sep.|okt.|nóv.|des.
+weekdays=sunnudagur|mánudagur|þriðjudagur|miðvikudagur|fimmtudagur|föstudagur|laugardagur
+shortWeekdays=sun.|mán.|þri.|mið.|fim.|fös.|lau.
+ampms=f.h.|e.h.
+eras=f.Kr.|e.Kr.
+dates=EEEE, d. MMMM yyyy|d. MMMM yyyy|d. MMM yyyy|d.M.yyyy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0%
+currency=#,##0.00 ¤
+zones=GMT|Greenwich-staðaltími|GMT|Greenwich-staðaltími|GMT|WET|Vestur-Evróputími|WET|Sumartími í Vestur-Evrópu|WEST|CET|Mið-Evróputími|CET|Sumartími í Mið-Evrópu|CEST|EET|Austur-Evróputími|EET|Sumartími í Austur-Evrópu|EEST|PST|Staðaltími á Kyrrahafssvæðinu|PST|Sumartími á Kyrrahafssvæðinu|PDT|MST|Staðaltími í Klettafjöllum|MST|Sumartími í Klettafjöllum|MDT|CST|Staðaltími í miðhluta Bandaríkjanna og Kanada|CST|Sumartími í miðhluta Bandaríkjanna og Kanada|CDT|EST|Staðaltími í austurhluta Bandaríkjanna og Kanada|EST|Sumartími í austurhluta Bandaríkjanna og Kanada|EDT
+symbols=JPY|JP¥|ISK|kr

@@ -209,8 +209,8 @@ public class Connection extends HttpURLConnection
     String list = property("http.nonProxyHosts");
     if (list == null)
       return true;
-    java.util.StringTokenizer t = new java.util.StringTokenizer(list.toLowerCase(), "|");
-    host = host.toLowerCase();
+    java.util.StringTokenizer t = new java.util.StringTokenizer(list.toLowerCase(java.util.Locale.ENGLISH), "|");
+    host = host.toLowerCase(java.util.Locale.ENGLISH);
     while (t.hasMoreTokens())
       {
         String s = t.nextToken();
@@ -292,7 +292,7 @@ public class Connection extends HttpURLConnection
     int port = url.getPort() < 0 ? 443 : url.getPort();
     int seconds = 30;
     String field = field("Keep-Alive");
-    int i = field == null ? -1 : field.toLowerCase().indexOf("timeout=");
+    int i = field == null ? -1 : field.toLowerCase(java.util.Locale.ENGLISH).indexOf("timeout=");
     if (i >= 0)
       {
         int end = i += 8;
@@ -480,7 +480,7 @@ public class Connection extends HttpURLConnection
 
     String connection = field("Connection");
     if (! ((String) reply.get(1)).startsWith("HTTP/1.1")
-        || connection != null && connection.toLowerCase().indexOf("close") >= 0)
+        || connection != null && connection.toLowerCase(java.util.Locale.ENGLISH).indexOf("close") >= 0)
       keep = false;
     String encoding = field("Transfer-Encoding");
     String length = field("Content-Length");

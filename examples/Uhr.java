@@ -14,6 +14,8 @@ import java.awt.image.BufferedImage;
 import java.util.Calendar;
 
 public class Uhr extends Canvas implements Runnable {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Uhr");
     /** The hands for a clock with a radius of 100, pointing to 12 */
     static final Shape HOUR = hand(5, -55), MINUTE = hand(3, -80);
 
@@ -111,7 +113,7 @@ public class Uhr extends Canvas implements Runnable {
     }
 
     public static void main(String[] args) {
-        Frame f = new Frame("Uhr");
+        Frame f = new Frame(T.get("title"));
         f.addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent e) {
                 System.exit(0);

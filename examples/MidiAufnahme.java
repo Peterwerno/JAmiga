@@ -21,19 +21,21 @@ import java.util.*;
 import javax.sound.midi.*;
 
 public class MidiAufnahme extends Frame implements ActionListener, ItemListener, Runnable {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("MidiAufnahme");
     static final int LOWEST = 36, KEYS = 49, WHITE = 29, KEY_WIDTH = 14, KEY_HEIGHT = 70, BLACK_WIDTH = 9, BLACK_HEIGHT = 42;
     static final boolean[] BLACK = { false, true, false, true, false, false, true, false, true, false, true, false };
-    static final String[] NAMES = { "C", "Cis", "D", "Dis", "E", "F", "Fis", "G", "Gis", "A", "Ais", "H" };
-    static final String[] SOUNDS = { "Klavier", "Cembalo", "Vibraphon", "Orgel", "Akkordeon", "Gitarre", "Streicher", "Trompete", "Saxophon", "Fl\u00f6te" };
+    static final String[] NAMES = T.list("notes");
+    static final String[] SOUNDS = T.list("sounds");
     static final int[] PROGRAMS = { 0, 6, 11, 19, 21, 24, 48, 56, 65, 73 };
     static final int RESOLUTION = 480;
 
-    final Button record = new Button("Aufnehmen"), stop = new Button("Halt"), play = new Button("Abspielen");
-    final Button save = new Button("Speichern..."), load = new Button("Laden...");
+    final Button record = new Button(T.get("record")), stop = new Button(T.get("stop")), play = new Button(T.get("play"));
+    final Button save = new Button(T.get("save")), load = new Button(T.get("load"));
     final Choice sound = new Choice();
-    final Checkbox metronome = new Checkbox("Metronom", false), synth = new Checkbox("Synthesizer", true);
-    final Checkbox input = new Checkbox("MIDI-Eingang", false), output = new Checkbox("MIDI-Ausgang", false);
-    final Label state = new Label("Einen Moment ..."), message = new Label("");
+    final Checkbox metronome = new Checkbox(T.get("metronome"), false), synth = new Checkbox(T.get("synthesizer"), true);
+    final Checkbox input = new Checkbox(T.get("input"), false), output = new Checkbox(T.get("output"), false);
+    final Label state = new Label(T.get("moment")), message = new Label("");
     final Keyboard keyboard = new Keyboard();
 
     Sequencer sequencer;
@@ -148,7 +150,7 @@ public class MidiAufnahme extends Frame implements ActionListener, ItemListener,
     // ----- the window -----
 
     MidiAufnahme() {
-        super("MIDI-Aufnahme");
+        super(T.get("title"));
         addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent e) {
                 if (sequencer != null) {
@@ -230,7 +232,7 @@ public class MidiAufnahme extends Frame implements ActionListener, ItemListener,
                 loop = true;
                 return;
             }
-            message.setText("Eingang: " + describe(m));
+            message.setText(T.get("received", describe(m)));
             if (sequencer.isRunning() && !sequencer.isRecording()) return;
             keyboard.show(m);
             if (!sequencer.isRecording() && synth.getState()) toSynth.send(m, -1);
@@ -240,19 +242,19 @@ public class MidiAufnahme extends Frame implements ActionListener, ItemListener,
     }
 
     static String describe(MidiMessage m) {
-        if (!(m instanceof ShortMessage) || m.getStatus() >= 0xf0) return m.getLength() + " Bytes Systemnachricht";
+        if (!(m instanceof ShortMessage) || m.getStatus() >= 0xf0) return T.get("system", "" + m.getLength());
         ShortMessage s = (ShortMessage) m;
-        String end = ", Kanal " + (s.getChannel() + 1);
+        String end = ", " + T.get("channel", "" + (s.getChannel() + 1));
         int a = s.getData1(), b = s.getData2();
         switch (s.getCommand()) {
             case ShortMessage.NOTE_ON:
-                if (b > 0) return "Note " + NAMES[a % 12] + (a / 12 - 1) + ", St\u00e4rke " + b + end;
+                if (b > 0) return T.get("note", NAMES[a % 12] + (a / 12 - 1), "" + b) + end;
                 // fall through
-            case ShortMessage.NOTE_OFF: return "Note " + NAMES[a % 12] + (a / 12 - 1) + " zu Ende" + end;
-            case ShortMessage.PROGRAM_CHANGE: return "Instrument " + (a + 1) + end;
-            case ShortMessage.CONTROL_CHANGE: return "Regler " + a + " auf " + b + end;
-            case ShortMessage.PITCH_BEND: return "Tonh\u00f6he " + ((b << 7 | a) - 8192) + end;
-            default: return "Druck " + a + end;
+            case ShortMessage.NOTE_OFF: return T.get("noteEnd", NAMES[a % 12] + (a / 12 - 1)) + end;
+            case ShortMessage.PROGRAM_CHANGE: return T.get("instrument", "" + (a + 1)) + end;
+            case ShortMessage.CONTROL_CHANGE: return T.get("control", "" + a, "" + b) + end;
+            case ShortMessage.PITCH_BEND: return T.get("pitch", "" + ((b << 7 | a) - 8192)) + end;
+            default: return T.get("pressure", "" + a) + end;
         }
     }
 
@@ -266,16 +268,16 @@ public class MidiAufnahme extends Frame implements ActionListener, ItemListener,
             else if (o == play) play();
             else if (o == save) save();
             else if (o == load) {
-                FileDialog d = new FileDialog(this, "MIDI-Datei");
+                FileDialog d = new FileDialog(this, T.get("midiFile"));
                 d.setVisible(true);
                 if (d.getFile() != null) load(new File(d.getDirectory(), d.getFile()));
             }
         } catch (InvalidMidiDataException x) {
-            message.setText("Keine MIDI-Datei: " + x.getMessage());
+            message.setText(T.get("notMidi", x.getMessage()));
         } catch (IOException x) {
-            message.setText("Fehler: " + x.getMessage());
+            message.setText(T.get("error", x.getMessage()));
         } catch (IllegalStateException x) {
-            message.setText("Fehler: " + x.getMessage());
+            message.setText(T.get("error", x.getMessage()));
         }
         showState();
     }
@@ -335,7 +337,7 @@ public class MidiAufnahme extends Frame implements ActionListener, ItemListener,
             recorded = null;
             sequencer.setSequence(s);
         } catch (InvalidMidiDataException e) {
-            message.setText("Fehler: " + e.getMessage());
+            message.setText(T.get("error", e.getMessage()));
         }
     }
 
@@ -349,14 +351,14 @@ public class MidiAufnahme extends Frame implements ActionListener, ItemListener,
 
     void save() throws IOException {
         halt();
-        FileDialog d = new FileDialog(this, "Speichern", FileDialog.SAVE);
-        d.setFile("Aufnahme.mid");
+        FileDialog d = new FileDialog(this, T.get("saveTitle"), FileDialog.SAVE);
+        d.setFile(T.get("file") + ".mid");
         d.setVisible(true);
         if (d.getFile() == null) return;
         File f = new File(d.getDirectory(), d.getFile());
         Sequence s = sequencer.getSequence();
         MidiSystem.write(s, s.getTracks().length == 1 ? 0 : 1, f);
-        message.setText(f.getName() + " gespeichert, " + f.length() + " Bytes");
+        message.setText(T.get("savedBytes", f.getName(), "" + f.length()));
     }
 
     void load(File f) throws InvalidMidiDataException, IOException {
@@ -374,7 +376,7 @@ public class MidiAufnahme extends Frame implements ActionListener, ItemListener,
             if (d instanceof Sequencer || d instanceof Synthesizer) continue;
             if ((input ? d.getMaxTransmitters() : d.getMaxReceivers()) != 0) return d;
         }
-        throw new MidiUnavailableException("kein MIDI-Anschluss gefunden");
+        throw new MidiUnavailableException(T.get("noPort"));
     }
 
     void closePort() {
@@ -396,13 +398,13 @@ public class MidiAufnahme extends Frame implements ActionListener, ItemListener,
                 in.open();
                 in.getTransmitter().setReceiver(new Incoming());
                 in.getTransmitter().setReceiver(toRecord);
-                text = "Eingang offen, warte auf Noten";
+                text = T.get("inputOpen");
             }
             if (output.getState()) {
                 out = port(false);
                 out.open();
                 toPort = out.getReceiver();
-                text = "Ausgang offen";
+                text = T.get("outputOpen");
             }
             if (in != null && out != null) {
                 // A controller without a meaning: does it come back?
@@ -410,14 +412,14 @@ public class MidiAufnahme extends Frame implements ActionListener, ItemListener,
                 toPort.send(message(ShortMessage.CONTROL_CHANGE, 15, 119, 0), -1);
                 for (int i = 0; i < 10 && !loop; i++) Thread.sleep(50);
                 probing = false;
-                text = loop ? "Ein- und Ausgang sind verbunden: die Tasten gehen \u00fcber den Anschluss" : "Ein- und Ausgang offen";
+                text = loop ? T.get("loop") : T.get("bothOpen");
             }
             if (toPort != null) {
                 toPort.send(message(ShortMessage.PROGRAM_CHANGE, 0, PROGRAMS[sound.getSelectedIndex()], 0), -1);
                 playPort.setReceiver(toPort);
             }
         } catch (MidiUnavailableException e) {
-            text = "MIDI-Anschluss: " + e.getMessage();
+            text = T.get("port", e.getMessage());
             closePort();
             input.setState(false);
             output.setState(false);
@@ -435,8 +437,8 @@ public class MidiAufnahme extends Frame implements ActionListener, ItemListener,
         int events = 0;
         if (s != null) for (int i = 0; i < s.getTracks().length; i++) events += Math.max(0, s.getTracks()[i].size() - 1);
         if (records) events = recorded == null ? 0 : recorded.size() - 1;
-        String text = (records ? "Aufnahme " : runs ? "Wiedergabe " : "Halt ") + time(sequencer.getMicrosecondPosition())
-            + (records || s == null ? "" : " / " + time(s.getMicrosecondLength())) + ", " + events + " Ereignisse";
+        String text = T.get(records ? "recording" : runs ? "playing" : "stopped") + " " + time(sequencer.getMicrosecondPosition())
+            + (records || s == null ? "" : " / " + time(s.getMicrosecondLength())) + ", " + T.get("events", "" + events);
         if (!text.equals(state.getText())) state.setText(text);
         set(record, !runs);
         set(stop, runs);
@@ -468,7 +470,7 @@ public class MidiAufnahme extends Frame implements ActionListener, ItemListener,
             toRecord = s.getReceiver();
             sequencer = s;
         } catch (MidiUnavailableException e) {
-            state.setText("Kein Ton: " + e.getMessage());
+            state.setText(T.get("noSound", e.getMessage()));
             return;
         }
         Component[] c = { sound, synth, input, output };
@@ -477,7 +479,7 @@ public class MidiAufnahme extends Frame implements ActionListener, ItemListener,
             try {
                 load(first);
             } catch (Exception e) {
-                message.setText("Fehler: " + e.getMessage());
+                message.setText(T.get("error", e.getMessage()));
             }
         for (;;) {
             showState();
