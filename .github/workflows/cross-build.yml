@@ -606,6 +606,7 @@ jobs:
           grep -q '^ALL OK' gui-out/image.txt
           grep -q '^ALL OK' gui-out/anim.txt
           grep -q '^ALL OK' gui-out/robot.txt
+          grep -q '^ALL OK' gui-out/resize.txt
           grep -q '^ALL OK' gui-out/keys.txt
           grep -q '^ALL OK' gui-out/treetable.txt
           grep -q '^ALL OK' gui-out/oldevents.txt

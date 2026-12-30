@@ -121,21 +121,15 @@ public class Klavier extends Frame implements ItemListener, AdjustmentListener, 
             return k < 0 || k + 12 >= KEYS ? -1 : k + 12;
         }
 
-        int typed = -1;
-        long when;
-
-        // The Amiga does not tell when a letter is released, but repeats one that is held
+        // A key that is held comes again and again
         public void keyPressed(KeyEvent e) {
             int k = key(e);
-            if (k < 0) return;
-            boolean again = k == typed && e.getWhen() - when < 200;
-            when = e.getWhen();
-            if (again) return;
-            if (typed >= 0) release(typed);
-            typed = k;
-            press(k, false);
+            if (k >= 0 && !down[k]) press(k, true);
         }
-        public void keyReleased(KeyEvent e) { }
+        public void keyReleased(KeyEvent e) {
+            int k = key(e);
+            if (k >= 0) release(k);
+        }
         public void keyTyped(KeyEvent e) { }
     }
 

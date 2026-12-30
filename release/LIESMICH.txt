@@ -522,7 +522,8 @@ Bekannte Grenzen
     MorphOS ist TLS 1.3 noch nicht erprobt
   - Fließkomma-Rechnung bleibt ohne FPU viel langsamer als die mit ganzen
     Zahlen
-  - AWT benutzt die Farben der Workbench; Bilder werden gerastert
+  - AWT benutzt die Farben der Workbench; Bilder werden gerastert,
+    wenn sie höchstens 256 Farben hat
   - Swing: HTML ohne JavaScript
   - Graphics2D: keine geglätteten Kanten, keine halbe Transparenz
   - AmigaOS 4.1: NetBeans öffnet beim Start selten einmal kein Fenster

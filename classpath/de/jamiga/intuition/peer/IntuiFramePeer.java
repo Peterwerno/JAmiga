@@ -36,8 +36,7 @@ public class IntuiFramePeer extends IntuiWindowPeer implements FramePeer {
                                         de.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE |
                                         de.jamiga.intuition.Window.WINDOW_EVENT_NEWSIZE |
                                         de.jamiga.intuition.Window.WINDOW_EVENT_REFRESH |
-                                        de.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY |
-                                        de.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY;
+                                        de.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY;
     /** Stores the window title */
     String title;
     /** Stores the max bounds */

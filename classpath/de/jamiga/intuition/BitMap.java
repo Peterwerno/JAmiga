@@ -7,7 +7,8 @@
 package de.jamiga.intuition;
 
 /**
- * A picture in the colours of the Workbench screen, for java.awt.Image: from
+ * A picture in the colours of the Workbench screen (or in true colours, when
+ * it has more than 256), for java.awt.Image: from
  * a file, from the pixels of a Java program, or one to draw into
  * ("offscreen"). See jamiga/jamint/de_jamiga_int_BitMap.c.
  */
@@ -48,7 +49,7 @@ public class BitMap implements Drawable {
     public BitMap(int width, int height, boolean offscreen, boolean masked) {
         this.width = width;
         this.height = height;
-        bytes = (width + 15 >> 3) * height * depth();
+        bytes = bytes(width, height, masked);
         reserve(bytes);
         for(int i = 0; ptr == 0; i++) {
             ptr = offscreen ? nativeCreateOffscreen(width, height, masked) : nativeCreate(width, height);
@@ -69,6 +70,12 @@ public class BitMap implements Drawable {
             }
             catch(IntuitionException e) {}
         }
+    }
+
+    /** The memory that a picture takes, about */
+    public static int bytes(int width, int height, boolean masked) {
+        if(isTrueColour()) return 4 * width * height;
+        return (width + 15 >> 3) * height * (masked ? depth() + 1 : depth());
     }
 
     /** What pictures have taken since the last collection */
@@ -266,6 +273,14 @@ public class BitMap implements Drawable {
         return nativeGetPixels(ptr, pixels) ? pixels : null;
     }
 
+    private static int trueColour;
+
+    /** Whether pictures keep their colours: the screen has more than 256 */
+    public static boolean isTrueColour() {
+        if(trueColour == 0) trueColour = nativeTrueColour() ? 1 : -1;
+        return trueColour > 0;
+    }
+
     private static int depth;
 
     /** The number of bitplanes of the Workbench screen */
@@ -286,12 +301,15 @@ public class BitMap implements Drawable {
 
     /* ----- called by RastPort ----- */
 
-    synchronized void draw(int rastPortPtr, int sx, int sy, int dx, int dy, int w, int h, boolean shape) {
-        if(ptr != 0) nativeDraw(ptr, rastPortPtr, sx, sy, dx, dy, w, h, shape);
+    /** What it is drawn into: pixels, the mask of an offscreen picture, or the pixels of one with a mask */
+    static final int PIXELS = 0, SHAPE = 1, MASKED = 2;
+
+    synchronized void draw(int rastPortPtr, int sx, int sy, int dx, int dy, int w, int h, int mode) {
+        if(ptr != 0) nativeDraw(ptr, rastPortPtr, sx, sy, dx, dy, w, h, mode);
     }
 
-    synchronized void drawScaled(int rastPortPtr, int[] box, boolean shape) {
-        if(ptr != 0) nativeDrawScaled(ptr, rastPortPtr, box, shape);
+    synchronized void drawScaled(int rastPortPtr, int[] box, int mode) {
+        if(ptr != 0) nativeDrawScaled(ptr, rastPortPtr, box, mode);
     }
 
     private static native int nativeCreate(int width, int height);
@@ -309,8 +327,9 @@ public class BitMap implements Drawable {
     private static native boolean nativeStart(int ptr, int width, int height, boolean smooth);
     private static native void nativeFinish(int ptr);
     private static native void nativePixels(int ptr, int x, int y, int w, int h, int[] colours, byte[] indices, int[] palette, int offset, int scan);
-    private static native void nativeDraw(int ptr, int rastPortPtr, int sx, int sy, int dx, int dy, int w, int h, boolean shape);
-    private static native void nativeDrawScaled(int ptr, int rastPortPtr, int[] box, boolean shape);
+    private static native void nativeDraw(int ptr, int rastPortPtr, int sx, int sy, int dx, int dy, int w, int h, int mode);
+    private static native void nativeDrawScaled(int ptr, int rastPortPtr, int[] box, int mode);
     private static native boolean nativeGetPixels(int ptr, int[] pixels);
+    private static native boolean nativeTrueColour();
     private static native int nativeScreenColours(int[] colours);
 }

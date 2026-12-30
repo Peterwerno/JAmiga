@@ -395,6 +395,12 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `WindowMessagePort.waitMsg()`, which makes no objects and merges
   movements of the mouse that pile up. Peers learn from `setEventMask()`
   which mouse events somebody wants; the others are not posted.
+- **A new window size** (`WindowPortListener.layoutAgain()`): AmigaOS 4
+  sends a message for each step while the user pulls at the size gadget.
+  Those that arrive before the window is drawn become one. When drawing
+  took longer than 100 ms the last time, it also waits until the size has
+  not changed for 100 ms. The refresh message that follows a larger size is
+  left out. Test: `ci/ResizeTest.java`.
 - **AWT menus, dialogs and controls:** menus with shortcuts, check marks
   and one level of submenus are Intuition menus; items can be added and
   removed while the window is open (the strip is taken off, built again
@@ -424,6 +430,14 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   pixels take less than an eighth of the free memory: then they are kept
   from loading, as programs such as JIU only want these. `java.awt.image` of Classpath 0.12 needed many corrections
   (`ci/classpath.sh`). Missing: CMYK JPEGs.
+- **True colours** (`DrawTrue()` in `de_jamiga_int_BitMap.c`, `truecolour.c`): on a
+  screen with more than 256 colours pictures keep their colours, 4 bytes for
+  each pixel (0xAARRGGBB). `WritePixelArray()` of `cybergraphics.library` draws
+  them (MorphOS and AmigaOS 4.1 have it, too), or `Picasso96API.library`; without
+  both, they are reduced to 256 colours as before. If pixels are partly
+  transparent, what is there is read, mixed and written again; into a
+  `BufferedImage` with alpha a pixel is drawn or not, because its mask has one
+  bit. Lines, rectangles and texts still use pens, of which such a screen has 256.
 - **Animated GIFs** (`Animation`, `ImgGifNext()` in `imgdecode.c`): one
   thread for all images unpacks a frame into an array of colours, and what
   has changed goes into a copy of the bitplanes of the frame before. If a
@@ -868,7 +882,8 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
     AROS ROM showed strips beside them up to the next word boundary, even out of
     the window; the cause was not found, FS-UAE never shows it, and `BlitTest`
     (`tools/BlitTest.c`), which tries all ways of the blitter, finds no error
-    there. On a graphics card `BltMaskBitMapRastPort()` draws them.
+    there. On a graphics card with up to 256 colours `BltMaskBitMapRastPort()`
+    draws them.
 - **Robot** (`java.awt.Robot`, `de.jamiga.intuition.Input`): moves the mouse and
   presses keys with `IND_WRITEEVENT` of `input.device`, so every program on the
   Amiga sees them, not only Java. `MapANSI()` finds the keys in the keymap of
@@ -880,12 +895,25 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
     `cybergraphics.library` or `Picasso96API.library`.
   - `waitForIdle()` waits for `input.device`, for the messages of the windows
     and then for the event queue.
-  - *Missing:* a letter key still gives pressed, typed and released at once, and
-    Shift, Ctrl and Alt give no events of their own: a limit of the windows, not
-    of the robot.
   - *Tests:* `ci/RobotTest.java`, run by `ci/gui-test.sh`. It needs a mouse at
     port 1. Try both with `examples/Baelle.java` and
     `examples/Geisterhand.java`.
+- **Keys** (`keyDown()`, `keyUp()` in `IntuiWindowPeer`): the windows ask for
+  `IDCMP_RAWKEY` only, as `IDCMP_VANILLAKEY` does not tell when a key goes up.
+  `nativeWaitIntuiMsg()` finds the characters with `MapRawKey()`, once with
+  shift, alt and the others and once without: the second names the key
+  (`VK_1` for `!` too). Shift, Ctrl, Alt, Amiga (`VK_META`) and Caps Lock have
+  events of their own; Caps Lock comes and goes at once.
+  - A key that is held gives `KEY_PRESSED` and `KEY_TYPED` again and again, and
+    `KEY_RELEASED` once. A repeat is left out while the program has not handled
+    the one before it, or a slow program would go on after the key is up.
+  - A window that loses the focus releases all its keys, and gets no release
+    without its press. (With the JDK such a key stays down.)
+  - In windows of Swing, a key that gives another character with Alt (`@`, `{`)
+    is named after that one, or has no code: otherwise typing it would open a
+    menu.
+  - *Tests:* `keys()` in `ci/RobotTest.java`; `examples/Klavier.java` plays an
+    organ as long as keys are held, several at a time too.
 - **javax.naming and LDAP** (`classpath/javax/naming`, `classpath/de/jamiga/ldap`,
   in `extra.zip`): programs ask for `com.sun.jndi.ldap.LdapCtxFactory` as with
   the JDK. Names, attributes, `InitialContext` and `NamingManager` are JAmiga's

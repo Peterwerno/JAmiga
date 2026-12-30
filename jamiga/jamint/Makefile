@@ -40,7 +40,7 @@ DDIR = ../../build/libs/
 LIBNAME = jamint.library
 
 # examplefuncsgcc.o
-$(DDIR)$(LIBNAME): jamint.o de_jamiga_int_Window.o de_jamiga_int_Screen.o de_jamiga_int_RastPort.o de_jamiga_int_ViewPort.o de_jamiga_int_Gadget.o de_jamiga_int_Menu.o de_jamiga_int_Font.o de_jamiga_int_FileReq.o de_jamiga_int_BitMap.o de_jamiga_int_Clip.o de_jamiga_int_Input.o drawlist.o imgdecode.o math32.o
+$(DDIR)$(LIBNAME): jamint.o de_jamiga_int_Window.o de_jamiga_int_Screen.o de_jamiga_int_RastPort.o de_jamiga_int_ViewPort.o de_jamiga_int_Gadget.o de_jamiga_int_Menu.o de_jamiga_int_Font.o de_jamiga_int_FileReq.o de_jamiga_int_BitMap.o de_jamiga_int_Clip.o de_jamiga_int_Input.o drawlist.o truecolour.o imgdecode.o math32.o
 	gcc $(LFLAGS) -o $@ *.o $(LIBFLAGS)
 	
 jamint.o: jamint.c jamint.h
@@ -69,6 +69,9 @@ de_jamiga_int_Font.o: de_jamiga_int_Font.c de_jamiga_int_Font.h
 
 de_jamiga_int_FileReq.o: de_jamiga_int_FileReq.c de_jamiga_int_FileReq.h
 	gcc $(CFLAGS) -o $@ de_jamiga_int_FileReq.c
+
+truecolour.o: truecolour.c de_jamiga_int_BitMap.h
+	gcc $(CFLAGS) -o $@ truecolour.c
 
 drawlist.o: drawlist.c de_jamiga_int_RastPort.h
 	gcc $(CFLAGS) -o $@ drawlist.c

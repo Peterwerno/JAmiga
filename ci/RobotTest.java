@@ -261,6 +261,8 @@ public class RobotTest {
         idle();
         check("function key", taken().startsWith("key" + KeyEvent.VK_F5));
 
+        keys(c);
+
         // from the event thread it would wait for ever
         final boolean[] refused = new boolean[1];
         try {
@@ -273,6 +275,87 @@ public class RobotTest {
         }
         catch (Exception e) { System.out.println(e); }
         check("not in the event thread", refused[0]);
+    }
+
+    /** Each key on its own: a game wants to know how long it is down */
+    static void keys(Canvas c) {
+        c.addKeyListener(new KeyListener() {
+            private void log(String what, KeyEvent e) {
+                char k = e.getKeyChar();
+                RobotTest.log(what + e.getKeyCode() + (k > 32 && k < 127 ? "" + k : "") + (e.isShiftDown() ? "S" : "")
+                    + (e.isControlDown() ? "C" : "") + (e.isAltDown() ? "A" : ""));
+            }
+            public void keyPressed(KeyEvent e) { log("p", e); }
+            public void keyReleased(KeyEvent e) { log("r", e); }
+            public void keyTyped(KeyEvent e) { log("t", e); }
+        });
+        c.requestFocus();
+        idle();
+        taken();
+        robot.keyPress(KeyEvent.VK_A);
+        idle();
+        check("letter down", taken(), "p65a t0a");
+        robot.keyPress(KeyEvent.VK_RIGHT);
+        idle();
+        check("cursor key too", taken(), "p39");
+        robot.keyRelease(KeyEvent.VK_A);
+        idle();
+        check("letter up", taken(), "r65a");
+        robot.keyRelease(KeyEvent.VK_RIGHT);
+        idle();
+        check("cursor key up", taken(), "r39");
+        robot.keyPress(KeyEvent.VK_SHIFT);
+        type(KeyEvent.VK_B);
+        robot.keyRelease(KeyEvent.VK_SHIFT);
+        idle();
+        check("shift", taken(), "p16S p66BS t0BS r66BS r16");
+        robot.keyPress(KeyEvent.VK_CONTROL);
+        robot.keyPress(KeyEvent.VK_SPACE);
+        robot.keyRelease(KeyEvent.VK_CONTROL);
+        robot.keyRelease(KeyEvent.VK_SPACE);
+        idle();
+        check("control", taken().startsWith("p17C p32C"));
+        type(KeyEvent.VK_ALT);
+        idle();
+        check("alt", taken(), "p18A r18");
+
+        // Another window comes while a key is down
+        if (System.getProperty("java.vm.name").indexOf("JAmiga") >= 0) {
+            robot.keyPress(KeyEvent.VK_C);
+            idle();
+            Frame other = new Frame("Other");
+            other.setBounds(100, 60, 120, 60);
+            other.setVisible(true);
+            idle();
+            robot.delay(300);
+            check("up when the window is left", taken(), "p67c t0c r67c");
+            robot.keyRelease(KeyEvent.VK_C);
+            idle();
+            check("not twice", taken(), "");
+            other.dispose();
+            idle();
+
+            PopupMenu menu = new PopupMenu();
+            MenuItem item = new MenuItem("One");
+            item.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent e) { log("One"); }
+            });
+            menu.add(item);
+            c.add(menu);
+            menu.show(c, 10, 10);
+            idle();
+            type(KeyEvent.VK_DOWN);
+            type(KeyEvent.VK_ENTER);
+            idle();
+            check("menu with keys", taken(), "One");
+            menu.show(c, 10, 10);
+            idle();
+            type(KeyEvent.VK_DOWN);
+            type(KeyEvent.VK_ESCAPE);
+            type(KeyEvent.VK_D);
+            idle();
+            check("menu closed", taken(), "p68d t0d r68d");
+        }
     }
 
     static void fullScreen() {
