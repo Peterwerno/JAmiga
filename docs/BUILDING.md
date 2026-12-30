@@ -886,12 +886,25 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
     `cybergraphics.library` or `Picasso96API.library`.
   - `waitForIdle()` waits for `input.device`, for the messages of the windows
     and then for the event queue.
-  - *Missing:* a letter key still gives pressed, typed and released at once, and
-    Shift, Ctrl and Alt give no events of their own: a limit of the windows, not
-    of the robot.
   - *Tests:* `ci/RobotTest.java`, run by `ci/gui-test.sh`. It needs a mouse at
     port 1. Try both with `examples/Baelle.java` and
     `examples/Geisterhand.java`.
+- **Keys** (`keyDown()`, `keyUp()` in `IntuiWindowPeer`): the windows ask for
+  `IDCMP_RAWKEY` only, as `IDCMP_VANILLAKEY` does not tell when a key goes up.
+  `nativeWaitIntuiMsg()` finds the characters with `MapRawKey()`, once with
+  shift, alt and the others and once without: the second names the key
+  (`VK_1` for `!` too). Shift, Ctrl, Alt, Amiga (`VK_META`) and Caps Lock have
+  events of their own; Caps Lock comes and goes at once.
+  - A key that is held gives `KEY_PRESSED` and `KEY_TYPED` again and again, and
+    `KEY_RELEASED` once. A repeat is left out while the program has not handled
+    the one before it, or a slow program would go on after the key is up.
+  - A window that loses the focus releases all its keys, and gets no release
+    without its press. (With the JDK such a key stays down.)
+  - In windows of Swing, a key that gives another character with Alt (`@`, `{`)
+    is named after that one, or has no code: otherwise typing it would open a
+    menu.
+  - *Tests:* `keys()` in `ci/RobotTest.java`; `examples/Klavier.java` plays an
+    organ as long as keys are held, several at a time too.
 - **javax.naming and LDAP** (`classpath/javax/naming`, `classpath/de/jamiga/ldap`,
   in `extra.zip`): programs ask for `com.sun.jndi.ldap.LdapCtxFactory` as with
   the JDK. Names, attributes, `InitialContext` and `NamingManager` are JAmiga's

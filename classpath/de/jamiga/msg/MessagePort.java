@@ -115,8 +115,9 @@ public class MessagePort {
      * Waits for the next message of Intuition and replies to it at once.
      * Movements of the mouse that were not read yet are merged.
      *
-     * @param data (int[]) gets class, code, qualifier, mouse x, mouse y and
-     *             the pointer to the window
+     * @param data (int[]) gets class, code, qualifier, mouse x, mouse y,
+     *             the pointer to the window and two characters of a key,
+     *             see WindowMessagePort.waitMsg()
      */
     protected void waitIntuiMsg(int[] data) throws MessagingException, InterruptedException {
         if(portPtr == 0) throw new MessagingException("Port not open");

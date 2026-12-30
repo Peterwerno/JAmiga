@@ -125,6 +125,7 @@ Links changed drop copy source copy+move true
   source changed user copy target copy drop copy
 Links changed drop move source copy+move true
   source changed user move target move drop move
+Links over drop move source copy+move true
 Links drop move source copy+move local true
 Links got Text
   source end move true

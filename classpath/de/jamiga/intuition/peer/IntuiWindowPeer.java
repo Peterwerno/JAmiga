@@ -28,8 +28,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                                         de.jamiga.intuition.Window.WINDOW_EVENT_INACTIVEWINDOW |
                                         de.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS |
                                         de.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE |
-                                        de.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY |
-                                        de.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY;
+                                        de.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY;
     
     /** Stores the related intuition Window */
     protected de.jamiga.intuition.Window win;
@@ -115,7 +114,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             
             // The message is copied into this array and replied at once, the
             // event is handled by the dispatch thread
-            int[] msg = new int[6];
+            int[] msg = new int[WindowMessagePort.SIZE];
             while(!stopping) {
                 try {
                     idle = true;
@@ -134,11 +133,16 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 int qualifier = msg[WindowMessagePort.QUALIFIER];
                 int mouseX = msg[WindowMessagePort.MOUSE_X], mouseY = msg[WindowMessagePort.MOUSE_Y];
                 try {
+                    if(type == de.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY && (code & 0x80) != 0) {
+                        keyUp(code & 0x7F, qualifier);
+                        // (a drag wants to know about shift and control)
+                        if(drag == null) continue;
+                    }
                     IntuiPopup menu = popup;
                     IntuiDrag d = drag;
                     if(d != null && dragged(d, type, code, mouseX, mouseY, modifiers(qualifier))) continue;
                     if(menu == null || !popupMessage(menu, type, code, mouseX, mouseY, qualifier, msg[WindowMessagePort.WINDOW]))
-                        handleMessage(type, code, mouseX, mouseY, qualifier);
+                        handleMessage(type, code, mouseX, mouseY, qualifier, msg[WindowMessagePort.KEY], msg[WindowMessagePort.PLAIN_KEY]);
                 }
                 catch (Exception e) {
                     System.out.println("JAmiga: window event failed: " + e);
@@ -239,8 +243,10 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
          * @param mouseX (int) mouse position in the window
          * @param mouseY (int)
          * @param qualifier (int) shift, alt, control and mouse button state
+         * @param key (int) the character of a key, -1: none
+         * @param plain (int) the one it has without shift and the others
          */
-        void handleMessage(int type, int code, int mouseX, int mouseY, int qualifier) {
+        void handleMessage(int type, int code, int mouseX, int mouseY, int qualifier, int key, int plain) {
             if((type & de.jamiga.intuition.Window.WINDOW_EVENT_ACTIVEWINDOW) != 0 && !skipActive) {
                 queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_ACTIVATED));
                 queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_GAINED_FOCUS));
@@ -250,6 +256,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                         de.jamiga.intuition.Window.WINDOW_EVENT_INACTIVEWINDOW)) != 0) skipActive = false;
             
             if((type & de.jamiga.intuition.Window.WINDOW_EVENT_INACTIVEWINDOW) != 0) {
+                allKeysUp();
                 queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_LOST_FOCUS));
                 queue.postEvent(new WindowEvent((java.awt.Window)component, WindowEvent.WINDOW_DEACTIVATED));
             }
@@ -289,57 +296,11 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 syncBounds();       // moved
             }
             
-            if((type & de.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY) != 0) {
-                char c = (char)(code & 0xFF);
-                // Without the menu button Intuition ignores the shortcuts too
-                if(trapped && (qualifier & 0x0080) != 0 && shortcut(c, modifiers(qualifier))) return;
-                int vk = KeyEvent.VK_UNDEFINED;
-                if(c > 0 && c <= 26 && (qualifier & 0x0008) != 0) vk = c - 1 + KeyEvent.VK_A;     // control and a letter
-                else if(c >= 'a' && c <= 'z') vk = c - 'a' + KeyEvent.VK_A;
-                else if((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ') vk = c;
-                else if(c == 13) { vk = KeyEvent.VK_ENTER; c = '\n'; }
-                else if(c == 8) vk = KeyEvent.VK_BACK_SPACE;
-                else if(c == 27) vk = KeyEvent.VK_ESCAPE;
-                else if(c == 9) vk = KeyEvent.VK_TAB;
-                else if(c == 127) vk = KeyEvent.VK_DELETE;
-                long when = System.currentTimeMillis();
-                int mods = modifiers(qualifier);
-                queue.postEvent(new KeyEvent(component, KeyEvent.KEY_PRESSED, when, mods, vk, c));
-                queue.postEvent(new KeyEvent(component, KeyEvent.KEY_TYPED, when, mods, KeyEvent.VK_UNDEFINED, c));
-                queue.postEvent(new KeyEvent(component, KeyEvent.KEY_RELEASED, when, mods, vk, c));
-            }
-            
-            if((type & de.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY) != 0 && (code & 0x80) == 0) {
+            if((type & de.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY) != 0) {
                 // The mouse wheel, as NewMouse and others send it
-                if(code >= 0x7A && code <= 0x7D) {
+                if(code >= 0x7A && code <= 0x7D)
                     mouseWheel((code & 1) == 0 ? -1 : 1, modifiers(qualifier), mouseX, mouseY);
-                    return;
-                }
-                // Keys without a character (VANILLAKEY has the others)
-                int vk = KeyEvent.VK_UNDEFINED;
-                switch(code) {
-                    case 0x42: vk = KeyEvent.VK_TAB; break;     // with shift it has no character
-                    case 0x4C: vk = KeyEvent.VK_UP; break;
-                    case 0x4D: vk = KeyEvent.VK_DOWN; break;
-                    case 0x4E: vk = KeyEvent.VK_RIGHT; break;
-                    case 0x4F: vk = KeyEvent.VK_LEFT; break;
-                    case 0x5F: vk = KeyEvent.VK_HELP; break;
-                    // PC keyboards (AmigaOS 3.5 and later)
-                    case 0x47: vk = KeyEvent.VK_INSERT; break;
-                    case 0x48: vk = KeyEvent.VK_PAGE_UP; break;
-                    case 0x49: vk = KeyEvent.VK_PAGE_DOWN; break;
-                    case 0x4B: vk = KeyEvent.VK_F11; break;
-                    case 0x6F: vk = KeyEvent.VK_F12; break;
-                    case 0x70: vk = KeyEvent.VK_HOME; break;
-                    case 0x71: vk = KeyEvent.VK_END; break;
-                    default:
-                        if(code >= 0x50 && code <= 0x59) vk = KeyEvent.VK_F1 + (code - 0x50);
-                }
-                if(vk != KeyEvent.VK_UNDEFINED) {
-                    long when = System.currentTimeMillis();
-                    queue.postEvent(new KeyEvent(component, KeyEvent.KEY_PRESSED, when, modifiers(qualifier), vk, KeyEvent.CHAR_UNDEFINED));
-                    queue.postEvent(new KeyEvent(component, KeyEvent.KEY_RELEASED, when, modifiers(qualifier), vk, KeyEvent.CHAR_UNDEFINED));
-                }
+                else if((code & 0x80) == 0) keyDown(code, qualifier, key, plain);
             }
             
             if((type & de.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS) != 0) {
@@ -361,6 +322,133 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             }
         }
         
+        /** A window of Swing, with shortcuts that begin with alt */
+        private final boolean swing = isSwing(component.getClass());
+
+        private boolean isSwing(Class c) {
+            for(; c != null; c = c.getSuperclass()) if(c.getName().startsWith("javax.swing.")) return true;
+            return false;
+        }
+
+        /** The keys that are down (raw codes), with the code and character of their KEY_PRESSED */
+        private final boolean[] held = new boolean[128];
+        private final char[] heldCode = new char[128], heldChar = new char[128];
+
+        /** One of the qualifiers of the Amiga: left shift 0x60 ... right Amiga 0x67 */
+        private boolean isQualifier(int code) {
+            return code >= 0x60 && code <= 0x67;
+        }
+
+        /**
+         * A key went down, or repeats
+         *
+         * @param code (int) its raw code
+         * @param key (int) its character, -1: none
+         * @param plain (int) its character without shift and the others
+         */
+        private void keyDown(int code, int qualifier, int key, int plain) {
+            if(isQualifier(code)) qualifier |= 1 << code - 0x60;
+            // Without the menu button Intuition ignores the shortcuts too
+            if(trapped && (qualifier & 0x0080) != 0 && key >= 0 && shortcut((char)key, modifiers(qualifier))) return;
+            boolean again = held[code];
+            // A program that is slower than the repeat would go on long after
+            // the key is up
+            if(again && queue.peekEvent(KeyEvent.KEY_PRESSED) != null) return;
+            int vk = again ? heldCode[code] : keyCode(code, qualifier, key, plain);
+            char c = key < 0 ? KeyEvent.CHAR_UNDEFINED : key == 13 ? '\n' : (char)key;
+            if(vk == KeyEvent.VK_UNDEFINED && c == KeyEvent.CHAR_UNDEFINED) return;
+            held[code] = true;
+            heldCode[code] = (char)vk;
+            heldChar[code] = c;
+            long when = System.currentTimeMillis();
+            int mods = modifiers(qualifier);
+            queue.postEvent(new KeyEvent(component, KeyEvent.KEY_PRESSED, when, mods, vk, c, location(code)));
+            if(c != KeyEvent.CHAR_UNDEFINED)
+                queue.postEvent(new KeyEvent(component, KeyEvent.KEY_TYPED, when, mods, KeyEvent.VK_UNDEFINED, c));
+            // This key is down as long as its light is on
+            if(code == 0x62) keyUp(code, qualifier);
+        }
+
+        /**
+         * A key went up: only of interest when this window got the press.
+         * Not from handleMessage(), because a menu or a dialog may have
+         * opened since then.
+         */
+        private void keyUp(int code, int qualifier) {
+            if(code == 0x62 && !held[code]) keyDown(code, qualifier, -1, -1);
+            if(!held[code]) return;
+            held[code] = false;
+            if(isQualifier(code)) qualifier &= ~(1 << code - 0x60);
+            queue.postEvent(new KeyEvent(component, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), modifiers(qualifier),
+                                         heldCode[code], heldChar[code], location(code)));
+        }
+
+        /** Another window gets the keys now, also their release */
+        private void allKeysUp() {
+            for(int i = 0; i < held.length; i++) if(held[i]) keyUp(i, 0);
+        }
+
+        private int location(int code) {
+            switch(code) {
+                case 0x60: case 0x64: case 0x66: return KeyEvent.KEY_LOCATION_LEFT;
+                case 0x61: case 0x65: case 0x67: return KeyEvent.KEY_LOCATION_RIGHT;
+            }
+            return NUMPAD.indexOf((char)code) >= 0 || code == 0x43 ? KeyEvent.KEY_LOCATION_NUMPAD : KeyEvent.KEY_LOCATION_STANDARD;
+        }
+
+        /** The VK_ code of a key: named after what it gives without shift and the others */
+        private int keyCode(int code, int qualifier, int key, int plain) {
+            if(code >= 0x01 && code <= 0x0A) plain = code == 0x0A ? '0' : '0' + code;      // French ones need shift
+            // On many keyboards alt gives @ [ ] { } and others: that must not
+            // be the shortcut of a menu
+            if(swing && (qualifier & 0x0030) != 0 && key > 32 && key != plain) plain = key;
+            int i = NUMPAD.indexOf((char)code);
+            if(i >= 0) return NUMPAD_CODES[i];
+            if(code >= 0x50 && code <= 0x59) return KeyEvent.VK_F1 + (code - 0x50);
+            switch(code) {
+                case 0x40: return KeyEvent.VK_SPACE;
+                case 0x41: return KeyEvent.VK_BACK_SPACE;
+                case 0x42: return KeyEvent.VK_TAB;
+                case 0x43:
+                case 0x44: return KeyEvent.VK_ENTER;
+                case 0x45: return KeyEvent.VK_ESCAPE;
+                case 0x46: return KeyEvent.VK_DELETE;
+                case 0x4C: return KeyEvent.VK_UP;
+                case 0x4D: return KeyEvent.VK_DOWN;
+                case 0x4E: return KeyEvent.VK_RIGHT;
+                case 0x4F: return KeyEvent.VK_LEFT;
+                case 0x5F: return KeyEvent.VK_HELP;
+                case 0x60:
+                case 0x61: return KeyEvent.VK_SHIFT;
+                case 0x62: return KeyEvent.VK_CAPS_LOCK;
+                case 0x63: return KeyEvent.VK_CONTROL;
+                case 0x64:
+                case 0x65: return KeyEvent.VK_ALT;
+                case 0x66:
+                case 0x67: return KeyEvent.VK_META;
+                // PC keyboards (AmigaOS 3.5 and later)
+                case 0x47: return KeyEvent.VK_INSERT;
+                case 0x48: return KeyEvent.VK_PAGE_UP;
+                case 0x49: return KeyEvent.VK_PAGE_DOWN;
+                case 0x4B: return KeyEvent.VK_F11;
+                case 0x6F: return KeyEvent.VK_F12;
+                case 0x70: return KeyEvent.VK_HOME;
+                case 0x71: return KeyEvent.VK_END;
+            }
+            if(plain >= 'a' && plain <= 'z') return plain - 'a' + KeyEvent.VK_A;
+            if((plain >= 'A' && plain <= 'Z') || (plain >= '0' && plain <= '9')) return plain;
+            switch(plain) {
+                case ',': case '-': case '.': case '/': case ';': case '=': case '[': case '\\': case ']':
+                    return plain;       // the code is the character
+                case '\'': return KeyEvent.VK_QUOTE;
+                case '`': return KeyEvent.VK_BACK_QUOTE;
+                case '#': return KeyEvent.VK_NUMBER_SIGN;
+                case '+': return KeyEvent.VK_PLUS;
+                case '<': return KeyEvent.VK_LESS;
+            }
+            return KeyEvent.VK_UNDEFINED;
+        }
+
         /** Guards the fields for layoutAgain() */
         private final Object sizeLock = new Object();
         /** The window waits for its new layout: no need to ask again */
@@ -491,8 +579,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                                  de.jamiga.intuition.Window.WINDOW_EVENT_MENUPICK |
                                  de.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS |
                                  de.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE |
-                                 de.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY |
-                                 de.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY;
+                                 de.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY;
         
         /** The mouse button held down (IECODE without the up bit), 0 = none */
         int pressedButton;
@@ -722,6 +809,13 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         }
     }
     
+    /** Keys of the numeric pad, and their codes */
+    private static final String NUMPAD = "\17\35\36\37\55\56\57\75\76\77\74\112\134\135\136";
+    private static final char[] NUMPAD_CODES = {
+        KeyEvent.VK_NUMPAD0, KeyEvent.VK_NUMPAD1, KeyEvent.VK_NUMPAD2, KeyEvent.VK_NUMPAD3, KeyEvent.VK_NUMPAD4,
+        KeyEvent.VK_NUMPAD5, KeyEvent.VK_NUMPAD6, KeyEvent.VK_NUMPAD7, KeyEvent.VK_NUMPAD8, KeyEvent.VK_NUMPAD9,
+        KeyEvent.VK_DECIMAL, KeyEvent.VK_SUBTRACT, KeyEvent.VK_DIVIDE, KeyEvent.VK_MULTIPLY, KeyEvent.VK_ADD };
+
     /** A component has a cursor of its own, see IntuiToolkit.cursorUsed() */
     static volatile boolean cursors;
     /** Events for all components are wanted, see IntuiToolkit.addAWTEventListener() */
