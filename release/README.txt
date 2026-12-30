@@ -34,7 +34,8 @@ New since 0.0.17
     JAmiga-Tomcat-@VERSION@.lha; the guide is Apps/Tomcat.txt.
   - NetBeans: "Tools" > "Options" opens. An error in our Swing stopped it.
   - Fixed: JAR files in drawers with a space in the name could not be
-    opened through URLs, and under AmigaOS 4.1 the first start of java
+    opened through URLs, File.canWrite() took drawers on Amiga disks for
+    write protected, and under AmigaOS 4.1 the first start of java
     after switching on could crash.
 
 

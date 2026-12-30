@@ -38,7 +38,8 @@ Neu seit 0.0.17
   - NetBeans: "Tools" > "Options" öffnet sich. Es hing an einem Fehler in
     unserem Swing.
   - Behobene Fehler: JAR-Dateien in Schubladen mit Leerzeichen im Namen
-    ließen sich nicht über URLs öffnen, und unter AmigaOS 4.1 konnte der
+    ließen sich nicht über URLs öffnen, File.canWrite() hielt Schubladen
+    auf Amiga-Platten für schreibgeschützt, und unter AmigaOS 4.1 konnte der
     erste Start von java nach dem Einschalten abstürzen.
 
 
