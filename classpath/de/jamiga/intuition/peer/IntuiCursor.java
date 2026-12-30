@@ -82,6 +82,22 @@ final class IntuiCursor extends Cursor {
         return i;
     }
 
+    /** A picture with a sign at a place in it (null: none) */
+    static IntuiCursor draw(String name, String[] art, String[] sign, int sx, int sy) {
+        int[] rows = new int[sign == null ? art.length : Math.max(art.length, sy + sign.length)];
+        draw(rows, art, 0, 0);
+        if(sign != null) draw(rows, sign, sx, sy);
+        return new IntuiCursor(name, rows, 0, 0);
+    }
+
+    private static void draw(int[] rows, String[] art, int dx, int dy) {
+        for(int y = 0; y < art.length; y++)
+            for(int x = 0; x < art[y].length(); x++) {
+                int c = " #o.".indexOf(art[y].charAt(x));
+                if(c > 0) rows[y + dy] = rows[y + dy] & ~bits(x + dx, 3) | bits(x + dx, c);
+            }
+    }
+
     private static int bits(int x, int colour) {
         return ((colour & 1) << 16 | colour >> 1) << 15 - x;
     }

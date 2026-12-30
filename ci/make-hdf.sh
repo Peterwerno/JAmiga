@@ -65,6 +65,7 @@ Zeichenbrett -cp $P/examples.jar Zeichenbrett|$P/Haus.bild
 Bilder -cp $P/examples.jar Bilder|$P/Galerie/Landschaft.jpg
 Bildwandler -cp $P/examples.jar Bildwandler|$P/Galerie/Landschaft.jpg
 Drucken -cp $P/examples.jar Drucken|$P/Galerie/Landschaft.jpg
+Ziehen -cp $P/examples.jar Ziehen
 Adressen -cp $P/examples.jar Adressen|$P/freunde.txt
 Browser -cp $P/examples.jar Browser|$P/Seiten/index.html
 Uhr -cp $P/examples.jar Uhr

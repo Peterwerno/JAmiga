@@ -32,6 +32,11 @@
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/gadtools.h>
+#include <proto/layers.h>
+#include <proto/wb.h>
+#include <graphics/layers.h>
+#include <workbench/startup.h>
+#include <workbench/workbench.h>
 
 #include "jni.h"
 #include "jamint.h"
@@ -41,6 +46,10 @@ extern struct SysBase *SysBase;
 extern struct IntuitionBase *IntuitionBase;
 extern struct DOSBase *DOSBase;
 extern struct GadToolsBase *GadToolsBase;
+extern struct Library *LayersBase;
+
+/* Opened when a program first wants icons, closed with this library */
+struct Library *WorkbenchBase = NULL;
 
 /**
  * This method shows a window
@@ -675,4 +684,145 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_Window_nativeSetPointer(JNIEnv *
     else if(pointer == -1) SetWindowPointerA(win, busy);
     // The hardware starts a pixel later
     else SetPointer(win, (UWORD *)pointer, height, 16, -x - 1, -y);
+}
+
+/**
+ * This method finds the window on top at a place of the screen
+ *
+ * Class:   de_jamiga_int_Window
+ * Method:  nativeWindowAt
+ * Type:    (III)I
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a window on this screen
+ * @param x (jint) the place on the screen
+ * @param y (jint)
+ * @return a pointer to the window structure, which may belong to another
+ *         program; 0: none
+ */
+JNIEXPORT jint JNICALL Java_de_jamiga_intuition_Window_nativeWindowAt(JNIEnv *env, jobject obj, jint windowPtr, jint x, jint y) {
+    struct Layer_Info *info = &((struct Window *)windowPtr)->WScreen->LayerInfo;
+    struct Layer *layer;
+    jint result = 0;
+
+    LockLayerInfo(info);
+    layer = WhichLayer(info, x, y);
+    if(layer) result = (jint)layer->Window;
+    UnlockLayerInfo(info);
+    return result;
+}
+
+/*
+ * Icons that the user drops on a window. Workbench sends them to a port of
+ * their own, which uses the signal of the window's IDCMP port: the process
+ * that waits there (MessagePort.nativeWaitIntuiMsg) wakes up for both.
+ */
+struct IconDrop {
+    struct MsgPort port;
+    struct AppWindow *app;
+};
+
+/**
+ * This method lets Workbench tell when icons are dropped on the window
+ *
+ * Class:   de_jamiga_int_Window
+ * Method:  nativeAcceptIcons
+ * Type:    (I)I
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param windowPtr (jint) a pointer to the window structure
+ * @return for nativeGetIcons() and nativeRefuseIcons(), 0: there is no
+ *         Workbench
+ */
+JNIEXPORT jint JNICALL Java_de_jamiga_intuition_Window_nativeAcceptIcons(JNIEnv *env, jobject obj, jint windowPtr) {
+    struct Window *win = (struct Window *)windowPtr;
+    struct IconDrop *d;
+
+    if(!win->UserPort) return 0;
+    if(!WorkbenchBase) {
+        struct Library *base = OpenLibrary("workbench.library", 37);
+        Forbid();
+        if(!WorkbenchBase) {
+            WorkbenchBase = base;
+            base = NULL;
+        }
+        Permit();
+        if(base) CloseLibrary(base);
+        if(!WorkbenchBase) return 0;
+    }
+    d = AllocMem(sizeof(struct IconDrop), MEMF_PUBLIC | MEMF_CLEAR);
+    if(!d) return 0;
+    d->port.mp_Node.ln_Type = NT_MSGPORT;
+    d->port.mp_Flags = PA_SIGNAL;
+    d->port.mp_SigBit = win->UserPort->mp_SigBit;
+    d->port.mp_SigTask = win->UserPort->mp_SigTask;
+    d->port.mp_MsgList.lh_Head = (struct Node *)&d->port.mp_MsgList.lh_Tail;
+    d->port.mp_MsgList.lh_TailPred = (struct Node *)&d->port.mp_MsgList.lh_Head;
+    d->app = AddAppWindowA(0, 0, win, &d->port, NULL);
+    if(!d->app) {
+        FreeMem(d, sizeof(struct IconDrop));
+        return 0;
+    }
+    return (jint)d;
+}
+
+/**
+ * This method ends nativeAcceptIcons(), before the window is closed
+ *
+ * Class:   de_jamiga_int_Window
+ * Method:  nativeRefuseIcons
+ * Type:    (I)V
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param ptr (jint) from nativeAcceptIcons()
+ */
+JNIEXPORT void JNICALL Java_de_jamiga_intuition_Window_nativeRefuseIcons(JNIEnv *env, jobject obj, jint ptr) {
+    struct IconDrop *d = (struct IconDrop *)ptr;
+    struct Message *msg;
+
+    RemoveAppWindow(d->app);
+    while((msg = GetMsg(&d->port))) ReplyMsg(msg);
+    FreeMem(d, sizeof(struct IconDrop));
+}
+
+/**
+ * This method tells which icons were dropped on the window
+ *
+ * Class:   de_jamiga_int_Window
+ * Method:  nativeGetIcons
+ * Type:    (I[I)[Ljava/lang/String;
+ *
+ * @param env (JNIEnv *) the environment
+ * @param obj (jobject) the "this" object
+ * @param ptr (jint) from nativeAcceptIcons()
+ * @param place (jintArray) gets the place in the window, x and y
+ * @return the files, drawers and volumes, null: nothing was dropped
+ */
+JNIEXPORT jobjectArray JNICALL Java_de_jamiga_intuition_Window_nativeGetIcons(JNIEnv *env, jobject obj, jint ptr, jintArray place) {
+    struct IconDrop *d = (struct IconDrop *)ptr;
+    struct AppMessage *msg = (struct AppMessage *)GetMsg(&d->port);
+    jobjectArray result;
+    char *name;
+    jint xy[2];
+    int i;
+
+    if(!msg) return NULL;
+    xy[0] = msg->am_MouseX;
+    xy[1] = msg->am_MouseY;
+    (*env)->SetIntArrayRegion(env, place, 0, 2, xy);
+    result = (*env)->NewObjectArray(env, msg->am_NumArgs, (*env)->FindClass(env, "java/lang/String"), NULL);
+    name = AllocVec(1024, MEMF_PUBLIC);
+    if(result && name) for(i = 0; i < msg->am_NumArgs; i++) {
+        struct WBArg *arg = &msg->am_ArgList[i];
+        // An icon for something that is no file has no lock
+        if(!arg->wa_Lock || !NameFromLock(arg->wa_Lock, name, 1024)) continue;
+        if(arg->wa_Name && *arg->wa_Name && !AddPart(name, arg->wa_Name, 1024)) continue;
+        (*env)->SetObjectArrayElement(env, result, i, JamintNewLatin1(env, name));
+    }
+    if(name) FreeVec(name);
+    ReplyMsg((struct Message *)msg);
+    return result;
 }

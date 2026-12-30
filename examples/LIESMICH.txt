@@ -192,6 +192,16 @@ Drucken:
   PrintTest     prüft javax.print und java.awt.print und vergleicht mit den
                 Ergebnissen des JDK; am Ende muss "ALL OK" stehen
 
+Ziehen mit der Maus (Drag and Drop):
+  Ziehen        zwei Fenster mit Listen. Eine Zeile mit der linken Maustaste
+                festhalten und in der anderen Liste, weiter unten in der
+                gleichen oder im Text loslassen. Ohne Taste wird sie
+                verschoben, mit Ctrl kopiert, Esc bricht ab. Auch die drei
+                Farben und ein markiertes Stück Text lassen sich ziehen.
+                Symbole von der Workbench kann man in beiden Fenstern
+                fallen lassen: Die Liste zeigt die Dateien, das Textfeld
+                den Inhalt.
+
 Verschlüsselung:
   Tresor        verschließt eine Datei mit einem Passwort und öffnet sie
                 wieder (AES), dauert auf einem A1200 einige Sekunden:

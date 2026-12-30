@@ -1,0 +1,234 @@
+0: application/x-java-serialized-object java.lang.String Unicode String charset=null java.awt.datatransfer.DataFlavor[mimetype=application/x-java-serialized-object;representationclass=java.lang.String] text=true files=false object=true true falsetruefalsefalse
+1: image/x-java-image java.awt.Image Image charset=null java.awt.datatransfer.DataFlavor[mimetype=image/x-java-image;representationclass=java.awt.Image] text=false files=false object=false false falsefalsefalsefalse
+2: text/plain java.io.InputStream Plain Text charset=unicode java.awt.datatransfer.DataFlavor[mimetype=text/plain;representationclass=java.io.InputStream;charset=unicode] text=true files=false object=false false truefalsefalsefalse
+3: application/x-java-file-list java.util.List application/x-java-file-list charset=null java.awt.datatransfer.DataFlavor[mimetype=application/x-java-file-list;representationclass=java.util.List] text=false files=true object=false false falsefalsefalsefalse
+4: text/plain java.io.InputStream a charset=utf-8 java.awt.datatransfer.DataFlavor[mimetype=text/plain;representationclass=java.io.InputStream;charset=utf-8] text=true files=false object=false false truefalsefalsefalse
+5: text/plain java.io.InputStream b charset=UTF-8 java.awt.datatransfer.DataFlavor[mimetype=text/plain;representationclass=java.io.InputStream;charset=UTF-8] text=true files=false object=false false truefalsefalsefalse
+6: text/plain java.io.InputStream text/plain charset=iso-8859-1 java.awt.datatransfer.DataFlavor[mimetype=text/plain;representationclass=java.io.InputStream;charset=iso-8859-1] text=true files=false object=false false truefalsefalsefalse
+7: text/plain java.lang.String text/plain charset=null java.awt.datatransfer.DataFlavor[mimetype=text/plain;representationclass=java.lang.String] text=true files=false object=false false falsetruefalsefalse
+8: text/plain java.lang.String text/plain charset=unicode java.awt.datatransfer.DataFlavor[mimetype=text/plain;representationclass=java.lang.String] text=true files=false object=false false falsetruefalsefalse
+9: text/plain java.io.Reader Reader charset=null java.awt.datatransfer.DataFlavor[mimetype=text/plain;representationclass=java.io.Reader] text=true files=false object=false false falsefalsetruefalse
+10: text/html java.lang.String text/html charset=null java.awt.datatransfer.DataFlavor[mimetype=text/html;representationclass=java.lang.String] text=true files=false object=false false falsetruefalsefalse
+11: text/html [B text/html charset=utf-8 java.awt.datatransfer.DataFlavor[mimetype=text/html;representationclass=[B;charset=utf-8] text=true files=false object=false false falsetruefalsefalse
+12: application/x-java-serialized-object java.lang.String application/x-java-serialized-object charset=null java.awt.datatransfer.DataFlavor[mimetype=application/x-java-serialized-object;representationclass=java.lang.String] text=true files=false object=true true falsetruefalsefalse
+13: application/x-java-jvm-local-objectref java.lang.String application/x-java-jvm-local-objectref charset=null java.awt.datatransfer.DataFlavor[mimetype=application/x-java-jvm-local-objectref;representationclass=java.lang.String] text=false files=false object=false false falsetruefalsefalse
+14: application/x-java-jvm-local-objectref java.util.List application/x-java-jvm-local-objectref charset=null java.awt.datatransfer.DataFlavor[mimetype=application/x-java-jvm-local-objectref;representationclass=java.util.List] text=false files=false object=false false falsefalsefalsefalse
+15: application/x-java-serialized-object java.util.List application/x-java-serialized-object charset=null java.awt.datatransfer.DataFlavor[mimetype=application/x-java-serialized-object;representationclass=java.util.List] text=false files=false object=false true falsefalsefalsefalse
+16: image/gif java.io.InputStream GIF charset=null java.awt.datatransfer.DataFlavor[mimetype=image/gif;representationclass=java.io.InputStream] text=false files=false object=false false truefalsefalsefalse
+17: image/gif java.io.InputStream Bild charset=null java.awt.datatransfer.DataFlavor[mimetype=image/gif;representationclass=java.io.InputStream] text=false files=false object=false false truefalsefalsefalse
+18: image/* java.io.InputStream image/* charset=null java.awt.datatransfer.DataFlavor[mimetype=image/*;representationclass=java.io.InputStream] text=false files=false object=false false truefalsefalsefalse
+0 equals 0 12
+1 equals 1
+2 equals 2
+3 equals 3
+4 equals 4 5
+5 equals 4 5
+6 equals 6
+7 equals 7 8
+8 equals 7 8
+9 equals 9
+10 equals 10
+11 equals 11
+12 equals 0 12
+13 equals 13
+14 equals 14
+15 equals 15
+16 equals 16 17 18
+17 equals 16 17 18
+18 equals 16 17 18
+true false true true false
+nonsense: java.lang.IllegalArgumentException
+text/: java.lang.IllegalArgumentException
+text/plain; charset=: java.lang.IllegalArgumentException
+text/plain; class=no.such.Class: java.lang.ClassNotFoundException
+application/x-java-serialized-object: java.lang.IllegalArgumentException
+Reader
+null null
+2 truetruefalse
+252 252
+Image
+8364
+serialized: true true
+[JAMIGA] true JAMIGA false JAVA_DATAFLAVOR:a/b a/b
+1 0 1 1
+class java.lang.String application/x-java-jvm-local-objectref 1 false
+true false false
+true eins
+false true
+exportDone true copy
+true
+exportDone false none
+3 0 true false
+Hallo Welt|Hallo
+ Welt|Hallo
+true  WeltHallo
+1 false
+eins//drei|zwei
+zwei <2>/drei
+true
+13
+false false false false
+b|/c|3
+true
+6
+eins/drei
+true
+9
+1 false
+null null
+----- in one window
+gesture move true true
+Links enter drop move source copy+move true
+  source enter user move target move drop move
+Links over drop move source copy+move true
+Links drop move source copy+move local true
+Links got Text
+  source end move true
+----- into another window, with control
+gesture move true true
+Links enter drop move source copy+move true
+  source enter user move target move drop move
+Links over drop move source copy+move true
+Links exit
+  source exit
+Rechts enter drop move source copy+move true
+  source enter user move target move drop move
+Rechts over drop move source copy+move true
+Rechts changed drop copy source copy+move true
+  source changed user copy target copy drop copy
+Rechts over drop copy source copy+move true
+Rechts drop copy source copy+move local true
+Rechts got Text
+  source end copy true
+----- to nothing
+gesture move true true
+  source end none false
+----- escape
+gesture move true true
+Links enter drop move source copy+move true
+  source enter user move target move drop move
+Links over drop move source copy+move true
+Links exit
+  source end none false
+----- rejected
+gesture move true true
+Links enter drop move source copy+move true
+Links over drop move source copy+move true
+Links exit
+  source end none false
+----- control pressed and released
+gesture move true true
+Links enter drop move source copy+move true
+  source enter user move target move drop move
+Links over drop move source copy+move true
+Links changed drop copy source copy+move true
+  source changed user copy target copy drop copy
+Links changed drop move source copy+move true
+  source changed user move target move drop move
+Links drop move source copy+move local true
+Links got Text
+  source end move true
+----- shift from the start
+gesture move true true
+Links enter drop move source copy+move true
+  source enter user move target move drop move
+Links over drop move source copy+move true
+Links drop move source copy+move local true
+Links got Text
+  source end move true
+----- accepts another action
+gesture move true true
+Links enter drop move source copy+move true
+  source enter user move target copy drop copy
+Links over drop move source copy+move true
+Links drop move source copy+move local true
+Links got Text
+  source end copy true
+----- only copy
+gesture copy true true
+Links enter drop copy source copy true
+  source enter user copy target copy drop copy
+Links over drop copy source copy true
+Links drop copy source copy local true
+Links got Text
+  source end copy true
+----- target only for move
+gesture copy true true
+Links enter drop copy source copy true
+  source enter user copy target copy drop copy
+Links over drop copy source copy true
+Links drop copy source copy local true
+Links got Text
+  source end copy true
+----- not active
+gesture copy true true
+  source end none false
+----- another target
+true true true
+gesture copy true true
+Neu enter drop copy source copy true
+  source enter user copy target copy drop copy
+Neu over drop copy source copy true
+not in the component: java.awt.Point[x=16,y=30]
+not in the component: java.awt.Point[x=28,y=30]
+not in the component: java.awt.Point[x=40,y=30]
+not in the component: java.awt.Point[x=50,y=30]
+not in the component: java.awt.Point[x=50,y=30]
+Neu drop copy source copy local true
+Neu got Text
+  source end copy true
+end
+----- text moved
+ Welt|zweiHallo
+----- text copied
+ Welt|WeltzweiHallo
+----- in the same text
+zweieins 
+----- onto the selection itself
+eins zwei drei
+----- a click on the selection
+null 3
+----- selecting with the mouse
+eins
+zw
+----- escape gives the selection back
+we eins eins zwei drei
+----- listeners of the caret
+caret 5 5 true
+caret 5 9 true
+caret 5 5 true
+caret 5 9 true
+caret 6 6 true
+caret 6 10 true
+caret 1 1 true
+caret 1 4 true
+caret 1 1 true
+caret 4 4 true
+caret 2 2 true
+xneu dreix!
+----- list to text
+Zeile 0/Zeile 1 2
+----- another row of the list to text
+Zeile 2 2
+----- a click on one of the selected rows
+1 1
+----- table to text
+a|1/b|2 2
+----- tree to text
+Wurzel
+----- list to list: not possible, and to a field that cannot be edited
+fest
+----- rows of a list moved
+list done move
+Zeile 1,Zeile 2,Zeile 0,Zeile 3,Zeile 4,40
+----- the list scrolls
+list done none
+true 40
+----- a property
+dragged
+property done copy
+java.awt.Color[r=255,g=0,b=0]
+----- listeners of a program
+enter
+list done none
+end

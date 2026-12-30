@@ -64,7 +64,11 @@ public class IntuiToolkit extends ClasspathToolkit {
     }
     
     public java.awt.dnd.peer.DragSourceContextPeer createDragSourceContextPeer(java.awt.dnd.DragGestureEvent e) {
-        return null;    // COME BACK !!!!
+        Component c = e.getComponent();
+        while(c != null && !(c instanceof java.awt.Window)) c = c.getParent();
+        if(c == null || !(c.getPeer() instanceof IntuiWindowPeer))
+            throw new java.awt.dnd.InvalidDnDOperationException("The component is in no window");
+        return new IntuiDrag((IntuiWindowPeer)c.getPeer());
     }
     
     protected FileDialogPeer createFileDialog(FileDialog target) {
@@ -188,16 +192,37 @@ public class IntuiToolkit extends ClasspathToolkit {
         return new IntuiFontPeer(name, attrs);
     }
     
-    /**
-     * There is no drag and drop between windows: this one never recognizes
-     * anything, but programs can ask for it and set it up
-     */
+    /** How far the mouse must go with the button down before it is a drag */
+    static final int DRAG_THRESHOLD = 5;
+
+    /** Recognizes the begin of a drag */
     public java.awt.dnd.DragGestureRecognizer createDragGestureRecognizer(Class kind, java.awt.dnd.DragSource source,
             Component c, int actions, java.awt.dnd.DragGestureListener listener) {
         if(kind != java.awt.dnd.MouseDragGestureRecognizer.class) return null;
         return new java.awt.dnd.MouseDragGestureRecognizer(source, c, actions, listener) {
-            public void resetRecognizer() {
+            /** What the user wants to do; not with the button for the menus */
+            private int action(java.awt.event.MouseEvent e) {
+                return (e.getModifiers() & java.awt.event.InputEvent.BUTTON3_MASK) != 0 ? java.awt.dnd.DnDConstants.ACTION_NONE :
+                       IntuiDrag.action(e.getModifiers(), getSourceActions());
+            }
+
+            public void mousePressed(java.awt.event.MouseEvent e) {
                 events.clear();
+                if(action(e) != java.awt.dnd.DnDConstants.ACTION_NONE) appendEvent(e);
+            }
+
+            public void mouseReleased(java.awt.event.MouseEvent e) {
+                events.clear();
+            }
+
+            public void mouseDragged(java.awt.event.MouseEvent e) {
+                if(events.isEmpty()) return;
+                int action = action(e);
+                if(action == java.awt.dnd.DnDConstants.ACTION_NONE) return;
+                Point p = ((java.awt.event.MouseEvent)events.get(0)).getPoint();
+                if(Math.abs(e.getX() - p.x) > DRAG_THRESHOLD || Math.abs(e.getY() - p.y) > DRAG_THRESHOLD)
+                    fireDragGestureRecognized(action, p);
+                else appendEvent(e);
             }
         };
     }
@@ -353,6 +378,30 @@ public class IntuiToolkit extends ClasspathToolkit {
 
     public void cursorUsed() {
         IntuiWindowPeer.cursors = true;
+    }
+
+    /* ----- drag and drop, see IntuiDrag ----- */
+
+    protected Object lazilyLoadDesktopProperty(String name) {
+        if(name.startsWith("DnD.Cursor.")) return IntuiDrag.cursor(name.substring(11));
+        if(name.equals("DnD.gestureMotionThreshold")) return new Integer(DRAG_THRESHOLD);
+        return null;
+    }
+
+    public void dropsUsed(Object target) {
+        // (not for those that Swing makes for each component)
+        if(IntuiWindowPeer.drops || target != null && target.getClass().getName().equals("de.jamiga.swing.Drops")) return;
+        IntuiWindowPeer.drops = true;
+        for(java.util.Enumeration e = de.jamiga.intuition.Window.getOpenWindows(); e.hasMoreElements(); ) {
+            de.jamiga.intuition.Window w = (de.jamiga.intuition.Window)e.nextElement();
+            if(w.userData instanceof IntuiWindowPeer) w.acceptIcons();
+        }
+    }
+
+    public boolean dragBegan() {
+        boolean b = IntuiWindowPeer.dragBegan;
+        if(b) IntuiWindowPeer.dragBegan = false;
+        return b;
     }
 
     public Dimension getBestCursorSize(int width, int height) {

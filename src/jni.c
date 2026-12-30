@@ -36,6 +36,7 @@
 #include "vmprof.h"
 #include "gc.h"
 #include "monitor.h"
+#include "interpreter.h"
 #include "libs.h"
 
 #include "natives.h"
@@ -1155,6 +1156,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 	*p_env = (JNIEnv *)env;
 
         SetGCEnvironment(*p_vm, *p_env);
+        MakeSpareNoMemory(*p_env);
 
         // Start Garbage Collection Thread
 /*        gcThrCl = (*env)->FindClass(env, "de/jamiga/gc/GCThread");

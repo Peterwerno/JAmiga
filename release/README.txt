@@ -285,6 +285,8 @@ Programs and double-click it. Or in the Shell:
                 Execute Bildwandler Galerie/Plasma.iff RAM:Plasma.png
   Drucken       shows three pages and prints them, or saves them as a PDF
                 file; also without a printer, see "Printing"
+  Ziehen        drag and drop: rows between two windows, text, colours and
+                icons of the Workbench
   Browser       shows HTML pages (Swing), from a disk or over http(s)
   Adressen      address book with Swing: table, form, search, load and save
   Uhr           a clock, drawn with Graphics2D

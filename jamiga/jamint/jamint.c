@@ -82,6 +82,7 @@ struct GfxBase *GfxBase = NULL;
 struct Library *LayersBase = NULL;
 struct GadToolsBase *GadToolsBase = NULL;
 struct DiskfontBase *DiskfontBase = NULL;
+extern struct Library *WorkbenchBase;	/* de_jamiga_int_Window.c */
 #endif
 
 /*
@@ -411,6 +412,7 @@ static BPTR LIBFUNC LibExpunge(REG(a6, struct LibraryHeader *base)) {
         if(LayersBase) CloseLibrary(LayersBase);
         if(GadToolsBase) CloseLibrary((struct Library *)GadToolsBase);
         if(DiskfontBase) CloseLibrary((struct Library *)DiskfontBase);
+        if(WorkbenchBase) CloseLibrary(WorkbenchBase);
         if(DOSBase) CloseLibrary((struct Library *)DOSBase);
 	DeleteLibrary(&base->libBase);
 
@@ -989,6 +991,34 @@ static struct JNINativeMethod vmNativeMethodList[] = {
         "nativeSetPointer",
         "(IIIII)V",
         &Java_de_jamiga_intuition_Window_nativeSetPointer,
+        0
+    },
+    {
+        "de/jamiga/intuition/Window",
+        "nativeWindowAt",
+        "(III)I",
+        &Java_de_jamiga_intuition_Window_nativeWindowAt,
+        0
+    },
+    {
+        "de/jamiga/intuition/Window",
+        "nativeAcceptIcons",
+        "(I)I",
+        &Java_de_jamiga_intuition_Window_nativeAcceptIcons,
+        0
+    },
+    {
+        "de/jamiga/intuition/Window",
+        "nativeRefuseIcons",
+        "(I)V",
+        &Java_de_jamiga_intuition_Window_nativeRefuseIcons,
+        0
+    },
+    {
+        "de/jamiga/intuition/Window",
+        "nativeGetIcons",
+        "(I[I)[Ljava/lang/String;",
+        &Java_de_jamiga_intuition_Window_nativeGetIcons,
         0
     },
     {
