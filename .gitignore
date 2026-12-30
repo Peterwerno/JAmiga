@@ -16,3 +16,4 @@ ldap-out*/
 rmi-out*/
 lines.dat
 dnd-out/
+__pycache__/

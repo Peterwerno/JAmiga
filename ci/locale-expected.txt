@@ -1,0 +1,33 @@
+en_US: Monday, March 8, 2004 | 3/8/04 12:05 AM | -1,234,567.891 | $1,234.50 | 50% | English | United States | 1
+en_GB: Monday, 8 March 2004 | 08/03/2004 00:05 | -1,234,567.891 | {a3}1,234.50 | 50% | English | United Kingdom | 2
+de_DE: Montag, 8. M{e4}rz 2004 | 08.03.04 00:05 | -1.234.567,891 | 1.234,50{a0}{20ac} | 50{a0}% | Deutsch | Deutschland | 2
+de_AT: Montag, 8. M{e4}rz 2004 | 08.03.04 00:05 | -1{a0}234{a0}567,891 | {20ac}{a0}1{a0}234,50 | 50{a0}% | Deutsch | {d6}sterreich | 2
+de_CH: Montag, 8. M{e4}rz 2004 | 08.03.04 00:05 | -1'234'567.891 | CHF{a0}1'234.50 | 50% | Deutsch | Schweiz | 2
+fr_FR: lundi 8 mars 2004 | 08/03/2004 00:05 | -1{a0}234{a0}567,891 | 1{a0}234,50{a0}{20ac} | 50{a0}% | fran{e7}ais | France | 2
+it_IT: luned{ec} 8 marzo 2004 | 08/03/04 00:05 | -1.234.567,891 | 1.234,50{a0}{20ac} | 50% | italiano | Italia | 2
+es_ES: lunes, 8 de marzo de 2004 | 8/3/04 0:05 | -1.234.567,891 | 1.234,50{a0}{20ac} | 50{a0}% | espa{f1}ol | Espa{f1}a | 2
+nl_NL: maandag 8 maart 2004 | 08-03-04 00:05 | -1.234.567,891 | {20ac}{a0}1.234,50 | 50% | Nederlands | Nederland | 2
+pl_PL: poniedzia{142}ek, 8 marca 2004 | 08.03.2004 00:05 | -1{a0}234{a0}567,891 | 1{a0}234,50{a0}z{142} | 50% | polski | Polska | 2
+sv_SE: m{e5}ndag 8 mars 2004 | 2004-03-08 00:05 | -1{a0}234{a0}567,891 | 1{a0}234,50{a0}kr | 50{a0}% | svenska | Sverige | 2
+da_DK: mandag den 8. marts 2004 | 08/03/2004 00.05 | -1.234.567,891 | 1.234,50{a0}kr. | 50{a0}% | dansk | Danmark | 2
+no_NO: mandag 8. mars 2004 | 08.03.2004 00:05 | -1{a0}234{a0}567,891 | kr{a0}1{a0}234,50 | 50{a0}% | norsk | Norge | 2
+fi_FI: maanantaina 8. maaliskuuta 2004 | 8.3.2004 0.05 | -1{a0}234{a0}567,891 | 1{a0}234,50{a0}{20ac} | 50{a0}% | suomi | Suomi | 2
+pt_BR: segunda-feira, 8 de mar{e7}o de 2004 | 08/03/2004 00:05 | -1.234.567,891 | R${a0}1.234,50 | 50% | portugu{ea}s | Brasil | 1
+cs_CZ: pond{11b}l{ed} 8. b{159}ezna 2004 | 08.03.04 0:05 | -1{a0}234{a0}567,891 | 1{a0}234,50{a0}K{10d} | 50{a0}% | {10d}e{161}tina | {10c}esko | 2
+hu_HU: 2004. m{e1}rcius 8., h{e9}tf{151} | 2004. 03. 08. 0:05 | -1{a0}234{a0}567,891 | 1{a0}234,50{a0}Ft | 50% | magyar | Magyarorsz{e1}g | 2
+tr_TR: 8 Mart 2004 Pazartesi | 8.03.2004 00:05 | -1.234.567,891 | {20ba}1.234,50 | %50 | T{fc}rk{e7}e | T{fc}rkiye | 2
+ru_RU: {43f}{43e}{43d}{435}{434}{435}{43b}{44c}{43d}{438}{43a}, 8 {43c}{430}{440}{442}{430} 2004 {433}. | 08.03.2004 0:05 | -1{a0}234{a0}567,891 | 1{a0}234,50{a0}{20bd} | 50{a0}% | {440}{443}{441}{441}{43a}{438}{439} | {420}{43e}{441}{441}{438}{44f} | 2
+el_GR: {394}{3b5}{3c5}{3c4}{3ad}{3c1}{3b1}, 8 {39c}{3b1}{3c1}{3c4}{3af}{3bf}{3c5} 2004 | 8/3/04 12:05 {3c0}.{3bc}. | -1.234.567,891 | 1.234,50{a0}{20ac} | 50% | {395}{3bb}{3bb}{3b7}{3bd}{3b9}{3ba}{3ac} | {395}{3bb}{3bb}{3ac}{3b4}{3b1} | 2
+ja_JP: 2004{5e74}3{6708}8{65e5}{6708}{66dc}{65e5} | 2004/03/08 0:05 | -1,234,567.891 | {ffe5}1,234 | 50% | {65e5}{672c}{8a9e} | {65e5}{672c} | 1
+de: [Apfel, {e4}pfel, {c4}rger, azur, Ofen, {f6}l, Zebra]
+sv: [apa, ost, zebra, {e5}l, {e4}rta, {f6}l]
+da: [apa, zebra, {e6}re, {f8}l, {e5}l]
+es: [na, nz, {f1}a, oz]
+pl: [cz, {107}ma, d, lz, {142}za, ma]
+cs: [cz, {10d}in, da, hz, chyba, ia]
+tr: [cz, {e7}ay, hz, {131}{15f}{131}k, iz, ja]
+0 {20ac}
+de: Abbrechen {d6}ffnen nothing
+pl: Anuluj Otw{f3}rz nothing
+nb: Avbryt {c5}pne nothing
+ja: Cancel Open nothing

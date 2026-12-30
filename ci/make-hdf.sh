@@ -52,6 +52,9 @@ if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   cp "$ROOT"/examples/seiten/* "$D/Programs/Seiten/"
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/LIESMICH.txt" > "$D/Programs/LIESMICH"
   cp "$ROOT/LICENSE" "$D/Programs/lizenz.txt"
+  # The language of the programs: Sprache polski
+  printf '.KEY name/A\n.BRA {\n.KET }\nEcho >ENV:Language "{name}" NOLINE\n' > "$D/Programs/Sprache"
+  SCRIPTS="$SCRIPTS Programs/Sprache"
   # Runs a program on a screen with more colours (tools/Farben.c)
   [ ! -f "$ROOT/build/Farben" ] || cp "$ROOT/build/Farben" "$D/Programs/"
   # One-word start scripts (script bit set below): CD SYS:Programs, TicTacToe
@@ -242,6 +245,11 @@ If EXISTS SYS:Devs
 EndIf
 C:MakeDir RAM:T
 C:Assign T: RAM:T
+; This disk has no Preferences: java takes the language from this variable
+C:MakeDir RAM:ENV
+C:Assign ENV: RAM:ENV
+C:Assign ENVARC: RAM:ENV
+Echo >ENV:Language "@LANGUAGE@" NOLINE
 Echo "JAmiga - Java for Amiga"
 Echo "Try: java -version, java HelloWorld, java TestFrame, java TestGraphics"
 If EXISTS SYS:Programs
@@ -255,6 +263,7 @@ If EXISTS SYS:Apps
   Echo "Fertige Java-Programme aus dem Netz: Type SYS:Apps/LIESMICH"
 EndIf
 SEQ
+sed -i "s/@LANGUAGE@/${HDF_LANGUAGE:-deutsch}/" "$D/S/Startup-Sequence"
 # Every start script must find its class and its files. Without AWT (no
 # swing.zip) ci/examples.sh leaves out the window programs: no scripts then.
 SCRIPTS=$(python3 - "$D" $SCRIPTS <<'PY'

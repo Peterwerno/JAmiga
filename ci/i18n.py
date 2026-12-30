@@ -179,7 +179,8 @@ def words(name, *all):
         s = s.replace('"%s"' % w, 'de.jamiga.io.Words.get("%s")' % w)
     write(name, s)
 
-if os.path.isdir(CP + '/javax/swing/plaf/basic'):
+# (without WITH_AWT=1 these are still the unused files of 0.12)
+if os.environ.get('WITH_AWT') == '1':
     S = 'javax/swing/'
     BUTTONS = 'Cancel', 'Open', 'Save', 'Help', 'Update', 'Abort file chooser dialog', 'Open selected file', \
               'Save selected file', 'Update directory listing'

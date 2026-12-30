@@ -66,8 +66,8 @@ about 22000 methods and fields are missing. The order below is a proposal:
 7. **RMI** (`java.rmi`) and **LDAP** (`javax.naming.ldap`): done, RMI also
    works together with a JDK on a PC (see [BUILDING.md](BUILDING.md)).
 8. **Smaller gaps:** line numbers in stack traces and `java -ea` are done (see
-   [BUILDING.md](BUILDING.md)), and so are `Robot` and `BufferStrategy`. Still
-   missing: more languages than English and German.
+   [BUILDING.md](BUILDING.md)), and so are `Robot`, `BufferStrategy` and more
+   languages than English and German.
 
 JAmiga 1.4 leaves out CORBA, JAAS and JGSS, which programs on an Amiga hardly
 need (decided on 29 December 2026).

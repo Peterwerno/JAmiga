@@ -318,11 +318,15 @@ public class SimpleDateFormat extends DateFormat
   /** What parse() finds out besides the fields of the calendar */
   private transient boolean sawZone, twoDigits;
 
+  /** The day of the month in the text, or -1 */
+  private transient int day;
+
   public Date parse(String text, ParsePosition pos)
   {
     int start = pos.getIndex(), at = start, length = pattern.length(), max = text.length();
     calendar.clear();
     sawZone = twoDigits = false;
+    day = -1;
     boolean quoted = false;
     for (int i = 0; i < length; )
       {
@@ -365,6 +369,9 @@ public class SimpleDateFormat extends DateFormat
             calendar.clear(Calendar.DST_OFFSET);
             calendar.clear(Calendar.ZONE_OFFSET);
           }
+        // "8 March, Monday": the name of the day must not win
+        if (day >= 0)
+          calendar.set(Calendar.DATE, day);
         Date date;
         if (twoDigits)
           {
@@ -470,6 +477,8 @@ public class SimpleDateFormat extends DateFormat
         break;
       }
     calendar.set(CALENDAR_FIELDS[field], value);
+    if (CALENDAR_FIELDS[field] == Calendar.DATE)
+      day = value;
     return end;
   }
 
