@@ -59,4 +59,10 @@ int ZipEntrySize(struct ZipIndex *zip, const char *entryName);
  */
 int ZipReadEntry(struct ZipIndex *zip, const char *entryName, unsigned char *buf, int bufLen);
 
+/*
+ * The value of a main attribute in the manifest of a JAR, such as
+ * "Main-Class", as a new string (free() it), or NULL.
+ */
+char *ZipManifestValue(struct ZipIndex *zip, const char *name);
+
 #endif

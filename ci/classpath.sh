@@ -3139,7 +3139,12 @@ change(vmcl, [("""  static Package getPackage(String name)
 """)])
 change(cls, [("""      return cl.getPackage(getPackagePortion(getName()));
     return null;
-""", """      return cl.getPackage(getPackagePortion(getName()));
+""", """      {
+        Package p = cl.getPackage(getPackagePortion(getName()));
+        // (the VM has loaded it, without a manifest)
+        return p != null || isArray() || cl != ClassLoader.systemLoader() ? p
+          : VMClassLoader.getClassPackage(getPackagePortion(getName()));
+      }
     return isPrimitive() || isArray() ? null
       : VMClassLoader.getClassPackage(getPackagePortion(getName()));
 """)])

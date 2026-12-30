@@ -518,3 +518,53 @@ int ZipReadEntry(struct ZipIndex *zip, const char *entryName, unsigned char *buf
 	if(have < bufLen && readAt(s, data + have, buf + have, (int)(bufLen - have)) != (int)(bufLen - have)) return 0;
 	return bufLen;
 }
+
+/* (signed JARs have long ones, but the main attributes come first) */
+#define MANIFEST_NAME "META-INF/MANIFEST.MF"
+#define MANIFEST_MAX 32768
+
+static int sameLetter(char a, char b) {
+	if(a >= 'A' && a <= 'Z') a += 32;
+	if(b >= 'A' && b <= 'Z') b += 32;
+	return a == b;
+}
+
+char *ZipManifestValue(struct ZipIndex *zip, const char *name) {
+	int len = ZipEntrySize(zip, MANIFEST_NAME), i;
+	char *buf, *p, *q, *value = NULL;
+
+	if(len <= 0) return NULL;
+	if(len > MANIFEST_MAX) len = MANIFEST_MAX;
+	buf = malloc(len + 1);
+	if(!buf) return NULL;
+	if(ZipReadEntry(zip, MANIFEST_NAME, (unsigned char *)buf, len) == len) {
+		buf[len] = 0;
+		/* line by line, up to the empty line behind the main attributes */
+		for(p = buf; *p && *p != '\r' && *p != '\n'; ) {
+			for(i = 0; name[i] && sameLetter(p[i], name[i]); i++) ;
+			if(!name[i] && p[i] == ':') {
+				value = q = buf;	/* (moved to the front) */
+				p += i + 1;
+				if(*p == ' ') p++;
+				for(;;) {
+					while(*p && *p != '\r' && *p != '\n') *q++ = *p++;
+					if(*p == '\r') p++;
+					if(*p == '\n') p++;
+					if(*p != ' ') break;
+					p++;	/* the line goes on */
+				}
+				while(q > value && q[-1] == ' ') q--;
+				*q = 0;
+				break;
+			}
+			while(*p && *p != '\r' && *p != '\n') p++;
+			if(*p == '\r') p++;
+			if(*p == '\n') p++;
+		}
+	}
+	if(!value || !*value) {
+		free(buf);
+		return NULL;
+	}
+	return value;
+}

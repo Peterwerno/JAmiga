@@ -380,3 +380,130 @@ patch(X, [
 patch("gnu/java/security/x509/ext/GeneralNames.java", [
     ("name.getTagClass() != DER.APPLICATION", "name.getTagClass() != DER.CONTEXT"),
 ])
+
+# Class-Path in the manifest of a JAR: these JARs and directories are searched
+# right behind it. The manifest is read when the JAR is first searched
+patch('java/net/URLClassLoader.java', [
+    ("""    int max = urls.size();
+    for (int i = 0; i < max; i++)
+      {
+        URLLoader loader = (URLLoader) urlinfos.elementAt(i);
+        if (loader == null)
+          continue;
+""", """    for (int i = 0; ; i++)
+      {
+        URLLoader loader;
+        synchronized (urlinfos)
+          {
+            if (i >= urlinfos.size())
+              break;
+            loader = (URLLoader) urlinfos.elementAt(i);
+            if (i >= searched)
+              {
+                searched = i + 1;
+                if (loader instanceof JarURLLoader)
+                  addClassPath((JarURLLoader) loader, i + 1);
+              }
+          }
+"""),
+    ("  private Resource findURLResource(String resourceName)\n", """  /** How many of urlinfos had a look at their Class-Path */
+  private int searched;
+
+  private void addClassPath(JarURLLoader loader, int position)
+  {
+    String path = loader.classPath();
+    if (path == null)
+      return;
+    java.util.StringTokenizer t = new java.util.StringTokenizer(path, " ");
+    while (t.hasMoreTokens())
+      try
+        {
+          URL url = new URL(loader.baseURL, t.nextToken());
+          URLLoader next = getLoader(url);
+          if (! urlinfos.contains(next))
+            urlinfos.add(position++, next);
+        }
+      catch (MalformedURLException e)
+        {
+          // (as the JDK)
+        }
+  }
+
+  private Resource findURLResource(String resourceName)
+"""),
+    # The loader of an URL
+    ("""  private void addURLImpl(URL newUrl)
+  {
+    synchronized (urlloaders)
+      {
+        if (newUrl == null)
+          return; // Silently ignore...
+""", """  private void addURLImpl(URL newUrl)
+  {
+    if (newUrl == null)
+      return; // Silently ignore...
+    urls.add(newUrl);
+    urlinfos.add(getLoader(newUrl));
+  }
+
+  private URLLoader getLoader(URL newUrl)
+  {
+    synchronized (urlloaders)
+      {
+"""),
+    ("""            urlloaders.put(newUrl, loader);
+          }
+
+        urls.add(newUrl);
+        urlinfos.add(loader);
+""", """            urlloaders.put(newUrl, loader);
+          }
+        return loader;
+"""),
+    ("""    Manifest getManifest()
+    {
+      try
+""", """    /** Class-Path of the manifest, read without the rest of it */
+    String classPath()
+    {
+      if (jarfile == null)
+        return null;
+      try
+        {
+          JarEntry entry = jarfile.getJarEntry(JarFile.MANIFEST_NAME);
+          if (entry == null)
+            return null;
+          java.io.BufferedReader in = new java.io.BufferedReader(
+            new java.io.InputStreamReader(jarfile.getInputStream(entry), "UTF-8"), 512);
+          try
+            {
+              String line = in.readLine();
+              while (line != null && line.length() > 0)
+                {
+                  String next = in.readLine();
+                  while (next != null && next.startsWith(" "))
+                    {
+                      line += next.substring(1);
+                      next = in.readLine();
+                    }
+                  if (line.regionMatches(true, 0, "Class-Path:", 0, 11))
+                    return line.substring(11).trim();
+                  line = next;
+                }
+            }
+          finally
+            {
+              in.close();
+            }
+        }
+      catch (IOException e)
+        {
+        }
+      return null;
+    }
+
+    Manifest getManifest()
+    {
+      try
+"""),
+])

@@ -39,31 +39,17 @@ __attribute__((used)) void (*const stackSwapper)(void) = __stkinit;
  */
 static int JarMainClass(const char *jarName, char *mainClass, int size) {
     struct ZipIndex *zip = ZipOpenIndex(jarName);
-    unsigned char *buf;
-    char *p, *q;
-    int len, found = 0;
+    char *value, *p, *q = mainClass;
 
     if(!zip) return 0;
-    len = ZipEntrySize(zip, "META-INF/MANIFEST.MF");
-    if(len > 0 && len < 65536 && (buf = malloc(len + 1)) != NULL) {
-        if(ZipReadEntry(zip, "META-INF/MANIFEST.MF", buf, len) == len) {
-            buf[len] = 0;
-            for(p = (char *)buf; p && *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL) {
-                if(!strncmp(p, "Main-Class:", 11)) {
-                    p += 11;
-                    while(*p == ' ') p++;
-                    for(q = mainClass; *p && *p != '\r' && *p != '\n' && *p != ' ' && q < mainClass + size - 1; p++)
-                        *q++ = (*p == '.') ? '/' : *p;
-                    *q = 0;
-                    found = q > mainClass;
-                    break;
-                }
-            }
-        }
-        free(buf);
+    value = ZipManifestValue(zip, "Main-Class");
+    if(value) {
+        for(p = value; *p && *p != ' ' && q < mainClass + size - 1; p++) *q++ = (*p == '.') ? '/' : *p;
+        free(value);
     }
+    *q = 0;
     ZipFreeIndex(zip);
-    return found;
+    return q > mainClass;
 }
 
 extern struct Task *jamigaMainTask;   /* java_lang_VMRuntime.c */

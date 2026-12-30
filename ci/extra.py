@@ -894,7 +894,7 @@ if os.path.exists(os.path.join(SRC, 'javax/sql/XAConnection.java')):
 # javassl.library, and by gnu.java.net.protocol.https.
 for d in ('javax/net', 'javax/net/ssl', 'javax/security/cert'):
     take(d, src=OLD, root=True)
-for d in ('de/jamiga/ssl', 'gnu/java/net/protocol/https'):
+for d in ('de/jamiga/ssl', 'gnu/java/net/protocol/https', 'gnu/java/net/protocol/ftp', 'gnu/java/net/protocol/mailto'):
     roots.extend(os.path.join(OWN, d, f) for f in sorted(os.listdir(os.path.join(OWN, d))))
 # The default comes from JAmiga, without all the factories
 cut('javax/net/ssl/SSLSocketFactory.java', '    if (context == null)\n', '  }\n\n  // Abstract methods.',
