@@ -395,6 +395,12 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `WindowMessagePort.waitMsg()`, which makes no objects and merges
   movements of the mouse that pile up. Peers learn from `setEventMask()`
   which mouse events somebody wants; the others are not posted.
+- **A new window size** (`WindowPortListener.layoutAgain()`): AmigaOS 4
+  sends a message for each step while the user pulls at the size gadget.
+  Those that arrive before the window is drawn become one. When drawing
+  took longer than 100 ms the last time, it also waits until the size has
+  not changed for 100 ms. The refresh message that follows a larger size is
+  left out. Test: `ci/ResizeTest.java`.
 - **AWT menus, dialogs and controls:** menus with shortcuts, check marks
   and one level of submenus are Intuition menus; items can be added and
   removed while the window is open (the strip is taken off, built again

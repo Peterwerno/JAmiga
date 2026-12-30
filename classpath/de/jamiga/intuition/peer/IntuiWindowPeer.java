@@ -356,38 +356,121 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             if((type & de.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE) != 0)
                 mouseMoved(modifiers(qualifier), mouseX, mouseY);
             
-            if((type & de.jamiga.intuition.Window.WINDOW_EVENT_REFRESH) != 0) {
+            if((type & de.jamiga.intuition.Window.WINDOW_EVENT_REFRESH) != 0 && !refreshOfSize()) {
                 queue.postEvent(new PaintEvent(component, PaintEvent.PAINT, new Rectangle(0, 0, width, height)));
             }
         }
         
-        /** Lays out, clears and draws everything again, in the dispatch thread */
+        /** Guards the fields for layoutAgain() */
+        private final Object sizeLock = new Object();
+        /** The window waits for its new layout: no need to ask again */
+        private boolean layoutWaiting;
+        /** Counts the new sizes, and when the last one came */
+        private int sizes;
+        private long sizedAt;
+        /** How long it took to draw everything the last time (ms) */
+        private long drawTime;
+        /** A window that takes longer than this is not drawn for each size (ms) */
+        private static final int SLOW = 100;
+
+        /**
+         * Lays out, clears and draws everything again, in the dispatch
+         * thread. AmigaOS 4 changes the window while the user still pulls at
+         * its size gadget and sends a message for each step. They come faster
+         * than most windows can be drawn, so all that arrive until then
+         * become one.
+         */
         void layoutAgain() {
+            synchronized(sizeLock) {
+                sizes++;
+                sizedAt = System.currentTimeMillis();
+                if(layoutWaiting) return;
+                layoutWaiting = true;
+            }
+            postLayout();
+        }
+
+        /**
+         * A larger window sends a refresh message right after its new size.
+         * layoutAgain() draws everything already, or has just begun to; the
+         * window (smart refresh) keeps the rest of its contents itself.
+         */
+        private boolean refreshOfSize() {
+            synchronized(sizeLock) {
+                long since = System.currentTimeMillis() - sizedAt;
+                return layoutWaiting || sizes > 0 && since >= 0 && since < 1000;
+            }
+        }
+
+        private void postLayout() {
             // (one event: a separate PaintEvent could be merged with
             // one still waiting in the queue, before the clearing)
             queue.postEvent(new InvocationEvent(component, new Runnable() {
                 public void run() {
-                    // The new places of the components are not drawn
-                    // one by one: all is cleared and drawn below
-                    quiet = true;
-                    try {
-                        component.validate();
+                    if(sizeChanges()) {
+                        // Other events have their turn in the meantime
+                        try { Thread.sleep(20); } catch (InterruptedException e) {}
+                        postLayout();
+                        return;
                     }
-                    finally {
-                        quiet = false;
-                    }
-                    Graphics g = component.getIgnoreRepaint() ? null : component.getGraphics();
-                    if(g != null) try {
-                        Insets in = getInsets();
-                        g.clearRect(in.left, in.top, component.getWidth() - in.left - in.right,
-                                    component.getHeight() - in.top - in.bottom);
-                    }
-                    finally {
-                        g.dispose();
-                    }
-                    paintTree(component, false);
+                    layoutNow();
+                    long start = System.currentTimeMillis();
+                    drawNow();
+                    drawTime = System.currentTimeMillis() - start;
                 }
             }));
+        }
+
+        /** The user still changes the size, and drawing takes long */
+        private boolean sizeChanges() {
+            if(drawTime <= SLOW) return false;
+            synchronized(sizeLock) {
+                long rest = System.currentTimeMillis() - sizedAt;
+                return rest >= 0 && rest < SLOW;
+            }
+        }
+
+        private void layoutNow() {
+            // The new places of the components are not drawn
+            // one by one: all is cleared and drawn afterwards
+            quiet = true;
+            try {
+                int n;
+                do {
+                    synchronized(sizeLock) {
+                        n = sizes;
+                    }
+                    component.validate();
+                } while(!layoutDone(n));
+            }
+            finally {
+                quiet = false;
+                synchronized(sizeLock) {
+                    layoutWaiting = false;
+                }
+            }
+        }
+
+        /** Ends the waiting, unless there is a newer size than number n */
+        private boolean layoutDone(int n) {
+            synchronized(sizeLock) {
+                if(n != sizes) return false;
+                layoutWaiting = false;
+                return true;
+            }
+        }
+
+        private void drawNow() {
+            Graphics g = component.getIgnoreRepaint() ? null : component.getGraphics();
+            if(g != null) try {
+                Insets in = getInsets();
+                g.clearRect(in.left, in.top, component.getWidth() - in.left - in.right,
+                            component.getHeight() - in.top - in.bottom);
+            }
+            finally {
+                g.dispose();
+            }
+            paintTree(component, false);
         }
 
         /** Gives the component the window's real position and size */
