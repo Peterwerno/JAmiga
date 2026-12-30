@@ -1577,6 +1577,18 @@ a = s.rindex('  /**', 0, a)
 s = s[:a] + s[s.index('  /**', s.index('  }\n', a)):]
 write(F, s)
 
+# On paper: every text is as wide as on the screen, see PaperGraphics
+patch(F, [
+    ("  public void paint(Graphics g)\n  {\n", """  public void paint(Graphics g)
+  {
+    g = de.jamiga.intuition.peer.IntuiToolkit.paper(g);
+"""),
+    ("  public void print(Graphics g)\n  {\n", """  public void print(Graphics g)
+  {
+    g = getComponentGraphics(de.jamiga.intuition.peer.IntuiToolkit.paper(g));
+"""),
+])
+
 # Each component got its font and colour twice, and a table for a property
 # that only internal frames have
 patch(F, [

@@ -27,6 +27,9 @@
  * "a * b" and "a / b" of ints. Those of libnix call utility.library through
  * a base that nobody has opened in this library, and crash. With these in
  * the library the linker does not take the others.
+ *
+ * The VM has them too (src/Makefile): on AmigaOS 4.1 the call of UDivMod32()
+ * crashed now and then, at the first start of java after a boot.
  */
 
 #if defined(__m68k__) || defined(__mc68000__)

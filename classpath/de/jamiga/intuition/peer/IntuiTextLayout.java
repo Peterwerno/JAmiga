@@ -54,15 +54,16 @@ final class IntuiTextLayout implements ClasspathTextLayoutPeer, Cloneable {
     private final Run[] runs;
     private final FontRenderContext frc;
     /** Where each character begins, and the end */
-    private final int[] x;
-    private int ascent, descent, height;
+    private final float[] x;
+    private float ascent, descent, height;
 
     IntuiTextLayout(AttributedString string, FontRenderContext frc) {
         this.frc = frc;
         AttributedCharacterIterator ci = string.getIterator();
         int begin = ci.getBeginIndex(), end = ci.getEndIndex();
         ArrayList list = new ArrayList();
-        x = new int[end - begin + 1];
+        x = new float[end - begin + 1];
+        PaperContext paper = PaperContext.of(frc);
         for(int i = begin; i < end; ) {
             ci.setIndex(i);
             int limit = Math.min(end, ci.getRunLimit());
@@ -75,15 +76,15 @@ final class IntuiTextLayout implements ClasspathTextLayoutPeer, Cloneable {
             r.underline = TextAttribute.UNDERLINE_ON.equals(ci.getAttribute(TextAttribute.UNDERLINE));
             r.strike = TextAttribute.STRIKETHROUGH_ON.equals(ci.getAttribute(TextAttribute.STRIKETHROUGH));
             char[] c = new char[limit - i];
-            IntuiFontMetrics m = new IntuiFontMetrics(r.font);
+            IntuiFontMetrics m = paper == null ? new IntuiFontMetrics(r.font) : null;
             for(; i < limit; i++) {
                 int k = i - begin;
                 c[k - r.start] = ci.setIndex(i);
-                x[k + 1] = x[k] + m.width(c[k - r.start]);
+                x[k + 1] = x[k] + (m != null ? m.width(c[k - r.start]) : paper.advance(r.font, c[k - r.start]));
             }
             r.text = new String(c);
-            ascent = Math.max(ascent, m.baseline());
-            descent = Math.max(descent, m.height() - m.baseline());
+            ascent = Math.max(ascent, m != null ? m.baseline() : paper.ascent(r.font));
+            descent = Math.max(descent, m != null ? m.height() - m.baseline() : paper.descent(r.font));
             list.add(r);
         }
         height = ascent + descent;
@@ -94,7 +95,7 @@ final class IntuiTextLayout implements ClasspathTextLayoutPeer, Cloneable {
         return x.length - 1;
     }
 
-    private int at(int index) {
+    private float at(int index) {
         return x[Math.max(0, Math.min(length(), index))];
     }
 
@@ -104,7 +105,7 @@ final class IntuiTextLayout implements ClasspathTextLayoutPeer, Cloneable {
         for(int i = 0; i < runs.length; i++) {
             Run r = runs[i];
             float from = left + x[r.start];
-            int width = x[r.start + r.text.length()] - x[r.start];
+            float width = x[r.start + r.text.length()] - x[r.start];
             if(r.background instanceof Paint) {
                 g.setPaint((Paint)r.background);
                 g.fill(new Rectangle2D.Float(from, y - ascent, width, height));
@@ -181,7 +182,7 @@ final class IntuiTextLayout implements ClasspathTextLayoutPeer, Cloneable {
     }
 
     private Shape part(int first, int second, float y, float h) {
-        int a = at(Math.min(first, second));
+        float a = at(Math.min(first, second));
         return new Rectangle2D.Float(a, y, at(Math.max(first, second)) - a, h);
     }
 
@@ -207,7 +208,7 @@ final class IntuiTextLayout implements ClasspathTextLayoutPeer, Cloneable {
     }
 
     public Shape getCaretShape(TextHitInfo hit, Rectangle2D bounds) {
-        int c = at(hit.getInsertionIndex());
+        float c = at(hit.getInsertionIndex());
         return new Line2D.Float(c, (float)(bounds.getY() + bounds.getHeight()), c, (float)bounds.getY());
     }
 

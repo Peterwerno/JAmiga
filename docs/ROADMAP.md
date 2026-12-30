@@ -59,7 +59,9 @@ about 22000 methods and fields are missing. The order below is a proposal:
 5. **`javax.crypto`** and **`KeyStore`:** done, with all algorithms that Sun's
    Java 1.4 had, and the formats JKS, JCEKS and PKCS #12 (see
    [BUILDING.md](BUILDING.md)).
-6. **Printing** (`javax.print`) and **drag and drop**.
+6. **Printing** (`java.awt.print`, `javax.print`): done, on the printer of the
+   Preferences and into PDF and PostScript files (see
+   [BUILDING.md](BUILDING.md)). **Drag and drop** is still missing.
 7. **RMI** (`java.rmi`) and **LDAP** (`javax.naming.ldap`): done, RMI also
    works together with a JDK on a PC (see [BUILDING.md](BUILDING.md)).
 8. **Smaller gaps:** line numbers in stack traces and `java -ea` are done (see

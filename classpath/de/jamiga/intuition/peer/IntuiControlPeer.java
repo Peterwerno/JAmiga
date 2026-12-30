@@ -118,6 +118,22 @@ public abstract class IntuiControlPeer extends IntuiComponentPeer {
         g.end();
     }
 
+    /** On paper a control is the picture that it is on the screen */
+    public void print(java.awt.Graphics graphics) {
+        int w = getWidth(), h = getHeight();
+        if(w <= 0 || h <= 0) return;
+        java.awt.Image image = createImage(w, h);
+        IntuiWindowGfx g = (IntuiWindowGfx)image.getGraphics();
+        g.setClip(0, 0, w, h);
+        setColors(g);
+        synchronized(this) {
+            draw(g);
+        }
+        g.dispose();
+        graphics.drawImage(image, 0, 0, null);
+        image.flush();
+    }
+
     void drawCommands(IntuiWindowGfx g) {
         findFont();
         g.setFont(fm.getFont());

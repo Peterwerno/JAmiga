@@ -64,6 +64,7 @@ Bedienelemente -cp $P/examples.jar Bedienelemente
 Zeichenbrett -cp $P/examples.jar Zeichenbrett|$P/Haus.bild
 Bilder -cp $P/examples.jar Bilder|$P/Galerie/Landschaft.jpg
 Bildwandler -cp $P/examples.jar Bildwandler|$P/Galerie/Landschaft.jpg
+Drucken -cp $P/examples.jar Drucken|$P/Galerie/Landschaft.jpg
 Adressen -cp $P/examples.jar Adressen|$P/freunde.txt
 Browser -cp $P/examples.jar Browser|$P/Seiten/index.html
 Uhr -cp $P/examples.jar Uhr
@@ -102,6 +103,7 @@ XmlTest -cp $P/examples.jar XmlTest
 PrefsTest -cp $P/examples.jar PrefsTest
 ExtraTest -cp $P/examples.jar ExtraTest
 ImageIOTest -cp $P/examples.jar ImageIOTest|compare
+PrintTest -cp $P/examples.jar PrintTest|compare
 CryptoTest -cp $P/examples.jar CryptoTest|compare
 Tresor -cp $P/examples.jar Tresor
 SoundTest -cp $P/examples.jar SoundTest|play

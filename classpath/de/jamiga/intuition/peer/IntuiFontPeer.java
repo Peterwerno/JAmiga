@@ -99,18 +99,30 @@ public class IntuiFontPeer extends ClasspathFontPeer {
         return true;
     }
 
+    /** Most fonts have none */
+    public boolean isTransformed(Font font) {
+        return transform != null && !transform.isIdentity();
+    }
+
     public LineMetrics getLineMetrics(Font font, CharacterIterator ci, int begin, int limit, FontRenderContext rc) {
+        PaperContext p = PaperContext.of(rc);
+        if(p != null) return new Line(p.ascent(font), p.descent(font), p.leading(font), limit - begin);
         return new Line(new IntuiFontMetrics(font), limit - begin);
     }
 
     /** The sizes of a line of text */
     private static final class Line extends LineMetrics {
-        private final float ascent, descent;
+        private final float ascent, descent, leading;
         private final int chars;
 
         Line(IntuiFontMetrics m, int chars) {
-            ascent = m.getAscent();
-            descent = m.getDescent();
+            this(m.getAscent(), m.getDescent(), 0, chars);
+        }
+
+        Line(float ascent, float descent, float leading, int chars) {
+            this.ascent = ascent;
+            this.descent = descent;
+            this.leading = leading;
             this.chars = chars;
         }
 
@@ -123,11 +135,11 @@ public class IntuiFontPeer extends ClasspathFontPeer {
         }
 
         public float getHeight() {
-            return ascent + descent;
+            return ascent + descent + leading;
         }
 
         public float getLeading() {
-            return 0;
+            return leading;
         }
 
         public int getNumChars() {
@@ -160,15 +172,31 @@ public class IntuiFontPeer extends ClasspathFontPeer {
     }
 
     public Rectangle2D getMaxCharBounds(Font font, FontRenderContext rc) {
+        PaperContext p = PaperContext.of(rc);
+        if(p != null) {
+            float w = 0;
+            for(char c = ' '; c < 256; c++) w = Math.max(w, p.advance(font, c));
+            return bounds(p, font, w);
+        }
         IntuiFontMetrics m = new IntuiFontMetrics(font);
         return bounds(m, m.getMaxAdvance());
     }
 
     public Rectangle2D getStringBounds(Font font, CharacterIterator ci, int begin, int limit, FontRenderContext frc) {
+        PaperContext p = PaperContext.of(frc);
+        if(p != null) {
+            float w = 0;
+            for(int k = begin; k < limit; k++) w += p.advance(font, ci.setIndex(k));
+            return bounds(p, font, w);
+        }
         IntuiFontMetrics m = new IntuiFontMetrics(font);
         int w = 0;
         for(int k = begin; k < limit; k++) w += m.width(ci.setIndex(k));
         return bounds(m, w);
+    }
+
+    private static Rectangle2D bounds(PaperContext p, Font font, float width) {
+        return new Rectangle2D.Float(0, -p.ascent(font), width, p.ascent(font) + p.descent(font) + p.leading(font));
     }
 
     /** The box around a text whose baseline starts at 0, 0 */

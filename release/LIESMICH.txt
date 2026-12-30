@@ -295,6 +295,8 @@ Beispielprogramme
                 Zwischenablage
   Bildwandler   speichert ein Bild in einem anderen Format, zum Beispiel
                 Execute Bildwandler Galerie/Plasma.iff RAM:Plasma.png
+  Drucken       zeigt drei Seiten an und druckt sie, oder speichert sie als
+                PDF; auch ohne Drucker, siehe "Drucken"
   Browser       zeigt HTML-Seiten an (Swing), von der Platte, über http
                 oder https
   Adressen      Adressbuch mit Swing: Tabelle, Formular, Suche, Dateien
@@ -351,6 +353,25 @@ Mit mehr Farben startest du ein Programm so:
 
 Dafür braucht der Amiga die AGA-Chips (A1200, A4000) und am besten 2 MB
 Chip-RAM. Andere Amigas zeigen höchstens 16 Farben.
+
+
+Drucken
+-------
+Java-Programme drucken auf dem Drucker, der in den Voreinstellungen des
+Amigas eingestellt ist (SYS:Prefs/Printer). Eine Einstellung in JAmiga ist
+nicht nötig.
+  - Im Druckdialog jedes Java-Programms steht unter "Drucker" auch
+    "PDF-Datei" und "PostScript-Datei". Damit geht es auch ohne Drucker.
+  - Ist der Druckertreiber PostScript eingestellt, schickt JAmiga dem Drucker
+    PostScript, das ist schnell und scharf. Alle anderen Treiber bekommen die
+    Seite als Bild; dafür sollte in den Voreinstellungen Farbe oder Graustufen
+    eingestellt sein.
+  - java -Dde.jamiga.print.file=RAM:Seite.pdf ...  leitet alles, was ein
+    Programm druckt, in eine Datei um (.pdf oder .ps).
+  - java -Dde.jamiga.print=bitmap ...  schickt auch einem PostScript-Drucker
+    die Seiten als Bild, falls er mit unserem PostScript nichts anfangen kann.
+Auf einem echten Drucker ist das noch NICHT erprobt, nur in Emulatoren mit
+dem printer.device von AROS.
 
 
 AmigaOS 4.1
@@ -456,6 +477,8 @@ Bekannte Grenzen
   - Verschlüsselung (javax.crypto): ein neues Schlüsselpaar mit RSA 1024
     dauert auf einem A1200 etwa eine halbe Minute, auf einem A500 bis zu
     einer halben Stunde; kein keytool
+  - Drucken: drei Schriftarten (wie Helvetica, Times und Courier), Zeichen
+    nur aus dem westlichen Zeichensatz
   - XML: keine Prüfung gegen DTD oder Schema
   - Ton: 8 Bit (16 unter MorphOS und AmigaOS 4), höchstens 28 kHz
     und vier Klänge gleichzeitig hörbar; kein MP3.
@@ -490,6 +513,8 @@ Die Schnittstellen org.xml.sax sind gemeinfrei, org.w3c.dom stammt vom W3C
 Thomas Pornin (MIT-Lizenz, siehe Licenses/BearSSL), picotls von Kazuho Oku
 und anderen (MIT-Lizenz, siehe Licenses/picotls) und die Liste der
 Stammzertifikate von Mozilla (Mozilla Public License 2.0, aus
-https://pypi.org/project/certifi/2026.11.20/ ). Die Lizenztexte liegen
+https://pypi.org/project/certifi/2026.11.20/ ). Die Umrisse der Schriften
+für den Druck stammen von den Liberation Fonts (SIL Open Font License, siehe
+Licenses/Liberation-OFL). Die Lizenztexte liegen
 in der Schublade Licenses, die Quellen aller Teile findest du beim Release
 auf GitHub.

@@ -36,7 +36,7 @@ mkdir "$D/Programs/Seiten"
 cp "$ROOT"/examples/seiten/* "$D/Programs/Seiten/"
 # Start scripts, to be run in the drawer Programs ("/" is the parent drawer).
 # What follows the name goes to the program
-for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Bildwandler Adressen Browser Uhr Fehlersuche Mandelbrot Schlange Klavier Abspielen MidiSpieler MidiAufnahme Tonaufnahme Rechner Umwandeln Tresor Holen WebServer LdapSuche AdressServer Plauderei; do
+for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Bildwandler Drucken Adressen Browser Uhr Fehlersuche Mandelbrot Schlange Klavier Abspielen MidiSpieler MidiAufnahme Tonaufnahme Rechner Umwandeln Tresor Holen WebServer LdapSuche AdressServer Plauderei; do
   args='{args}'
   [ $p != Zeichenbrett ] || args='{args$Haus.bild}'
   [ $p != Adressen ] && [ $p != AdressServer ] || args='{args$freunde.txt}'
@@ -44,6 +44,7 @@ for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Bildwandler Ad
   [ $p != Browser ] || args='{args$Seiten/index.html}'
   [ $p != Abspielen ] || args='{args$Klaenge}'
   [ $p != MidiSpieler ] || args='{args$Musik}'
+  [ $p != Drucken ] || args='{args$Galerie/Landschaft.jpg}'
   [ $p != Bilder ] || args='{args$Galerie/Landschaft.jpg}'
   [ $p != Bildwandler ] || args='{args$Galerie/Landschaft.jpg}'
   options=
@@ -57,6 +58,7 @@ for f in LIESMICH README; do
 done
 cp "$ROOT/LICENSE" "$D/Licenses/JAmiga-LGPL"
 cp "$ROOT/release/CPL-1.0.txt" "$D/Licenses/ECJ-CPL"
+cp "$ROOT/classpath/de/jamiga/print/fonts/OFL.txt" "$D/Licenses/Liberation-OFL"
 cp "$ROOT/release/W3C-SAX.txt" "$D/Licenses/W3C-SAX"
 cp "$ROOT/java-ssl/bearssl/LICENSE.txt" "$D/Licenses/BearSSL"
 cp "$ROOT/java-ssl/picotls/LICENSE.txt" "$D/Licenses/picotls"
@@ -68,7 +70,7 @@ cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"
 # Header level 0 for old LhA versions, script bit for the start scripts
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" JAmiga/Testlauf \
   JAmiga/Programs/TicTacToe JAmiga/Programs/MineSweeper JAmiga/Programs/Bedienelemente \
-  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Bildwandler JAmiga/Programs/Adressen JAmiga/Programs/Browser JAmiga/Programs/Uhr JAmiga/Programs/Fehlersuche JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange JAmiga/Programs/Klavier JAmiga/Programs/Abspielen JAmiga/Programs/MidiSpieler JAmiga/Programs/MidiAufnahme JAmiga/Programs/Tonaufnahme \
+  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Bildwandler JAmiga/Programs/Drucken JAmiga/Programs/Adressen JAmiga/Programs/Browser JAmiga/Programs/Uhr JAmiga/Programs/Fehlersuche JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange JAmiga/Programs/Klavier JAmiga/Programs/Abspielen JAmiga/Programs/MidiSpieler JAmiga/Programs/MidiAufnahme JAmiga/Programs/Tonaufnahme \
   JAmiga/Programs/Rechner JAmiga/Programs/Umwandeln JAmiga/Programs/Tresor JAmiga/Programs/Holen JAmiga/Programs/WebServer \
   JAmiga/Programs/LdapSuche JAmiga/Programs/AdressServer JAmiga/Programs/Plauderei
 rm -rf "${WORK:?}"

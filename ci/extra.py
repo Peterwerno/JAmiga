@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Collects the sources for extra.zip: packages of Java 1.4 that only few
-programs need (XML, java.util.prefs, java.beans, java.sql, javax.sound, javax.imageio, https, javax.crypto, javax.naming with LDAP, ...).
+programs need (XML, java.util.prefs, java.beans, java.sql, javax.sound, javax.imageio, printing, https, javax.crypto, javax.naming with LDAP, ...).
 
 They come from GNU Classpath 0.92, corrected here where they need something
 that JAmiga does not have or where they were wrong; JAmiga's own parts are in
@@ -787,18 +787,42 @@ if AWT:
 
 # ----- printing -----
 
-# There is no printer: programs that can print start, and get an exception
-# (or a dialog that was cancelled) when they do
+# The interfaces and attributes come from 0.92; what finds printers and
+# prints is JAmiga's own (classpath/java/awt/print, classpath/javax/print,
+# classpath/de/jamiga/print, with javaprint.library)
 if AWT:
-    for d in ('java/awt/print', 'javax/print/attribute', 'javax/print/attribute/standard'):
+    for d in ('java/awt/print', 'javax/print', 'javax/print/event', 'javax/print/attribute', 'javax/print/attribute/standard'):
         take(d, root=True)
-    P = 'java/awt/print/PrinterJob.java'
-    s = read(P)
-    s = re.sub(r'import (gnu\.java\.awt\.print\.JavaPrinterJob|javax\.print\.(?!attribute)\w+);\r?\n', '', s)
-    s = s.replace('  private PrintService printer = null;', '').replace('new JavaPrinterJob()', 'new NoPrinterJob()')
-    # what needs javax.print
-    a = s.rindex('  /**', 0, s.index('  public static PrintService[] lookupPrintServices()'))
-    write(P, s[:a] + '}\n')
+    for d in ('java/awt/print', 'javax/print', 'de/jamiga/print'):
+        for f in sorted(os.listdir(os.path.join(OWN, d))):
+            if f.endswith('.java'):
+                if not d.startswith('de/'):
+                    drop(d + '/' + f)
+                roots.append(os.path.join(OWN, d, f))
+    drop('java/awt/print/NoPrinterJob.java')
+    patch('javax/print/DocFlavor.java', [
+        ('Charset.defaultCharset().name()', 'System.getProperty("file.encoding", "ISO-8859-1")'),
+        ('import java.nio.charset.Charset;\n', ''),
+    ])
+    # The nearest size: 8.5 inches were 8, and names of paper come before those of drawings
+    patch('javax/print/attribute/standard/MediaSize.java', [
+        ('size.getMediaSizeName().equals(media)', 'media.equals(size.getMediaSizeName())'),
+        ('(int) x * units', 'Math.round(x * units)'),
+        ('(int) y * units', 'Math.round(y * units)'),
+        ('      tmp = MediaSize.Engineering.A;\n      tmp = MediaSize.NA.LEGAL;\n', '      tmp = MediaSize.NA.LEGAL;\n      tmp = MediaSize.Engineering.A;\n'),
+    ])
+    # An object of a class that implements the interface is right, too
+    cut('javax/print/SimpleDoc.java', '    if (! (printData.getClass()', '      {\n        throw new Ill', '''    boolean fits;
+    try
+      {
+        fits = Class.forName(flavor.getRepresentationClassName()).isInstance(printData);
+      }
+    catch (ClassNotFoundException e)
+      {
+        throw new IllegalArgumentException("unknown representation class");
+      }
+    if (! fits)
+''')
 
 # ----- javax.imageio -----
 

@@ -319,6 +319,21 @@ s = s.replace("delayRequests.", "delayRequests ().")
 open(p, 'w', encoding='latin-1').write(s)
 PY
 
+# java.util.zip.DeflaterEngine: with the levels 1 to 3 a block that a repeated
+# piece had filled went on: ArrayIndexOutOfBoundsException.
+python3 - "$CP/java/util/zip/DeflaterEngine.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='latin-1').read()
+a = s.index("  private boolean deflateFast(")
+for old, new in (("\t    huffman.tallyDist(strstart - matchStart, matchLen);\n",
+                  "\t    boolean full = huffman.tallyDist(strstart - matchStart, matchLen);\n"),
+                 ("\t    continue;\n", "\t    if (! full)\n\t      continue;\n")):
+    i = s.index(old, a)
+    s = s[:i] + new + s[i + len(old):]
+open(p, 'w', encoding='latin-1').write(s)
+PY
+
 # java.awt: what the controls and dialogs need.
 # - Container.paint() painted heavyweight children as well (the Intuition
 #   peers do that, in the right place and with their own clip), and
@@ -1665,6 +1680,58 @@ private boolean oldEvents()
 
 """ + s[a:]
 write('MenuItem.java', s)
+
+# java.awt: print() did nothing with controls, and containers printed their
+# lightweight children twice. Texts are as wide on paper as on the screen, see
+# PaperGraphics.
+s = read('Component.java')
+s = one(s, """  public void print(Graphics g)
+  {
+    paint(g);
+  }
+""", """  public void print(Graphics g)
+  {
+    g = de.jamiga.intuition.peer.IntuiToolkit.paper(g);
+    if (! isLightweight() && getBackground() != null)
+      {
+        g.setColor(getBackground());
+        g.fillRect(0, 0, width, height);
+      }
+    if (getForeground() != null)
+      g.setColor(getForeground());
+    if (getFont() != null)
+      g.setFont(getFont());
+    if (! isLightweight() && peer != null)
+      peer.print(g);
+    paint(g);
+  }
+""")
+s = one(s, """  public void printAll(Graphics g)
+  {
+    paintAll(g);
+  }
+""", """  public void printAll(Graphics g)
+  {
+    if (visible)
+      print(g);
+  }
+""")
+write('Component.java', s)
+
+s = read('Container.java')
+s = one(s, """    super.print(g);
+    visitChildren(g, GfxPrintVisitor.INSTANCE, true);
+""", """    g = de.jamiga.intuition.peer.IntuiToolkit.paper(g);
+    super.print(g);
+    // paint() has done the lightweight ones
+    for (int i = ncomponents - 1; i >= 0; --i)
+      {
+        Component comp = component[i];
+        if (comp.isVisible() && ! comp.isLightweight())
+          visitChild(g, GfxPrintVisitor.INSTANCE, comp);
+      }
+""")
+write('Container.java', s)
 PY
 
 # java.awt.Frame.getFrames() threw an UnsupportedOperationException. The VM
@@ -3916,6 +3983,8 @@ javac -nowarn -g:source,lines -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -bootclasspath "$OUT" -sourcepath "$WORK/extra-src:$ROOT/classpath" -d "$WORK/extra-lines" @"$WORK/extra-roots" >"$WORK/lines.log" 2>&1 || { grep -v '^Note:' "$WORK/lines.log" | tail -40; exit 1; }
 # The root certificates for https (de.jamiga.ssl.Roots)
 python3 "$ROOT/ci/cacerts.py" "$CERTS" "$OUT2/de/jamiga/ssl"
+# The fonts for printing (ci/printfonts.py)
+cp -r "$ROOT/classpath/de/jamiga/print/fonts" "$OUT2/de/jamiga/print/"
 echo "classes: $(find "$OUT" -name '*.class' | wc -l), size: $(du -sh "$OUT" | cut -f1)"
 # The same classes in one uncompressed ZIP for the VM's default classpath
 # (classes.zip): needs no inflater, and the classic FFS allows only 30

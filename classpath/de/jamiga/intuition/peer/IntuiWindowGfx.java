@@ -1356,6 +1356,8 @@ public class IntuiWindowGfx extends Graphics2D {
      * @return the font metrics (FontMetrics)
      */
     public FontMetrics getFontMetrics(java.awt.Font font) {
+        PaperContext o = isTurned() ? PaperContext.outlines() : null;
+        if(o != null) return o.metrics(font);
         return new IntuiFontMetrics(font);
     }
     
@@ -1499,7 +1501,8 @@ public class IntuiWindowGfx extends Graphics2D {
     }
 
     public java.awt.font.FontRenderContext getFontRenderContext() {
-        return new java.awt.font.FontRenderContext(null, false, false);
+        PaperContext o = isTurned() ? PaperContext.outlines() : null;
+        return o != null ? o : new java.awt.font.FontRenderContext(null, false, false);
     }
 
     public boolean drawImage(Image image, AffineTransform t, java.awt.image.ImageObserver observer) {

@@ -247,7 +247,43 @@ public class IntuiToolkit extends ClasspathToolkit {
     }
     
     public PrintJob getPrintJob(Frame frame, String title, java.util.Properties props) {
-        return null;    // COME BACK !!!!
+        return printJob(new Class[] { Frame.class, String.class, java.util.Properties.class }, new Object[] { frame, title, props });
+    }
+
+    public PrintJob getPrintJob(Frame frame, String title, JobAttributes job, PageAttributes page) {
+        return printJob(new Class[] { Frame.class, String.class, JobAttributes.class, PageAttributes.class },
+                        new Object[] { frame, title, job, page });
+    }
+
+    /** Printing is in extra.zip, which need not be there */
+    private static PrintJob printJob(Class[] types, Object[] args) {
+        try {
+            return (PrintJob)Class.forName("de.jamiga.print.OldJob").getMethod("get", types).invoke(null, args);
+        }
+        catch(java.lang.reflect.InvocationTargetException e) {
+            Throwable t = e.getTargetException();
+            if(t instanceof RuntimeException) throw (RuntimeException)t;
+            if(t instanceof Error) throw (Error)t;
+            throw new AWTError(t.toString());
+        }
+        catch(Exception e) {
+            throw new AWTError("No printing: " + e);
+        }
+    }
+
+    /** Before a component is printed: what to draw it with, see PaperGraphics */
+    public static Graphics paper(Graphics g) {
+        if(!(g instanceof PaperGraphics) || ((PaperGraphics)g).isLikeScreen()) return g;
+        g = g.create();
+        ((PaperGraphics)g).likeScreen();
+        return g;
+    }
+
+    /** Draws a text of our own fonts as text; false: v is something else */
+    public static boolean draw(Graphics2D g, java.awt.font.GlyphVector v, float x, float y) {
+        if(!(v instanceof IntuiGlyphVector)) return false;
+        ((IntuiGlyphVector)v).draw(g, x, y);
+        return true;
     }
     
     public int getScreenResolution() {
