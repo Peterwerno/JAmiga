@@ -1,0 +1,9 @@
+.KEY args/F
+.BRA {
+.KET }
+; Web server Tomcat 5.0.30:  Execute Tomcat   ends it with  Execute Tomcat stop
+; Then open  http://localhost:8080/  in a browser, see Tomcat.txt
+CD Big/Tomcat
+Stack 65536
+///java -Djava.io.tmpdir=temp -cp bin/bootstrap.jar,bin/jmx.jar,bin/commons-logging-api.jar,///ecj.jar org.apache.catalina.startup.Bootstrap {args$start}
+CD //

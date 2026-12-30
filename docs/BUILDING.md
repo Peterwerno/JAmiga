@@ -210,6 +210,13 @@ repository; `ci/more-apps.sh` fetches twelve of the 24 programs, `ci/big-apps.sh
 from the same script, the sources of the GPL and LGPL programs and of the
 changed classes of Jeppers.
 
+`ci/make-tomcat.sh <out-dir>` packs the third archive,
+`JAmiga-Tomcat-<version>.lha`: Tomcat 5.0.30 from archive.apache.org with our
+class for compiling JSP, a test page, guide and start script
+(`release/tomcat/`). What is changed or left out, and the licenses of the
+libraries in it, are listed in `release/tomcat/Licenses/README`. All of them
+allow passing it on in binary form, so it needs no archive of sources.
+
 The programs with a window have Workbench icons, `release/icons/*.info`.
 They are made by `tools/icons/make.py` (needs `cairosvg` and `pillow`) from
 the drawings in `tools/icons/draw.py`; both archive scripts copy the icon of

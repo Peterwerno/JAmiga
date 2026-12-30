@@ -41,7 +41,10 @@ public class ResizeTest {
         for(int i = 0; i < (most == 1 ? 1 : STEPS); i++) {
             Dimension d = f.getSize();
             f.setSize(d.width + step * 2, d.height + step);
-            Thread.sleep(50);
+            // Short, as steps 100 ms apart count as separate changes
+            // (IntuiWindowPeer): setSize() itself takes about 50 ms on an
+            // A1200, and a busy machine adds pauses of its own
+            Thread.sleep(10);
         }
         Thread.sleep(3000);
         synchronized(ResizeTest.class) {

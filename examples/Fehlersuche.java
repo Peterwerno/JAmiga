@@ -3,7 +3,7 @@ import java.util.List;
 
 /**
  * Zeigt, wie eine Exception sagt, wo der Fehler ist: Datei und Zeile jedes
- * Aufrufs. Mit "java -ea" werden auch die Zusicherungen (assert) geprueft.
+ * Aufrufs. Mit "java -ea" werden auch die Assertions (assert) geprueft.
  */
 public class Fehlersuche {
     static int teile(int a, int b) {
