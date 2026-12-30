@@ -479,7 +479,7 @@ Known limits
   - Printing: three kinds of letters (like Helvetica, Times and Courier),
     only the characters of Western languages
   - Windows and the Shell show only characters of ISO 8859-1. Polish and
-    similar letters appear without their marks (l for ł), Greek, Russian
+    similar letters appear without their marks, Greek, Russian
     and Asian ones as question marks
   - XML: no validation, no schemas
   - Sound: 8 bits (16 under MorphOS and AmigaOS 4), at most 28 kHz and

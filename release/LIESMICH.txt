@@ -504,7 +504,7 @@ Bekannte Grenzen
   - Drucken: drei Schriftarten (wie Helvetica, Times und Courier), Zeichen
     nur aus dem westlichen Zeichensatz
   - Fenster und Shell zeigen nur Zeichen aus ISO 8859-1. Polnische und
-    ähnliche Buchstaben erscheinen ohne ihre Zusätze (l statt ł),
+    ähnliche Buchstaben erscheinen ohne ihre Striche und Häkchen,
     griechische, russische und asiatische als Fragezeichen
   - XML: keine Prüfung gegen DTD oder Schema
   - Ton: 8 Bit (16 unter MorphOS und AmigaOS 4), höchstens 28 kHz
