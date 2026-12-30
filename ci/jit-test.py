@@ -83,7 +83,8 @@ class JitTarget(ctypes.Structure):
                 ("monitorStub", ctypes.c_ulong * 2),
                 ("newStub", ctypes.c_ulong * 3), ("mathStub", ctypes.c_ulong * 55), ("sqrtStub", ctypes.c_ulong),
                 ("fpCompareStub", ctypes.c_ulong),
-                ("resolveInline", RESOLVE_INLINE)]
+                ("resolveInline", RESOLVE_INLINE), ("storeStub", ctypes.c_ulong),
+                ("storeAnyOffset", ctypes.c_int), ("storePassOffset", ctypes.c_int)]
 
 
 # ---------------------------------------------------------------- fake heap

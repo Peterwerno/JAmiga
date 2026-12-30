@@ -298,6 +298,9 @@
 #define JOP_JSR_W				0xC9
 
 void RaiseException(JNIEnv *env, const char *clName, const char *info);
+void RaiseNumber(JNIEnv *env, const char *clName, long number);
+void RaiseCastError(JNIEnv *env, struct MethodInfo *method, int index, jobject object);
+int JaCanStore(JNIEnv *env, struct ArrayObjectInfo *array, HEAPHANDLE value);
 void MakeSpareNoMemory(JNIEnv *env);
 void InterpretMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame);
 void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int skipJit);

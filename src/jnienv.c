@@ -480,6 +480,7 @@ static jclass GenerateClass(JNIEnv *env, char *name, jclass clazz, jclass superC
     if(name[0] == '[') {
         for(i=T_BOOLEAN; i<=T_LONG && primitiveArrays[i].name[1] != name[1]; i++);
         retVal->arrayFlags = i <= T_LONG ? primitiveArrays[i].flags : ARRAY_TYPE_REF;
+        retVal->storeAny = 1;		// until J_NewObjectArray() knows the elements
     }
     RegisterHeapClass(*vm, h, loader);
     retVal->interfaceCount = 0;
@@ -5926,7 +5927,7 @@ jobjectArray J_NewObjectArray(JNIEnv *env, jsize length, jclass elementClass, jo
 
 	if(!clInfo) return NULL;
 	if(length < 0) {
-		RaiseException(env, "java/lang/NegativeArraySizeException", NULL);
+		RaiseNumber(env, "java/lang/NegativeArraySizeException", length);
 		return NULL;
 	}
 	clazz = (jclass)clInfo->arrayClass;
@@ -5950,6 +5951,8 @@ jobjectArray J_NewObjectArray(JNIEnv *env, jsize length, jclass elementClass, jo
 		Forbid();
 		if(arrInfo->elementClass && arrInfo->elementClass != (HEAPHANDLE)elementClass) arrInfo->elementsMixed = 1;
 		arrInfo->elementClass = arrInfo->elementsMixed ? NULL : (HEAPHANDLE)elementClass;
+		// (Object is the only class without a superclass)
+		arrInfo->storeAny = !arrInfo->elementClass || !clInfo->superClass;
 		Permit();
 		clInfo->arrayClass = (HEAPHANDLE)clazz;
 	}
@@ -5987,7 +5990,7 @@ JA_DEBUGTRACE("jnienv.exception.150\n");
 
 	if((index < 0) || (index >= objInf->arrayLength)) {
 JA_DEBUGTRACE("jnienv.exception.151\n");
-		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index);
 		return retVal;
 	}
 
@@ -6016,14 +6019,12 @@ void J_SetObjectArrayElement(JNIEnv *env, jobjectArray array, jsize index, jobje
 	}
 
 	if((index < 0) || (index >= objInf->arrayLength)) {
-		RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", NULL);
+		RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index);
 		UnlockHeapMem(*vm, array);
 		return;
 	}
 	// Check if class is assignable (null always is)
-	if(value && ARRAY_ELEMENTS(objInf) &&
-	   (*env)->IsAssignableFrom(env, (*env)->GetObjectClass(env, value), ARRAY_ELEMENTS(objInf)) != JNI_TRUE) {
-		RaiseException(env, "java/lang/ArrayStoreException", NULL);
+	if(!JaCanStore(env, objInf, (HEAPHANDLE)value)) {
 		UnlockHeapMem(*vm, array);
 		return;
 	}

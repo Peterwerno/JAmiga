@@ -246,6 +246,37 @@ void JAmiga_java_lang_VMClass_getComponentType(JNIEnv *env, struct MethodFrame *
         frame->stack[frame->stackPointer++] = (unsigned long)NULL;
 }
 
+/* The name of a class in the constant pool, NULL if there is none */
+static const char *PoolClassName(struct ClassInfo *cl, int index) {
+    struct ConstPoolClassContent *c;
+
+    if(index <= 0 || index >= cl->constPoolCount || cl->constPool[index].type != CONSTPOOL_TYPE_CLASS) return NULL;
+    c = (struct ConstPoolClassContent *)cl->constPool[index].content;
+    if(c->nameIndex <= 0 || c->nameIndex >= cl->constPoolCount || cl->constPool[c->nameIndex].type != CONSTPOOL_TYPE_UTF8) return NULL;
+    return (const char *)cl->constPool[c->nameIndex].content;
+}
+
+/* What the class file of an inner class says about this class itself */
+static struct InnerEntry *OwnEntry(struct ClassInfo *cl) {
+    const char *name;
+    int i;
+
+    for(i = 0; cl->innerInfo && i < cl->innerInfo->count; i++) {
+        name = PoolClassName(cl, cl->innerInfo->entries[i].inner);
+        if(name && !strcmp(name, (const char *)cl->className)) return &cl->innerInfo->entries[i];
+    }
+    return NULL;
+}
+
+/* A class that the class cl names; an exception if it does not exist */
+static jclass NamedClass(JNIEnv *env, struct ClassInfo *cl, const char *name) {
+    unsigned long refused = osMemRefused;
+    jclass found = JaFindClass(env, cl->loader, name);
+
+    if(!found && !(*env)->ExceptionOccurred(env)) JaRaiseNoClass(env, name, refused);
+    return found;
+}
+
 /**
  * This method returns a class's modifiers
  *
@@ -262,7 +293,13 @@ void JAmiga_java_lang_VMClass_getModifiers(JNIEnv *env, struct MethodFrame *fram
     jclass cls = (jclass)frame->locals[0];
     struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls);
 
-    frame->stack[frame->stackPointer++] = (unsigned long)(clInfo->accessFlags & (~(CLASS_FLAG_ARRAY | CLASS_FLAG_PRIMITIVE)));
+    struct InnerEntry *own = OwnEntry(clInfo);
+    // private, protected and static of an inner class are only there
+    int flags = own ? own->flags : clInfo->accessFlags & ~(CLASS_FLAG_ARRAY | CLASS_FLAG_PRIMITIVE);
+
+    // (a primitive type is public final abstract)
+    if(clInfo->accessFlags & CLASS_FLAG_PRIMITIVE) flags = CLASS_FLAG_PUBLIC | CLASS_FLAG_FINAL | CLASS_FLAG_ABSTRACT;
+    frame->stack[frame->stackPointer++] = (unsigned long)(flags & ~CLASS_FLAG_SUPER);
 }
 
 /**
@@ -277,8 +314,18 @@ void JAmiga_java_lang_VMClass_getModifiers(JNIEnv *env, struct MethodFrame *fram
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMClass_getDeclaringClass(JNIEnv *env, struct MethodFrame *frame) {
-    frame->stack[frame->stackPointer++] = 0;
-    // COME BACK !!!!
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)frame->locals[0]);
+    struct InnerEntry *own = OwnEntry(clInfo);
+    // (local and anonymous classes are no members of a class)
+    const char *outer = own ? PoolClassName(clInfo, own->outer) : NULL;
+    jclass retVal = NULL;
+
+    if(outer) {
+        retVal = NamedClass(env, clInfo, outer);
+        if(!retVal) return;
+    }
+    frame->stack[frame->stackPointer++] = (unsigned long)retVal;
 }
 
 /**
@@ -286,16 +333,44 @@ void JAmiga_java_lang_VMClass_getDeclaringClass(JNIEnv *env, struct MethodFrame 
  *
  * Class:   java.lang.VMClass
  * Method:  getDeclaredClasses
- * Type:    (Ljava/lang/Class;)[Ljava/lang/Class;
+ * Type:    (Ljava/lang/Class;Z)[Ljava/lang/Class;
  * STATICMETHOD
  *
  * @param env (JNIEnv *) the environment
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMClass_getDeclaredClasses(JNIEnv *env, struct MethodFrame *frame) {
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct ClassInfo *clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)frame->locals[0]);
+    int publicOnly = frame->locals[1] != 0;
     jclass clCls = (*env)->FindClass(env, "java/lang/Class");
-    jobjectArray arr = (*env)->NewObjectArray(env, 0, clCls, NULL);
-    // COME BACK !!!! (fill array)
+    struct InnerInfo *info = clInfo->innerInfo;
+    jobjectArray arr = NULL;
+    int i, count, pass;
+    const char *name;
+    jclass inner;
+
+    // Count them first
+    for(pass = 0; pass < 2; pass++) {
+        for(i = 0, count = 0; info && i < info->count; i++) {
+            if(publicOnly && !(info->entries[i].flags & CLASS_FLAG_PUBLIC)) continue;
+            // the others are only used by this class
+            name = PoolClassName(clInfo, info->entries[i].outer);
+            if(!name || strcmp(name, (const char *)clInfo->className)) continue;
+            name = PoolClassName(clInfo, info->entries[i].inner);
+            if(!name) continue;
+            if(pass) {
+                inner = NamedClass(env, clInfo, name);
+                if(!inner) return;
+                (*env)->SetObjectArrayElement(env, arr, count, inner);
+            }
+            count++;
+        }
+        if(!pass) {
+            arr = (*env)->NewObjectArray(env, count, clCls, NULL);
+            if(!arr) return;
+        }
+    }
 
     frame->stack[frame->stackPointer++] = (unsigned long)arr;
 }

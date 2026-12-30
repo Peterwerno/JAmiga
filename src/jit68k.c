@@ -87,6 +87,8 @@ JIT_CHECK(CacheMethod, offsetof(struct ConstPoolRefContent, cacheMethod) == JIT_
 JIT_CHECK(Special, offsetof(struct ConstPoolRefContent, specialMethod) == JIT_REF_SPECIAL);
 JIT_CHECK(CastPass, offsetof(struct ConstPoolClassContent, castPass) == JIT_CLASS_PASS);
 JIT_CHECK(CastFail, offsetof(struct ConstPoolClassContent, castFail) == JIT_CLASS_FAIL);
+#define JIT_ARRAY_MORE     120   /* struct ClassInfo: storeMore */
+JIT_CHECK(More, offsetof(struct ClassInfo, storeMore) == JIT_ARRAY_MORE);
 JIT_CHECK(Direct, offsetof(struct MethodInfo, jitDirect) == JIT_METHOD_DIRECT);
 /* native methods */
 #define JIT_METHOD_CLASS    12
@@ -199,7 +201,7 @@ long JitFinish(JNIEnv *env, struct MethodFrame *frame);
 long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc);
 long JitEnterStub(void *code, unsigned long *locals, unsigned long *stackTop,
                   struct MethodFrame *frame, JNIEnv *env);
-extern char JitExitStub[], JitOpStub[], JitNoRoomStub[], JitCastStub[], JitInstanceStub[];
+extern char JitExitStub[], JitOpStub[], JitNoRoomStub[], JitCastStub[], JitInstanceStub[], JitStoreStub[];
 extern char JitCallVirtual[], JitCallSpecial[], JitCallStatic[];
 extern char JitNewStub[], JitNewArrayStub[], JitAnewArrayStub[], JitEmptyStub[];
 extern char JitSyncStub[], JitEnterMonitor[], JitExitMonitor[], JitCopyStub[], JitThreadStub[], JitHashStub[];
@@ -311,7 +313,7 @@ __asm__(
 	"	.even\n"
 	"	.globl	_JitEnterStub, _JitExitStub, _JitOpStub, _JitNoRoomStub\n"
 	"	.globl	_JitCallVirtual, _JitCallSpecial, _JitCallStatic\n"
-	"	.globl	_JitCastStub, _JitInstanceStub\n"
+	"	.globl	_JitCastStub, _JitInstanceStub, _JitStoreStub\n"
 	"	.globl	_JitNewStub, _JitNewArrayStub, _JitAnewArrayStub, _JitEmptyStub\n"
 	"	.globl	_JitSyncStub, _JitEnterMonitor, _JitExitMonitor, _JitCopyStub, _JitThreadStub, _JitHashStub\n"
 	"	.globl	_JitNativeStub, _JitJniStub\n"
@@ -433,6 +435,31 @@ __asm__(
 	"	cmp.l	" JSTR(JIT_CLASS_FAIL) "(a1),d1\n"
 	"	bne	_JitOpStub\n"
 	"	clr.l	-4(a3)\n"
+	"	rts\n"
+
+/* aastore of an object whose class is not storePass. On the stack: the
+   class of the array (struct ClassInfo), the handle of the object's class.
+   Changes no register; Z is set if the interpreter has to do it */
+	"_JitStoreStub:\n"
+	"	movem.l	d0-d1/a0-a1,-(sp)\n"
+	"	move.l	20(sp),a0\n"
+	"	move.l	24(sp),d1\n"
+	"	moveq	#1,d0\n"
+	"	lea	" JSTR(JIT_ARRAY_MORE) "(a0),a1\n"
+	"	cmp.l	(a1)+,d1\n"
+	"	beq	.Ljstore\n"
+	"	cmp.l	(a1)+,d1\n"
+	"	beq	.Ljstore\n"
+	"	cmp.l	(a1),d1\n"
+	"	beq	.Ljstore\n"
+	"	move.l	d1,-(sp)\n"
+	"	move.l	a0,-(sp)\n"
+	"	move.l	a5,-(sp)\n"
+	"	jsr	_JitStoreCheck\n"
+	"	lea	12(sp),sp\n"
+	".Ljstore:\n"
+	"	tst.l	d0\n"
+	"	movem.l	(sp)+,d0-d1/a0-a1\n"		/* (keeps the flags) */
 	"	rts\n"
 
 /* new, newarray, anewarray: A1 = the class entry or the type code */
@@ -1162,7 +1189,7 @@ long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			frame->pc = pc + 2;
 			a = frame->stack[--frame->stackPointer];
 			if((signed long)a < 0) {
-				RaiseException(env, "java/lang/NegativeArraySizeException", NULL);
+				RaiseNumber(env, "java/lang/NegativeArraySizeException", (long)a);
 				break;
 			}
 			switch(ip[1]) {
@@ -1197,7 +1224,7 @@ long JitSlowOp(JNIEnv *env, struct MethodFrame *frame, long pc) {
 				if(Jop_CheckCast(env, method, index, (jobject)a))
 					JitCacheCast(*vm, method, index, a, thrd->exception ? -1 : 1);
 				else
-					RaiseException(env, "java/lang/ClassCastException", NULL);
+					RaiseCastError(env, method, index, (jobject)a);
 			}
 			break;
 		case 0xC1:	/* instanceof */
@@ -1509,6 +1536,9 @@ void JitInit(void) {
 	jitTarget.iremHelper = (unsigned long)&JitIRem;
 	jitTarget.arrayLengthOffset = offsetof(struct ArrayObjectInfo, arrayLength);
 	jitTarget.arrayDataOffset = sizeof(struct ArrayObjectInfo);
+	jitTarget.storeStub = (unsigned long)JitStoreStub;
+	jitTarget.storeAnyOffset = offsetof(struct ClassInfo, storeAny);
+	jitTarget.storePassOffset = offsetof(struct ClassInfo, storePass);
 	jitTarget.resolveField = JitResolveField;
 	jitTarget.resolveConst = JitResolveConst;
 	jitTarget.resolveCall = JitResolveCall;
