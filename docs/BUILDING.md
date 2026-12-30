@@ -862,10 +862,17 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   - `VolatileImage` is the same bitmap and never lost.
     `setFullScreenWindow()` makes the window as large as the screen, there is no
     exclusive mode and no change of the display mode.
+  - On an A1200 in vAmiga 5.1 with the AROS ROM, transparent pictures 28 pixels
+    wide had strips beside them, probably from `BltMaskBitMapRastPort()`. Never
+    seen in FS-UAE. On bitplanes `BlitPlanes()` in `de_jamiga_int_BitMap.c` now
+    uses `BltTemplate()` as for letters. `BlitTest` (`tools/BlitTest.c`) tries
+    all ways.
 - **Robot** (`java.awt.Robot`, `de.jamiga.intuition.Input`): moves the mouse and
   presses keys with `IND_WRITEEVENT` of `input.device`, so every program on the
   Amiga sees them, not only Java. `MapANSI()` finds the keys in the keymap of
   the user.
+  - AmigaOS 4.1 keeps the press of the right button back until the next event,
+    so there a motion by nothing follows it.
   - `getPixelColor()` and `createScreenCapture()` read the screen that the Java
     windows are on, through `ReadPixelLine8()`, or in true colour through
     `cybergraphics.library` or `Picasso96API.library`.

@@ -599,14 +599,42 @@ static void CopyRows(UBYTE *to, int toStep, const UBYTE *from, int fromStep, int
     }
 }
 
-/* mask: the visible pixels; shape: draws only this mask, into that of the target */
-static void Blit(struct BitMap *bm, UBYTE *mask, int sx, int sy, struct RastPort *rp, int dx, int dy, int w, int h, BOOL shape) {
+/*
+ * Draws a picture with transparent parts like letters: takes away what is
+ * under it, then sets the bits of one plane after the other. Its transparent
+ * pixels must be 0 in all planes. On an A1200 in vAmiga (AROS ROM)
+ * BltMaskBitMapRastPort() leaves strips of the picture beside it when it does
+ * not start at a word; tools/BlitTest.c shows that. Letters are right there.
+ */
+static void BlitPlanes(struct BitMap *bm, UBYTE *mask, int sx, int sy, struct RastPort *rp, int dx, int dy, int w, int h) {
+    ULONG at = UMUL16(sy, bm->BytesPerRow) + ((sx >> 4) << 1);
+    UBYTE before = rp->Mask, pen = rp->FgPen, mode = rp->DrawMode;
+    int p;
+
+    SetDrMd(rp, JAM1);
+    SetAPen(rp, 0);
+    BltTemplate((PLANEPTR)(mask + at), sx & 15, bm->BytesPerRow, rp, dx, dy, w, h);
+    SetAPen(rp, 255);
+    for(p = 0; p < bm->Depth; p++) {
+        rp->Mask = before & (1 << p);
+        BltTemplate((PLANEPTR)((UBYTE *)bm->Planes[p] + at), sx & 15, bm->BytesPerRow, rp, dx, dy, w, h);
+    }
+    rp->Mask = before;
+    // (RastPort.java remembers the pen)
+    SetAPen(rp, pen);
+    SetDrMd(rp, mode);
+}
+
+/* mask: the visible pixels; clean: the others are 0 in all planes;
+ * shape: draws only this mask, into that of the target */
+static void Blit(struct BitMap *bm, UBYTE *mask, BOOL clean, int sx, int sy, struct RastPort *rp, int dx, int dy, int w, int h, BOOL shape) {
     if(shape) {
         SetAPen(rp, 1);
         SetDrMd(rp, JAM1);
         if(mask) BltTemplate((PLANEPTR)(mask + UMUL16(sy, bm->BytesPerRow) + ((sx >> 4) << 1)), sx & 15, bm->BytesPerRow, rp, dx, dy, w, h);
         else RectFill(rp, dx, dy, dx + w - 1, dy + h - 1);
     }
+    else if(mask && clean && (GetBitMapAttr(rp->BitMap, BMA_FLAGS) & BMF_STANDARD)) BlitPlanes(bm, mask, sx, sy, rp, dx, dy, w, h);
     else if(mask) BltMaskBitMapRastPort(bm, sx, sy, rp, dx, dy, w, h, 0xE0, mask);
     else BltBitMapRastPort(bm, sx, sy, rp, dx, dy, w, h, 0xC0);
 }
@@ -641,7 +669,7 @@ static void DrawPicture(struct JavaBitMap *m, struct RastPort *rp, int sx, int s
     if(w <= 0 || h <= 0) return;
 
     if(m->bitMap) {
-        Blit(m->bitMap, m->mask, sx, sy, rp, dx, dy, w, h, shape);
+        Blit(m->bitMap, m->mask, FALSE, sx, sy, rp, dx, dy, w, h, shape);
         return;
     }
     words = ((sx + w + 15) >> 4) - (sx >> 4);
@@ -660,7 +688,7 @@ static void DrawPicture(struct JavaBitMap *m, struct RastPort *rp, int sx, int s
             CopyRows(to, rowBytes, m->planes + from, m->rowBytes, words, n);
         }
         if(m->mask) CopyRows(to, rowBytes, m->mask + UMUL16(sy, m->rowBytes) + ((sx >> 4) << 1), m->rowBytes, words, n);
-        Blit(&bm, m->mask ? to : NULL, sx & 15, 0, rp, dx, dy, w, n, shape);
+        Blit(&bm, m->mask ? to : NULL, TRUE, sx & 15, 0, rp, dx, dy, w, n, shape);
         WaitBlit();		// the CPU writes there again, or it is freed
         sy += n;
         dy += n;
@@ -749,7 +777,7 @@ static void DrawScaled(struct JavaBitMap *m, struct RastPort *rp, const jint *s,
                     }
                     before = line;
                 }
-                Blit(&bm, m->mask ? mem + plane * m->depth : NULL, 0, 0, rp, x1, y1, w, n, shape);
+                Blit(&bm, m->mask ? mem + plane * m->depth : NULL, !m->bitMap, 0, 0, rp, x1, y1, w, n, shape);
                 WaitBlit();
                 y1 += n;
             }
