@@ -2,12 +2,31 @@ JAmiga @VERSION@ - Java für den Amiga
 ==============================
 
 JAmiga führt Java-Programme (Java 1.4) auf klassischen Amigas aus, auch
-mit eigenen Fenstern (AWT und Swing). Das hier ist eine Testversion: Sie
-lief bisher nur in Emulatoren, mit dem freien AROS-Kickstart und unter
+mit eigenen Fenstern (AWT und Swing). Die Versionsnummer sagt jetzt, welches
+Java es ist: Mit 1.4.0 ist Java 1.4 fertig, bis auf das, was unter "Bekannte
+Grenzen" steht.
+JAmiga lief bisher nur in Emulatoren, mit dem freien AROS-Kickstart und unter
 MorphOS 3.22 und AmigaOS 4.1 (beide in QEMU). Auf echten Amigas mit
-AmigaOS und auf echten PowerPC-Rechnern ist sie noch NICHT erprobt. Genau
-dafür ist dieses Paket da.
+AmigaOS und auf echten PowerPC-Rechnern ist es noch NICHT erprobt. Ein
+Testbericht von dort hilft sehr, siehe "Testlauf".
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
+
+
+Neu seit 0.0.18
+---------------
+  - Zeichensätze: Texte lesen und schreiben geht mit 55 Zeichensätzen, zum
+    Beispiel windows-1252, ISO-8859-15, UTF-16 und Cp850, auch in XML und mit
+    java -Dfile.encoding=...
+  - Threads: yield(), stop(), suspend() und resume() wirken.
+  - Reflection findet innere Klassen (getDeclaredClasses, getClasses,
+    getDeclaringClass).
+  - Ein Objekt der falschen Klasse in einem Array meldet JAmiga jetzt mit
+    einer ArrayStoreException. Programme laufen dadurch etwa 1 % länger.
+    Exceptions für Arrays und Casts sagen, was falsch war.
+  - Adressen mit ftp: und mailto:
+  - JAR-Dateien laden die Bibliotheken nach, die in ihrem Manifest unter
+    Class-Path stehen.
+  - 632 Zeitzonen mit allen Umstellungen seit 1900.
 
 
 Neu seit 0.0.17
@@ -311,6 +330,12 @@ schreibe dazu:
 Bleibt der Testlauf hängen oder stürzt der Rechner ab, ist der
 angefangene Testbericht.txt trotzdem nützlich.
 
+Wer mehr prüfen will: Test14 vergleicht das Neue aus 1.4.0 mit dem JDK
+auf einem PC. Auf einem A1200 dauert das etwa 3 Minuten, am Ende muss
+"ALL OK" stehen.
+
+  java -cp Programs/examples.jar Test14
+
 
 Beispielprogramme
 -----------------
@@ -528,7 +553,11 @@ Wenn etwas nicht geht
 
 Bekannte Grenzen
 ----------------
-  - Java 1.4, nur ein Teil der Klassenbibliothek
+  - Von Java 1.4 fehlen CORBA, JAAS (javax.security.auth) und JGSS
+    (org.ietf.jgss), dazu etwa 40 selten gebrauchte Klassen
+  - Thread.setPriority() hat keine Wirkung, wie bei Java unter Linux
+  - Der eingebaute SecurityManager erlaubt alles. Starte also nur Programme,
+    denen du vertraust
   - Netzwerk (Sockets, http, https) braucht einen TCP/IP-Stack mit
     bsdsocket.library. https: kein SSLServerSocket, keine
     Zertifikate des Clients; die Uhr des Amigas muss stimmen. Die erste
@@ -559,9 +588,9 @@ Bekannte Grenzen
     wenn sie höchstens 256 Farben hat
   - Swing: HTML ohne JavaScript
   - Graphics2D: keine geglätteten Kanten, keine halbe Transparenz
-  - AmigaOS 4.1: NetBeans öffnet beim Start selten einmal kein Fenster
-    und hängt (bisher nur in einem Testaufbau in QEMU gesehen, Ursache
-    unbekannt). Dann hilft ein Neustart des Emulators.
+  - AmigaOS 4.1: Etwa jeder fünfte Start von NetBeans dauert mehrmals so
+    lange wie sonst (in QEMU gemessen). Es hängt dann nicht, sondern die
+    68k-Emulation von AmigaOS ist beschäftigt.
 
 
 Quelltext und Lizenz

@@ -1,12 +1,12 @@
 # Roadmap
 
-As of December 2026; the newest release is 0.0.18. The steps come one after
+As of December 2026; the newest release is 1.4.0. The steps come one after
 the other. There are no dates, and points marked **open** are not decided.
 
 | Step | Result | Runs on |
 | --- | --- | --- |
 | 1 | Releases 0.0.15 to 0.0.18 (done) | classic Amiga, MorphOS, AmigaOS 4.1 (68k version) |
-| 2 | **JAmiga 1.4**: Java 1.4 is finished | the same three (68k version) |
+| 2 | **JAmiga 1.4** (done, release 1.4.0): Java 1.4 is finished | the same three (68k version) |
 | 3 | PPC fork: native version with its own JIT | MorphOS, AmigaOS 4.1 |
 | 4 | Newer Java, for example Java 8 | open, see below |
 
@@ -43,7 +43,9 @@ the other. There are no dates, and points marked **open** are not decided.
 - True-colour pictures, Workbench icons, and key events as with the JDK.
 - The web server Tomcat 5.0.30 as an archive of its own.
 
-## 2. JAmiga 1.4
+## 2. JAmiga 1.4 (done)
+
+Released as 1.4.0 on 31 December 2026.
 
 The version number then says which Java it is. JAmiga 1.4 is one 68k version,
 tested on all three systems: classic Amiga, MorphOS and AmigaOS 4.1. It must
