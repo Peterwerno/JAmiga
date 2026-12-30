@@ -9,6 +9,35 @@ AmigaOS or on real PowerPC machines yet, which is what this package is for.
 Please save your work first, a crash is possible.
 
 
+New since 0.0.17
+----------------
+  - Icons: all programs with a window start from the Workbench, the
+    examples and those in the archive JAmiga-Apps-@VERSION@.lha.
+  - Printing: java.awt.print and javax.print, on the printer that is set up
+    or into PDF and PostScript files. With the example program Drucken.
+    Not tried with a real printer yet.
+  - Drag and drop: java.awt.dnd and Swing. Icons of the Workbench can be
+    dropped on Java windows; dragging out of Java does not work. With the
+    example program Ziehen
+  - Pictures in true colours under MorphOS, AmigaOS 4.1 and with graphics
+    cards. Amigas with 256 colours or less dither them as before.
+  - Languages: JAmiga speaks the language of the Amiga, see "Language".
+  - Error messages name the file and the line, java -ea checks assertions.
+    Until now JAmiga always checked them; to keep that, use -ea. With the
+    example program Fehlersuche
+  - Keys: a program is told when each key goes up, also Shift, Ctrl and
+    Alt. Klavier plays as long as you hold the keys, chords too.
+  - java.awt.Robot and BufferStrategy, with the example programs
+    Geisterhand and Baelle
+  - Windows are drawn only once for a new size instead of for each step.
+  - The web server Tomcat 5.0.30 runs. It has its own archive,
+    JAmiga-Tomcat-@VERSION@.lha; the guide is Apps/Tomcat.txt.
+  - NetBeans: "Tools" > "Options" opens. An error in our Swing stopped it.
+  - Fixed: JAR files in drawers with a space in the name could not be
+    opened through URLs, and under AmigaOS 4.1 the first start of java
+    after switching on could crash.
+
+
 New since 0.0.16
 ----------------
   - MorphOS: windows with pictures are complete again. In 0.0.16 parts of
@@ -218,7 +247,7 @@ Requirements
     a window, 6 MB for Swing (example Adressen), more is better. With too
     little memory the window does not open or stays empty. An A1200 without
     a memory expansion is not enough.
-  - about 13 MB of hard disk space
+  - about 15 MB of hard disk space
 
 An A1200 at 14 MHz takes about 4 seconds for HelloWorld and about 10
 seconds for a program with a window (measured in an emulator). A 68000 at

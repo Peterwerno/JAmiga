@@ -1,16 +1,16 @@
 # Roadmap
 
-As of December 2026; the newest release is 0.0.17. The steps come one after
+As of December 2026; the newest release is 0.0.18. The steps come one after
 the other. There are no dates, and points marked **open** are not decided.
 
 | Step | Result | Runs on |
 | --- | --- | --- |
-| 1 | Releases 0.0.15 to 0.0.17 (done) | classic Amiga, MorphOS, AmigaOS 4.1 (68k version) |
+| 1 | Releases 0.0.15 to 0.0.18 (done) | classic Amiga, MorphOS, AmigaOS 4.1 (68k version) |
 | 2 | **JAmiga 1.4**: Java 1.4 is finished | the same three (68k version) |
 | 3 | PPC fork: native version with its own JIT | MorphOS, AmigaOS 4.1 |
 | 4 | Newer Java, for example Java 8 | open, see below |
 
-## 1. Releases 0.0.15 to 0.0.17 (done)
+## 1. Releases 0.0.15 to 0.0.18 (done)
 
 0.0.15:
 
@@ -35,6 +35,13 @@ the other. There are no dates, and points marked **open** are not decided.
 - `javax.crypto` with `KeyStore`, RMI and LDAP, points 5 and 7 of JAmiga 1.4.
 - Corrections for MorphOS: 0.0.16 drew windows with pictures incompletely
   there, and compared `long` values wrongly now and then.
+
+0.0.18:
+
+- Printing, drag and drop, line numbers, `java -ea`, `Robot`,
+  `BufferStrategy` and more languages, points 6 and 8 of JAmiga 1.4.
+- True-colour pictures, Workbench icons, and key events as with the JDK.
+- The web server Tomcat 5.0.30 as an archive of its own.
 
 ## 2. JAmiga 1.4
 

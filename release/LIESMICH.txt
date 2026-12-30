@@ -10,6 +10,38 @@ dafür ist dieses Paket da.
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 
+Neu seit 0.0.17
+---------------
+  - Icons: Alle Programme mit Fenster starten von der Workbench, die
+    Beispiele und die im Archiv JAmiga-Apps-@VERSION@.lha.
+  - Drucken: java.awt.print und javax.print, auf dem eingestellten Drucker
+    oder als PDF- und PostScript-Datei. Dazu das Beispielprogramm Drucken.
+    Auf einem echten Drucker ist das noch nicht erprobt.
+  - Drag and Drop: java.awt.dnd und Swing. Symbole der Workbench lassen
+    sich in Java-Fenster ziehen; aus Java heraus geht es nicht. Dazu das
+    Beispielprogramm Ziehen
+  - Bilder in Echtfarben unter MorphOS, AmigaOS 4.1 und mit Grafikkarten.
+    Amigas mit höchstens 256 Farben rastern sie wie bisher.
+  - Sprachen: JAmiga spricht die Sprache des Amiga, siehe "Sprache".
+  - Fehlermeldungen nennen Datei und Zeile, java -ea prüft die
+    Zusicherungen. Bisher prüfte JAmiga sie immer; wer das möchte, muss
+    jetzt -ea angeben. Dazu das Beispielprogramm Fehlersuche
+  - Tasten: Ein Programm erfährt, wann jede Taste losgelassen wird, auch
+    Shift, Ctrl und Alt. Das Klavier spielt so lange, wie du drückst, auch
+    Akkorde.
+  - java.awt.Robot und BufferStrategy, dazu die Beispielprogramme
+    Geisterhand und Baelle
+  - Fenster zeichnen sich nach einer neuen Größe nur noch einmal statt für
+    jeden Schritt.
+  - Der Web-Server Tomcat 5.0.30 läuft, im eigenen Archiv
+    JAmiga-Tomcat-@VERSION@.lha; Anleitung in Apps/Tomcat.txt.
+  - NetBeans: "Tools" > "Options" öffnet sich. Es hing an einem Fehler in
+    unserem Swing.
+  - Behobene Fehler: JAR-Dateien in Schubladen mit Leerzeichen im Namen
+    ließen sich nicht über URLs öffnen, und unter AmigaOS 4.1 konnte der
+    erste Start von java nach dem Einschalten abstürzen.
+
+
 Neu seit 0.0.16
 ---------------
   - MorphOS: Fenster mit Bildern sind wieder vollständig. In 0.0.16
@@ -227,7 +259,7 @@ Was du brauchst
     mit Fenster, 6 MB für Swing (Beispiel Adressen), mehr ist besser. Mit
     zu wenig Speicher öffnet sich das Fenster nicht oder bleibt leer. Ein
     A1200 ohne Speichererweiterung reicht nicht.
-  - etwa 13 MB Platz auf der Festplatte
+  - etwa 15 MB Platz auf der Festplatte
 
 Ein A1200 mit 14 MHz braucht für HelloWorld etwa 4 Sekunden, für ein
 Programm mit Fenster etwa 10 Sekunden (im Emulator gemessen). Ein 68000
