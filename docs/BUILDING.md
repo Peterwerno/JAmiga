@@ -424,6 +424,14 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   pixels take less than an eighth of the free memory: then they are kept
   from loading, as programs such as JIU only want these. `java.awt.image` of Classpath 0.12 needed many corrections
   (`ci/classpath.sh`). Missing: CMYK JPEGs.
+- **True colours** (`DrawTrue()` in `de_jamiga_int_BitMap.c`, `truecolour.c`): on a
+  screen with more than 256 colours pictures keep their colours, 4 bytes for
+  each pixel (0xAARRGGBB). `WritePixelArray()` of `cybergraphics.library` draws
+  them (MorphOS and AmigaOS 4.1 have it, too), or `Picasso96API.library`; without
+  both, they are reduced to 256 colours as before. If pixels are partly
+  transparent, what is there is read, mixed and written again; into a
+  `BufferedImage` with alpha a pixel is drawn or not, because its mask has one
+  bit. Lines, rectangles and texts still use pens, of which such a screen has 256.
 - **Animated GIFs** (`Animation`, `ImgGifNext()` in `imgdecode.c`): one
   thread for all images unpacks a frame into an array of colours, and what
   has changed goes into a copy of the bitplanes of the frame before. If a
@@ -868,7 +876,8 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
     AROS ROM showed strips beside them up to the next word boundary, even out of
     the window; the cause was not found, FS-UAE never shows it, and `BlitTest`
     (`tools/BlitTest.c`), which tries all ways of the blitter, finds no error
-    there. On a graphics card `BltMaskBitMapRastPort()` draws them.
+    there. On a graphics card with up to 256 colours `BltMaskBitMapRastPort()`
+    draws them.
 - **Robot** (`java.awt.Robot`, `de.jamiga.intuition.Input`): moves the mouse and
   presses keys with `IND_WRITEEVENT` of `input.device`, so every program on the
   Amiga sees them, not only Java. `MapANSI()` finds the keys in the keymap of

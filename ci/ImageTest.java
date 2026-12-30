@@ -1,6 +1,7 @@
 import java.awt.*;
 import java.awt.datatransfer.*;
 import java.awt.image.*;
+import de.jamiga.intuition.BitMap;
 import de.jamiga.intuition.Clip;
 
 /**
@@ -227,6 +228,7 @@ public class ImageTest {
         t.addImage(missing, 1);
         check("missing file", !t.waitForID(1, 20000) && t.isErrorAny() && t.statusID(1, false) == MediaTracker.ERRORED && missing.getWidth(null) == -1);
 
+        trueColours();
         clipboard();
 
         // Memory: 300 images of about 40 KB
@@ -273,6 +275,61 @@ public class ImageTest {
             }
             time("10 frames 320 x 200 with double buffer");
         }
+    }
+
+    /** Screens with more than 256 colours: pictures keep theirs */
+    static void trueColours() throws Exception {
+        System.out.println("true colours: " + BitMap.isTrueColour());
+        if(!BitMap.isTrueColour()) return;
+        // A colour, and the largest difference that a screen with 16 bits makes
+        int[] p = new int[256 * 64];
+        for(int i = 0; i < p.length; i++) p[i] = 0xff000000 | (i & 255) << 16 | (i >> 8) * 4 << 8 | 255 - (i & 255);
+        Image i = frame.createImage(new MemoryImageSource(256, 64, p, 0, 256));
+        load(i);
+        Image to = frame.createImage(256, 64);
+        Graphics g = to.getGraphics();
+        g.drawImage(i, 0, 0, null);
+        check("all colours", close(p, pixels(to)));
+        BufferedImage b = new BufferedImage(256, 64, BufferedImage.TYPE_INT_ARGB);
+        Graphics bg = b.createGraphics();
+        bg.drawImage(i, 0, 0, null);
+        check("all colours in a BufferedImage", close(p, b.getRGB(0, 0, 256, 64, null, 0, 256)));
+        bg.dispose();
+        g.setColor(Color.white);
+        g.fillRect(0, 0, 256, 64);
+        g.drawImage(b, 0, 0, null);
+        check("and back", close(p, pixels(to)));
+        // Partly transparent: blue over white
+        int[] a = new int[256 * 64], want = new int[a.length];
+        for(int k = 0; k < a.length; k++) {
+            a[k] = (k & 255) << 24 | 0xff;
+            int v = 255 - (k & 255);
+            want[k] = 0xff000000 | v << 16 | v << 8 | 0xff;
+        }
+        g.fillRect(0, 0, 256, 64);
+        i = frame.createImage(new MemoryImageSource(256, 64, a, 0, 256));
+        load(i);
+        g.drawImage(i, 0, 0, null);
+        check("partly transparent", close(want, pixels(to)));
+        g.fillRect(0, 0, 256, 64);
+        g.drawImage(i, -256, -64, 512, 128, null);
+        int[] q = pixels(to), w = new int[a.length];
+        for(int k = 0; k < a.length; k++) w[k] = want[(k >> 9) * 256 + (128 + (k & 255) / 2)];
+        check("partly transparent, larger, over the edge", close(w, q));
+        g.dispose();
+    }
+
+    static boolean close(int[] a, int[] b) {
+        int worst = 0, at = 0;
+        for(int i = 0; i < a.length; i++) for(int s = 0; s < 24; s += 8) {
+            int d = Math.abs((a[i] >> s & 255) - (b[i] >> s & 255));
+            if(d > worst) {
+                worst = d;
+                at = i;
+            }
+        }
+        if(worst > 9) System.out.println("  " + Integer.toHexString(b[at]) + " instead of " + Integer.toHexString(a[at]) + " at " + at);
+        return worst <= 9;
     }
 
     static class Owner implements ClipboardOwner {

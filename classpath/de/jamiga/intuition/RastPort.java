@@ -321,9 +321,9 @@ public class RastPort {
     /** Draws a part of a picture */
     public synchronized void drawBitMap(BitMap b, int sx, int sy, int dx, int dy, int w, int h) {
         if(rastPortPtr == 0) return;
-        b.draw(rastPortPtr, sx, sy, dx, dy, w, h, false);
+        b.draw(rastPortPtr, sx, sy, dx, dy, w, h, mask == null ? BitMap.PIXELS : BitMap.MASKED);
         changed = true;
-        if(mask != null) b.draw(mask.rastPortPtr, sx, sy, dx, dy, w, h, true);
+        if(mask != null) b.draw(mask.rastPortPtr, sx, sy, dx, dy, w, h, BitMap.SHAPE);
     }
 
     /**
@@ -335,9 +335,9 @@ public class RastPort {
      */
     public synchronized void drawBitMap(BitMap b, int[] box) {
         if(rastPortPtr == 0) return;
-        b.drawScaled(rastPortPtr, box, false);
+        b.drawScaled(rastPortPtr, box, mask == null ? BitMap.PIXELS : BitMap.MASKED);
         changed = true;
-        if(mask != null) b.drawScaled(mask.rastPortPtr, box, true);
+        if(mask != null) b.drawScaled(mask.rastPortPtr, box, BitMap.SHAPE);
     }
 
     /** Copies a rectangle to another place */

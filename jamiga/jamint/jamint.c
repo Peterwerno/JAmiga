@@ -1168,14 +1168,14 @@ static struct JNINativeMethod vmNativeMethodList[] = {
     {
         "de/jamiga/intuition/BitMap",
         "nativeDraw",
-        "(IIIIIIIIZ)V",
+        "(IIIIIIIII)V",
         &Java_de_jamiga_intuition_BitMap_nativeDraw,
         0
     },
     {
         "de/jamiga/intuition/BitMap",
         "nativeDrawScaled",
-        "(II[IZ)V",
+        "(II[II)V",
         &Java_de_jamiga_intuition_BitMap_nativeDrawScaled,
         0
     },
@@ -1184,6 +1184,13 @@ static struct JNINativeMethod vmNativeMethodList[] = {
         "nativeGetPixels",
         "(I[I)Z",
         &Java_de_jamiga_intuition_BitMap_nativeGetPixels,
+        0
+    },
+    {
+        "de/jamiga/intuition/BitMap",
+        "nativeTrueColour",
+        "()Z",
+        &Java_de_jamiga_intuition_BitMap_nativeTrueColour,
         0
     },
     {
