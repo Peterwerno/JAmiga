@@ -57,15 +57,19 @@ public class WindowMessagePort extends MessagePort {
     }
     
     /** What waitMsg() puts into its array */
-    public static final int CLASS = 0, CODE = 1, QUALIFIER = 2, MOUSE_X = 3, MOUSE_Y = 4, WINDOW = 5;
+    public static final int CLASS = 0, CODE = 1, QUALIFIER = 2, MOUSE_X = 3, MOUSE_Y = 4, WINDOW = 5,
+                            KEY = 6, PLAIN_KEY = 7, SIZE = 8;
     
     /**
      * Waits for the next message and replies to it, without an object for
      * it: getMsg() makes four, too many for each movement of the mouse.
      * Movements that nobody has read yet become one. CLASS is 0 when the
-     * signal came without a message: see Window.getIcons().
+     * signal came without a message: see Window.getIcons(). When a key went
+     * down (WINDOW_EVENT_RAWKEY), KEY is its character in the keymap of the
+     * user, and PLAIN_KEY the one it has without shift, alt and the others;
+     * -1 when it has none.
      *
-     * @param data (int[]) six values, see CLASS and the others
+     * @param data (int[]) SIZE values, see CLASS and the others
      */
     public void waitMsg(int[] data) throws MessagingException, InterruptedException {
         waitIntuiMsg(data);

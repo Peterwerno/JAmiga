@@ -25,7 +25,7 @@ import de.jamiga.msg.*;
 public class EventTest implements ActionListener, MouseMotionListener, TextListener, ItemListener {
     static final int BUTTONS = de.jamiga.intuition.Window.WINDOW_EVENT_MOUSEBUTTONS;
     static final int MOVE = de.jamiga.intuition.Window.WINDOW_EVENT_MOUSEMOVE;
-    static final int KEY = de.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY;
+    static final int KEY = de.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY;
 
     static PrintWriter out;
     static String part;
@@ -77,7 +77,11 @@ public class EventTest implements ActionListener, MouseMotionListener, TextListe
             send(BUTTONS, 0x68, box, 5, 5);
             send(BUTTONS, 0xE8, box, 5, 5);
         }
-        else if(what == "key") send(KEY, 'a' + i % 26, field, 5, 5);
+        else if(what == "key") {
+            int code = de.jamiga.intuition.Input.findKey((char)('a' + i % 26)) & 0x7F;
+            send(KEY, code, field, 5, 5);
+            send(KEY, code | 0x80, field, 5, 5);
+        }
         else send(MOVE, 0, canvas, 5 + i % 50, 5);
         synchronized(this) {
             while(count == before) wait(5000);

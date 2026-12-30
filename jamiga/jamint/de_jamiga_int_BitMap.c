@@ -26,7 +26,7 @@
  * This file contains the implementation of native methods of the class
  * de.jamiga.intuition.BitMap: the pictures of java.awt.Image.
  *
- * There are two kinds:
+ * There are three kinds:
  *
  * - Pictures from files or from a Java program. Their colours are turned
  *   into the pens of the Workbench screen while they are loaded, so only
@@ -34,8 +34,10 @@
  *   memory if there is some. To draw one, the part in sight is copied to
  *   chip memory for a moment, for the blitter; one with transparent parts is
  *   drawn by the CPU where the screen has bitplanes (MaskPlanes()).
- * - Offscreen pictures, which a program draws into itself: a bitmap in chip
- *   memory with a layer, so that all drawing is clipped to it.
+ * - The same on a screen with more than 256 colours: the colours stay as
+ *   they are, 4 bytes for each pixel, with their alpha (DrawTrue()).
+ * - Offscreen pictures, which a program draws into itself: a bitmap like that
+ *   of the screen with a layer, so that all drawing is clipped to it.
  */
 
 #include <string.h>
@@ -91,6 +93,11 @@ struct JavaBitMap {
     UBYTE *planes;		// one after the other
     UBYTE *mask;		// 1: visible; NULL: all are
     struct Loader *loader;
+    // The screen has more than 256 colours: 0xAARRGGBB instead of planes
+    // and mask, except when offscreen
+    BOOL trueColour;
+    ULONG *argb;
+    ULONG open;			// how many pixels of argb do not have alpha 255
     // Offscreen only
     struct BitMap *bitMap;
     struct Layer_Info *layerInfo;
@@ -179,7 +186,9 @@ static BOOL PreparePens(void) {
             FreeScreenDrawInfo(penScreen, di);
         }
         // The corners of the colour cube first, then finer steps
-        for(steps = 1; steps <= (depth >= 7 ? 4 : depth >= 5 ? 2 : 1); steps <<= 1) {
+        // (true colours: pictures need none, but if a program draws lines in
+        // so many colours that no pen is left, something close is there)
+        for(steps = 1; steps <= (depth > 8 && JamintHasTrueColour() ? 2 : depth >= 7 ? 4 : depth >= 5 ? 2 : 1); steps <<= 1) {
             for(r = 0; r <= steps; r++) for(g = 0; g <= steps; g++) for(b = 0; b <= steps; b++) {
                 int pen;
                 if(steps > 1 && !((r | g | b) & 1)) continue;	// there already
@@ -285,6 +294,7 @@ static void FreeBitMapMemory(struct JavaBitMap *m) {
         FreeBitMap(m->bitMap);
     }
     if(m->planes) FreeVec(m->planes);
+    if(m->argb) FreeVec(m->argb);
     if(m->mask) FreeVec(m->mask);
     FreeVec(m);
 }
@@ -302,6 +312,7 @@ static struct JavaBitMap *NewBitMap(int width, int height) {
     if(!m) return NULL;
     m->width = width;
     m->height = height;
+    m->trueColour = depth > 8 && JamintHasTrueColour();
     m->depth = depth > 8 ? 8 : depth;
     m->rowBytes = ((width + 15) >> 4) << 1;
     m->planeSize = UMUL16(m->rowBytes, height);
@@ -318,8 +329,13 @@ static void Remember(struct JavaBitMap *m) {
 static struct JavaBitMap *NewPicture(int width, int height) {
     struct JavaBitMap *m = NewBitMap(width, height);
     if(!m) return NULL;
-    m->planes = AllocVec(m->size, MEMF_ANY | MEMF_CLEAR);
-    if(!m->planes) {
+    if(m->trueColour) {
+        // Transparent until the pixels are there
+        m->open = UMUL16(width, height);
+        m->argb = AllocVec(m->open << 2, MEMF_ANY | MEMF_CLEAR);
+    }
+    else m->planes = AllocVec(m->size, MEMF_ANY | MEMF_CLEAR);
+    if(!m->planes && !m->argb) {
         FreeBitMapMemory(m);
         return NULL;
     }
@@ -328,6 +344,7 @@ static struct JavaBitMap *NewPicture(int width, int height) {
 
 /* Called when the library is opened first and closed last */
 void JamintInitBitMaps(void) {
+    JamintInitTrueColour();
     InitSemaphore(&lock);
     bitMaps.mlh_Head = (struct MinNode *)&bitMaps.mlh_Tail;
     bitMaps.mlh_Tail = NULL;
@@ -349,6 +366,7 @@ void JamintFreeBitMaps(void) {
     }
     nPens = 0;
     for(i = 0; i < 4096; i++) nearest[i] = 0;
+    JamintFreeTrueColour();
 }
 
 /* ----- pixels come in ----- */
@@ -379,10 +397,12 @@ static BOOL StartLoading(struct JavaBitMap *m, int srcWidth, int srcHeight, BOOL
     l->smooth = smooth;
     l->next = -1;
     l->target = -1;
-    // one column more on each side
-    l->errors = AllocVec(UMUL16(m->width + 2, 6), MEMF_ANY | MEMF_CLEAR);
-    l->pens = AllocVec(m->width << 1, MEMF_ANY);
-    if(!l->errors || !l->pens) return FALSE;
+    if(!m->trueColour) {
+        // one column more on each side
+        l->errors = AllocVec(UMUL16(m->width + 2, 6), MEMF_ANY | MEMF_CLEAR);
+        l->pens = AllocVec(m->width << 1, MEMF_ANY);
+        if(!l->errors || !l->pens) return FALSE;
+    }
     if(srcWidth != m->width || srcHeight != m->height) {
         l->line = AllocVec(m->width << 2, MEMF_ANY);
         l->columns = AllocVec((srcWidth + 1) << 1, MEMF_ANY);
@@ -462,16 +482,39 @@ static BOOL ChoosePens(const UBYTE *argb, WORD *err, UWORD *out, int width) {
     return seen;
 }
 
+#define OPAQUE 0xFF000000
+
+/* The same when the colours stay as they are */
+static void PutTrue(struct JavaBitMap *m, int x, int y, int width, const ULONG *argb) {
+    ULONG *to = m->argb + UMUL16(y, m->width) + x, open = m->open;
+    for(; width > 0; width--) {
+        ULONG c = *argb++;
+        if(*to < OPAQUE) open--;
+        if(c < OPAQUE) {
+            open++;
+            if(c < 0x01000000) c = 0;
+        }
+        *to++ = c;
+    }
+    m->open = open;
+}
+
 /* Puts a row of colours into the bitplanes */
 static void PutRow(struct JavaBitMap *m, int x, int y, int width, const ULONG *argb) {
     struct Loader *l = m->loader;
-    WORD *err = l->errors + 3 * (x + 1);
+    WORD *err;
     const UWORD *in = l->pens;
     UBYTE *at, *maskAt = NULL;
     BOOL hidden;
     int i;
 
     if(y < 0 || y >= m->height || x < 0 || x + width > m->width) return;
+    if(m->argb) {
+        PutTrue(m, x, y, width, argb);
+        return;
+    }
+    if(m->bitMap) return;
+    err = l->errors + 3 * (x + 1);
     if(l->next != y || l->x != x || l->width != width) {
         // Not below the last row: nothing to pass on
         for(i = 0; i < 3 * (width + 2); i++) err[i - 3] = 0;
@@ -521,6 +564,21 @@ static void PutRow(struct JavaBitMap *m, int x, int y, int width, const ULONG *a
     }
 }
 
+/* The mean value of colours that count as much as their alpha: s[0] is the sum
+ * of the alphas, s[1] to s[3] those of the colours times alpha / 255 */
+static ULONG MeanValue(const ULONG *s) {
+    ULONG c[3], n = s[0], alpha = s[5] ? (n + (s[5] >> 1)) / s[5] : 0;
+    int i;
+
+    if(!alpha) return 0;
+    for(i = 0; i < 3; i++) {
+        // (as exact as 32 bits allow)
+        c[i] = n < 0x10000 ? s[i + 1] * 255 / n : s[i + 1] / (n / 255);
+        if(c[i] > 255) c[i] = 255;
+    }
+    return alpha << 24 | c[0] << 16 | c[1] << 8 | c[2];
+}
+
 /* Writes the row whose mean values are complete */
 static void PutSums(struct JavaBitMap *m) {
     struct Loader *l = m->loader;
@@ -529,10 +587,11 @@ static void PutSums(struct JavaBitMap *m) {
 
     for(x = 0; x < m->width; x++, s += 6) {
         ULONG n = s[4];
+        if(m->argb && s[0]) l->line[x] = MeanValue(s);
         // More than half of it transparent
-        if(n << 1 <= s[5] || !n) l->line[x] = 0;
+        else if(n << 1 <= s[5] || !n) l->line[x] = 0;
         else l->line[x] = 0xFF000000 | (s[1] / n) << 16 | (s[2] / n) << 8 | (s[3] / n);
-        s[1] = s[2] = s[3] = s[4] = s[5] = 0;
+        s[0] = s[1] = s[2] = s[3] = s[4] = s[5] = 0;
     }
     PutRow(m, 0, l->target, m->width, l->line);
 }
@@ -568,7 +627,15 @@ static void LoadRow(struct JavaBitMap *m, int x, int y, int width, const ULONG *
         for(i = 0; i < width; i++) {
             ULONG c = argb[i], *s = l->sums + 6 * l->columns[i];
             s[5]++;
-            if(c & VISIBLE) {
+            if(m->argb && c < OPAQUE) {
+                ULONG a = c >> 24;
+                s[0] += a;
+                s[1] += UMUL16((c >> 16) & 255, a) / 255;
+                s[2] += UMUL16((c >> 8) & 255, a) / 255;
+                s[3] += UMUL16(c & 255, a) / 255;
+            }
+            else if(c & VISIBLE) {
+                if(m->argb) s[0] += 255;
                 s[1] += (c >> 16) & 255;
                 s[2] += (c >> 8) & 255;
                 s[3] += c & 255;
@@ -770,8 +837,202 @@ static UBYTE *BandMemory(int rowBytes, int planes, int *rows, ULONG *size) {
     return NULL;
 }
 
-static void DrawPicture(struct JavaBitMap *m, struct RastPort *rp, int sx, int sy, int dx, int dy, int w, int h, BOOL shape) {
+/* ----- drawing in true colours ----- */
+
+/* Which source pixel belongs to pixel i of n; s2 < s1: mirrored */
+static int Source(int i, int n, int s1, int s2) {
+    // From the middle of pixel i, as in the JDK
+    return s2 >= s1 ? s1 + (int)(UMUL16(2 * i + 1, s2 - s1) / (2 * n)) : s1 - 1 - (int)(UMUL16(2 * i + 1, s1 - s2) / (2 * n));
+}
+
+/* What a picture is drawn into, see BitMap.java */
+#define DRAW_PIXELS	0
+#define DRAW_SHAPE	1	// only which pixels are visible, into a mask
+#define DRAW_MASKED	2	// a picture that has a mask: no mixed colours
+
+/* So many pixels at once, but at least one row */
+#define MAX_PIXELS	32768
+
+/* A part of a picture as 0xAARRGGBB */
+static BOOL GetPart(struct JavaBitMap *m, int x, int y, int w, int h, ULONG *out) {
+    int i;
+
+    if(m->argb) {
+        const ULONG *from = m->argb + UMUL16(y, m->width) + x;
+        for(; h > 0; h--, from += m->width, out += w) CopyMemQuick((APTR)from, out, w << 2);
+        return TRUE;
+    }
+    if(!JamintReadTrueColour(m->bitMap, x, y, w, h, (jint *)out)) return FALSE;
+    if(m->maskMap) WaitBlit();
+    for(; h > 0; h--, y++) {
+        const UBYTE *mask = m->maskMap ? m->mask + UMUL16(y, m->maskMap->BytesPerRow) : NULL;
+        for(i = x; i < x + w; i++, out++) {
+            if(!mask || (mask[i >> 3] & (0x80 >> (i & 7)))) *out |= OPAQUE;
+            else *out = 0;
+        }
+    }
+    return TRUE;
+}
+
+/* A part of a colour, the lower one with (255 - a) / 255 */
+static UWORD Mix(UWORD over, UWORD under, UWORD a) {
+    UWORD v = UMUL16(over, a) + UMUL16(under, 255 - a) + 128;
+    return (UWORD)(v + (v >> 8)) >> 8;
+}
+
+/* Puts colours over others */
+static void Blend(ULONG *to, const ULONG *from, ULONG n, BOOL masked) {
+    for(; n > 0; n--, to++) {
+        ULONG c = *from++, d = *to;
+        if(c >= OPAQUE || (masked && (c & VISIBLE))) *to = c | OPAQUE;
+        else if(masked || c < 0x01000000) *to = d | OPAQUE;
+        else {
+            UWORD a = c >> 24;
+            *to = OPAQUE | (ULONG)Mix((c >> 16) & 255, (d >> 16) & 255, a) << 16 |
+                  (ULONG)Mix((c >> 8) & 255, (d >> 8) & 255, a) << 8 | Mix(c & 255, d & 255, a);
+        }
+    }
+}
+
+/* Draws the visible pixels into the mask of a target. pixels is overwritten. */
+static void DrawShape(ULONG *pixels, struct RastPort *rp, int x, int y, int w, int h) {
     struct BitMap bm;
+    int rowBytes = ((w + 15) >> 4) << 1, i, j;
+    UBYTE *mask = AllocVec(UMUL16(rowBytes, h) + 4, MEMF_CHIP);
+
+    if(!mask) return;
+    InitBitMap(&bm, 1, rowBytes << 3, h);
+    bm.Planes[0] = mask;
+    for(j = 0; j < h; j++) {
+        UWORD *d = (UWORD *)(mask + UMUL16(j, rowBytes));
+        for(i = w; i > 0; i -= 16) {
+            UWORD v = 0;
+            int k = i < 16 ? i : 16, rest = 16 - k;
+            for(; k > 0; k--) v = v << 1 | (*pixels++ & VISIBLE ? 1 : 0);
+            *d++ = v << rest;
+        }
+    }
+    Blit(&bm, mask, 0, 0, rp, x, y, w, h, TRUE);
+    WaitBlit();
+    FreeVec(mask);
+}
+
+/*
+ * Draws a part of a picture in true colours (see DrawScaled()), also in the
+ * same size. If pixels are partly transparent, what is there is read first.
+ */
+static void DrawTrue(struct JavaBitMap *m, struct RastPort *rp, const jint *s, int dx, int dy, int dw, int dh, const jint *c, int mode) {
+    int x1 = dx > c[0] ? dx : c[0], y1 = dy > c[1] ? dy : c[1];
+    int x2 = dx + dw - 1 < c[2] ? dx + dw - 1 : c[2], y2 = dy + dh - 1 < c[3] ? dy + dh - 1 : c[3];
+    int right, bottom, w, h, rows, i, n, first = 0, last = 0;
+    BOOL same = s[2] - s[0] == dw && s[3] - s[1] == dh;
+    ULONG *pixels, *under = NULL, *line = NULL;
+    UWORD *xs = NULL;
+
+    // The libraries for graphics cards take no negative coordinates
+    if(rp->Layer) {
+        right = rp->Layer->bounds.MaxX - rp->Layer->bounds.MinX + rp->Layer->Scroll_X;
+        bottom = rp->Layer->bounds.MaxY - rp->Layer->bounds.MinY + rp->Layer->Scroll_Y;
+    }
+    else {
+        right = GetBitMapAttr(rp->BitMap, BMA_WIDTH) - 1;
+        bottom = GetBitMapAttr(rp->BitMap, BMA_HEIGHT) - 1;
+    }
+    if(x1 < 0) x1 = 0;
+    if(y1 < 0) y1 = 0;
+    if(x2 > right) x2 = right;
+    if(y2 > bottom) y2 = bottom;
+    w = x2 - x1 + 1;
+    h = y2 - y1 + 1;
+    if(w <= 0 || h <= 0) return;
+
+    if(mode == DRAW_SHAPE && !(m->argb ? m->open != 0 : m->maskMap != NULL)) {
+        SetAPen(rp, 1);
+        SetDrMd(rp, JAM1);
+        RectFill(rp, x1, y1, x2, y2);
+        return;
+    }
+    if(same && mode != DRAW_SHAPE) {
+        // As it is
+        int sx = s[0] + x1 - dx, sy = s[1] + y1 - dy;
+        if(m->bitMap && !m->maskMap) {
+            BltBitMapRastPort(m->bitMap, sx, sy, rp, x1, y1, w, h, 0xC0);
+            return;
+        }
+        if(m->argb && !m->open) {
+            JamintWritePixels(rp, x1, y1, w, h, m->argb + UMUL16(sy, m->width) + sx, (ULONG)m->width << 2);
+            return;
+        }
+    }
+
+    rows = MAX_PIXELS / w;
+    if(rows < 1) rows = 1;
+    if(rows > h) rows = h;
+    pixels = AllocVec(UMUL16(w, rows) << 2, MEMF_ANY);
+    if(!pixels) return;
+    if(!same) {
+        xs = AllocVec(w << 1, MEMF_ANY);
+        line = AllocVec(m->width << 2, MEMF_ANY);
+        if(!xs || !line) goto end;
+        for(i = 0; i < w; i++) xs[i] = Source(x1 - dx + i, dw, s[0], s[2]);
+        first = xs[0] < xs[w - 1] ? xs[0] : xs[w - 1];
+        last = xs[0] < xs[w - 1] ? xs[w - 1] : xs[0];
+        if(last >= m->width) goto end;
+        for(i = 0; i < w; i++) xs[i] -= first;
+    }
+    for(; y1 <= y2; y1 += n) {
+        ULONG count, k;
+        n = y2 - y1 + 1 < rows ? y2 - y1 + 1 : rows;
+        if(same) {
+            if(!GetPart(m, s[0] + x1 - dx, s[1] + y1 - dy, w, n, pixels)) break;
+        }
+        else {
+            int before = -1;
+            ULONG *out = pixels;
+            for(i = 0; i < n; i++, out += w) {
+                int y = Source(y1 - dy + i, dh, s[1], s[3]), x;
+                if(y == before) {
+                    // The same as the row above
+                    CopyMemQuick(out - w, out, w << 2);
+                    continue;
+                }
+                if(y < 0 || y >= m->height || !GetPart(m, first, y, last - first + 1, 1, line)) goto end;
+                for(x = 0; x < w; x++) out[x] = line[xs[x]];
+                before = y;
+            }
+        }
+        if(mode == DRAW_SHAPE) {
+            DrawShape(pixels, rp, x1, y1, w, n);
+            continue;
+        }
+        count = UMUL16(w, n);
+        for(k = 0; k < count && pixels[k] >= OPAQUE; k++) ;
+        if(k == count) {
+            JamintWritePixels(rp, x1, y1, w, n, pixels, (ULONG)w << 2);
+            continue;
+        }
+        if(!under) under = AllocVec(UMUL16(w, rows) << 2, MEMF_ANY);
+        if(!under) break;
+        // Nobody may draw there between reading and writing
+        if(rp->Layer) LockLayer(0, rp->Layer);
+        if(JamintReadPixels(rp, x1, y1, w, n, under)) {
+            Blend(under, pixels, count, mode == DRAW_MASKED);
+            JamintWritePixels(rp, x1, y1, w, n, under, (ULONG)w << 2);
+        }
+        if(rp->Layer) UnlockLayer(rp->Layer);
+    }
+end:
+    if(under) FreeVec(under);
+    if(line) FreeVec(line);
+    if(xs) FreeVec(xs);
+    FreeVec(pixels);
+}
+
+/* ----- both ----- */
+
+static void DrawPicture(struct JavaBitMap *m, struct RastPort *rp, int sx, int sy, int dx, int dy, int w, int h, int mode) {
+    struct BitMap bm;
+    BOOL shape = mode == DRAW_SHAPE;
     int words, rowBytes, planes, rows, i;
     ULONG size;
     UBYTE *mem;
@@ -782,6 +1043,19 @@ static void DrawPicture(struct JavaBitMap *m, struct RastPort *rp, int sx, int s
     if(sy + h > m->height) h = m->height - sy;
     if(w <= 0 || h <= 0) return;
 
+    if(m->trueColour) {
+        jint s[4], c[4];
+        s[0] = sx;
+        s[1] = sy;
+        s[2] = sx + w;
+        s[3] = sy + h;
+        c[0] = dx;
+        c[1] = dy;
+        c[2] = dx + w - 1;
+        c[3] = dy + h - 1;
+        DrawTrue(m, rp, s, dx, dy, w, h, c, mode);
+        return;
+    }
     if(m->bitMap) {
         Blit(m->bitMap, m->mask, sx, sy, rp, dx, dy, w, h, shape);
         return;
@@ -842,15 +1116,9 @@ static BOOL ReadablePlanes(struct JavaBitMap *m, UBYTE **planes, int *rowBytes, 
     return TRUE;
 }
 
-/* Which source pixel belongs to pixel i of n; s2 < s1: mirrored */
-static int Source(int i, int n, int s1, int s2) {
-    // From the middle of pixel i, as in the JDK
-    return s2 >= s1 ? s1 + (int)(UMUL16(2 * i + 1, s2 - s1) / (2 * n)) : s1 - 1 - (int)(UMUL16(2 * i + 1, s1 - s2) / (2 * n));
-}
-
 /* Draws a part (source corners s, second ones exclusive) into the box at dx,
  * dy; only what is inside of the corners c (inclusive) */
-static void DrawScaled(struct JavaBitMap *m, struct RastPort *rp, const jint *s, int dx, int dy, int dw, int dh, const jint *c, BOOL shape) {
+static void DrawScaled(struct JavaBitMap *m, struct RastPort *rp, const jint *s, int dx, int dy, int dw, int dh, const jint *c, int mode) {
     int x1 = dx > c[0] ? dx : c[0], y1 = dy > c[1] ? dy : c[1];
     int x2 = dx + dw - 1 < c[2] ? dx + dw - 1 : c[2], y2 = dy + dh - 1 < c[3] ? dy + dh - 1 : c[3];
     int w = x2 - x1 + 1, rowBytes = ((w + 15) >> 4) << 1, planes = m->depth + (m->mask ? 1 : 0), rows = y2 - y1 + 1;
@@ -859,8 +1127,13 @@ static void DrawScaled(struct JavaBitMap *m, struct RastPort *rp, const jint *s,
     UWORD *xs;
     struct BitMap bm, *copy;
     ULONG size;
+    BOOL shape = mode == DRAW_SHAPE;
 
     if(w <= 0 || rows <= 0) return;
+    if(m->trueColour) {
+        DrawTrue(m, rp, s, dx, dy, dw, dh, c, mode);
+        return;
+    }
     xs = AllocVec(w << 1, MEMF_ANY);
     if(!xs) return;
     for(i = 0; i < w; i++) xs[i] = Source(x1 - dx + i, dw, s[0], s[2]);
@@ -921,14 +1194,14 @@ void JamintDrawPicture(APTR picture, struct RastPort *rp, const LONG *box, const
             s[i] = box[i];
             c[i] = clip[i];
         }
-        DrawScaled(m, rp, s, x, y, w, h, c, FALSE);
+        DrawScaled(m, rp, s, x, y, w, h, c, DRAW_PIXELS);
         return;
     }
     if(x1 < clip[0]) x1 = clip[0];
     if(y1 < clip[1]) y1 = clip[1];
     if(x2 > clip[2]) x2 = clip[2];
     if(y2 > clip[3]) y2 = clip[3];
-    if(x1 <= x2 && y1 <= y2) DrawPicture(m, rp, box[0] + x1 - x, box[1] + y1 - y, x1, y1, x2 - x1 + 1, y2 - y1 + 1, FALSE);
+    if(x1 <= x2 && y1 <= y2) DrawPicture(m, rp, box[0] + x1 - x, box[1] + y1 - y, x1, y1, x2 - x1 + 1, y2 - y1 + 1, DRAW_PIXELS);
 }
 
 /* ----- native methods ----- */
@@ -976,7 +1249,8 @@ JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeCreateOffscreen(JNI
     depth = GetBitMapAttr(friend, BMA_DEPTH);
     // The blitter needs planes and a mask of the same layout; one with more
     // colours is only like the screen's with BMF_MINPLANES on MorphOS
-    m->bitMap = masked ? AllocBitMap(width, height, depth > 8 ? 8 : depth, BMF_CLEAR, NULL) : AllocBitMap(width, height, depth, depth > 8 ? BMF_CLEAR | BMF_MINPLANES : BMF_CLEAR, friend);
+    // (in true colours, DrawTrue() does without the blitter)
+    m->bitMap = masked && !m->trueColour ? AllocBitMap(width, height, depth > 8 ? 8 : depth, BMF_CLEAR, NULL) : AllocBitMap(width, height, depth, depth > 8 ? BMF_CLEAR | BMF_MINPLANES : BMF_CLEAR, friend);
     if(m->bitMap) m->layerInfo = NewLayerInfo();
     if(m->layerInfo) m->layer = CreateUpfrontLayer(m->layerInfo, m->bitMap, 0, 0, width - 1, height - 1, LAYERSIMPLE, NULL);
     if(m->layer && masked) {
@@ -1268,6 +1542,11 @@ JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeNextFrame(JNIEnv *e
 JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeCopy(JNIEnv *env, jclass clazz, jint ptr, jint from) {
     struct JavaBitMap *m = (struct JavaBitMap *)ptr, *f = (struct JavaBitMap *)from;
 
+    if(m->argb && f->argb && m->width == f->width && m->height == f->height) {
+        CopyMemQuick(f->argb, m->argb, UMUL16(m->width, m->height) << 2);
+        m->open = f->open;
+        return JNI_TRUE;
+    }
     if(!m->planes || !f->planes || m->size != f->size || m->rowBytes != f->rowBytes) return JNI_FALSE;
     if(f->mask) {
         if(!NeedMask(m)) return JNI_FALSE;
@@ -1471,7 +1750,7 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativePixels(JNIEnv *env,
  *
  * Class:   de_jamiga_int_BitMap
  * Method:  nativeDraw
- * Type:    (IIIIIIIIZ)V
+ * Type:    (IIIIIIIII)V
  *
  * @param env (JNIEnv *) the environment
  * @param clazz (jclass) the BitMap class
@@ -1483,10 +1762,10 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativePixels(JNIEnv *env,
  * @param dy (jint)
  * @param w (jint)
  * @param h (jint)
- * @param shape (jboolean) draw into the mask of an offscreen picture
+ * @param mode (jint) see DRAW_PIXELS
  */
-JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeDraw(JNIEnv *env, jclass clazz, jint ptr, jint rastPort, jint sx, jint sy, jint dx, jint dy, jint w, jint h, jboolean shape) {
-    DrawPicture((struct JavaBitMap *)ptr, (struct RastPort *)rastPort, sx, sy, dx, dy, w, h, shape);
+JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeDraw(JNIEnv *env, jclass clazz, jint ptr, jint rastPort, jint sx, jint sy, jint dx, jint dy, jint w, jint h, jint mode) {
+    DrawPicture((struct JavaBitMap *)ptr, (struct RastPort *)rastPort, sx, sy, dx, dy, w, h, mode);
 }
 
 /**
@@ -1494,7 +1773,7 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeDraw(JNIEnv *env, j
  *
  * Class:   de_jamiga_int_BitMap
  * Method:  nativeDrawScaled
- * Type:    (II[IZ)V
+ * Type:    (II[II)V
  *
  * @param env (JNIEnv *) the environment
  * @param clazz (jclass) the BitMap class
@@ -1503,13 +1782,13 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeDraw(JNIEnv *env, j
  * @param box (jintArray) x1, y1, x2, y2 in the picture (x2, y2 exclusive;
  *                        x2 < x1: mirrored), x, y, width, height in the
  *                        RastPort, x1, y1, x2, y2 to clip to (inclusive)
- * @param shape (jboolean) draw into the mask of an offscreen picture
+ * @param mode (jint) see DRAW_PIXELS
  */
-JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeDrawScaled(JNIEnv *env, jclass clazz, jint ptr, jint rastPort, jintArray box, jboolean shape) {
+JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeDrawScaled(JNIEnv *env, jclass clazz, jint ptr, jint rastPort, jintArray box, jint mode) {
     jint b[12];
     (*env)->GetIntArrayRegion(env, box, 0, 12, b);
     if((*env)->ExceptionOccurred(env)) return;
-    DrawScaled((struct JavaBitMap *)ptr, (struct RastPort *)rastPort, b, b[4], b[5], b[6], b[7], b + 8, shape);
+    DrawScaled((struct JavaBitMap *)ptr, (struct RastPort *)rastPort, b, b[4], b[5], b[6], b[7], b + 8, mode);
 }
 
 /**
@@ -1532,13 +1811,11 @@ JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeGetPixels(JNIEn
     jint *colours, *out, *d;
 
     if((*env)->GetArrayLength(env, pixels) < (jint)UMUL16(m->width, m->height)) return JNI_FALSE;
-    if(m->bitMap && GetBitMapAttr(m->bitMap, BMA_DEPTH) > 8) {
-        // On a graphics card with true colours (never with a mask)
+    if(m->trueColour) {
         BOOL ok = FALSE;
         out = (*env)->GetIntArrayElements(env, pixels, NULL);
         if(out) {
-            ok = JamintReadTrueColour(m->bitMap, 0, 0, m->width, m->height, out);
-            for(x = UMUL16(m->width, m->height); x-- > 0;) out[x] |= 0xFF000000;
+            ok = GetPart(m, 0, 0, m->width, m->height, (ULONG *)out);
             (*env)->ReleaseIntArrayElements(env, pixels, out, 0);
         }
         return ok ? JNI_TRUE : JNI_FALSE;
@@ -1588,4 +1865,21 @@ JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeScreenColours(JNIEn
     (*env)->SetIntArrayRegion(env, colours, 0, 256, buf);
     FreeVec(buf);
     return depth;
+}
+
+/**
+ * This method tells whether pictures keep their colours, because the
+ * Workbench screen has more than 256
+ *
+ * Class:   de_jamiga_int_BitMap
+ * Method:  nativeTrueColour
+ * Type:    ()Z
+ */
+JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeTrueColour(JNIEnv *env, jclass clazz) {
+    struct Screen *scr = LockPubScreen(NULL);
+    BOOL result;
+    if(!scr) return JNI_FALSE;
+    result = GetBitMapAttr(scr->RastPort.BitMap, BMA_DEPTH) > 8 && JamintHasTrueColour();
+    UnlockPubScreen(NULL, scr);
+    return result ? JNI_TRUE : JNI_FALSE;
 }

@@ -36,15 +36,11 @@
 #include <devices/keymap.h>
 #include <intuition/intuition.h>
 #include <intuition/screens.h>
-#include <cybergraphx/cybergraphics.h>
-#include <libraries/Picasso96.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
 #include <proto/keymap.h>
-#include <proto/cybergraphics.h>
-#include <proto/Picasso96.h>
 
 #include "jni.h"
 #include "de_jamiga_int_BitMap.h"
@@ -236,33 +232,6 @@ JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_Input_nativePending(JNIEnv *
 }
 
 /* ----- the pixels of the screen ----- */
-
-/* Screens with more than 256 colours: a library for graphics cards does it */
-BOOL JamintReadTrueColour(struct BitMap *bitMap, int x, int y, int w, int h, jint *out) {
-    struct RastPort port, *rp = &port;
-    struct Library *CyberGfxBase = OpenLibrary((CONST_STRPTR)"cybergraphics.library", 40);
-    struct Library *P96Base;
-
-    InitRastPort(rp);
-    rp->BitMap = bitMap;
-    if(CyberGfxBase) {
-        LONG n = ReadPixelArray(out, 0, 0, w << 2, rp, x, y, w, h, RECTFMT_ARGB);
-        CloseLibrary(CyberGfxBase);
-        if(n > 0) return TRUE;
-    }
-    P96Base = OpenLibrary((CONST_STRPTR)"Picasso96API.library", 2);
-    if(P96Base) {
-        struct RenderInfo info;
-        info.Memory = out;
-        info.BytesPerRow = w << 2;
-        info.pad = 0;
-        info.RGBFormat = RGBFB_A8R8G8B8;
-        p96ReadPixelArray(&info, 0, 0, rp, x, y, w, h);
-        CloseLibrary(P96Base);
-        return TRUE;
-    }
-    return FALSE;
-}
 
 /* Up to 256 colours: the pens, row by row */
 static BOOL ReadPens(struct Screen *scr, struct RastPort *rp, int depth, int x, int y, int w, int h, jint *out) {

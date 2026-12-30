@@ -637,6 +637,7 @@ public class IntuiImage extends Image implements ImageConsumer {
 
     /** The colours of the Workbench screen */
     static ColorModel screenColours() {
+        if(BitMap.isTrueColour()) return new DirectColorModel(24, 0xFF0000, 0xFF00, 0xFF);
         int[] c = new int[256];
         int depth = Math.min(8, BitMap.getScreenColours(c)), n = 1 << depth;
         byte[] r = new byte[n], g = new byte[n], b = new byte[n];

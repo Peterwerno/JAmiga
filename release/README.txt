@@ -496,6 +496,7 @@ Known limits
     under MorphOS yet
   - Floating point stays much slower than whole numbers without an FPU
   - AWT uses the colours of the Workbench screen; pictures are dithered
+    if it has 256 colours or less
   - Swing: HTML without JavaScript
   - Graphics2D: no smooth edges, no partial transparency
   - AmigaOS 4.1: once in a while NetBeans opens no window when it starts

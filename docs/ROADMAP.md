@@ -72,8 +72,8 @@ about 22000 methods and fields are missing. The order below is a proposal:
 JAmiga 1.4 leaves out CORBA, JAAS and JGSS, which programs on an Amiga hardly
 need (decided on 29 December 2026).
 
-True-colour pictures on MorphOS and AmigaOS 4.1 (they are reduced to 256
-colours now) are wanted, but come late.
+True-colour pictures on MorphOS, AmigaOS 4.1 and graphics cards are done, too
+(see [BUILDING.md](BUILDING.md)).
 
 ## 3. PPC fork
 

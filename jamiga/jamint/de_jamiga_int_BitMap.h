@@ -46,8 +46,19 @@ void JamintDrawPicture(APTR picture, struct RastPort *rp, const LONG *box, const
 /* The colours of a screen (0xFFRRGGBB) by pen, up to 256; returns its depth */
 int JamintScreenColours(struct Screen *scr, jint *colours);
 
-/* Reads a part of a bitmap with more than 256 colours: w * h times 0x..RRGGBB
- * (de_jamiga_int_Input.c) */
+/* Screens with more than 256 colours (truecolour.c) */
+void JamintInitTrueColour(void);
+void JamintFreeTrueColour(void);
+
+/* Whether there is a library that can read and write such pixels */
+BOOL JamintHasTrueColour(void);
+
+/* Reads or writes w * h times 0xAARRGGBB. What was read has any alpha, and
+ * what is written must have 255. All must lie inside of the RastPort. */
+BOOL JamintReadPixels(struct RastPort *rp, int x, int y, int w, int h, ULONG *out);
+void JamintWritePixels(struct RastPort *rp, int x, int y, int w, int h, ULONG *pixels, ULONG rowBytes);
+
+/* The same for a bitmap without a layer */
 BOOL JamintReadTrueColour(struct BitMap *bitMap, int x, int y, int w, int h, jint *out);
 
 /* The pen for a colour (0-255 each) on the screen of a ViewPort */
@@ -68,9 +79,10 @@ JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeCopy(JNIEnv *en
 JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeStart(JNIEnv *env, jclass clazz, jint ptr, jint width, jint height, jboolean smooth);
 JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeFinish(JNIEnv *env, jclass clazz, jint ptr);
 JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativePixels(JNIEnv *env, jclass clazz, jint ptr, jint x, jint y, jint w, jint h, jintArray colours, jbyteArray indices, jintArray palette, jint offset, jint scan);
-JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeDraw(JNIEnv *env, jclass clazz, jint ptr, jint rastPort, jint sx, jint sy, jint dx, jint dy, jint w, jint h, jboolean shape);
-JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeDrawScaled(JNIEnv *env, jclass clazz, jint ptr, jint rastPort, jintArray box, jboolean shape);
+JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeDraw(JNIEnv *env, jclass clazz, jint ptr, jint rastPort, jint sx, jint sy, jint dx, jint dy, jint w, jint h, jint mode);
+JNIEXPORT void JNICALL Java_de_jamiga_intuition_BitMap_nativeDrawScaled(JNIEnv *env, jclass clazz, jint ptr, jint rastPort, jintArray box, jint mode);
 JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeGetPixels(JNIEnv *env, jclass clazz, jint ptr, jintArray pixels);
+JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeTrueColour(JNIEnv *env, jclass clazz);
 JNIEXPORT jint JNICALL Java_de_jamiga_intuition_BitMap_nativeScreenColours(JNIEnv *env, jclass clazz, jintArray colours);
 
 #endif /* DE_JAMIGA_INTUITION_BITMAP_H */

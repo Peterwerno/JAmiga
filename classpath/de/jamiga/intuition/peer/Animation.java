@@ -91,7 +91,7 @@ class Animation {
         a.rounds = info[0];
         if(a.unpack() != BitMap.OK || !a.draw(first, true)) return null;
         // With a mask
-        long bytes = (long)(first.getWidth() + 15 >> 3) * first.getHeight() * (BitMap.depth() + 1);
+        long bytes = BitMap.bytes(first.getWidth(), first.getHeight(), true);
         if(a.rounds != 1 && bytes * n <= free / 4) {
             a.frames = new BitMap[n];
             a.delays = new int[n];
