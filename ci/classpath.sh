@@ -561,6 +561,25 @@ patch('../../gnu/java/awt/ClasspathToolkit.java', [
   public void cursorUsed ()
   {
   }
+
+  /**
+   * The program has a place where something can be dropped: from now on the
+   * toolkit must also take what comes from other programs
+   *
+   * @param target the DropTarget, or null
+   */
+  public void dropsUsed (Object target)
+  {
+  }
+
+  /**
+   * Tells once that the component which got the mouse button has started a
+   * drag, so that it gets no more events of the mouse
+   */
+  public boolean dragBegan ()
+  {
+    return false;
+  }
 """)])
 
 patch('Component.java', [
@@ -916,12 +935,6 @@ def method(name, start, new, end="\n}\n"):
     a = s.index(start)
     b = s.index(end, a) + len(end)
     open(p, 'w', encoding='latin-1').write(s[:a] + new + s[b:])
-
-patch('dnd/DragSource.java', [("  public static DragSource getDefaultDragSource()\n  {\n    return null;\n",
-"  private static DragSource defaultSource;\n\n  public static synchronized DragSource getDefaultDragSource()\n  {\n    if (defaultSource == null)\n      defaultSource = new DragSource();\n    return defaultSource;\n")])
-
-# (no listener could be added)
-patch('dnd/DropTarget.java', [("    if (dtl != null)\n      throw new TooMany", "    if (dtl == null)\n      return;\n    if (dropTargetListener != null)\n      throw new TooMany")])
 
 # A dialog is showing even if the window that it belongs to is not (programs
 # show some at the start): it stayed empty
@@ -3407,6 +3420,8 @@ if [ "${WITH_AWT:-0}" = 1 ]; then
   mkdir "$WORK/html"
   tar xzf "$HTML" -C "$WORK/html"
   python3 "$ROOT/ci/html.py" "$CP" "$WORK"/html/classpath-*
+  # Drag and drop
+  python3 "$ROOT/ci/dnd.py" "$CP" "$WORK"/swing/classpath-* "$ROOT/classpath"
 fi
 
 # java.net on top of java-net/ (javanet.library)
@@ -3911,7 +3926,7 @@ PY2
   ROOTS="$ROOTS $(cd "$CP" && ls java/awt/*.java java/awt/event/*.java java/awt/datatransfer/*.java \
     java/awt/image/*Filter.java java/awt/image/*ImageSource.java java/awt/image/PixelGrabber.java \
     java/awt/image/*Op.java java/awt/image/*Table.java java/awt/geom/*.java java/awt/font/*.java \
-    java/awt/dnd/Autoscroll.java java/awt/dnd/DropTargetAdapter.java | sed "s|^|$CP/|")"
+    java/awt/dnd/*.java | sed "s|^|$CP/|")"
   ROOTS="$ROOTS $(find "$ROOT/classpath/de/jamiga/intuition" -name "*.java") $(ls "$ROOT"/classpath/Test*.java)"
   # URL.getContent() of pictures, by name
   ROOTS="$ROOTS $(ls "$ROOT"/classpath/gnu/java/net/content/image/*.java)"

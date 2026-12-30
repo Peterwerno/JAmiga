@@ -39,6 +39,9 @@ extern struct JNINativeLibrary vmLibrary;
  * other characters become '?'). AllocVec memory, NULL when there is none. */
 char *JamintLatin1(JNIEnv *env, jstring str);
 
+/* The other way round, null: out of memory */
+jstring JamintNewLatin1(JNIEnv *env, const char *s);
+
 #endif /* JAMIGA_JAVA_UTIL_H */
 
 

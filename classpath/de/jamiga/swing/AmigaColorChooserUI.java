@@ -41,6 +41,13 @@ public class AmigaColorChooserUI extends BasicColorChooserUI {
             }
         };
         p.setPreferredSize(new Dimension(200, 20));
+        // (after setDragEnabled(true))
+        p.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                if(c.getDragEnabled() && c.getTransferHandler() != null)
+                    c.getTransferHandler().exportAsDrag(c, e, TransferHandler.COPY);
+            }
+        });
         c.setPreviewPanel(p);
         c.add(p, BorderLayout.CENTER);
     }

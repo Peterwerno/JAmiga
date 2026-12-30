@@ -188,16 +188,25 @@ JNIEXPORT void JNICALL Java_de_jamiga_msg_MessagePort_nativeWaitPort(JNIEnv *env
  * @param clazz (jclass) the MessagePort class
  * @param portPtr (jint) the pointer to the port structure
  * @param data (jintArray) gets class, code, qualifier, mouse x, mouse y
- *             and the pointer to the window
+ *             and the pointer to the window; all 0: there was a signal
+ *             but no message
  */
 JNIEXPORT void JNICALL Java_de_jamiga_msg_MessagePort_nativeWaitIntuiMsg(JNIEnv *env, jclass clazz, jint portPtr, jintArray data) {
     struct MsgPort *port = (struct MsgPort *)portPtr;
     struct IntuiMessage *msg, *next;
     jint values[6];
+    int i;
 
     while(!(msg = (struct IntuiMessage *)GetMsg(port))) {
         Java_de_jamiga_msg_MessagePort_nativeWaitPort(env, clazz, portPtr);
         if((*env)->ExceptionOccurred(env)) return;
+        // The signal was for the icons that were dropped on the window,
+        // see Window.nativeAcceptIcons()
+        if(!port->mp_MsgList.lh_Head->ln_Succ) {
+            for(i = 0; i < 6; i++) values[i] = 0;
+            (*env)->SetIntArrayRegion(env, data, 0, 6, values);
+            return;
+        }
     }
 
     if(msg->Class == IDCMP_MOUSEMOVE) {

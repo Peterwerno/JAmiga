@@ -55,6 +55,10 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_Window_nativeUnsharePort(JNIEnv 
 JNIEXPORT void JNICALL Java_de_jamiga_intuition_Window_nativeTrapRightButton(JNIEnv *env, jobject obj, jint windowPtr, jboolean trap);
 JNIEXPORT jint JNICALL Java_de_jamiga_intuition_Window_nativeCreatePointer(JNIEnv *env, jclass clazz, jintArray rows);
 JNIEXPORT void JNICALL Java_de_jamiga_intuition_Window_nativeSetPointer(JNIEnv *env, jobject obj, jint windowPtr, jint pointer, jint height, jint x, jint y);
+JNIEXPORT jint JNICALL Java_de_jamiga_intuition_Window_nativeWindowAt(JNIEnv *env, jobject obj, jint windowPtr, jint x, jint y);
+JNIEXPORT jint JNICALL Java_de_jamiga_intuition_Window_nativeAcceptIcons(JNIEnv *env, jobject obj, jint windowPtr);
+JNIEXPORT void JNICALL Java_de_jamiga_intuition_Window_nativeRefuseIcons(JNIEnv *env, jobject obj, jint ptr);
+JNIEXPORT jobjectArray JNICALL Java_de_jamiga_intuition_Window_nativeGetIcons(JNIEnv *env, jobject obj, jint ptr, jintArray place);
 
 /* Called when the library is closed last */
 void JamintFreePointers(void);

@@ -62,7 +62,8 @@ public class WindowMessagePort extends MessagePort {
     /**
      * Waits for the next message and replies to it, without an object for
      * it: getMsg() makes four, too many for each movement of the mouse.
-     * Movements that nobody has read yet become one.
+     * Movements that nobody has read yet become one. CLASS is 0 when the
+     * signal came without a message: see Window.getIcons().
      *
      * @param data (int[]) six values, see CLASS and the others
      */

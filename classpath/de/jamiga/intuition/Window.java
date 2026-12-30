@@ -126,6 +126,14 @@ public class Window implements Drawable {
      * getting garbage collected
      */
     static Hashtable openWindows = new Hashtable();
+
+    /** All windows that are open (Window) */
+    public static java.util.Enumeration getOpenWindows() {
+        return ((Hashtable)openWindows.clone()).elements();
+    }
+
+    /** Whatever the owner of the window wants to find again */
+    public Object userData;
     
     /**
      * opens the native library
@@ -242,6 +250,9 @@ public class Window implements Drawable {
     public synchronized void close() throws IntuitionException {
         if(this.windowPtr == 0) throw new IntuitionException("Window not open");
         
+        if(icons != 0) nativeRefuseIcons(icons);
+        icons = 0;
+
         // closing rastPort
         if(this.rastPort != null) this.rastPort.close();
         this.rastPort = null;
@@ -933,4 +944,49 @@ public class Window implements Drawable {
     protected native void nativeUnsharePort(int windowPtr);
 
     protected native void nativeTrapRightButton(int windowPtr, boolean trap);
+
+    /* ----- drag and drop, see de.jamiga.intuition.peer.IntuiDrag ----- */
+
+    /**
+     * Finds the window that is on top at a place of this window's screen
+     *
+     * @param x (int) the place on the screen
+     * @param y (int)
+     * @return the window; null: none, or that of another program
+     */
+    public Window windowAt(int x, int y) {
+        int ptr;
+        synchronized(this) {
+            if(windowPtr == 0) return null;
+            ptr = nativeWindowAt(windowPtr, x, y);
+        }
+        return ptr == 0 ? null : (Window)openWindows.get(new Integer(ptr));
+    }
+
+    /** From nativeAcceptIcons(), 0: no icons */
+    private int icons;
+
+    /**
+     * From now on the user can drop icons of the Workbench on the window. The
+     * process that waits at its port gets them with getIcons().
+     */
+    public synchronized void acceptIcons() {
+        if(windowPtr != 0 && icons == 0 && !shared) icons = nativeAcceptIcons(windowPtr);
+    }
+
+    /**
+     * Tells which icons were dropped on the window
+     *
+     * @param place (int[]) gets the place in the window, x and y
+     * @return the names of the files, with null for what is no file; null:
+     *         nothing was dropped
+     */
+    public synchronized String[] getIcons(int[] place) {
+        return icons == 0 ? null : nativeGetIcons(icons, place);
+    }
+
+    protected native int nativeWindowAt(int windowPtr, int x, int y);
+    protected native int nativeAcceptIcons(int windowPtr);
+    protected native void nativeRefuseIcons(int icons);
+    protected native String[] nativeGetIcons(int icons, int[] place);
 }

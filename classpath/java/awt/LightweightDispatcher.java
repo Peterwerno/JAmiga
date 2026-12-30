@@ -43,6 +43,11 @@ class LightweightDispatcher implements java.io.Serializable {
         if(!(e instanceof MouseEvent) || e instanceof MouseWheelEvent || e.getSource() != container) return false;
         MouseEvent me = (MouseEvent)e;
         int id = me.getID();
+        if(id == MouseEvent.MOUSE_PRESSED) {
+            swallow = false;
+            dragBegan();
+        }
+        else if(swallow && (id == MouseEvent.MOUSE_DRAGGED || id == MouseEvent.MOUSE_RELEASED || id == MouseEvent.MOUSE_CLICKED)) return true;
         Component over = id == MouseEvent.MOUSE_EXITED ? null : find(container, me.getX(), me.getY());
 
         if(over != entered && id != MouseEvent.MOUSE_CLICKED) {
@@ -81,8 +86,23 @@ class LightweightDispatcher implements java.io.Serializable {
         }
         if(target == null || !inside(target)) return false;
         send(me, target, id);
+        if((id == MouseEvent.MOUSE_DRAGGED || id == MouseEvent.MOUSE_PRESSED) &&
+           dragBegan()) {
+            // Drag and drop began: what is in the queue for the component
+            // is not for it any more
+            pressed = null;
+            swallow = true;
+        }
         return true;
     }
+
+    /** Tells it only once */
+    private static boolean dragBegan() {
+        return ((gnu.java.awt.ClasspathToolkit)Toolkit.getDefaultToolkit()).dragBegan();
+    }
+
+    /** Until the next MOUSE_PRESSED */
+    private transient boolean swallow;
 
     /** Got the last MOUSE_RELEASED: only that one can be clicked */
     private transient Component released;

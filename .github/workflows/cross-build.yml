@@ -48,6 +48,7 @@ jobs:
             src/java
             build/libs/
             build/BreakRun
+            build/MouseRun
             build/javac
             build/rmic
             build/rmiregistry
@@ -551,6 +552,8 @@ jobs:
         run: ci/fetch-aros-libs.sh /tmp/aros-files
       - name: Boot an emulated A1200 and run the tests
         run: AROS_FILES=/tmp/aros-files GUI_TIMEOUT=420 ci/gui-test.sh
+      - name: Drag and drop in the emulated A1200
+        run: AROS_FILES=/tmp/aros-files ci/dnd-test.sh
       - name: Play sounds in the emulated A1200 and look at the recording
         run: AROS_FILES=/tmp/aros-files ci/sound-test.sh
       - name: https in the emulated A1200, with servers on this machine
@@ -596,12 +599,15 @@ jobs:
           grep -q '^ALL OK' gui-out/oldevents.txt
           grep -q '^ALL OK' gui-out/html.txt
           grep -q '^done' gui-out/frame.txt
+          diff ci/dnd-expected.txt dnd-out/result.txt
           grep -Eqi 'AWT World|Please wait' gui-out/ocr.txt
       - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: gui-screenshots
-          path: gui-out/
+          path: |
+            gui-out/
+            dnd-out/
 
   bench:
     name: Bench in FS-UAE (${{ matrix.machine }}, real speed)

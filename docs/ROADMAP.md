@@ -60,8 +60,9 @@ about 22000 methods and fields are missing. The order below is a proposal:
    Java 1.4 had, and the formats JKS, JCEKS and PKCS #12 (see
    [BUILDING.md](BUILDING.md)).
 6. **Printing** (`java.awt.print`, `javax.print`): done, on the printer of the
-   Preferences and into PDF and PostScript files (see
-   [BUILDING.md](BUILDING.md)). **Drag and drop** is still missing.
+   Preferences and into PDF and PostScript files. **Drag and drop**
+   (`java.awt.dnd` and Swing): done, also for icons of the Workbench (see
+   [BUILDING.md](BUILDING.md)).
 7. **RMI** (`java.rmi`) and **LDAP** (`javax.naming.ldap`): done, RMI also
    works together with a JDK on a PC (see [BUILDING.md](BUILDING.md)).
 8. **Smaller gaps:** line numbers in stack traces and `java -ea` are done (see

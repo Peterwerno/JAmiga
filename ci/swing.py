@@ -3434,33 +3434,8 @@ s = s.replace('    bundles.remove(name);\n', '    if (bundles != null)\n      bu
 assert s.count('bundles') == 9, s.count('bundles')
 write('javax/swing/UIDefaults.java', s)
 
-# (there is no drag and drop, and TransferHandler does not need it)
+# (made when it is needed, see dnd.py)
 patch('javax/swing/JComponent.java', [('    setDropTarget(new DropTarget());\n', '')])
-# (but programs add listeners to the one of a component they gave a handler)
-end_of('javax/swing/JComponent.java', '''
-  public DropTarget getDropTarget()
-  {
-    DropTarget target = super.getDropTarget();
-    if (target == null && transferHandler != null)
-      setDropTarget(target = new Drops());
-    return target;
-  }
-
-  /** Unlike other components those of Swing take several listeners */
-  private static final class Drops extends DropTarget
-  {
-    public void addDropTargetListener(java.awt.dnd.DropTargetListener listener)
-    {
-      try
-        {
-          super.addDropTargetListener(listener);
-        }
-      catch (java.util.TooManyListenersException e)
-        {
-        }
-    }
-  }
-''')
 
 # The name of a style is not that of the element that has the style
 patch('javax/swing/text/AbstractDocument.java', [
