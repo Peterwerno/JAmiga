@@ -1,0 +1,15 @@
+months=Ionawr|Chwefror|Mawrth|Ebrill|Mai|Mehefin|Gorffennaf|Awst|Medi|Hydref|Tachwedd|Rhagfyr
+shortMonths=Ion|Chwef|Maw|Ebrill|Mai|Meh|Gorff|Awst|Medi|Hyd|Tach|Rhag
+weekdays=Dydd Sul|Dydd Llun|Dydd Mawrth|Dydd Mercher|Dydd Iau|Dydd Gwener|Dydd Sadwrn
+shortWeekdays=Sul|Llun|Maw|Mer|Iau|Gwen|Sad
+ampms=yb|yh
+eras=CC|OC
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd/MM/yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=.
+group=,
+number=#,##0.###
+percent=#,##0%
+currency=¤#,##0.00
+zones=GMT|Amser Safonol Greenwich|GMT|Amser Safonol Greenwich|GMT|WET|Amser Gorllewin Ewrop|WET|Amser Haf Gorllewin Ewrop|WEST|CET|Amser Canolbarth Ewrop|CET|Amser Haf Canolbarth Ewrop|CEST|EET|Amser Dwyrain Ewrop|EET|Amser Haf Dwyrain Ewrop|EEST|PST|Amser Safonol Cefnfor Tawel Gogledd America|PST|Amser Haf Cefnfor Tawel Gogledd America|PDT|MST|Amser Safonol Mynyddoedd Gogledd America|MST|Amser Haf Mynyddoedd Gogledd America|MDT|CST|Amser Safonol Canolbarth Gogledd America|CST|Amser Haf Canolbarth Gogledd America|CDT|EST|Amser Safonol Dwyrain Gogledd America|EST|Amser Haf Dwyrain Gogledd America|EDT
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥

@@ -1,0 +1,31 @@
+months=janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre
+shortMonths=janv.|févr.|mars|avr.|mai|juin|juil.|août|sept.|oct.|nov.|déc.
+weekdays=dimanche|lundi|mardi|mercredi|jeudi|vendredi|samedi
+shortWeekdays=dim.|lun.|mar.|mer.|jeu.|ven.|sam.
+ampms=AM|PM
+eras=av. J.-C.|ap. J.-C.
+dates=EEEE d MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd/MM/yyyy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group= 
+number=#,##0.###
+percent=#,##0 %
+currency=#,##0.00 ¤
+zones=GMT|heure moyenne de Greenwich|GMT|heure moyenne de Greenwich|GMT|WET|heure d'Europe de l'Ouest|WET|heure d'été d'Europe de l'Ouest|WEST|CET|heure d'Europe centrale|CET|heure d'été d'Europe centrale|CEST|EET|heure d'Europe de l'Est|EET|heure d'été d'Europe de l'Est|EEST|PST|heure normale du Pacifique nord-américain|PST|heure d'été du Pacifique|PDT|MST|heure normale des Rocheuses|MST|heure d'été des Rocheuses|MDT|CST|heure normale du centre nord-américain|CST|heure d'été du Centre|CDT|EST|heure normale de l'Est nord-américain|EST|heure d'été de l'Est|EDT
+symbols=EUR|€|USD|$US|GBP|£GB
+[BE]
+dates=EEEE d MMMM yyyy|d MMMM yyyy|d MMM yyyy|d/MM/yy
+times=H 'h' mm 'min' ss 's' z|HH:mm:ss z|HH:mm:ss|HH:mm
+[CA]
+shortMonths=janv.|févr.|mars|avr.|mai|juin|juill.|août|sept.|oct.|nov.|déc.
+ampms=a.m.|p.m.
+dates=EEEE d MMMM yyyy|d MMMM yyyy|d MMM yyyy|yy-MM-dd
+times=HH 'h' mm 'min' ss 's' z|HH 'h' mm 'min' ss 's' z|HH 'h' mm 'min' ss 's'|HH 'h' mm
+zones=GMT|heure moyenne de Greenwich|GMT|heure moyenne de Greenwich|GMT|WET|heure d'Europe de l'Ouest|WET|heure avancée d'Europe de l'Ouest|WEST|CET|heure d'Europe centrale|CET|heure avancée d'Europe centrale|CEST|EET|heure d'Europe de l'Est|EET|heure avancée d'Europe de l'Est|EEST|PST|heure normale du Pacifique|HNP|heure avancée du Pacifique|HAP|MST|heure normale des Rocheuses|HNR|heure avancée des Rocheuses|HAR|CST|heure normale du Centre|HNC|heure avancée du Centre|HAC|EST|heure normale de l'Est|HNE|heure avancée de l'Est|HAE
+symbols=EUR|€|USD|$ US|GBP|£|JPY|¥|CAD|$
+[CH]
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd.MM.yy
+times=HH.mm:ss 'h' z|HH:mm:ss z|HH:mm:ss|HH:mm
+percent=#,##0%
+[LU]
+group=.

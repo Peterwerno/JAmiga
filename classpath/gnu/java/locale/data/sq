@@ -1,0 +1,15 @@
+months=janar|shkurt|mars|prill|maj|qershor|korrik|gusht|shtator|tetor|nëntor|dhjetor
+shortMonths=jan|shk|mar|pri|maj|qer|korr|gush|sht|tet|nën|dhj
+weekdays=e diel|e hënë|e martë|e mërkurë|e enjte|e premte|e shtunë
+shortWeekdays=Die|Hën|Mar|Mër|Enj|Pre|Sht
+ampms=e paradites|e pasdites
+eras=p.K.|mb.K.
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|d MMM yyyy|d.M.yy
+times=h:mm:ss a, z|h:mm:ss a, z|h:mm:ss a|h:mm a
+decimal=,
+group= 
+number=#,##0.###
+percent=#,##0%
+currency=#,##0.00 ¤
+zones=GMT|Ora e Grinuiçit|GMT|Ora e Grinuiçit|GMT|WET|Ora e Evropës Perëndimore|WET|Ora verore e Evropës Perëndimore|WEST|CET|Ora e Evropës Qendrore|CET|Ora verore e Evropës Qendrore|CEST|EET|Ora e Evropës Lindore|EET|Ora verore e Evropës Lindore|EEST|PST|Ora standarde e Territoreve Amerikane të Bregut të Paqësorit|PST|Ora verore e Territoreve Amerikane të Bregut të Paqësorit|PDT|MST|Ora standarde e Territoreve Amerikane të Brezit Malor|MST|Ora verore e Territoreve Amerikane të Brezit Malor|MDT|CST|Ora standarde e SHBA-së Qendrore|CST|Ora verore e SHBA-së Qendrore|CDT|EST|Ora standarde e SHBA-së Lindore|EST|Ora verore e SHBA-së Lindore|EDT
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|ALL|Lekë

@@ -16,12 +16,14 @@ import java.util.*;
 import javax.sound.midi.*;
 
 public class MidiSpieler extends Frame implements ActionListener, ItemListener, AdjustmentListener, Receiver, Runnable {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("MidiSpieler");
     static final int LOWEST = 24, KEYS = 84, WHITE = 49, KEY_WIDTH = 8, KEY_HEIGHT = 44, BLACK_WIDTH = 5, BLACK_HEIGHT = 26;
     static final boolean[] BLACK = { false, true, false, true, false, false, true, false, true, false, true, false };
 
     final Vector files = new Vector();
     final java.awt.List list = new java.awt.List(6);
-    final Button play = new Button("Spielen"), stop = new Button("Halt"), open = new Button("Datei...");
+    final Button play = new Button(T.get("play")), stop = new Button(T.get("stop")), open = new Button(T.get("file"));
     final Scrollbar position = new Scrollbar(Scrollbar.HORIZONTAL, 0, 5, 0, 5);
     final Scrollbar tempo = new Scrollbar(Scrollbar.HORIZONTAL, 100, 10, 50, 210);
     final Label time = new Label("0:00 / 0:00"), percent = new Label("100 %"), message = new Label("");
@@ -97,7 +99,7 @@ public class MidiSpieler extends Frame implements ActionListener, ItemListener, 
     }
 
     MidiSpieler() {
-        super("MIDI-Spieler");
+        super(T.get("title"));
         addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent e) { System.exit(0); }
         });
@@ -115,8 +117,8 @@ public class MidiSpieler extends Frame implements ActionListener, ItemListener, 
         top.add(right, BorderLayout.EAST);
 
         Panel bars = new Panel(new GridLayout(2, 1, 4, 4));
-        bars.add(row("Stelle", position, time));
-        bars.add(row("Tempo", tempo, percent));
+        bars.add(row(T.get("position"), position, time));
+        bars.add(row(T.get("tempo"), tempo, percent));
         Panel keys = new Panel();
         keys.add(keyboard);
         Panel bottom = new Panel(new BorderLayout(4, 4));
@@ -170,7 +172,7 @@ public class MidiSpieler extends Frame implements ActionListener, ItemListener, 
             return;
         }
         if (e.getSource() == open) {
-            FileDialog d = new FileDialog(this, "MIDI-Datei");
+            FileDialog d = new FileDialog(this, T.get("midiFile"));
             d.setVisible(true);
             if (d.getFile() == null) return;
             add(new File(d.getDirectory(), d.getFile()));
@@ -218,14 +220,14 @@ public class MidiSpieler extends Frame implements ActionListener, ItemListener, 
 
     public void run() {
         try {
-            message.setText("Einen Moment ...");
+            message.setText(T.get("moment"));
             Sequencer s = MidiSystem.getSequencer();
             s.open();
             s.getTransmitter().setReceiver(this);
             sequencer = s;
             message.setText("");
         } catch (MidiUnavailableException e) {
-            message.setText("Kein Ton: " + e.getMessage());
+            message.setText(T.get("noSound", e.getMessage()));
             return;
         }
         for (;;) {
@@ -272,23 +274,23 @@ public class MidiSpieler extends Frame implements ActionListener, ItemListener, 
         File f = (File) files.get(index);
         playing = -1;
         try {
-            message.setText(f.getName() + " wird geladen ...");
+            message.setText(T.get("loading", f.getName()));
             Sequence s = MidiSystem.getSequence(f);
             sequencer.setSequence(s);
             length = (int) (s.getMicrosecondLength() / 1000000);
             position.setValues(0, 5, 0, length + 5);
             // The synthesizer calculates the sounds of the instruments first
-            message.setText(f.getName() + ": die Kl\u00e4nge werden berechnet ...");
+            message.setText(T.get("computing", f.getName()));
             keyboard.clear();
             sequencer.start();
             sequencer.setTempoFactor(tempo.getValue() / 100f);
             while (sequencer.isRunning() && sequencer.getTickPosition() == 0 && !asked()) Thread.sleep(100);
-            message.setText(f.getName() + ": " + s.getTracks().length + " Spuren, " + s.getTickLength() / Math.max(1, s.getResolution()) + " Schl\u00e4ge");
+            message.setText(T.get("info", f.getName(), "" + s.getTracks().length, "" + s.getTickLength() / Math.max(1, s.getResolution())));
             playing = index;
         } catch (InvalidMidiDataException e) {
-            message.setText(f.getName() + ": keine MIDI-Datei");
+            message.setText(T.get("notMidi", f.getName()));
         } catch (IOException e) {
-            message.setText("Fehler: " + e.getMessage());
+            message.setText(T.get("error", e.getMessage()));
         } catch (InterruptedException e) {
         }
     }

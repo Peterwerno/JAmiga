@@ -1,0 +1,15 @@
+months=janvāris|februāris|marts|aprīlis|maijs|jūnijs|jūlijs|augusts|septembris|oktobris|novembris|decembris
+shortMonths=janv.|febr.|marts|apr.|maijs|jūn.|jūl.|aug.|sept.|okt.|nov.|dec.
+weekdays=svētdiena|pirmdiena|otrdiena|trešdiena|ceturtdiena|piektdiena|sestdiena
+shortWeekdays=svētd.|pirmd.|otrd.|trešd.|ceturtd.|piektd.|sestd.
+ampms=priekšp.|pēcp.
+eras=p.m.ē.|m.ē.
+dates=EEEE, yyyy. 'gada' d. MMMM|yyyy. 'gada' d. MMMM|yyyy. 'gada' d. MMM|dd.MM.yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group= 
+number=#,##0.###
+percent=#,##0%
+currency=#,##0.00 ¤
+zones=GMT|Griničas laiks|GMT|Griničas laiks|GMT|WET|Rietumeiropas laiks|WET|Rietumeiropas vasaras laiks|WEST|CET|Centrāleiropas laiks|CET|Centrāleiropas vasaras laiks|CEST|EET|Austrumeiropas laiks|EET|Austrumeiropas vasaras laiks|EEST|PST|Klusā okeāna ziemas laiks|PST|Klusā okeāna vasaras laiks|PDT|MST|Kalnu ziemas laiks|MST|Kalnu vasaras laiks|MDT|CST|Centrālais ziemas laiks|CST|Centrālais vasaras laiks|CDT|EST|Austrumu ziemas laiks|EST|Austrumu vasaras laiks|EDT
+symbols=EUR|€|USD|$|GBP|£|JPY|¥

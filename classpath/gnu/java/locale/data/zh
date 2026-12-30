@@ -1,0 +1,33 @@
+months=一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+shortMonths=1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+weekdays=星期日|星期一|星期二|星期三|星期四|星期五|星期六
+shortWeekdays=周日|周一|周二|周三|周四|周五|周六
+ampms=上午|下午
+eras=公元前|公元
+dates=yyyy年M月d日EEEE|yyyy年M月d日|yyyy年M月d日|yyyy/M/d
+times=z ah:mm:ss|z ah:mm:ss|ah:mm:ss|ah:mm
+decimal=.
+group=,
+number=#,##0.###
+percent=#,##0%
+currency=¤#,##0.00
+zones=GMT|格林尼治标准时间|GMT|格林尼治标准时间|GMT|WET|西欧时间|WET|西欧夏令时间|WEST|CET|中欧时间|CET|中欧夏令时间|CEST|EET|东欧时间|EET|东欧夏令时间|EEST|PST|北美太平洋标准时间|PST|北美太平洋夏令时间|PDT|MST|北美山区标准时间|MST|北美山区夏令时间|MDT|CST|北美中部标准时间|CST|北美中部夏令时间|CDT|EST|北美东部标准时间|EST|北美东部夏令时间|EDT
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|CNY|￥
+[HK]
+months=1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+shortWeekdays=週日|週一|週二|週三|週四|週五|週六
+dates=yyyy年M月d日EEEE|yyyy年M月d日|yyyy年M月d日|d/M/yyyy
+times=ah:mm:ss [z]|ah:mm:ss [z]|ah:mm:ss|ah:mm
+zones=GMT|格林威治標準時間|GMT|格林威治標準時間|GMT|WET|西歐時間|WET|西歐夏令時間|WEST|CET|中歐時間|CET|中歐夏令時間|CEST|EET|東歐時間|EET|東歐夏令時間|EEST|PST|北美太平洋標準時間|PST|北美太平洋夏令時間|PDT|MST|北美山區標準時間|MST|北美山區夏令時間|MDT|CST|北美中部標準時間|CST|北美中部夏令時間|CDT|EST|北美東部標準時間|EST|北美東部夏令時間|EDT
+symbols=EUR|€|USD|US$|GBP|£|JPY|¥|HKD|$
+[SG]
+dates=yyyy年M月d日EEEE|yyyy年M月d日|yyyy年M月d日|dd/MM/yy
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|SGD|$
+[TW]
+months=1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+shortWeekdays=週日|週一|週二|週三|週四|週五|週六
+eras=西元前|西元
+dates=yyyy年M月d日 EEEE|yyyy年M月d日|yyyy年M月d日|yyyy/M/d
+times=ah:mm:ss [z]|ah:mm:ss [z]|ah:mm:ss|ah:mm
+zones=GMT|格林威治標準時間|GMT|格林威治標準時間|GMT|WET|西歐時間|WET|西歐夏令時間|WEST|CET|中歐時間|CET|中歐夏令時間|CEST|EET|東歐時間|EET|東歐夏令時間|EEST|PST|太平洋標準時間|PST|太平洋夏令時間|PDT|MST|山區標準時間|MST|山區夏令時間|MDT|CST|中部標準時間|CST|中部夏令時間|CDT|EST|東部標準時間|EST|東部夏令時間|EDT
+symbols=EUR|€|USD|US$|GBP|£|JPY|¥|TWD|$

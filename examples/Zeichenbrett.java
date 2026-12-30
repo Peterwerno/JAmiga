@@ -18,9 +18,11 @@ import java.util.StringTokenizer;
 import java.util.Vector;
 
 public class Zeichenbrett extends Frame implements ActionListener, ItemListener {
-    static final String[] COLOR_NAMES = { "Schwarz", "Blau", "Wei\u00df" };
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Zeichenbrett");
+    static final String[] COLOR_NAMES = { T.get("black"), T.get("blue"), T.get("white") };
     static final Color[] COLORS = { Color.black, Color.blue, Color.white };
-    static final String[] PEN_NAMES = { "D\u00fcnn", "Mittel", "Dick" };
+    static final String[] PEN_NAMES = T.list("pens");
     static final int[] PENS = { 1, 3, 6 };
     static final String SUFFIX = ".bild";
 
@@ -29,9 +31,9 @@ public class Zeichenbrett extends Frame implements ActionListener, ItemListener 
     final PopupMenu popup = new PopupMenu();
     final CheckboxMenuItem[] colors = new CheckboxMenuItem[COLORS.length];
     final CheckboxMenuItem[] pens = new CheckboxMenuItem[PENS.length];
-    final CheckboxMenuItem grid = new CheckboxMenuItem("Raster");
-    final MenuItem undo = item("R\u00fcckg\u00e4ngig", 0, "undo");
-    final MenuItem clear = item("Alles l\u00f6schen", 0, "new");
+    final CheckboxMenuItem grid = new CheckboxMenuItem(T.get("grid"));
+    final MenuItem undo = item(T.get("undo"), 0, "undo");
+    final MenuItem clear = item(T.get("clearAll"), 0, "new");
     String dir, name;
 
     /** A line drawn with the button held down */
@@ -143,23 +145,23 @@ public class Zeichenbrett extends Frame implements ActionListener, ItemListener 
     }
 
     public Zeichenbrett() {
-        super("Zeichenbrett");
+        super(T.get("title"));
         addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent e) { System.exit(0); }
         });
 
-        Menu project = new Menu("Projekt");
-        project.add(item("Neu", 'N', "new"));
-        project.add(item("\u00d6ffnen...", 'O', "open"));
-        project.add(item("Speichern als...", 'S', "save"));
+        Menu project = new Menu(T.get("project"));
+        project.add(item(T.get("new"), 'N', "new"));
+        project.add(item(T.get("open"), 'O', "open"));
+        project.add(item(T.get("saveAsMenu"), 'S', "save"));
         project.addSeparator();
-        project.add(item("Beenden", 'Q', "quit"));
+        project.add(item(T.get("quit"), 'Q', "quit"));
         MenuBar mb = new MenuBar();
         mb.add(project);
         setMenuBar(mb);
 
-        popup.add(choice("Farbe", COLOR_NAMES, colors, sheet.color));
-        popup.add(choice("Stift", PEN_NAMES, pens, sheet.pen));
+        popup.add(choice(T.get("colour"), COLOR_NAMES, colors, sheet.color));
+        popup.add(choice(T.get("pen"), PEN_NAMES, pens, sheet.pen));
         grid.addItemListener(this);
         popup.add(grid);
         popup.addSeparator();
@@ -198,19 +200,18 @@ public class Zeichenbrett extends Frame implements ActionListener, ItemListener 
     }
 
     void showStatus() {
-        status.setText((name == null ? "Neues Bild" : name) + ", " + sheet.strokes.size() + " Striche. "
-                       + "Links zeichnet, rechts \u00f6ffnet das Men\u00fc.");
+        status.setText(T.get("status", name == null ? T.get("newPicture") : name, "" + sheet.strokes.size()));
     }
 
     public void actionPerformed(ActionEvent e) {
         String cmd = e.getActionCommand();
         if (cmd.equals("quit")) System.exit(0);
         else if (cmd.equals("open")) {
-            File f = ask("Bild \u00f6ffnen", FileDialog.LOAD);
+            File f = ask(T.get("openTitle"), FileDialog.LOAD);
             if (f != null) load(f);
         }
         else if (cmd.equals("save")) {
-            File f = ask("Bild speichern", FileDialog.SAVE);
+            File f = ask(T.get("saveTitle"), FileDialog.SAVE);
             if (f != null) save(f);
         }
         else {
@@ -273,10 +274,10 @@ public class Zeichenbrett extends Frame implements ActionListener, ItemListener 
             showStatus();
         }
         catch (NumberFormatException e) {
-            status.setText("Das ist kein Bild: " + file.getName());
+            status.setText(T.get("noPicture", file.getName()));
         }
         catch (IOException e) {
-            status.setText("Laden ging nicht: " + e.getMessage());
+            status.setText(T.get("loadFailed", e.getMessage()));
         }
     }
 
@@ -301,14 +302,14 @@ public class Zeichenbrett extends Frame implements ActionListener, ItemListener 
             }
             boolean failed = out.checkError();
             out.close();
-            if (failed) status.setText("Speichern ging nicht: " + file);
+            if (failed) status.setText(T.get("saveFailed", file));
             else {
                 remember(file);
                 showStatus();
             }
         }
         catch (IOException e) {
-            status.setText("Speichern ging nicht: " + e.getMessage());
+            status.setText(T.get("saveFailed", e.getMessage()));
         }
     }
 

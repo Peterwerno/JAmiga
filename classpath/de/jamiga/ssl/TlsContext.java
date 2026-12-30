@@ -74,7 +74,7 @@ public final class TlsContext extends SSLContextSpi implements SSLSessionContext
 
   private static String key(String host, int port)
   {
-    return host.toLowerCase() + ":" + port;
+    return host.toLowerCase(java.util.Locale.ENGLISH) + ":" + port;
   }
 
   TlsSession find(String host, int port)

@@ -35,6 +35,8 @@ import java.util.Map;
 import java.util.StringTokenizer;
 
 public class AdressServer extends Thread {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("AdressServer");
     static final String TOP = "o=JAmiga", PEOPLE = "ou=Adressen," + TOP;
     static final int LARGEST = 100000;
 
@@ -59,14 +61,13 @@ public class AdressServer extends Thread {
             entries = read(file);
             server = new ServerSocket(port);
         } catch (IOException e) {
-            System.out.println("Fehler: " + e);
+            System.out.println(T.get("error", e));
             return;
         }
-        System.out.println(entries.size() - 3 + " Adressen aus " + file);
-        System.out.println("Adresse: ldap://" + InetAddress.getLocalHost().getHostAddress() + ":" + port + "/" + TOP);
-        System.out.println("Auf diesem Amiga: Execute LdapSuche ldap://127.0.0.1:" + port + "/" + TOP + " Amiga");
-        System.out.println("Ctrl-C beendet ihn. Wurde er mit Run gestartet: Status zeigt seine Nummer,");
-        System.out.println("und Break <Nummer> beendet ihn.");
+        System.out.println(T.get("entries", "" + (entries.size() - 3), file));
+        System.out.println(T.get("address", "ldap://" + InetAddress.getLocalHost().getHostAddress() + ":" + port + "/" + TOP));
+        System.out.println(T.get("here", "Execute LdapSuche ldap://127.0.0.1:" + port + "/" + TOP + " Amiga"));
+        System.out.println(T.get("stopIt"));
         serve(server, entries);
     }
 
@@ -132,9 +133,9 @@ public class AdressServer extends Thread {
         } catch (EOFException e) {
             // the other side has gone
         } catch (IOException e) {
-            System.out.println("Abgebrochen: " + e);
+            System.out.println(T.get("aborted", e));
         } catch (IndexOutOfBoundsException e) {
-            System.out.println("Abgebrochen: kein LDAP");
+            System.out.println(T.get("aborted", T.get("noLdap")));
         } finally {
             try { socket.close(); } catch (IOException e) { }
         }
@@ -148,14 +149,14 @@ public class AdressServer extends Thread {
 
     /** Everything in LDAP is a kind (one byte), a length and that many bytes */
     static Part message(InputStream in) throws IOException {
-        if (next(in) != 0x30) throw new IOException("kein LDAP");
+        if (next(in) != 0x30) throw new IOException(T.get("noLdap"));
         int length = next(in);
         if (length >= 0x80) {
             int n = length & 0x7f;
             length = 0;
             while (--n >= 0 && length <= LARGEST) length = length << 8 | next(in);
         }
-        if (length > LARGEST) throw new IOException("zu lang");
+        if (length > LARGEST) throw new IOException(T.get("tooLong"));
         byte[] b = new byte[length];
         for (int pos = 0, n; pos < length; pos += n)
             if ((n = in.read(b, pos, length - pos)) < 0) throw new EOFException();
@@ -256,10 +257,10 @@ public class AdressServer extends Thread {
             search(id, p);
             return true;
         case 0x77:
-            result(id, 0x78, PROTOCOL_ERROR, "Das kann dieser Server nicht");
+            result(id, 0x78, PROTOCOL_ERROR, T.get("cannot"));
             return true;
         default:                        // changes
-            result(id, p.kind == 0x4a ? 0x6b : p.kind + 1, UNWILLING, "Dieser Server ist nur zum Lesen");
+            result(id, p.kind == 0x4a ? 0x6b : p.kind + 1, UNWILLING, T.get("readOnly"));
             return true;
         }
     }
@@ -284,7 +285,7 @@ public class AdressServer extends Thread {
         Part filter = p.next(), wanted = p.next();
         List names = new ArrayList();
         while (wanted.more()) names.add(wanted.next().text().toLowerCase());
-        System.out.println(socket.getInetAddress().getHostAddress() + "  sucht in \"" + base + "\"");
+        System.out.println(T.get("searches", socket.getInetAddress().getHostAddress(), base));
 
         boolean there = false;
         int found = 0;

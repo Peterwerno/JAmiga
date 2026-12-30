@@ -17,6 +17,8 @@ import java.io.InputStreamReader;
 import java.util.Hashtable;
 
 public class Rechner {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Rechner");
     private final Hashtable variables = new Hashtable();
     private String text;
     private int pos;
@@ -33,7 +35,7 @@ public class Rechner {
         if (eq > 0) {
             name = line.substring(0, eq).trim();
             if (!isName(name))
-                throw new IllegalArgumentException("Ungueltiger Variablenname: " + name);
+                throw new IllegalArgumentException(T.get("badName", name));
             line = line.substring(eq + 1);
         }
         text = line;
@@ -41,7 +43,7 @@ public class Rechner {
         double value = sum();
         skipSpaces();
         if (pos < text.length())
-            throw new IllegalArgumentException("Unerwartetes Zeichen '" + text.charAt(pos) + "' an Stelle " + (pos + 1));
+            throw new IllegalArgumentException(T.get("badChar", "" + text.charAt(pos), "" + (pos + 1)));
         if (name != null)
             variables.put(name, new Double(value));
         variables.put("ans", new Double(value));
@@ -85,7 +87,7 @@ public class Rechner {
             if (accept('*')) v *= power();
             else if (accept('/')) {
                 double d = power();
-                if (d == 0) throw new ArithmeticException("Division durch Null");
+                if (d == 0) throw new ArithmeticException(T.get("division"));
                 v /= d;
             }
             else if (accept('%')) v %= power();
@@ -110,7 +112,7 @@ public class Rechner {
         skipSpaces();
         if (accept('(')) {
             double v = sum();
-            if (!accept(')')) throw new IllegalArgumentException("Klammer ')' fehlt");
+            if (!accept(')')) throw new IllegalArgumentException(T.get("bracket"));
             return v;
         }
         int start = pos;
@@ -131,15 +133,15 @@ public class Rechner {
             String name = text.substring(start, pos);
             if (accept('(')) {
                 double arg = sum();
-                if (!accept(')')) throw new IllegalArgumentException("Klammer ')' fehlt");
+                if (!accept(')')) throw new IllegalArgumentException(T.get("bracket"));
                 return function(name, arg);
             }
             Double v = (Double) variables.get(name);
-            if (v == null) throw new IllegalArgumentException("Unbekannte Variable: " + name);
+            if (v == null) throw new IllegalArgumentException(T.get("unknownVariable", name));
             return v.doubleValue();
         }
-        if (pos >= text.length()) throw new IllegalArgumentException("Ausdruck unvollstaendig");
-        throw new IllegalArgumentException("Unerwartetes Zeichen '" + text.charAt(pos) + "' an Stelle " + (pos + 1));
+        if (pos >= text.length()) throw new IllegalArgumentException(T.get("incomplete"));
+        throw new IllegalArgumentException(T.get("badChar", "" + text.charAt(pos), "" + (pos + 1)));
     }
 
     private static double function(String name, double x) {
@@ -152,7 +154,7 @@ public class Rechner {
         if (name.equals("exp")) return Math.exp(x);
         if (name.equals("abs")) return Math.abs(x);
         if (name.equals("round")) return Math.round(x);
-        throw new IllegalArgumentException("Unbekannte Funktion: " + name);
+        throw new IllegalArgumentException(T.get("unknownFunction", name));
     }
 
     /** Whole numbers without ".0" */
@@ -169,8 +171,8 @@ public class Rechner {
             System.out.println(format(r.calculate(line.toString())));
             return;
         }
-        System.out.println("JAmiga Rechner - Ausdruck eingeben, leere Zeile beendet");
-        System.out.println("z.B. 2*(3+4)^2   x = sqrt(2)   sin(pi/6)*x");
+        System.out.println(T.get("intro"));
+        System.out.println(T.get("example"));
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         for (;;) {
             System.out.print("> ");
@@ -181,7 +183,7 @@ public class Rechner {
                 System.out.println("= " + format(r.calculate(line)));
             }
             catch (RuntimeException e) {
-                System.out.println("Fehler: " + e.getMessage());
+                System.out.println(T.get("error", e.getMessage()));
             }
         }
     }

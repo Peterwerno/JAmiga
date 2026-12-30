@@ -1,0 +1,20 @@
+months=gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre
+shortMonths=gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic
+weekdays=domenica|lunedì|martedì|mercoledì|giovedì|venerdì|sabato
+shortWeekdays=dom|lun|mar|mer|gio|ven|sab
+ampms=AM|PM
+eras=a.C.|d.C.
+dates=EEEE d MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd/MM/yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0%
+currency=#,##0.00 ¤
+zones=GMT|Ora del meridiano di Greenwich|GMT|Ora del meridiano di Greenwich|GMT|WET|Ora dell'Europa occidentale|WET|Ora legale dell'Europa occidentale|WEST|CET|Ora dell'Europa centrale|CET|Ora legale dell'Europa centrale|CEST|EET|Ora dell'Europa orientale|EET|Ora legale dell'Europa orientale|EEST|PST|Ora standard del Pacifico USA|PST|Ora legale del Pacifico USA|PDT|MST|Ora standard Montagne Rocciose USA|MST|Ora legale Montagne Rocciose USA|MDT|CST|Ora standard centrale USA|CST|Ora legale centrale USA|CDT|EST|Ora standard orientale USA|EST|Ora legale orientale USA|EDT
+symbols=EUR|€|GBP|£
+[CH]
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd.MM.yy
+decimal=.
+group='
+currency=¤ #,##0.00;¤-#,##0.00

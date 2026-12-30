@@ -1,0 +1,15 @@
+months=sausio|vasario|kovo|balandžio|gegužės|birželio|liepos|rugpjūčio|rugsėjo|spalio|lapkričio|gruodžio
+shortMonths=saus.|vas.|kov.|bal.|geg.|birž.|liep.|rugp.|rugs.|spal.|lapkr.|gruod.
+weekdays=sekmadienis|pirmadienis|antradienis|trečiadienis|ketvirtadienis|penktadienis|šeštadienis
+shortWeekdays=sk|pr|an|tr|kt|pn|št
+ampms=priešpiet|popiet
+eras=pr. Kr.|po Kr.
+dates=yyyy 'm'. MMMM d 'd'., EEEE|yyyy 'm'. MMMM d 'd'.|yyyy-MM-dd|yyyy-MM-dd
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group= 
+number=#,##0.###
+percent=#,##0 %
+currency=#,##0.00 ¤
+zones=GMT|Grinvičo laikas|GMT|Grinvičo laikas|GMT|WET|Vakarų Europos laikas|WET|Vakarų Europos vasaros laikas|WEST|CET|Vidurio Europos laikas|CET|Vidurio Europos vasaros laikas|CEST|EET|Rytų Europos laikas|EET|Rytų Europos vasaros laikas|EEST|PST|Šiaurės Amerikos Ramiojo vandenyno žiemos laikas|PST|Šiaurės Amerikos Ramiojo vandenyno vasaros laikas|PDT|MST|Šiaurės Amerikos kalnų žiemos laikas|MST|Šiaurės Amerikos kalnų vasaros laikas|MDT|CST|Šiaurės Amerikos centro žiemos laikas|CST|Šiaurės Amerikos centro vasaros laikas|CDT|EST|Šiaurės Amerikos rytų žiemos laikas|EST|Šiaurės Amerikos rytų vasaros laikas|EDT
+symbols=EUR|€

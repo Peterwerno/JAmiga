@@ -79,7 +79,7 @@ final class Schema implements DirContext
           continue;
         Schema s = new Schema(NAMES[i], new BasicAttributes(true));
         s.raw = a;
-        root.children.put(NAMES[i].toLowerCase(), s);
+        root.children.put(NAMES[i].toLowerCase(java.util.Locale.ENGLISH), s);
       }
     return root;
   }
@@ -97,10 +97,10 @@ final class Schema implements DirContext
 
   private void add(Schema s) throws NamingException
   {
-    children.put(s.name.toLowerCase(), s);
+    children.put(s.name.toLowerCase(java.util.Locale.ENGLISH), s);
     Attribute names = s.attributes.get("NAME");
     for (int i = 1; names != null && i < names.size(); i++)
-      more.put(((String) names.get(i)).toLowerCase(), s);
+      more.put(((String) names.get(i)).toLowerCase(java.util.Locale.ENGLISH), s);
     more.put(s.attributes.get("NUMERICOID").get(), s);
   }
 
@@ -181,7 +181,7 @@ final class Schema implements DirContext
 
   private Schema child(String s) throws NamingException
   {
-    String key = s.toLowerCase();
+    String key = s.toLowerCase(java.util.Locale.ENGLISH);
     Schema c = (Schema) children().get(key);
     if (c == null)
       c = (Schema) more.get(key);

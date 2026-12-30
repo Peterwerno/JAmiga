@@ -1,0 +1,15 @@
+months=urtarrila|otsaila|martxoa|apirila|maiatza|ekaina|uztaila|abuztua|iraila|urria|azaroa|abendua
+shortMonths=urt.|ots.|mar.|api.|mai.|eka.|uzt.|abu.|ira.|urr.|aza.|abe.
+weekdays=igandea|astelehena|asteartea|asteazkena|osteguna|ostirala|larunbata
+shortWeekdays=ig.|al.|ar.|az.|og.|or.|lr.
+ampms=AM|PM
+eras=K.a.|K.o.
+dates=yyyy('e')'ko' MMMM'ren' d('a'), EEEE|yyyy('e')'ko' MMMM'ren' d('a')|yyyy MMM d|yy/M/d
+times=HH:mm:ss (z)|HH:mm:ss (z)|HH:mm:ss|HH:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=% #,##0
+currency=#,##0.00 ¤
+zones=GMT|Greenwichko meridianoaren ordua|GMT|Greenwichko meridianoaren ordua|GMT|WET|Europako mendebaldeko ordua|WET|Europako mendebaldeko udako ordua|WEST|CET|Europako erdialdeko ordua|CET|Europako erdialdeko udako ordua|CEST|EET|Europako ekialdeko ordua|EET|Europako ekialdeko udako ordua|EEST|PST|Ipar Amerikako Pazifikoko ordu estandarra|PST|Ipar Amerikako Pazifikoko udako ordua|PDT|MST|Ipar Amerikako mendialdeko ordu estandarra|MST|Ipar Amerikako mendialdeko udako ordua|MDT|CST|Ipar Amerikako erdialdeko ordu estandarra|CST|Ipar Amerikako erdialdeko udako ordua|CDT|EST|Ipar Amerikako ekialdeko ordu estandarra|EST|Ipar Amerikako ekialdeko udako ordua|EDT
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥

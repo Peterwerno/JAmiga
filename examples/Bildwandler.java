@@ -31,11 +31,13 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 public class Bildwandler {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Bildwandler");
     private static ImageReader open(File file) throws IOException {
-        if(!file.exists()) throw new IOException("Es gibt kein " + file);
+        if(!file.exists()) throw new IOException(T.get("missing", file));
         ImageInputStream in = ImageIO.createImageInputStream(file);
         Iterator readers = ImageIO.getImageReaders(in);
-        if(!readers.hasNext()) throw new IOException(file + " ist kein Bild, das ich kenne.");
+        if(!readers.hasNext()) throw new IOException(T.get("unknown", file));
         ImageReader reader = (ImageReader)readers.next();
         reader.setInput(in);
         return reader;
@@ -45,7 +47,7 @@ public class Bildwandler {
         ImageReader reader = open(file);
         int count = reader.getNumImages(true);
         System.out.println(file + ": " + reader.getFormatName().toUpperCase() + ", " + file.length() + " Bytes" +
-                           (count > 1 ? ", " + count + " Bilder" : ""));
+                           (count > 1 ? T.get("images", "" + count) : ""));
         for(int i = 0; i < count; i++) {
             System.out.println("  " + reader.getWidth(i) + " x " + reader.getHeight(i));
             IIOMetadata data = reader.getImageMetadata(i);
@@ -87,7 +89,7 @@ public class Bildwandler {
 
         String name = to.getName(), format = name.substring(name.lastIndexOf('.') + 1).toLowerCase();
         Iterator writers = ImageIO.getImageWritersBySuffix(format);
-        if(!writers.hasNext()) throw new IOException("Schreiben kann ich nur .png, .jpg und .bmp.");
+        if(!writers.hasNext()) throw new IOException(T.get("formats"));
         if(!format.equals("png")) image = opaque(image);
         ImageWriter writer = (ImageWriter)writers.next();
         ImageWriteParam how = writer.getDefaultWriteParam();
@@ -107,20 +109,20 @@ public class Bildwandler {
 
     public static void main(String[] args) {
         try {
-            if(args.length == 0) System.out.println("Aufruf: Bildwandler Bild [Ziel.png|.jpg|.bmp [Qualit\u00E4t] [klein Schritt]]");
+            if(args.length == 0) System.out.println(T.get("usage"));
             else if(args.length == 1) describe(new File(args[0]));
             else {
                 int step = 1, quality = 0;
                 for(int i = 2; i < args.length; i++) {
-                    if(args[i].equals("klein") && i + 1 < args.length) step = Integer.parseInt(args[++i]);
+                    if((args[i].equals("klein") || args[i].equals("small")) && i + 1 < args.length) step = Integer.parseInt(args[++i]);
                     else quality = Integer.parseInt(args[i]);
                 }
-                if(step < 1 || quality < 0 || quality > 100) throw new NumberFormatException("Das geht nicht");
+                if(step < 1 || quality < 0 || quality > 100) throw new NumberFormatException(T.get("impossible"));
                 convert(new File(args[0]), new File(args[1]), step, quality);
             }
         }
         catch(NumberFormatException e) {
-            System.out.println("Keine passende Zahl: " + e.getMessage());
+            System.out.println(T.get("badNumber", e.getMessage()));
         }
         catch(IOException e) {
             System.out.println(e.getMessage());

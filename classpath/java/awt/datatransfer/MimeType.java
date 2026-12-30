@@ -49,12 +49,12 @@ class MimeType implements Externalizable, Cloneable {
     }
 
     String getParameter(String name) {
-        int i = index(name.trim().toLowerCase());
+        int i = index(name.trim().toLowerCase(java.util.Locale.ENGLISH));
         return i < 0 ? null : (String)parameters.get(i + 1);
     }
 
     void setParameter(String name, String value) {
-        name = name.trim().toLowerCase();
+        name = name.trim().toLowerCase(java.util.Locale.ENGLISH);
         int i = index(name);
         if(i >= 0) parameters.set(i + 1, value);
         else {
@@ -64,7 +64,7 @@ class MimeType implements Externalizable, Cloneable {
     }
 
     void removeParameter(String name) {
-        int i = index(name.trim().toLowerCase());
+        int i = index(name.trim().toLowerCase(java.util.Locale.ENGLISH));
         if(i < 0) return;
         parameters.remove(i);
         parameters.remove(i);
@@ -84,7 +84,7 @@ class MimeType implements Externalizable, Cloneable {
         boolean ok = s.length() > 0;
         for(int i = 0; i < s.length(); i++) ok &= token(s.charAt(i));
         if(!ok) throw new MimeTypeParseException("Not a MIME type: " + s);
-        return s.toLowerCase();
+        return s.toLowerCase(java.util.Locale.ENGLISH);
     }
 
     private void parse(String s) throws MimeTypeParseException {

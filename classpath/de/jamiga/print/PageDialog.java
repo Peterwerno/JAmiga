@@ -20,6 +20,7 @@
 
 package de.jamiga.print;
 
+import de.jamiga.io.Words;
 import java.awt.Checkbox;
 import java.awt.CheckboxGroup;
 import java.awt.Choice;
@@ -48,7 +49,7 @@ final class PageDialog extends Form {
     private PageFormat result;
 
     PageDialog(PageFormat p) {
-        super(text("Page setup", "Seite einrichten"), text("OK", "OK"));
+        super(Words.get("Page setup"), "OK");
         page = (PageFormat)p.clone();
         double w = page.getPaper().getWidth(), h = page.getPaper().getHeight();
         int now = -1;
@@ -62,16 +63,16 @@ final class PageDialog extends Form {
             now = PAPER.length;
         }
         paper.select(now);
-        line(text("Paper:", "Papier:"), paper);
+        line(Words.get("Paper:"), paper);
         CheckboxGroup g = new CheckboxGroup();
-        String[] ways = { text("Landscape", "Quer"), text("Portrait", "Hoch"), text("Landscape, turned", "Quer, gedreht") };
+        String[] ways = { Words.get("Landscape"), Words.get("Portrait"), Words.get("Landscape, turned") };
         for(int i = 0; i < 3; i++) way[i] = new Checkbox(ways[i], g, i == page.getOrientation());
-        line(text("Page:", "Seite:"), group(new Component[] { way[1], way[0], way[2] }));
+        line(Words.get("Page:"), group(new Component[] { way[1], way[0], way[2] }));
         double[] m = { page.getImageableX(), page.getWidth() - page.getImageableX() - page.getImageableWidth(),
             page.getImageableY(), page.getHeight() - page.getImageableY() - page.getImageableHeight() };
         for(int i = 0; i < 4; i++) margins[i] = field("" + (old[i] = (int)Math.round(m[i] / MM)), 4);
-        line(text("Margins (mm):", "R\u00E4nder (mm):"), group(new Component[] { new Label(text("Left", "Links")), margins[0], new Label(text("Right", "Rechts")), margins[1] }));
-        line("", group(new Component[] { new Label(text("Top", "Oben")), margins[2], new Label(text("Bottom", "Unten")), margins[3] }));
+        line(Words.get("Margins (mm):"), group(new Component[] { new Label(Words.get("Left")), margins[0], new Label(Words.get("Right")), margins[1] }));
+        line("", group(new Component[] { new Label(Words.get("Top")), margins[2], new Label(Words.get("Bottom")), margins[3] }));
     }
 
     boolean accept() {

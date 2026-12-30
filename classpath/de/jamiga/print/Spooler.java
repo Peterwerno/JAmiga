@@ -77,7 +77,7 @@ final class Spooler {
                 OutputStream out = new BufferedOutputStream(new FileOutputStream(f), 8192);
                 boolean done = false;
                 try {
-                    print(pages, settings, new Target.ToFile(file(out, settings.name, f.getName().toLowerCase().endsWith(".pdf"))));
+                    print(pages, settings, new Target.ToFile(file(out, settings.name, f.getName().toLowerCase(java.util.Locale.ENGLISH).endsWith(".pdf"))));
                     done = true;
                 }
                 finally {

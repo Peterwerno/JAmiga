@@ -12,6 +12,8 @@ import java.awt.event.*;
 import java.util.Random;
 
 public class Schlange extends Frame implements Runnable {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Schlange");
     static final int COLS = 24, ROWS = 16, SIZE = 10;
     int[] xs = new int[COLS * ROWS], ys = new int[COLS * ROWS];
     int length, dx, dy, foodX, foodY, score;
@@ -21,7 +23,7 @@ public class Schlange extends Frame implements Runnable {
     final Random random = new Random();
 
     public Schlange() {
-        super("Schlange");
+        super(T.get("title"));
         addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent e) { System.exit(0); }
         });
@@ -107,7 +109,7 @@ public class Schlange extends Frame implements Runnable {
         g.setColor(Color.black);
         g.fillRect(l, t + ROWS * SIZE, COLS * SIZE, 14);
         g.setColor(Color.white);
-        g.drawString(dead ? "Punkte: " + score + " - Ende (Leertaste: neu)" : "Punkte: " + score,
+        g.drawString(T.get(dead ? "end" : "score", "" + score),
                      l + 4, t + ROWS * SIZE + 11);
     }
 

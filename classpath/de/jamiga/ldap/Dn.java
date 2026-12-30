@@ -303,7 +303,7 @@ final class Dn implements Name
             Object value = unescape(v[i + 1]);
             if (value instanceof byte[])
               value = Ber.utf8((byte[]) value, 0, ((byte[]) value).length);
-            pairs[i / 2] = v[i].toLowerCase() + "=" + ((String) value).trim().toLowerCase();
+            pairs[i / 2] = v[i].toLowerCase(java.util.Locale.ENGLISH) + "=" + ((String) value).trim().toLowerCase(java.util.Locale.ENGLISH);
           }
         if (pairs.length == 1)
           return pairs[0];

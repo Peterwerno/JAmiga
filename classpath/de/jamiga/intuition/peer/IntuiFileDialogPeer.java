@@ -68,7 +68,7 @@ public class IntuiFileDialogPeer extends IntuiDialogPeer implements FileDialogPe
             java.awt.Window owner = dialog.getOwner();
             boolean save = dialog.getMode() == FileDialog.SAVE;
             String title = dialog.getTitle();
-            if(title == null || title.length() == 0) title = save ? "Save" : "Load";
+            if(title == null || title.length() == 0) title = de.jamiga.io.Words.get(save ? "Save" : "Load");
             req = new FileRequester(title, dir, file == null ? "" : file, save, filter != null,
                                     owner == null ? 20 : owner.getX() + 20, owner == null ? 12 : owner.getY() + 12) {
                 protected boolean accept(String drawer, String name) {

@@ -48,6 +48,8 @@ javac -nowarn -source 1.4 -target 1.4 -encoding ISO-8859-1 \
   -d "$TMP" $SRC > "$TMP.log" 2>&1 || { cat "$TMP.log"; exit 1; }
 grep -v '^warning\|^Note:\|^[0-9]* warning' "$TMP.log" || true
 rm -f "$TMP.log"
+# The texts of the example programs in all languages
+python3 "$ROOT/ci/texte.py" "$TMP"
 # What "NioTest check" compares with
 (cd "$TMP" && java -cp . NioTest > NioTest.txt && tail -1 NioTest.txt | grep -q ', 0 failed$')
 # What "CryptoTest compare" compares with

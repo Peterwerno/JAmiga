@@ -106,7 +106,7 @@ public class IntuiTextAreaPeer extends IntuiTextPeer implements TextAreaPeer {
             for(; i < n; i++) {
                 char c = chars[i - off];
                 if(c == '\n') break;
-                x += metrics[2 + (c < 256 ? c : '?')];
+                x += metrics[2 + (c < 256 ? c : de.jamiga.io.Latin.map(c))];
                 if(hbar == null && x > w && i > pos) {
                     wrapped = true;
                     break;

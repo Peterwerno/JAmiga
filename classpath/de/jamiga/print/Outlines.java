@@ -101,7 +101,7 @@ final class Outlines {
 
     /** The number of the font that is most like this one */
     static int number(Font f) {
-        String n = f.getName().toLowerCase();
+        String n = f.getName().toLowerCase(java.util.Locale.ENGLISH);
         int family = SANS;
         if(n.startsWith("mono") || n.startsWith("dialoginput") || n.indexOf("courier") >= 0 || n.startsWith("topaz") ||
            n.startsWith("letter") || n.indexOf("typewriter") >= 0) family = MONO;

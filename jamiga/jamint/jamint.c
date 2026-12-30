@@ -108,6 +108,29 @@ LIBPROTO(GetLibraryContent, struct JNINativeLibrary *) {
 #endif /* JA_TARGETOS == JA_AMIGAOS4 */
 
 /*
+ * For characters that ISO 8859-1 does not have: the one that looks most like
+ * them, '?' if there is none. The same table as in classpath/de/jamiga/io/Latin.java
+ */
+unsigned char JamintChar(jchar c) {
+	static const char letters[] =
+		"AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiIiJjKkkLlLlLlL"
+		"lLlNnNnNnnNnOoOoOoOoRrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
+	static const struct {
+		unsigned short c;
+		unsigned char like;
+	} others[] = {
+		{ 0x218, 0x53 }, { 0x219, 0x73 }, { 0x21a, 0x54 }, { 0x21b, 0x74 }, { 0x2010, 0x2d }, { 0x2011, 0x2d }, { 0x2012, 0x2d }, { 0x2013, 0x2d }, { 0x2014, 0x2d }, { 0x2015, 0x2d }, { 0x2018, 0x27 }, { 0x2019, 0x27 }, { 0x201a, 0x2c }, { 0x201c, 0x22 }, { 0x201d, 0x22 }, { 0x201e, 0x22 }, { 0x2022, 0xb7 }, { 0x2026, 0x2e }, { 0x202f, 0x20 }, { 0x2039, 0x3c }, { 0x203a, 0x3e }, { 0x20ac, 0xa4 }, { 0x2212, 0x2d }, { 0x2248, 0x7e }, { 0x2260, 0x23 }
+	};
+	int i;
+	if(c < 0x100) return (unsigned char)c;
+	if(c < 0x180) return letters[c - 0x100];
+	for(i = 0; i < (int)(sizeof(others) / sizeof(others[0])); i++) {
+		if(others[i].c == c) return others[i].like;
+	}
+	return '?';
+}
+
+/*
  * A Java String as a C string in the Amiga's character set (ISO 8859-1).
  * GetStringUTFChars() turned umlauts into two wrong characters each.
  */
@@ -119,7 +142,7 @@ char *JamintLatin1(JNIEnv *env, jstring str) {
 	if(!chars) length = 0;
 	result = AllocVec(length + 1, MEMF_PUBLIC);
 	if(result) {
-		for(i=0; i<length; i++) result[i] = chars[i] < 256 ? (char)chars[i] : '?';
+		for(i=0; i<length; i++) result[i] = (char)JamintChar(chars[i]);
 		result[length] = 0;
 	}
 	if(chars) (*env)->ReleaseStringChars(env, str, chars);

@@ -75,7 +75,7 @@ public class AmigaColorChooserUI extends BasicColorChooserUI {
             String[] keys = { "Red", "Green", "Blue" };
             for(int i = 0; i < 3; i++) {
                 String s = UIManager.getString("ColorChooser.rgb" + keys[i] + "Text");
-                names.add(new JLabel(s == null ? keys[i] : s));
+                names.add(new JLabel(s == null ? de.jamiga.io.Words.get(keys[i]) : s));
                 sliders.add(slider[i] = new JSlider(0, 255));
                 slider[i].addChangeListener(this);
                 values.add(value[i] = new JLabel("000"));

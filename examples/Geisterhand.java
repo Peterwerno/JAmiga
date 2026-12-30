@@ -21,9 +21,11 @@ import java.util.Vector;
 import javax.imageio.ImageIO;
 
 public class Geisterhand extends Frame implements ActionListener {
+    static final Texte T = new Texte("Geisterhand");
+
     final TextField name = new TextField(16);
-    final Button red = new Button("Rot"), blue = new Button("Blau"), again = new Button("Noch einmal");
-    final Label status = new Label("Bitte die Maus nicht anfassen ...");
+    final Button red = new Button(T.get("red")), blue = new Button(T.get("blue")), again = new Button(T.get("again"));
+    final Label status = new Label(T.get("wait"));
     final Paper paper = new Paper();
     final String file;
 
@@ -79,10 +81,10 @@ public class Geisterhand extends Frame implements ActionListener {
     }
 
     Geisterhand(String file) {
-        super("Geisterhand");
+        super(T.get("title"));
         this.file = file;
         Panel p = new Panel(new FlowLayout(FlowLayout.LEFT, 6, 2));
-        p.add(new Label("Name:"));
+        p.add(new Label(T.get("name") + ":"));
         p.add(name);
         p.add(red);
         p.add(blue);
@@ -185,14 +187,14 @@ public class Geisterhand extends Frame implements ActionListener {
     }
 
     void work() throws Exception {
-        status.setText("Bitte die Maus nicht anfassen ...");
+        status.setText(T.get("wait"));
         robot = new Robot();
         Point p = getLocationOnScreen();
         x = p.x;
         y = p.y;
         robot.delay(500);
         click(name);
-        write("Der Geist");
+        write(T.get("ghost"));
         click(blue);
         draw(new int[] { 90, 105, 90, 55, 170, 55, 170, 105, 90, 105 });
         draw(new int[] { 120, 105, 120, 75, 140, 75, 140, 105 });
@@ -202,11 +204,11 @@ public class Geisterhand extends Frame implements ActionListener {
         draw(new int[] { 160, 32, 164, 24, 158, 16, 166, 8 });
 
         // The window as it is on the screen
-        status.setText("Fertig");
+        status.setText(T.get("done"));
         robot.waitForIdle();
         BufferedImage picture = robot.createScreenCapture(getBounds());
         boolean saved = ImageIO.write(picture, "png", new File(file));
-        status.setText(saved ? "Gespeichert: " + file : "Nicht gespeichert");
+        status.setText(saved ? T.get("saved", file) : T.get("notSaved"));
         Graphics g = paper.getGraphics();
         g.drawImage(picture, 200, 30, 90, 60, null);
         g.dispose();

@@ -352,14 +352,14 @@ final class Filter
     if (a == null || kind == PRESENT)
       return a != null;
     for (int i = 0; i < a.size(); i++)
-      if (matches(String.valueOf(a.get(i)).toLowerCase()))
+      if (matches(String.valueOf(a.get(i)).toLowerCase(java.util.Locale.ENGLISH)))
         return true;
     return false;
   }
 
   private static String text(byte[] b)
   {
-    return Ber.utf8(b, 0, b.length).toLowerCase();
+    return Ber.utf8(b, 0, b.length).toLowerCase(java.util.Locale.ENGLISH);
   }
 
   private boolean matches(String s)

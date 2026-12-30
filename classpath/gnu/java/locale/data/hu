@@ -1,0 +1,15 @@
+months=január|február|március|április|május|június|július|augusztus|szeptember|október|november|december
+shortMonths=jan.|febr.|márc.|ápr.|máj.|jún.|júl.|aug.|szept.|okt.|nov.|dec.
+weekdays=vasárnap|hétfő|kedd|szerda|csütörtök|péntek|szombat
+shortWeekdays=V|H|K|Sze|Cs|P|Szo
+ampms=de.|du.
+eras=i. e.|i. sz.
+dates=yyyy. MMMM d., EEEE|yyyy. MMMM d.|yyyy. MMM d.|yyyy. MM. dd.
+times=H:mm:ss z|H:mm:ss z|H:mm:ss|H:mm
+decimal=,
+group= 
+number=#,##0.###
+percent=#,##0%
+currency=#,##0.00 ¤
+zones=GMT|greenwichi középidő, téli idő|GMT|greenwichi középidő, téli idő|GMT|WET|nyugat-európai időzóna|WET|nyugat-európai nyári idő|WEST|CET|közép-európai időzóna|CET|közép-európai nyári idő|CEST|EET|kelet-európai időzóna|EET|kelet-európai nyári idő|EEST|PST|csendes-óceáni zónaidő|PST|csendes-óceáni nyári idő|PDT|MST|hegyvidéki zónaidő|MST|hegyvidéki nyári idő|MDT|CST|középső államokbeli zónaidő|CST|középső államokbeli nyári idő|CDT|EST|keleti államokbeli zónaidő|EST|keleti államokbeli nyári idő|EDT
+symbols=JPY|¥|HUF|Ft

@@ -1,0 +1,15 @@
+months=ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie
+shortMonths=ian.|feb.|mar.|apr.|mai|iun.|iul.|aug.|sept.|oct.|nov.|dec.
+weekdays=duminică|luni|marți|miercuri|joi|vineri|sâmbătă
+shortWeekdays=dum.|lun.|mar.|mie.|joi|vin.|sâm.
+ampms=a.m.|p.m.
+eras=î.Hr.|d.Hr.
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd.MM.yyyy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0 %
+currency=#,##0.00 ¤
+zones=GMT|Ora de Greenwhich|GMT|Ora de Greenwhich|GMT|WET|Ora Europei de Vest|WET|Ora de vară a Europei de Vest|WEST|CET|Ora Europei Centrale|CET|Ora de vară a Europei Centrale|CEST|EET|Ora Europei de Est|EET|Ora de vară a Europei de Est|EEST|PST|Ora standard în zona Pacific nord-americană|PST|Ora de vară în zona Pacific nord-americană|PDT|MST|Ora standard în zona montană nord-americană|MST|Ora de vară în zona montană nord-americană|MDT|CST|Ora standard centrală nord-americană|CST|Ora de vară centrală nord-americană|CDT|EST|Ora standard orientală nord-americană|EST|Ora de vară orientală nord-americană|EDT
+symbols=RON|lei

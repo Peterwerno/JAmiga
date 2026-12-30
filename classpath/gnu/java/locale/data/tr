@@ -1,0 +1,15 @@
+months=Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık
+shortMonths=Oca|Şub|Mar|Nis|May|Haz|Tem|Ağu|Eyl|Eki|Kas|Ara
+weekdays=Pazar|Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi
+shortWeekdays=Paz|Pzt|Sal|Çar|Per|Cum|Cmt
+ampms=ÖÖ|ÖS
+eras=MÖ|MS
+dates=d MMMM yyyy EEEE|d MMMM yyyy|d MMM yyyy|d.MM.yyyy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=%#,##0
+currency=¤#,##0.00
+zones=GMT|Greenwich Ortalama Saati|GMT|Greenwich Ortalama Saati|GMT|WET|Batı Avrupa Saati|WET|Batı Avrupa Yaz Saati|WEST|CET|Orta Avrupa Saati|CET|Orta Avrupa Yaz Saati|CEST|EET|Doğu Avrupa Saati|EET|Doğu Avrupa Yaz Saati|EEST|PST|Kuzey Amerika Pasifik Standart Saati|PST|Kuzey Amerika Pasifik Yaz Saati|PDT|MST|Kuzey Amerika Dağ Standart Saati|MST|Kuzey Amerika Dağ Yaz Saati|MDT|CST|Kuzey Amerika Merkezi Standart Saati|CST|Kuzey Amerika Merkezi Yaz Saati|CDT|EST|Kuzey Amerika Doğu Standart Saati|EST|Kuzey Amerika Doğu Yaz Saati|EDT
+symbols=EUR|€|USD|$|GBP|£|JPY|¥|TRY|₺

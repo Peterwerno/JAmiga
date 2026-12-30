@@ -404,7 +404,7 @@ patch(F, [
     Object names = a.getAttribute(CSS.Attribute.FONT_FAMILY);
     if (names != null)
       {
-        String n = names.toString().toLowerCase();
+        String n = names.toString().toLowerCase(java.util.Locale.ENGLISH);
         if (n.indexOf("mono") >= 0 || n.indexOf("courier") >= 0)
           {
             // Then text of the common size gets the font of the windows
@@ -707,7 +707,7 @@ patch(F, [
 
   static String charsetOf(String s)
   {
-    int i = s.toLowerCase().indexOf("charset=");
+    int i = s.toLowerCase(java.util.Locale.ENGLISH).indexOf("charset=");
     if (i < 0)
       return null;
     i += 8;

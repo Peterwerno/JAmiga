@@ -1,0 +1,15 @@
+months=1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+shortMonths=1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+weekdays=일요일|월요일|화요일|수요일|목요일|금요일|토요일
+shortWeekdays=일|월|화|수|목|금|토
+ampms=AM|PM
+eras=BC|AD
+dates=yyyy년 M월 d일 EEEE|yyyy년 M월 d일|yyyy. M. d.|yy. M. d.
+times=a h시 m분 s초 z|a h시 m분 s초 z|a h:mm:ss|a h:mm
+decimal=.
+group=,
+number=#,##0.###
+percent=#,##0%
+currency=¤#,##0.00
+zones=GMT|그리니치 표준시|GMT|그리니치 표준시|GMT|WET|서유럽 시간|WET|서유럽 하계 표준시|WEST|CET|중부 유럽 시간|CET|중부 유럽 하계 표준시|CEST|EET|동유럽 시간|EET|동유럽 하계 표준시|EEST|PST|미 태평양 표준시|PST|미 태평양 하계 표준시|PDT|MST|미 산악 표준시|MST|미 산지 하계 표준시|MDT|CST|미 중부 표준시|CST|미 중부 하계 표준시|CDT|EST|미 동부 표준시|EST|미 동부 하계 표준시|EDT
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|KRW|₩

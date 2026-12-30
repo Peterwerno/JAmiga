@@ -1,0 +1,15 @@
+months=januar|februar|mart|april|maj|jun|jul|avgust|septembar|oktobar|novembar|decembar
+shortMonths=jan|feb|mar|apr|maj|jun|jul|avg|sep|okt|nov|dec
+weekdays=nedelja|ponedeljak|utorak|sreda|četvrtak|petak|subota
+shortWeekdays=ned|pon|uto|sre|čet|pet|sub
+ampms=pre podne|po podne
+eras=p. n. e.|n. e.
+dates=EEEE, dd. MMMM yyyy.|dd. MMMM yyyy.|dd.MM.yyyy.|d.M.yy.
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0%
+currency=#,##0.00 ¤
+zones=GMT|Srednje vreme po Griniču|GMT|Srednje vreme po Griniču|GMT|WET|Zapadnoevropsko vreme|WET|Zapadnoevropsko letnje vreme|WEST|CET|Srednjeevropsko vreme|CET|Srednjeevropsko letnje vreme|CEST|EET|Istočnoevropsko vreme|EET|Istočnoevropsko letnje vreme|EEST|PST|Severnoameričko pacifičko standardno vreme|PST|Severnoameričko pacifičko letnje vreme|PDT|MST|Severnoameričko planinsko standardno vreme|MST|Severnoameričko planinsko letnje vreme|MDT|CST|Severnoameričko centralno standardno vreme|CST|Severnoameričko centralno letnje vreme|CDT|EST|Severnoameričko istočno standardno vreme|EST|Severnoameričko istočno letnje vreme|EDT
+symbols=EUR|€|USD|US$|GBP|£|JPY|¥

@@ -267,8 +267,8 @@ If the test run hangs or the machine crashes, the unfinished
 Testbericht.txt is still useful.
 
 
-Example programs (in German)
-----------------------------
+Example programs
+----------------
 The programs with a window have an icon: open the drawers JAmiga and
 Programs and double-click it. Or in the Shell:
 
@@ -439,6 +439,24 @@ java -ea:my.package... Hello  those of one package,  java -ea:Name Hello  those
 of one class. -da switches them off again.
 
 
+Language
+--------
+JAmiga speaks the language that comes first in the Preferences of the Amiga
+(Prefs/Locale). It knows months, numbers, currencies and the order of words
+in 45 languages. The example programs and the buttons of the dialogs come in
+English, German, French, Italian, Spanish, Dutch, Polish, Swedish, Danish and
+Norwegian, and are in English for all other languages. No native speaker has
+checked the translations yet, except for German; corrections are welcome.
+
+Another language for all programs, or for one only:
+
+  Execute Sprache français    (in the drawer Programs)
+  java -Duser.language=fr Main
+
+"Execute Sprache" without a name takes the language of the Amiga again. To
+keep it after a reboot:  Copy ENV:Language ENVARC:
+
+
 If something does not work
 --------------------------
   - Crashes or wrong results: please try once without the JIT compiler
@@ -463,6 +481,9 @@ Known limits
     half a minute on an A1200, up to half an hour on an A500; no keytool
   - Printing: three kinds of letters (like Helvetica, Times and Courier),
     only the characters of Western languages
+  - Windows and the Shell show only characters of ISO 8859-1. Polish and
+    similar letters appear without their marks, Greek, Russian
+    and Asian ones as question marks
   - XML: no validation, no schemas
   - Sound: 8 bits (16 under MorphOS and AmigaOS 4), at most 28 kHz and
     four sounds heard at a time; no MP3.
@@ -497,5 +518,7 @@ Oku and others (MIT license, see Licenses/picotls) and the list of root
 certificates of Mozilla (Mozilla Public License 2.0, taken from
 https://pypi.org/project/certifi/2026.11.20/ ). The
 outlines of the letters for printing come from the Liberation Fonts (SIL
-Open Font License, see Licenses/Liberation-OFL). The license texts are in the drawer Licenses, the sources of all parts are
+Open Font License, see Licenses/Liberation-OFL). The data of the languages
+come from the Unicode CLDR (Unicode License, see Licenses/Unicode-CLDR).
+The license texts are in the drawer Licenses, the sources of all parts are
 with the release on GitHub.

@@ -69,7 +69,7 @@ public final class RsaCipher extends CipherSpi
 
   protected void engineSetPadding(String name) throws NoSuchPaddingException
   {
-    String s = name.toUpperCase();
+    String s = name.toUpperCase(java.util.Locale.ENGLISH);
     if (s.equals("NOPADDING"))
       padding = NONE;
     else if (s.equals("PKCS1PADDING"))

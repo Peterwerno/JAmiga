@@ -1,0 +1,15 @@
+months=jaanuar|veebruar|märts|aprill|mai|juuni|juuli|august|september|oktoober|november|detsember
+shortMonths=jaan|veebr|märts|apr|mai|juuni|juuli|aug|sept|okt|nov|dets
+weekdays=pühapäev|esmaspäev|teisipäev|kolmapäev|neljapäev|reede|laupäev
+shortWeekdays=P|E|T|K|N|R|L
+ampms=AM|PM
+eras=eKr|pKr
+dates=EEEE, d. MMMM yyyy|d. MMMM yyyy|d. MMM yyyy|dd.MM.yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group= 
+number=#,##0.###
+percent=#,##0%
+currency=#,##0.00 ¤
+zones=GMT|Greenwichi aeg|GMT|Greenwichi aeg|GMT|WET|Lääne-Euroopa aeg|WET|Lääne-Euroopa suveaeg|WEST|CET|Kesk-Euroopa aeg|CET|Kesk-Euroopa suveaeg|CEST|EET|Ida-Euroopa aeg|EET|Ida-Euroopa suveaeg|EEST|PST|Vaikse ookeani standardaeg|PST|Vaikse ookeani suveaeg|PDT|MST|Mäestikuvööndi standardaeg|MST|Mäestikuvööndi suveaeg|MDT|CST|Kesk-Ameerika standardaeg|CST|Kesk-Ameerika suveaeg|CDT|EST|Idaranniku standardaeg|EST|Idaranniku suveaeg|EDT
+symbols=EUR|€|USD|$|GBP|£|JPY|¥

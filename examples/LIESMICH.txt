@@ -279,3 +279,8 @@ Wer Java direkt aufrufen
 will, sieht mit  Type TicTacToe  wie es geht, z.B.:
   SYS:java -cp SYS:Programs/examples.jar TicTacToe
 (Mehrere JARs im Klassenpfad werden mit Komma getrennt.)
+
+Die Programme zeigen ihre Texte in der Sprache, die in der Variablen Language
+steht (sonst in der des Amiga). Auf dieser Platte ist es Deutsch. Umschalten:
+  Sprache français      (oder english, italiano, español, nederlands, polski,
+                        svenska, dansk, norsk, deutsch)

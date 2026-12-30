@@ -74,7 +74,7 @@ public class SecretKeySpec implements KeySpec, SecretKey
 
   private static String name(String algorithm)
   {
-    String a = algorithm.toLowerCase();
+    String a = algorithm.toLowerCase(java.util.Locale.ENGLISH);
     return a.equals("tripledes") ? "desede" : a;
   }
 

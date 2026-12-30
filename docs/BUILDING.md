@@ -975,6 +975,30 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 - **Programs with their own class loader** (editors with plugins): a class keeps
   the loader that made it and finds its neighbours through it. `ci/loader-test.sh`
   must print the same as with the JDK, with and without the JIT.
+- **Languages** (`src/language.c`, `classpath/gnu/java/locale`, `ci/i18n.py`):
+  `java` takes `user.language` and `user.region` from the first language and
+  the country of `locale.library`; the variable `Language` (names as in
+  `LOCALE:Languages`, or codes such as `pl_PL`) and `-Duser.language` go first.
+  Months, formats and currencies are in small files, one for each language
+  (`data/<language>` in `classes.zip`, 2 KB each), the names of languages and
+  countries in `extra.zip`. `ci/locales.py` makes them from the JSON files of
+  the Unicode CLDR. `LocaleData` reads only the language that is asked for,
+  instead of the many `ResourceBundle` classes of Classpath; `java.text`'s
+  `DecimalFormat`, `SimpleDateFormat` and their symbols and `java.util.Currency`
+  are own classes. `DictionaryCollator` knows the extra letters of each
+  language. The library itself never uses `toLowerCase()` without a `Locale`:
+  in Turkish, "TITLE" would not become "title". Test: `ci/LocaleTest.java`.
+  - **Texts of the library** (Swing's dialogs, the dialogs for printing):
+    `de.jamiga.io.Words` with the files `de/jamiga/io/words/<language>`,
+    `English=translation`.
+  - **Texts of the examples:** `examples/texte/<language>.properties`, all
+    programs together, in UTF-8. `ci/texte.py` makes a bundle for each program
+    and language from them and stops if a text is missing or left over. A
+    new text needs a line in all ten files. A new language is a new file (and
+    one for `Words`); nothing else has to be changed. Only the German texts
+    were checked by a native speaker.
+  - **Letters:** windows and the Shell show ISO 8859-1. `de.jamiga.io.Latin`
+    maps other Latin letters to the plain ones (ł to l); the rest is "?".
 - **HTML in Swing** (`ci/html.py`): `javax.swing.text.html` and the views for
   styled text come from GNU Classpath 0.98, where they are nearly complete;
   the script makes Java 1.4 of them again and repairs what was missing

@@ -1,0 +1,12 @@
+.KEY name
+.BRA {
+.KET }
+; The language of the Java programs: Sprache polski
+; Without a name: the language of the Amiga again
+If "{name}" EQ ""
+  If EXISTS ENV:Language
+    Delete ENV:Language QUIET
+  EndIf
+Else
+  Echo >ENV:Language "{name}" NOLINE
+EndIf

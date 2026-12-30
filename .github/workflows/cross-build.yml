@@ -126,6 +126,16 @@ jobs:
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d own own/HelloWorld.java
           timeout 300 vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp own/ HelloWorld 2>&1 | grep '^my own'
+      - name: Many languages, and the language of the system (ci/LocaleTest.java)
+        run: |
+          mkdir -p localetest
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d localetest ci/LocaleTest.java
+          LANGUAGES="timeout 300 vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/"
+          $LANGUAGES -- src/java -cp localetest/ LocaleTest 2>/dev/null | tee localetest.txt
+          diff ci/locale-expected.txt localetest.txt
+          $LANGUAGES --set-var Language=deutsch -- src/java -cp localetest/ LocaleTest system 2>/dev/null | grep '^de_DE M'
+          $LANGUAGES --set-var Language=polski -- src/java -cp localetest/ LocaleTest system 2>/dev/null | grep '^pl_PL marca'
+          $LANGUAGES --set-var Language=deutsch -- src/java -Duser.language=fr -cp localetest/ LocaleTest system 2>/dev/null | grep '^fr.* mars'
       - name: Picture files (ci/imgtest.py) and java.awt.image (ci/ImageClassTest.java)
         run: |
           pip install pillow

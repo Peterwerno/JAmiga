@@ -1,0 +1,32 @@
+months=Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember
+shortMonths=Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez
+weekdays=Sonntag|Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag
+shortWeekdays=So|Mo|Di|Mi|Do|Fr|Sa
+ampms=AM|PM
+eras=v. Chr.|n. Chr.
+dates=EEEE, d. MMMM yyyy|d. MMMM yyyy|dd.MM.yyyy|dd.MM.yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0 %
+currency=#,##0.00 ¤
+zones=GMT|Mittlere Greenwich-Zeit|GMT|Mittlere Greenwich-Zeit|GMT|WET|Westeuropäische Zeit|WEZ|Westeuropäische Sommerzeit|WESZ|CET|Mitteleuropäische Zeit|MEZ|Mitteleuropäische Sommerzeit|MESZ|EET|Osteuropäische Zeit|OEZ|Osteuropäische Sommerzeit|OESZ|PST|Nordamerikanische Westküsten-Normalzeit|PST|Nordamerikanische Westküsten-Sommerzeit|PDT|MST|Rocky Mountain-Normalzeit|MST|Rocky-Mountain-Sommerzeit|MDT|CST|Nordamerikanische Inland-Normalzeit|CST|Nordamerikanische Inland-Sommerzeit|CDT|EST|Nordamerikanische Ostküsten-Normalzeit|EST|Nordamerikanische Ostküsten-Sommerzeit|EDT
+symbols=EUR|€|USD|$|GBP|£|JPY|¥
+[AT]
+months=Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember
+shortMonths=Jän|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez
+group= 
+currency=¤ #,##0.00
+[CH]
+decimal=.
+group='
+percent=#,##0%
+currency=¤ #,##0.00;¤-#,##0.00
+symbols=USD|$|GBP|£|JPY|¥
+[LI]
+decimal=.
+group='
+percent=#,##0%
+currency=¤ #,##0.00
+symbols=USD|$|GBP|£|JPY|¥

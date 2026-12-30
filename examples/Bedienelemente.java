@@ -14,30 +14,32 @@ import java.awt.event.*;
 import java.io.*;
 
 public class Bedienelemente extends Frame implements ActionListener, ItemListener, AdjustmentListener {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Bedienelemente");
     static final Color[] COLORS = { Color.black, Color.white, Color.blue };
 
     final TextArea log = new TextArea("", 8, 30, TextArea.SCROLLBARS_VERTICAL_ONLY);
-    final TextField name = new TextField("K\u00e4the M\u00fcller", 16);
-    final TextField secret = new TextField("geheim", 16);
+    final TextField name = new TextField(T.get("person"), 16);
+    final TextField secret = new TextField(T.get("secret"), 16);
     final Choice colour = new Choice();
-    final Checkbox bold = new Checkbox("Ankreuzfeld", true);
+    final Checkbox bold = new Checkbox(T.get("checkbox"), true);
     final CheckboxGroup sizes = new CheckboxGroup();
     final List list = new List(5);
     final Scrollbar bar = new Scrollbar(Scrollbar.HORIZONTAL, 30, 10, 0, 110);
     final Label value = new Label("30 %", Label.RIGHT);
     final Pattern pattern = new Pattern();
-    final Button onOff = new Button("Knopf");
+    final Button onOff = new Button(T.get("button"));
 
-    final Menu dynamic = new Menu("Dynamisch");
-    final CheckboxMenuItem undoOn = new CheckboxMenuItem("R\u00fcckg\u00e4ngig erlauben");
-    final MenuItem undo = new MenuItem("R\u00fcckg\u00e4ngig", new MenuShortcut(KeyEvent.VK_Z));
-    final MenuItem remove = item("Men\u00fcpunkt entfernen", 'M', "removeItem");
+    final Menu dynamic = new Menu(T.get("dynamic"));
+    final CheckboxMenuItem undoOn = new CheckboxMenuItem(T.get("allowUndo"));
+    final MenuItem undo = new MenuItem(T.get("undo"), new MenuShortcut(KeyEvent.VK_Z));
+    final MenuItem remove = item(T.get("removeItem"), 'M', "removeItem");
     Menu extra;                     // a menu that comes and goes
     int added = 0;                  // menu items added so far
     PrintWriter file;
 
     public Bedienelemente(String fileName) throws IOException {
-        super("JAmiga Bedienelemente");
+        super("JAmiga " + T.get("title"));
         if (fileName != null) file = new PrintWriter(new FileWriter(fileName), true);
         addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent e) { System.exit(0); }
@@ -55,9 +57,9 @@ public class Bedienelemente extends Frame implements ActionListener, ItemListene
 
     // The controls on the left: rows of a label and a control
     Panel controls() {
-        String[] fruit = { "Apfel", "Birne", "Kirsche", "Pflaume", "Quitte", "Traube", "Zitrone" };
+        String[] fruit = T.list("fruit");
         for (int i = 0; i < fruit.length; i++) list.add(fruit[i]);
-        String[] names = { "Schwarz", "Wei\u00df", "Blau" };
+        String[] names = { T.get("black"), T.get("white"), T.get("blue") };
         for (int i = 0; i < names.length; i++) colour.add(names[i]);
         colour.select(2);
         secret.setEchoChar('*');
@@ -70,7 +72,7 @@ public class Bedienelemente extends Frame implements ActionListener, ItemListene
         bar.addAdjustmentListener(this);
 
         Panel radio = new Panel(new FlowLayout(FlowLayout.LEFT, 2, 0));
-        String[] texts = { "Klein", "Mittel", "Gro\u00df" };
+        String[] texts = T.list("sizes");
         for (int i = 0; i < texts.length; i++) {
             Checkbox c = new Checkbox(texts[i], sizes, i == 1);
             c.addItemListener(this);
@@ -82,14 +84,14 @@ public class Bedienelemente extends Frame implements ActionListener, ItemListene
         slider.add(value, BorderLayout.EAST);
 
         Panel p = new Panel(new GridBagLayout());
-        row(p, 0, "Name:", name, 0);
-        row(p, 1, "Passwort:", secret, 0);
-        row(p, 2, "Farbe:", colour, 0);
-        row(p, 3, "Schalter:", bold, 0);
-        row(p, 4, "Gr\u00f6\u00dfe:", radio, 0);
-        row(p, 5, "Regler:", slider, 0);
-        row(p, 6, "Liste:", list, 1);
-        row(p, 7, "Zeichnen:", pattern, 0);
+        row(p, 0, T.get("name") + ":", name, 0);
+        row(p, 1, T.get("password") + ":", secret, 0);
+        row(p, 2, T.get("colour") + ":", colour, 0);
+        row(p, 3, T.get("switch") + ":", bold, 0);
+        row(p, 4, T.get("size") + ":", radio, 0);
+        row(p, 5, T.get("slider") + ":", slider, 0);
+        row(p, 6, T.get("list") + ":", list, 1);
+        row(p, 7, T.get("draw") + ":", pattern, 0);
         return p;
     }
 
@@ -112,12 +114,12 @@ public class Bedienelemente extends Frame implements ActionListener, ItemListene
 
     Panel buttons() {
         Panel p = new Panel(new FlowLayout(FlowLayout.CENTER, 6, 2));
-        p.add(button("Modaler Dialog", "modal"));
-        p.add(button("Dialog", "dialog"));
-        p.add(button("Knopf sperren", "toggle"));
+        p.add(button(T.get("modal"), "modal"));
+        p.add(button(T.get("dialog"), "dialog"));
+        p.add(button(T.get("lock"), "toggle"));
         onOff.addActionListener(this);
         p.add(onOff);
-        p.add(button("Leeren", "clear"));
+        p.add(button(T.get("clear"), "clear"));
         return p;
     }
 
@@ -136,13 +138,13 @@ public class Bedienelemente extends Frame implements ActionListener, ItemListene
     }
 
     MenuBar menus() {
-        Menu project = new Menu("Projekt");
-        project.add(item("Dialog...", 'D', "modal"));
-        project.add(item("Protokoll leeren", 'L', "clear"));
+        Menu project = new Menu(T.get("project"));
+        project.add(item(T.get("dialog") + "...", 'D', "modal"));
+        project.add(item(T.get("clearLog"), 'L', "clear"));
         project.addSeparator();
-        project.add(item("Beenden", 'Q', "quit"));
+        project.add(item(T.get("quit"), 'Q', "quit"));
 
-        Menu edit = new Menu("Bearbeiten");
+        Menu edit = new Menu(T.get("edit"));
         undo.setEnabled(false);
         undo.setActionCommand("undo");
         undo.addActionListener(this);
@@ -150,18 +152,18 @@ public class Bedienelemente extends Frame implements ActionListener, ItemListene
         edit.add(undo);
         edit.add(undoOn);
         edit.addSeparator();
-        Menu insert = new Menu("Einf\u00fcgen");
-        insert.add(item("Gru\u00df", (char) 0, "Gru\u00df"));
-        insert.add(item("Uhrzeit", (char) 0, "time"));
-        CheckboxMenuItem sub = new CheckboxMenuItem("H\u00e4kchen", true);
+        Menu insert = new Menu(T.get("insert"));
+        insert.add(item(T.get("greeting"), (char) 0, T.get("greeting")));
+        insert.add(item(T.get("time"), (char) 0, "time"));
+        CheckboxMenuItem sub = new CheckboxMenuItem(T.get("tick"), true);
         sub.addItemListener(this);
         insert.add(sub);
         edit.add(insert);
 
         // Menus of an open window can change at any time
-        dynamic.add(item("Men\u00fcpunkt hinzuf\u00fcgen", 'P', "addItem"));
+        dynamic.add(item(T.get("addItem"), 'P', "addItem"));
         dynamic.add(remove);
-        dynamic.add(item("Men\u00fc ein/aus", 'T', "menu"));
+        dynamic.add(item(T.get("menuOnOff"), 'T', "menu"));
         dynamic.addSeparator();
         remove.setEnabled(false);
 
@@ -181,62 +183,62 @@ public class Bedienelemente extends Frame implements ActionListener, ItemListene
         String cmd = e.getActionCommand();
         Object src = e.getSource();
         if (src == name || src == secret) log("Return: " + ((TextField) src).getText());
-        else if (src == list) log("Doppelklick: " + cmd);
-        else if (src == onOff) log("Knopf gedr\u00fcckt");
+        else if (src == list) log(T.get("doubleClick") + ": " + cmd);
+        else if (src == onOff) log(T.get("pressed"));
         else if (cmd.equals("quit")) System.exit(0);
         else if (cmd.equals("clear")) log.setText("");
-        else if (cmd.equals("time")) log("Uhrzeit: " + new java.util.Date());
+        else if (cmd.equals("time")) log(T.get("time") + ": " + java.text.DateFormat.getDateTimeInstance().format(new java.util.Date()));
         else if (cmd.equals("modal")) {
-            Question q = new Question(this, "Modaler Dialog", true);
-            log("Dialog ge\u00f6ffnet");
+            Question q = new Question(this, T.get("modal"), true);
+            log(T.get("dialogOpen"));
             q.setVisible(true);     // comes back when the dialog is closed
-            log("Antwort: " + q.answer);
+            log(T.get("answer") + ": " + q.answer);
         }
-        else if (cmd.equals("dialog")) new Question(this, "Dialog", false).setVisible(true);
+        else if (cmd.equals("dialog")) new Question(this, T.get("dialog"), false).setVisible(true);
         else if (cmd.equals("toggle")) {
             onOff.setEnabled(!onOff.isEnabled());
-            ((Button) src).setLabel(onOff.isEnabled() ? "Knopf sperren" : "Knopf freigeben");
+            ((Button) src).setLabel(onOff.isEnabled() ? T.get("lock") : T.get("unlock"));
             validate();             // the button needs more or less room now
-            log(onOff.isEnabled() ? "Knopf frei" : "Knopf gesperrt");
+            log(onOff.isEnabled() ? T.get("unlocked") : T.get("locked"));
         }
         else if (cmd.equals("addItem")) {
             added++;
-            dynamic.add(item("Neuer Punkt " + added, (char) 0, "Punkt " + added));
+            dynamic.add(item(T.get("newItem", "" + added), (char) 0, T.get("item", "" + added)));
             remove.setEnabled(true);
-            log("Men\u00fcpunkt " + added + " hinzugef\u00fcgt");
+            log(T.get("added", "" + added));
         }
         else if (cmd.equals("removeItem")) {
             dynamic.remove(dynamic.getItemCount() - 1);
-            log("Men\u00fcpunkt " + added + " entfernt");
+            log(T.get("removed", "" + added));
             added--;
             remove.setEnabled(added > 0);
         }
         else if (cmd.equals("menu")) {
             if (extra == null) {
                 extra = new Menu("Extra");
-                extra.add(item("Hallo", 'H', "Hallo"));
+                extra.add(item(T.get("hello"), 'H', T.get("hello")));
                 getMenuBar().add(extra);
-                log("Men\u00fc Extra hinzugef\u00fcgt");
+                log(T.get("extraAdded"));
             }
             else {
                 getMenuBar().remove(extra);
                 extra = null;
-                log("Men\u00fc Extra entfernt");
+                log(T.get("extraRemoved"));
             }
         }
-        else log("Men\u00fc: " + cmd);
+        else log(T.get("menu") + ": " + cmd);
     }
 
     public void itemStateChanged(ItemEvent e) {
         Object src = e.getSource();
         boolean on = e.getStateChange() == ItemEvent.SELECTED;
-        if (src == list) log("Liste: " + list.getSelectedItem());
+        if (src == list) log(T.get("list") + ": " + list.getSelectedItem());
         else if (src == colour) {
-            log("Farbe: " + e.getItem());
+            log(T.get("colour") + ": " + e.getItem());
             pattern.setForeground(COLORS[colour.getSelectedIndex()]);
         }
         else {
-            log(e.getItem() + (on ? " an" : " aus"));
+            log(e.getItem() + ": " + T.get(on ? "on" : "off"));
             if (src == undoOn) undo.setEnabled(on);
         }
     }
@@ -286,16 +288,16 @@ public class Bedienelemente extends Frame implements ActionListener, ItemListene
     static class Question extends Dialog implements ActionListener {
         final Bedienelemente owner;
         final TextField text = new TextField("Amiga", 20);
-        String answer = "(abgebrochen)";
+        String answer = "(" + T.get("cancelled") + ")";
 
         Question(Bedienelemente owner, String title, boolean modal) {
             super(owner, title, modal);
             this.owner = owner;
             setLayout(new BorderLayout(4, 4));
-            add(new Label("Dein Lieblingscomputer?", Label.CENTER), BorderLayout.NORTH);
+            add(new Label(T.get("question"), Label.CENTER), BorderLayout.NORTH);
             add(text, BorderLayout.CENTER);
             Panel p = new Panel();
-            Button ok = new Button("OK"), cancel = new Button("Abbrechen");
+            Button ok = new Button("OK"), cancel = new Button(T.get("cancel"));
             ok.addActionListener(this);
             cancel.addActionListener(this);
             cancel.setActionCommand("");
@@ -312,7 +314,7 @@ public class Bedienelemente extends Frame implements ActionListener, ItemListene
         public void actionPerformed(ActionEvent e) {
             if (e.getActionCommand().length() > 0 || e.getSource() == text) answer = text.getText();
             dispose();
-            if (!isModal()) owner.log("Dialog: " + answer);
+            if (!isModal()) owner.log(T.get("dialog") + ": " + answer);
         }
     }
 }

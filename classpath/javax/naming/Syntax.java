@@ -286,7 +286,7 @@ final class Syntax
     String s = (String) part;
     if (trimBlanks)
       s = s.trim();
-    return ignoreCase ? s.toLowerCase() : s;
+    return ignoreCase ? s.toLowerCase(java.util.Locale.ENGLISH) : s;
   }
 
   /** The components from "start" on are those of b */

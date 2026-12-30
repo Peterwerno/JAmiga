@@ -38,6 +38,7 @@
 
 #include "jni.h"
 #include "de_jamiga_int_RastPort.h"
+#include "jamint.h"
 
 extern struct SysBase *SysBase;
 extern struct IntuitionBase *IntuitionBase;
@@ -254,7 +255,7 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_RastPort_nativeDrawString(JNIEnv
     for(done = 0; done < length; done += n) {
         n = length - done;
         if(n > sizeof(buf)) n = sizeof(buf);
-        for(i = 0; i < n; i++) buf[i] = chars[done + i] < 256 ? (char)chars[done + i] : '?';
+        for(i = 0; i < n; i++) buf[i] = (char)JAMINT_CHAR(chars[done + i]);
         Text(rp, (CONST_STRPTR)buf, n);
     }
 

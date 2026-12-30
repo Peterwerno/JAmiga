@@ -1,0 +1,15 @@
+months=Eanáir|Feabhra|Márta|Aibreán|Bealtaine|Meitheamh|Iúil|Lúnasa|Meán Fómhair|Deireadh Fómhair|Samhain|Nollaig
+shortMonths=Ean|Feabh|Márta|Aib|Beal|Meith|Iúil|Lún|MFómh|DFómh|Samh|Noll
+weekdays=Dé Domhnaigh|Dé Luain|Dé Máirt|Dé Céadaoin|Déardaoin|Dé hAoine|Dé Sathairn
+shortWeekdays=Domh|Luan|Máirt|Céad|Déar|Aoine|Sath
+ampms=r.n.|i.n.
+eras=RC|AD
+dates=EEEE d MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd/MM/yyyy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=.
+group=,
+number=#,##0.###
+percent=#,##0%
+currency=¤#,##0.00
+zones=GMT|Meán-Am Greenwich|MAG|Meán-Am Greenwich|GMT|WET|Am Iarthar na hEorpa|WET|Am Samhraidh Iarthar na hEorpa|WEST|CET|Am Lár na hEorpa|CET|Am Samhraidh Lár na hEorpa|CEST|EET|Am Oirthear na hEorpa|EET|Am Samhraidh Oirthear na hEorpa|EEST|PST|Am Caighdeánach an Aigéin Chiúin|ACAC|Am Samhraidh an Aigéin Chiúin|ASAC|MST|Am Caighdeánach na Sléibhte|MST|Am Samhraidh na Sléibhte|MDT|CST|Am Caighdeánach Lárnach|CST|Am Samhraidh Lárnach|CDT|EST|Am Caighdeánach an Oirthir|EST|Am Samhraidh an Oirthir|EDT
+symbols=EUR|€|USD|$|GBP|£|JPY|¥

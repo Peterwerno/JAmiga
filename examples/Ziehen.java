@@ -23,7 +23,9 @@ import java.util.StringTokenizer;
 import javax.swing.*;
 
 public class Ziehen {
-    static final JLabel status = new JLabel("Bitte eine Zeile mit der Maus ziehen");
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Ziehen");
+    static final JLabel status = new JLabel(T.get("hint"));
 
     /** Moves rows between lists, and takes files */
     static class Rows extends TransferHandler {
@@ -60,7 +62,7 @@ public class Ziehen {
                 if (t.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
                     Iterator i = ((java.util.List) t.getTransferData(DataFlavor.javaFileListFlavor)).iterator();
                     while (i.hasNext()) model.add(row + n++, ((File) i.next()).getPath());
-                    status.setText(n + (n == 1 ? " Datei" : " Dateien") + " von der Workbench");
+                    status.setText(T.get("files", "" + n));
                 }
                 else {
                     StringTokenizer lines = new StringTokenizer((String) t.getTransferData(DataFlavor.stringFlavor), "\n");
@@ -86,8 +88,8 @@ public class Ziehen {
                     model.remove(at >= 0 && rows[i] >= at ? rows[i] + count : rows[i]);
             }
             if (t != null)
-                status.setText(rows.length + (rows.length == 1 ? " Zeile " : " Zeilen ") + 
-                               (action == MOVE ? "verschoben" : action == COPY ? "kopiert" : "losgelassen, nichts ist passiert"));
+                status.setText(action == MOVE ? T.get("moved", "" + rows.length)
+                               : action == COPY ? T.get("copied", "" + rows.length) : T.get("nothing"));
             from = null;
         }
     }
@@ -127,7 +129,7 @@ public class Ziehen {
 
         public boolean importData(JComponent c, Transferable t) {
             if (colour.canImport(c, t.getTransferDataFlavors())) {
-                status.setText("Neue Farbe");
+                status.setText(T.get("newColour"));
                 return colour.importData(c, t);
             }
             if (!t.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) return text.importData(c, t);
@@ -178,7 +180,7 @@ public class Ziehen {
     }
 
     public static void main(String[] args) {
-        JTextArea text = new JTextArea("Hierher k\u00f6nnen Zeilen, Farben und Dateien gezogen werden.\n", 6, 22);
+        JTextArea text = new JTextArea(T.get("welcome") + "\n", 6, 22);
         text.setLineWrap(true);
         text.setWrapStyleWord(true);
         text.setDragEnabled(true);
@@ -187,7 +189,7 @@ public class Ziehen {
         JPanel colours = new JPanel(new GridLayout(1, 3, 4, 0));
         Color[] all = { new Color(255, 255, 170), new Color(170, 221, 255), Color.white };
         for (int i = 0; i < all.length; i++) {
-            final JLabel c = new JLabel("Farbe", JLabel.CENTER);
+            final JLabel c = new JLabel(T.get("colour"), JLabel.CENTER);
             c.setOpaque(true);
             c.setBackground(all[i]);
             c.setBorder(BorderFactory.createLineBorder(Color.black));
@@ -205,17 +207,17 @@ public class Ziehen {
             colours.add(c);
         }
 
-        JFrame shop = frame("Laden", 10, 20), basket = frame("Korb", 420, 20);
+        JFrame shop = frame(T.get("shop"), 10, 20), basket = frame(T.get("basket"), 420, 20);
         Container p = shop.getContentPane();
         p.setLayout(new BorderLayout(4, 4));
-        p.add(list(new String[] { "\u00c4pfel", "Birnen", "Kirschen", "Pflaumen", "Trauben", "Brot", "Butter", "K\u00e4se", "Milch", "Tee" }),
+        p.add(list(T.list("goods")),
               BorderLayout.WEST);
         JPanel right = new JPanel(new BorderLayout(4, 4));
         right.add(new JScrollPane(text), BorderLayout.CENTER);
         right.add(colours, BorderLayout.SOUTH);
         p.add(right, BorderLayout.CENTER);
         p.add(status, BorderLayout.SOUTH);
-        basket.getContentPane().add(list(new String[] { "Kaffee" }), BorderLayout.CENTER);
+        basket.getContentPane().add(list(T.list("coffee")), BorderLayout.CENTER);
         basket.pack();
         shop.pack();
         basket.setVisible(true);

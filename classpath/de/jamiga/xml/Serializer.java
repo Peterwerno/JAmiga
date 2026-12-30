@@ -152,7 +152,7 @@ public final class Serializer implements ContentHandler, LexicalHandler
     this.encoding = encoding;
     String m = p.getProperty(OutputKeys.METHOD);
     method = m == null ? UNKNOWN : m.equals("html") ? HTML : m.equals("text") ? TEXT : XML;
-    String e = encoding.toUpperCase();
+    String e = encoding.toUpperCase(java.util.Locale.ENGLISH);
     if (e.startsWith("UTF"))
       highest = '\uffff';
     else if (e.equals("ISO-8859-1") || e.equals("ISO8859_1") || e.equals("8859_1") || e.equals("LATIN1"))
@@ -198,7 +198,7 @@ public final class Serializer implements ContentHandler, LexicalHandler
 
   private static Writer writer(OutputStream out, String encoding) throws UnsupportedEncodingException
   {
-    String e = encoding.toUpperCase();
+    String e = encoding.toUpperCase(java.util.Locale.ENGLISH);
     if (e.startsWith("UTF-16"))
       return new Utf16Writer(out, e.endsWith("LE"), e.length() == 6);
     // All others start with ASCII, and only that is written
@@ -374,7 +374,7 @@ public final class Serializer implements ContentHandler, LexicalHandler
 
   private static boolean isOneOf(String list, String name)
   {
-    return list.indexOf(" " + name.toLowerCase() + " ") >= 0;
+    return list.indexOf(" " + name.toLowerCase(java.util.Locale.ENGLISH) + " ") >= 0;
   }
 
   /** The XML declaration; the method must be known */

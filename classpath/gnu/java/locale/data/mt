@@ -1,0 +1,15 @@
+months=Jannar|Frar|Marzu|April|Mejju|Ġunju|Lulju|Awwissu|Settembru|Ottubru|Novembru|Diċembru
+shortMonths=Jan|Fra|Mar|Apr|Mej|Ġun|Lul|Aww|Set|Ott|Nov|Diċ
+weekdays=Il-Ħadd|It-Tnejn|It-Tlieta|L-Erbgħa|Il-Ħamis|Il-Ġimgħa|Is-Sibt
+shortWeekdays=Ħad|Tne|Tli|Erb|Ħam|Ġim|Sib
+ampms=AM|PM
+eras=QK|WK
+dates=EEEE, d 'ta''' MMMM yyyy|d 'ta''' MMMM yyyy|dd MMM yyyy|dd/MM/yyyy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=.
+group=,
+number=#,##0.###
+percent=#,##0%
+currency=¤#,##0.00
+zones=CET|Ħin Ċentrali Ewropew|CET|Ħin Ċentrali Ewropew tas-Sajf|CEST
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥

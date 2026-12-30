@@ -20,6 +20,7 @@
 
 package de.jamiga.print;
 
+import de.jamiga.io.Words;
 import java.awt.Button;
 import java.awt.Component;
 import java.awt.Container;
@@ -36,21 +37,14 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.util.Locale;
 
 /** A dialog with lines of settings, and two buttons */
 abstract class Form implements ActionListener {
-    private static final boolean GERMAN = Locale.getDefault().getLanguage().equals("de");
-
     final Dialog dialog;
     private final Panel lines = new Panel(new GridBagLayout());
     private final Button yes, no;
     private int row;
     private boolean accepted;
-
-    static String text(String english, String german) {
-        return GERMAN ? german : english;
-    }
 
     /** The window of the program that is in use */
     private static Frame owner() {
@@ -68,7 +62,7 @@ abstract class Form implements ActionListener {
         dialog.add(lines, "Center");
         Panel p = new Panel(new FlowLayout(FlowLayout.RIGHT));
         p.add(yes = new Button(button));
-        p.add(no = new Button(text("Cancel", "Abbrechen")));
+        p.add(no = new Button(Words.get("Cancel")));
         dialog.add(p, "South");
         yes.addActionListener(this);
         no.addActionListener(this);

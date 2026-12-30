@@ -18,6 +18,8 @@ import java.awt.event.*;
 import java.util.Random;
 
 public class MineSweeper extends Frame implements Runnable {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("MineSweeper");
     // Columns, rows, mines, field width and height (hires pixels are
     // twice as high as wide; level 3 fits a 640 x 256 Workbench)
     static final int[][] LEVELS = { {9, 9, 10, 28, 15}, {16, 16, 40, 22, 12}, {30, 16, 99, 20, 12} };
@@ -242,10 +244,10 @@ public class MineSweeper extends Frame implements Runnable {
         g.setColor(GREY);
         g.fillRect(in.left, t, getWidth() - in.left - in.right, STATUS - 2);
         g.setColor(Color.black);
-        g.drawString("Minen: " + (field.mines - field.flags) + "   Zeit: " + seconds, in.left + 4, t + 9);
-        String s = "1 2 3 = Stufe, N = neu";
-        if (field.state == Minenfeld.GEWONNEN) s = "Gewonnen! Klick: neues Spiel";
-        else if (field.state == Minenfeld.VERLOREN) s = "BUMM!  Klick: neues Spiel";
+        g.drawString(T.get("state", "" + (field.mines - field.flags), "" + seconds), in.left + 4, t + 9);
+        String s = T.get("hint");
+        if (field.state == Minenfeld.GEWONNEN) s = T.get("won");
+        else if (field.state == Minenfeld.VERLOREN) s = T.get("lost");
         g.drawString(s, in.left + 4, t + 19);
     }
 

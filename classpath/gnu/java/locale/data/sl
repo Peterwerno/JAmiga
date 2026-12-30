@@ -1,0 +1,15 @@
+months=januar|februar|marec|april|maj|junij|julij|avgust|september|oktober|november|december
+shortMonths=jan.|feb.|mar.|apr.|maj|jun.|jul.|avg.|sep.|okt.|nov.|dec.
+weekdays=nedelja|ponedeljek|torek|sreda|četrtek|petek|sobota
+shortWeekdays=ned.|pon.|tor.|sre.|čet.|pet.|sob.
+ampms=dop.|pop.
+eras=pr. Kr.|po Kr.
+dates=EEEE, dd. MMMM yyyy|dd. MMMM yyyy|d. MMM yyyy|d. MM. yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0 %
+currency=#,##0.00 ¤
+zones=GMT|Greenwiški srednji čas|GMT|Greenwiški srednji čas|GMT|WET|Zahodnoevropski čas|WET|Zahodnoevropski poletni čas|WEST|CET|Srednjeevropski čas|CET|Srednjeevropski poletni čas|CEST|EET|Vzhodnoevropski čas|EET|Vzhodnoevropski poletni čas|EEST|PST|Pacifiški standardni čas|PST|Pacifiški poletni čas|PDT|MST|Gorski standardni čas|MST|Gorski poletni čas|MDT|CST|Centralni standardni čas|CST|Centralni poletni čas|CDT|EST|Vzhodni standardni čas|EST|Vzhodni poletni čas|EDT
+symbols=EUR|€|USD|$|JPY|¥

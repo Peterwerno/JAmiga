@@ -19,7 +19,9 @@ import javax.swing.event.*;
 import javax.swing.table.AbstractTableModel;
 
 public class Adressen extends JFrame implements ActionListener, ListSelectionListener {
-    static final String[] FIELDS = { "Name", "Stra\u00dfe", "Ort", "Telefon" };
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Adressen");
+    static final String[] FIELDS = { T.get("name"), T.get("street"), T.get("town"), T.get("phone") };
 
     /** The addresses, each one a String[] with FIELDS.length texts */
     final Vector rows = new Vector();
@@ -33,7 +35,7 @@ public class Adressen extends JFrame implements ActionListener, ListSelectionLis
     final JTextField[] fields = new JTextField[FIELDS.length];
     final JTextField search = new JTextField(12);
     final JLabel status = new JLabel(" ");
-    final JButton delete = button("L\u00f6schen", "delete");
+    final JButton delete = button(T.get("delete"), "delete");
     File file;
     boolean changed;
 
@@ -56,7 +58,7 @@ public class Adressen extends JFrame implements ActionListener, ListSelectionLis
     }
 
     Adressen(String name) {
-        super("Adressen");
+        super(T.get("title"));
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent e) {
@@ -64,28 +66,28 @@ public class Adressen extends JFrame implements ActionListener, ListSelectionLis
             }
         });
 
-        JMenu project = new JMenu("Projekt");
+        JMenu project = new JMenu(T.get("project"));
         project.setMnemonic('P');
-        project.add(item("Neu", 'N', "clear"));
-        project.add(item("\u00d6ffnen ...", 'O', "open"));
-        project.add(item("Speichern", 'S', "save"));
-        project.add(item("Speichern unter ...", 0, "saveas"));
+        project.add(item(T.get("new"), 'N', "clear"));
+        project.add(item(T.get("open"), 'O', "open"));
+        project.add(item(T.get("saveMenu"), 'S', "save"));
+        project.add(item(T.get("saveAsMenu"), 0, "saveas"));
         project.addSeparator();
-        project.add(item("Beenden", 'Q', "quit"));
-        JMenu help = new JMenu("Hilfe");
-        help.add(item("\u00dcber ...", 0, "about"));
+        project.add(item(T.get("quit"), 'Q', "quit"));
+        JMenu help = new JMenu(T.get("help"));
+        help.add(item(T.get("about"), 0, "about"));
         JMenuBar bar = new JMenuBar();
         bar.add(project);
         bar.add(help);
         setJMenuBar(bar);
 
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        top.add(new JLabel("Suchen:"));
+        top.add(new JLabel(T.get("search")));
         search.addActionListener(this);
         search.setActionCommand("search");
-        search.setToolTipText("Text eingeben, Return springt zum n\u00e4chsten");
+        search.setToolTipText(T.get("searchTip"));
         top.add(search);
-        top.add(button("Weiter", "search"));
+        top.add(button(T.get("next"), "search"));
 
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -105,8 +107,8 @@ public class Adressen extends JFrame implements ActionListener, ListSelectionLis
             form.add(fields[i], c);
         }
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        buttons.add(button("Hinzuf\u00fcgen", "add"));
-        buttons.add(button("\u00c4ndern", "change"));
+        buttons.add(button(T.get("add"), "add"));
+        buttons.add(button(T.get("change"), "change"));
         buttons.add(delete);
         buttons.add(status);
 
@@ -148,7 +150,7 @@ public class Adressen extends JFrame implements ActionListener, ListSelectionLis
         boolean one = row >= 0 && row < rows.size();
         for(int i = 0; i < FIELDS.length; i++) fields[i].setText(one ? ((String[])rows.elementAt(row))[i] : "");
         delete.setEnabled(one);
-        status.setText(rows.size() + (rows.size() == 1 ? " Adresse" : " Adressen"));
+        status.setText(rows.size() == 1 ? T.get("one") : T.get("many", "" + rows.size()));
     }
 
     void select(int row) {
@@ -178,7 +180,7 @@ public class Adressen extends JFrame implements ActionListener, ListSelectionLis
                     return;
                 }
         }
-        status.setText("Nicht gefunden");
+        status.setText(T.get("notFound"));
     }
 
     /* ----- files ----- */
@@ -207,7 +209,7 @@ public class Adressen extends JFrame implements ActionListener, ListSelectionLis
             }
         }
         catch(IOException e) {
-            error("Kann " + f.getName() + " nicht lesen.");
+            error(T.get("cannotRead", f.getName()));
             return;
         }
         rows.removeAllElements();
@@ -218,7 +220,7 @@ public class Adressen extends JFrame implements ActionListener, ListSelectionLis
     void loaded(File f) {
         file = f;
         changed = false;
-        setTitle(f == null ? "Adressen" : "Adressen: " + f.getName());
+        setTitle(f == null ? T.get("title") : T.get("title") + ": " + f.getName());
         table.clearSelection();
         model.fireTableDataChanged();
         show(-1);
@@ -244,26 +246,26 @@ public class Adressen extends JFrame implements ActionListener, ListSelectionLis
             if(out.checkError()) throw new IOException();
         }
         catch(IOException e) {
-            error("Kann " + f.getName() + " nicht schreiben.");
+            error(T.get("cannotWrite", f.getName()));
             return false;
         }
         file = f;
         changed = false;
-        setTitle("Adressen: " + f.getName());
-        status.setText("Gespeichert");
+        setTitle(T.get("title") + ": " + f.getName());
+        status.setText(T.get("savedNow"));
         return true;
     }
 
     /** Asks about changes that are not saved: may they go? */
     boolean finished() {
         if(!changed) return true;
-        int answer = JOptionPane.showConfirmDialog(this, "\u00c4nderungen speichern?", "Adressen", JOptionPane.YES_NO_CANCEL_OPTION);
+        int answer = JOptionPane.showConfirmDialog(this, T.get("saveChanges"), T.get("title"), JOptionPane.YES_NO_CANCEL_OPTION);
         if(answer == JOptionPane.YES_OPTION) return save(false);
         return answer == JOptionPane.NO_OPTION;
     }
 
     void error(String text) {
-        JOptionPane.showMessageDialog(this, text, "Adressen", JOptionPane.ERROR_MESSAGE);
+        JOptionPane.showMessageDialog(this, text, T.get("title"), JOptionPane.ERROR_MESSAGE);
     }
 
     void quit() {
@@ -309,7 +311,7 @@ public class Adressen extends JFrame implements ActionListener, ListSelectionLis
         else if(c.equals("save")) save(false);
         else if(c.equals("saveas")) save(true);
         else if(c.equals("about"))
-            JOptionPane.showMessageDialog(this, "Adressen\nEin Beispiel f\u00fcr Swing mit JAmiga", "\u00dcber", JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(this, T.get("title") + "\n" + T.get("example"), T.get("aboutTitle"), JOptionPane.INFORMATION_MESSAGE);
         else if(c.equals("quit")) quit();
     }
 

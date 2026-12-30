@@ -1,0 +1,70 @@
+months=January|February|March|April|May|June|July|August|September|October|November|December
+shortMonths=Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec
+weekdays=Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday
+shortWeekdays=Sun|Mon|Tue|Wed|Thu|Fri|Sat
+ampms=AM|PM
+eras=BC|AD
+dates=EEEE, MMMM d, yyyy|MMMM d, yyyy|MMM d, yyyy|M/d/yy
+times=h:mm:ss a z|h:mm:ss a z|h:mm:ss a|h:mm a
+decimal=.
+group=,
+number=#,##0.###
+percent=#,##0%
+currency=¤#,##0.00
+zones=GMT|Greenwich Mean Time|GMT|Greenwich Mean Time|GMT|WET|Western European Time|WET|Western European Summer Time|WEST|CET|Central European Time|CET|Central European Summer Time|CEST|EET|Eastern European Time|EET|Eastern European Summer Time|EEST|PST|Pacific Standard Time|PST|Pacific Daylight Time|PDT|MST|Mountain Standard Time|MST|Mountain Daylight Time|MDT|CST|Central Standard Time|CST|Central Daylight Time|CDT|EST|Eastern Standard Time|EST|Eastern Daylight Time|EDT
+symbols=EUR|€|USD|$|GBP|£|JPY|¥
+[AU]
+shortMonths=Jan.|Feb.|Mar.|Apr.|May|Jun.|Jul.|Aug.|Sep.|Oct.|Nov.|Dec.
+shortWeekdays=Sun.|Mon.|Tue.|Wed.|Thu.|Fri.|Sat.
+ampms=am|pm
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|d MMM yyyy|d/M/yy
+symbols=AUD|$
+[BE]
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|dd MMM yyyy|dd/MM/yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group=.
+currency=#,##0.00 ¤
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥
+[CA]
+shortWeekdays=Sun.|Mon.|Tue.|Wed.|Thu.|Fri.|Sat.
+ampms=a.m.|p.m.
+dates=EEEE, MMMM d, yyyy|MMMM d, yyyy|MMM d, yyyy|yyyy-MM-dd
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|CAD|$
+[GB]
+ampms=am|pm
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd/MM/yyyy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥
+[HK]
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|d MMM yyyy|d/M/yyyy
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|HKD|$
+[IE]
+dates=EEEE d MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd/MM/yyyy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥
+[IN]
+dates=EEEE, d MMMM, yyyy|d MMMM yyyy|dd-MMM-yyyy|dd/MM/yy
+number=#,##,##0.###
+percent=#,##,##0%
+currency=¤ #,##,##0.00
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|INR|₹
+[MT]
+dates=EEEE, d MMMM yyyy|dd MMMM yyyy|dd MMM yyyy|dd/MM/yyyy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+symbols=EUR|€|USD|US$|GBP|GB£|JPY|JP¥
+[NZ]
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|d/MM/yyyy|d/MM/yy
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|NZD|$
+[PH]
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd/MM/yyyy
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|PHP|₱
+[SG]
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|d MMM yyyy|d/M/yy
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|SGD|$
+[ZA]
+dates=EEEE, dd MMMM yyyy|dd MMMM yyyy|dd MMM yyyy|yyyy/MM/dd
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group= 
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥|ZAR|R

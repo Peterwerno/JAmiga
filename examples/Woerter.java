@@ -27,9 +27,11 @@ import java.util.StringTokenizer;
 import java.util.TreeMap;
 
 public class Woerter {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Woerter");
     public static void main(String[] args) throws Exception {
         if (args.length < 1) {
-            System.out.println("Aufruf: java Woerter <Datei> [<Anzahl>]");
+            System.out.println(T.get("usage"));
             return;
         }
         int top = args.length > 1 ? Integer.parseInt(args[1]) : 15;
@@ -63,9 +65,9 @@ public class Woerter {
             }
         });
 
-        System.out.println(args[0] + ": " + lines + " Zeilen, " + words + " Woerter, "
-            + chars + " Zeichen, " + counts.size() + " verschiedene Woerter");
-        System.out.println("Die " + Math.min(top, entries.size()) + " haeufigsten:");
+        System.out.println(T.get("counts",
+            new Object[] { args[0], "" + lines, "" + words, "" + chars, "" + counts.size() }));
+        System.out.println(T.get("most", "" + Math.min(top, entries.size())));
         for (int i = 0; i < top && i < entries.size(); i++) {
             Map.Entry e = (Map.Entry) entries.get(i);
             String n = String.valueOf(e.getValue());
@@ -81,7 +83,6 @@ public class Woerter {
             out.println(e.getKey() + " " + e.getValue());
         }
         out.close();
-        System.out.println("Alle Woerter in " + args[0] + ".woerter ("
-            + (System.currentTimeMillis() - start) + " ms)");
+        System.out.println(T.get("all", args[0] + ".woerter", "" + (System.currentTimeMillis() - start)));
     }
 }

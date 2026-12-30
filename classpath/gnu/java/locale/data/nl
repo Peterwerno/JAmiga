@@ -1,0 +1,18 @@
+months=januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december
+shortMonths=jan.|feb.|mrt.|apr.|mei|jun.|jul.|aug.|sep.|okt.|nov.|dec.
+weekdays=zondag|maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag
+shortWeekdays=zo|ma|di|wo|do|vr|za
+ampms=a.m.|p.m.
+eras=v.Chr.|n.Chr.
+dates=EEEE d MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd-MM-yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0%
+currency=¤ #,##0.00;¤ -#,##0.00
+zones=GMT|Greenwich Mean Time|GMT|Greenwich Mean Time|GMT|WET|West-Europese tijd|WET|West-Europese zomertijd|WEST|CET|Midden-Europese tijd|CET|Midden-Europese zomertijd|CEST|EET|Oost-Europese tijd|EET|Oost-Europese zomertijd|EEST|PST|Pacific-standaardtijd|PST|Pacific-zomertijd|PDT|MST|Mountain-standaardtijd|MST|Mountain-zomertijd|MDT|CST|Central-standaardtijd|CST|Central-zomertijd|CDT|EST|Eastern-standaardtijd|EST|Eastern-zomertijd|EDT
+symbols=EUR|€|USD|US$|GBP|£|JPY|JP¥
+[BE]
+dates=EEEE d MMMM yyyy|d MMMM yyyy|d MMM yyyy|d/MM/yy
+currency=#,##0.00 ¤

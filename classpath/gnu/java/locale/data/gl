@@ -1,0 +1,15 @@
+months=xaneiro|febreiro|marzo|abril|maio|xuño|xullo|agosto|setembro|outubro|novembro|decembro
+shortMonths=xan.|feb.|mar.|abr.|maio|xuño|xul.|ago.|set.|out.|nov.|dec.
+weekdays=domingo|luns|martes|mércores|xoves|venres|sábado
+shortWeekdays=dom.|luns|mar.|mér.|xov.|ven.|sáb.
+ampms=a.m.|p.m.
+eras=a.C.|d.C.
+dates=EEEE, d 'de' MMMM 'de' yyyy|d 'de' MMMM 'de' yyyy|dd/MM/yyyy|dd/MM/yy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group=.
+number=#,##0.###
+percent=#,##0 %
+currency=#,##0.00 ¤
+zones=GMT|Horario do meridiano de Greenwich|GMT|Horario do meridiano de Greenwich|GMT|WET|Horario de Europa Occidental|WET|Horario de verán de Europa Occidental|WEST|CET|Horario de Europa Central|CET|Horario de verán de Europa Central|CEST|EET|Horario de Europa Oriental|EET|Horario de verán de Europa Oriental|EEST|PST|Horario estándar do Pacífico, Norteamérica|PST|Horario de verán do Pacífico, Norteamérica|PDT|MST|Horario estándar da montaña, Norteamérica|MST|Horario de verán da montaña, Norteamérica|MDT|CST|Horario estándar central, Norteamérica|CST|Horario de verán central, Norteamérica|CDT|EST|Horario estándar do leste, Norteamérica|EST|Horario de verán do leste, Norteamérica|EDT
+symbols=EUR|€|USD|$|GBP|£|JPY|JP¥

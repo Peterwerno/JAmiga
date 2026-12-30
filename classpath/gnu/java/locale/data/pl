@@ -1,0 +1,15 @@
+months=stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia
+shortMonths=sty|lut|mar|kwi|maj|cze|lip|sie|wrz|paź|lis|gru
+weekdays=niedziela|poniedziałek|wtorek|środa|czwartek|piątek|sobota
+shortWeekdays=niedz.|pon.|wt.|śr.|czw.|pt.|sob.
+ampms=AM|PM
+eras=p.n.e.|n.e.
+dates=EEEE, d MMMM yyyy|d MMMM yyyy|d MMM yyyy|dd.MM.yyyy
+times=HH:mm:ss z|HH:mm:ss z|HH:mm:ss|HH:mm
+decimal=,
+group= 
+number=#,##0.###
+percent=#,##0%
+currency=#,##0.00 ¤
+zones=GMT|czas uniwersalny|GMT|czas uniwersalny|GMT|WET|czas zachodnioeuropejski|WET|czas zachodnioeuropejski letni|WEST|CET|czas środkowoeuropejski|CET|czas środkowoeuropejski letni|CEST|EET|czas wschodnioeuropejski|EET|czas wschodnioeuropejski letni|EEST|PST|czas pacyficzny standardowy|PST|czas pacyficzny letni|PDT|MST|czas górski standardowy|MST|czas górski letni|MDT|CST|czas środkowoamerykański standardowy|CST|czas środkowoamerykański letni|CDT|EST|czas wschodnioamerykański standardowy|EST|czas wschodnioamerykański letni|EDT
+symbols=EUR|€|PLN|zł

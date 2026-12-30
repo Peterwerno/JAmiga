@@ -36,6 +36,7 @@
 #include "fileio.h"
 #include "vmprof.h"
 #include "ctrlc.h"
+#include "language.h"
 #include <stdlib.h>
 #include <string.h>
 #include <proto/dos.h>
@@ -570,6 +571,12 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     AddProperty(env, props, "path.separator", ",");
     AddProperty(env, props, "line.separator", "\n");
     AddProperty(env, props, "user.name", "unknown");
+    {
+        char language[3], country[3];
+        UserLanguage(language, country);
+        AddProperty(env, props, "user.language", language);
+        AddProperty(env, props, "user.region", country);
+    }
     {
         // The current directory of the process (as "Work:dir")
         char cwd[256];

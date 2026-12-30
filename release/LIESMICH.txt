@@ -462,6 +462,25 @@ java -ea:mein.paket... Hallo  die eines Pakets,  java -ea:Name Hallo  die einer
 Klasse. -da schaltet sie wieder aus.
 
 
+Sprache
+-------
+JAmiga spricht die Sprache, die in den Voreinstellungen des Amiga
+(Prefs/Locale) an erster Stelle steht: Monate, Zahlen, Währungen und die
+Sortierung kennt es in 45 Sprachen. Die Beispielprogramme und die Knöpfe der
+Dialoge gibt es auf Deutsch, Englisch, Französisch, Italienisch, Spanisch,
+Niederländisch, Polnisch, Schwedisch, Dänisch und Norwegisch, in allen anderen
+Sprachen erscheinen sie auf Englisch. Außer Deutsch hat noch kein
+Muttersprachler die Übersetzungen geprüft; Verbesserungen sind willkommen.
+
+Eine andere Sprache für alle Programme oder nur für eines:
+
+  Execute Sprache français    (in der Schublade Programs)
+  java -Duser.language=fr Main
+
+"Execute Sprache" ohne Namen nimmt wieder die Sprache des Amiga. Dauerhaft,
+auch nach einem Neustart:  Copy ENV:Language ENVARC:
+
+
 Wenn etwas nicht geht
 ---------------------
   - Abstürze oder falsche Ergebnisse: bitte einmal ohne den
@@ -487,6 +506,9 @@ Bekannte Grenzen
     einer halben Stunde; kein keytool
   - Drucken: drei Schriftarten (wie Helvetica, Times und Courier), Zeichen
     nur aus dem westlichen Zeichensatz
+  - Fenster und Shell zeigen nur Zeichen aus ISO 8859-1. Polnische und
+    ähnliche Buchstaben erscheinen ohne ihre Striche und Häkchen,
+    griechische, russische und asiatische als Fragezeichen
   - XML: keine Prüfung gegen DTD oder Schema
   - Ton: 8 Bit (16 unter MorphOS und AmigaOS 4), höchstens 28 kHz
     und vier Klänge gleichzeitig hörbar; kein MP3.
@@ -523,6 +545,7 @@ und anderen (MIT-Lizenz, siehe Licenses/picotls) und die Liste der
 Stammzertifikate von Mozilla (Mozilla Public License 2.0, aus
 https://pypi.org/project/certifi/2026.11.20/ ). Die Umrisse der Schriften
 für den Druck stammen von den Liberation Fonts (SIL Open Font License, siehe
-Licenses/Liberation-OFL). Die Lizenztexte liegen
+Licenses/Liberation-OFL). Die Daten der Sprachen stammen aus dem Unicode CLDR
+(Unicode-Lizenz, siehe Licenses/Unicode-CLDR). Die Lizenztexte liegen
 in der Schublade Licenses, die Quellen aller Teile findest du beim Release
 auf GitHub.

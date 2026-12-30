@@ -19,6 +19,8 @@ import java.rmi.server.UnicastRemoteObject;
 import java.util.*;
 
 public class Plauderei extends Frame implements ActionListener {
+    /** The texts in the language of the user, examples/texte */
+    static final Texte T = new Texte("Plauderei");
     /** (1099 is the usual one, and may be in use) */
     static final int PORT = 1100;
 
@@ -49,8 +51,8 @@ public class Plauderei extends Frame implements ActionListener {
                 for(Iterator i = gaeste.values().iterator(); i.hasNext(); ) da += (da.length() == 0 ? "" : ", ") + i.next();
                 gaeste.put(gast, name);
             }
-            if(da.length() == 0) da = "niemand";
-            anAlle("* " + name + " kommt herein (schon da: " + da + ")");
+            if(da.length() == 0) da = T.get("nobody");
+            anAlle("* " + T.get("comesIn", name, da));
         }
 
         public void hinaus(Gast gast) {
@@ -58,7 +60,7 @@ public class Plauderei extends Frame implements ActionListener {
             synchronized(gaeste) {
                 name = (String)gaeste.remove(gast);
             }
-            if(name != null) anAlle("* " + name + " geht");
+            if(name != null) anAlle("* " + T.get("leaves", name));
         }
 
         public void sagen(Gast gast, String text) {
@@ -109,7 +111,7 @@ public class Plauderei extends Frame implements ActionListener {
         }
 
         public void zu() {
-            zeigen("* Der Raum ist geschlossen");
+            zeigen("* " + T.get("closed"));
             offen = false;
         }
     }
@@ -122,7 +124,7 @@ public class Plauderei extends Frame implements ActionListener {
     private volatile boolean offen;
 
     Plauderei(String name) {
-        super("Plauderei: " + name);
+        super(T.get("title") + ": " + name);
         text.setEditable(false);
         add(text, BorderLayout.CENTER);
         add(eingabe, BorderLayout.SOUTH);
@@ -167,7 +169,7 @@ public class Plauderei extends Frame implements ActionListener {
     /** Something is wrong: the window stays open and shows it */
     private void fehler(Throwable e) {
         System.err.println("Plauderei: " + e);
-        text.append("* Das geht nicht: " + e + "\n");
+        text.append("* " + T.get("fails", e) + "\n");
     }
 
     private void oeffnen() throws RemoteException {
@@ -175,7 +177,7 @@ public class Plauderei extends Frame implements ActionListener {
         eigener = new RaumImpl();
         r.rebind("raum", eigener);
         raum = eigener;
-        text.append("* Der Raum ist offen\n");
+        text.append("* " + T.get("open") + "\n");
     }
 
     private static void warten() {
@@ -194,7 +196,7 @@ public class Plauderei extends Frame implements ActionListener {
             raum.sagen(ich, s);
         }
         catch(RemoteException x) {
-            text.append("* Der Raum antwortet nicht\n");
+            text.append("* " + T.get("silent") + "\n");
         }
     }
 
@@ -210,7 +212,7 @@ public class Plauderei extends Frame implements ActionListener {
     }
 
     public static void main(String[] args) {
-        String name = args.length > 0 ? args[0] : "Gast " + (System.currentTimeMillis() / 1000 % 1000);
+        String name = args.length > 0 ? args[0] : T.get("guest", "" + System.currentTimeMillis() / 1000 % 1000);
         Plauderei p = new Plauderei(name);
         try {
             p.hinein(name, args.length > 1 ? args[1] : null);

@@ -20,6 +20,8 @@ import java.awt.image.BufferStrategy;
 import java.awt.image.BufferedImage;
 
 public class Baelle extends Frame implements Runnable, ActionListener {
+    static final Texte T = new Texte("Baelle");
+
     static final int SIZE = 28, MOST = 40;
     static final Color[] COLOURS = { new Color(220, 40, 30), new Color(40, 90, 220), new Color(40, 160, 50), new Color(240, 170, 30) };
     /** Pixels per second and second */
@@ -32,8 +34,8 @@ public class Baelle extends Frame implements Runnable, ActionListener {
     int count;
 
     final Canvas field = new Canvas();
-    final Checkbox buffer = new Checkbox("Puffer", true);
-    final Label speed = new Label("00 Bilder/s");
+    final Checkbox buffer = new Checkbox(T.get("buffer"), true);
+    final Label speed = new Label(T.get("speed", "000"));
     /** The window that is as large as the screen, or null */
     volatile Window full;
     volatile boolean ended;
@@ -41,7 +43,7 @@ public class Baelle extends Frame implements Runnable, ActionListener {
     volatile boolean kick;
 
     Baelle(int count) {
-        super("B\u00e4lle");
+        super(T.get("title"));
         this.count = Math.max(1, Math.min(MOST, count));
         for (int i = 0; i < pictures.length; i++) pictures[i] = ball(COLOURS[i]);
         for (int i = 0; i < MOST; i++) {
@@ -63,7 +65,7 @@ public class Baelle extends Frame implements Runnable, ActionListener {
         p.add(buffer);
         button(p, "+");
         button(p, "-");
-        button(p, "Vollbild");
+        button(p, T.get("full"));
         p.add(speed);
         add(p, BorderLayout.SOUTH);
         addWindowListener(new WindowAdapter() {
@@ -97,7 +99,7 @@ public class Baelle extends Frame implements Runnable, ActionListener {
         String s = e.getActionCommand();
         if (s.equals("+") && count < MOST) count++;
         else if (s.equals("-") && count > 1) count--;
-        else if (s.equals("Vollbild")) fullScreen();
+        else if (s.equals(T.get("full"))) fullScreen();
     }
 
     static GraphicsDevice screen() {
@@ -188,7 +190,7 @@ public class Baelle extends Frame implements Runnable, ActionListener {
 
             pictures++;
             if (now - second >= 1000) {
-                speed.setText(pictures * 1000 / (now - second) + " Bilder/s");
+                speed.setText(T.get("speed", String.valueOf(pictures * 1000 / (now - second))));
                 pictures = 0;
                 second = now;
             }
@@ -207,7 +209,7 @@ public class Baelle extends Frame implements Runnable, ActionListener {
             if (args.length > 0) n = Integer.parseInt(args[0]);
         }
         catch (NumberFormatException e) {
-            System.out.println("Aufruf: Baelle [Anzahl]");
+            System.out.println(T.get("usage"));
             return;
         }
         Baelle b = new Baelle(n);

@@ -45,6 +45,8 @@ def take(name, base='', src=NEW, root=False):
     s = s.replace('StringBuilder', 'StringBuffer')
     s = s.replace('import gnu.classpath.SystemProperties;\n', '')
     s = s.replace('SystemProperties.getProperty', 'System.getProperty')
+    # No Turkish i in keywords, see ci/i18n.py
+    s = re.sub(r'\.to(Lower|Upper)Case ?\(\)', r'.to\1Case(java.util.Locale.ENGLISH)', s)
     open(b, 'w', encoding='latin-1', errors='replace', newline='').write(s)
     if root:
         roots.append(b)
@@ -621,7 +623,7 @@ for f in ('CollationKey', 'RuleBasedCollator', 'CollationElementIterator'):
 # \u00e4 are different letters: see classpath/java/text/DictionaryCollator.java
 cut('java/text/Collator.java', '    ResourceBundle res;', '  /**\n   * This method returns the current strength', '''    if (loc == null)
       throw new NullPointerException();
-    return new DictionaryCollator();
+    return new DictionaryCollator(loc.getLanguage());
   }
 
 ''')
@@ -631,7 +633,7 @@ patch('java/text/RuleBasedCollator.java', [
 patch('java/text/CollationKey.java', [('return key[i] - ck.key[i];', 'return (key[i] & 255) - (ck.key[i] & 255);')])
 patch('java/text/Collator.java', [
     ('import gnu.java.locale.LocaleHelper;\n', ''),
-    ('LocaleHelper.getCollatorLocales()', 'new Locale[] { Locale.US }'),
+    ('LocaleHelper.getCollatorLocales()', 'gnu.java.locale.LocaleData.getAvailableLocales()'),
 ])
 take('java/nio/charset', root=True)
 take('java/nio/charset/spi', root=True)
@@ -664,7 +666,7 @@ cut(P, '  public Iterator charsets ()', '  public Iterator charsets ()', '''  /*
   private synchronized Charset single (String name)
   {
     StringBuffer b = new StringBuffer();
-    String s = name.toLowerCase();
+    String s = name.toLowerCase(java.util.Locale.ENGLISH);
     for (int i = 0; i < s.length(); i++)
       if (s.charAt(i) >= '0' && s.charAt(i) <= '9' || s.charAt(i) >= 'a' && s.charAt(i) <= 'z')
         b.append(s.charAt(i));

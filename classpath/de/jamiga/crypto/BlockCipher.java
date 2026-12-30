@@ -91,7 +91,7 @@ public class BlockCipher extends CipherSpi
 
   protected void engineSetMode(String name) throws NoSuchAlgorithmException
   {
-    String s = name.toUpperCase();
+    String s = name.toUpperCase(java.util.Locale.ENGLISH);
     segment = size;
     if (s.equals("ECB"))
       mode = Native.ECB;
