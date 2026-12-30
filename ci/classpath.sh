@@ -3788,6 +3788,12 @@ patch('gnu/java/net/protocol/file/Connection.java', '''  /**
 ''')
 # ... and the same for "jar:file:RAM%20Disk:x.jar!/" (Tomcat, which gets it from Xerces)
 patch('gnu/java/net/protocol/jar/Connection.java', '              File f = new File (url.getFile());\n', '              File f = gnu.java.net.protocol.file.Connection.file (url);\n')
+# The file system of the Amiga allows names of 30 letters, so a temporary file gets a shorter prefix.
+# File.canWrite() of a directory makes one with 31 letters, so no directory was writable on a disk
+patch('java/io/File.java', '            String filename = prefix + System.currentTimeMillis() + suffix;\n', '''            String time = String.valueOf(System.currentTimeMillis());
+            int room = Math.max(3, 30 - time.length() - suffix.length());
+            String filename = (prefix.length() > room ? prefix.substring(0, room) : prefix) + time + suffix;
+''')
 # Applet.newAudioClip(): the sounds are in extra.zip (classpath/de/jamiga/sound)
 patch('java/applet/Applet.java', '''    // This requires an implementation of AudioClip in gnu.java.applet.
     throw new Error("Not implemented");
