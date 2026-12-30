@@ -244,7 +244,9 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   when memory is short, in the thread that asks for memory. An object is
   freed when two rounds in a row did not reach it (three with a
   `finalize()` method). The VM leaves the system 256 KB and throws an
-  `OutOfMemoryError` instead. `ci/GarbageTest.java` tests this, also with
+  `OutOfMemoryError` instead. If not even that fits any more, a spare one
+  from the start of the VM is thrown, without a stack trace
+  (`MakeSpareNoMemory()`). `ci/GarbageTest.java` tests this, also with
   several threads (in FS-UAE; vamos has no threads).
 - **References** (`classpath/java/lang/ref`, `src/gc.c`): the GC does not
   follow the object of a `SoftReference`, `WeakReference` or
