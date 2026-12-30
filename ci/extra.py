@@ -184,6 +184,9 @@ patch('gnu/xml/aelfred2/XmlParser.java', [
     # "#FIXED %value;"
     ('            requireWhitespace();\n            value = readLiteral(flags);\n          }\n        else if (tryRead("REQUIRED"))',
      '            expandPE = saved;\n            requireWhitespace();\n            expandPE = false;\n            value = readLiteral(flags);\n          }\n        else if (tryRead("REQUIRED"))'),
+    # UTF-16BE and UTF-16LE have no byte order mark (as Xerces)
+    ('        encoding = ENCODING_UCS_2_12;\n        error("no byte-order mark for UCS-2 entity");\n', '        encoding = ENCODING_UCS_2_12;\n'),
+    ('        encoding = ENCODING_UCS_2_21;\n        error("no byte-order mark for UCS-2 entity");\n', '        encoding = ENCODING_UCS_2_21;\n'),
     # Unknown entities are no error if there is an external DTD, even an empty
     # one that an EntityResolver gave
     ('  private boolean skippedPE;\n', '  private boolean skippedPE;\n  private boolean externalDTD;\n'),
@@ -671,7 +674,25 @@ cut(P, '  public Iterator charsets ()', '  public Iterator charsets ()', '''  /*
       if (s.charAt(i) >= '0' && s.charAt(i) <= '9' || s.charAt(i) >= 'a' && s.charAt(i) <= 'z')
         b.append(s.charAt(i));
     s = b.toString();
-    if (s.startsWith("windows125"))
+    if (s.startsWith("x"))
+      s = s.substring(1);
+    String[] others = { "latin9", "ISO_8859_15", "l9", "ISO_8859_15", "latin5", "ISO_8859_9", "greek", "ISO_8859_7",
+      "arabic", "ISO_8859_6", "hebrew", "ISO_8859_8", "koi8", "KOI_8", "koi8r", "KOI_8", "unicodelittle", "UnicodeLittle",
+      "utf16lebom", "UnicodeLittle", "windows874", "MS874", "ms874", "MS874" };
+    String[] mac = { "MacCentralEurope", "MacCroatian", "MacCyrillic", "MacDingbat", "MacGreek", "MacIceland", "MacRoman",
+      "MacRomania", "MacSymbol", "MacThai", "MacTurkish" };
+    String known = null;
+    for (int i = 0; i < others.length; i += 2)
+      if (s.equals(others[i]))
+        known = others[i + 1];
+    for (int i = 0; i < mac.length; i++)
+      if (s.equalsIgnoreCase(mac[i]))
+        known = mac[i];
+    if (known != null)
+      s = known;
+    else if (s.length() == 3 && s.charAt(0) >= '4' && s.charAt(0) <= '8')
+      s = "Cp" + s;
+    else if (s.startsWith("windows125"))
       s = "Windows" + s.substring(7);
     else if (s.startsWith("cp125"))
       s = "Windows" + s.substring(2);
@@ -681,9 +702,7 @@ cut(P, '  public Iterator charsets ()', '  public Iterator charsets ()', '''  /*
       s = "Cp" + s.substring(3);
     else if (s.startsWith("cp"))
       s = "Cp" + s.substring(2);
-    else if (s.equals("koi8r"))
-      s = "KOI_8";
-    else
+    else if (! s.startsWith("Cp"))
       return null;
     try
       {
@@ -698,6 +717,153 @@ cut(P, '  public Iterator charsets ()', '  public Iterator charsets ()', '''  /*
   }
 
 ''')
+# What the tables of 0.92 have different from a JDK: byte and character
+TABLES = {
+    'Cp424': '15:000a b3:2022 bc:203e',
+    'Cp874': '85:fffd 91:fffd 92:fffd 93:fffd 94:fffd 95:fffd 96:fffd 97:fffd a0:0e48 db:0e49 dc:0e4a dd:0e4b de:0e4c fc:00a2 fd:00ac fe:00a6 ff:00a0',
+    'ISO_8859_7': 'a1:2018 a2:2019 a4:20ac a5:20af aa:037a',
+    'ISO_8859_8': 'af:00af fd:200e fe:200f',
+    'MacCentralEurope': '7f:007f',
+    'MacCroatian': '7f:007f bd:2126 db:00a4',
+    'MacCyrillic': '7f:007f a2:00a2 b6:2202 ff:00a4',
+    'MacDingbat': '7f:007f 80:fffd 81:fffd 82:fffd 83:fffd 84:fffd 85:fffd 86:fffd 87:fffd 88:fffd 89:fffd 8a:fffd 8b:fffd 8c:fffd 8d:fffd',
+    'MacGreek': '7f:007f 9c:00ad af:0387 ff:fffd',
+    'MacIceland': '7f:007f bd:2126 db:00a4',
+    'MacRoman': '7f:007f',
+    'MacRomania': '7f:007f af:015e bd:2126 bf:015f db:00a4 de:0162 df:0163',
+    'MacSymbol': '7f:007f be:f8e7 e6:fffd e7:fffd e8:fffd e9:fffd ea:fffd eb:fffd ec:fffd ed:fffd ee:fffd ef:f8f4 f4:fffd f6:fffd f7:fffd f8:fffd f9:fffd fa:fffd fb:fffd fc:fffd fd:fffd fe:fffd',
+    'MacThai': '7f:007f 83:f88c 84:f88f 85:f892 86:f895 87:f898 88:f88b 89:f88e 8a:f891 8b:f894 8c:f897 8f:f899 92:f884 93:f889 94:f885 95:f886 96:f887 97:f888 98:f88a 99:f88d 9a:f890 9b:f893 9c:f896 db:feff',
+    'MacTurkish': '7f:007f bd:2126 f5:fffd',
+}
+# The names of a JDK
+NAMES = {
+    'Cp424': 'IBM424 424 cp424 csIBM424 ebcdic-cp-he ibm-424 ibm424',
+    'Cp437': 'IBM437 437 cp437 cspc8codepage437 ibm-437 ibm437 windows-437',
+    'Cp737': 'x-IBM737 737 cp737 ibm-737 ibm737',
+    'Cp775': 'IBM775 775 cp775 ibm-775 ibm775',
+    'Cp850': 'IBM850 850 cp850 cspc850multilingual ibm-850 ibm850',
+    'Cp852': 'IBM852 852 cp852 csPCp852 ibm-852 ibm852',
+    'Cp855': 'IBM855 855 cp855 cspcp855 ibm-855 ibm855',
+    'Cp857': 'IBM857 857 cp857 csIBM857 ibm-857 ibm857',
+    'Cp860': 'IBM860 860 cp860 csIBM860 ibm-860 ibm860',
+    'Cp861': 'IBM861 861 cp-is cp861 csIBM861 ibm-861 ibm861',
+    'Cp862': 'IBM862 862 cp862 csIBM862 cspc862latinhebrew ibm-862 ibm862',
+    'Cp863': 'IBM863 863 cp863 csIBM863 ibm-863 ibm863',
+    'Cp864': 'IBM864 864 cp864 csIBM864 ibm-864 ibm864',
+    'Cp865': 'IBM865 865 cp865 csIBM865 ibm-865 ibm865',
+    'Cp866': 'IBM866 866 cp866 csIBM866 ibm-866 ibm866',
+    'Cp869': 'IBM869 869 cp-gr cp869 csIBM869 ibm-869 ibm869',
+    'Cp874': 'x-IBM874 874 cp874 ibm-874 ibm874',
+    'ISO_8859_13': 'ISO-8859-13 8859_13 ISO8859-13 iso8859_13 iso_8859-13',
+    'ISO_8859_15': 'ISO-8859-15 8859_15 923 IBM-923 IBM923 ISO-8859-15 ISO8859-15 ISO8859_15 ISO8859_15_FDIS ISO_8859-15 L9 LATIN0 LATIN9 cp923 csISOlatin0 csISOlatin9',
+    'ISO_8859_2': 'ISO-8859-2 8859_2 912 ISO8859-2 ISO_8859-2 ISO_8859-2:1987 cp912 csISOLatin2 ibm-912 ibm912 iso-ir-101 iso8859_2 l2 latin2',
+    'ISO_8859_3': 'ISO-8859-3 8859_3 913 ISO8859-3 ISO_8859-3 ISO_8859-3:1988 cp913 csISOLatin3 ibm-913 ibm913 iso-ir-109 iso8859_3 l3 latin3',
+    'ISO_8859_4': 'ISO-8859-4 8859_4 914 ISO_8859-4 ISO_8859-4:1988 cp914 csISOLatin4 ibm-914 ibm914 iso-ir-110 iso8859-4 iso8859_4 l4 latin4',
+    'ISO_8859_5': 'ISO-8859-5 8859_5 915 ISO8859-5 ISO_8859-5 ISO_8859-5:1988 cp915 csISOLatinCyrillic cyrillic ibm-915 ibm915 iso-ir-144 iso8859_5',
+    'ISO_8859_6': 'ISO-8859-6 1089 8859_6 ASMO-708 ECMA-114 ISO8859-6 ISO_8859-6 ISO_8859-6:1987 arabic cp1089 csISOLatinArabic ibm-1089 ibm1089 iso-ir-127 iso8859_6',
+    'ISO_8859_7': 'ISO-8859-7 813 8859_7 ECMA-118 ELOT_928 ISO_8859-7 ISO_8859-7:1987 cp813 csISOLatinGreek greek greek8 ibm-813 ibm813 iso-ir-126 iso8859-7 iso8859_7 sun_eu_greek',
+    'ISO_8859_8': 'ISO-8859-8 8859_8 916 ISO8859-8 ISO_8859-8 ISO_8859-8:1988 cp916 csISOLatinHebrew hebrew ibm-916 ibm916 iso-ir-138 iso8859_8',
+    'ISO_8859_9': 'ISO-8859-9 8859_9 920 ISO8859-9 ISO_8859-9 ISO_8859-9:1989 cp920 csISOLatin5 ibm-920 ibm920 iso-ir-148 iso8859_9 l5 latin5',
+    'KOI_8': 'KOI8-R cskoi8r koi8 koi8_r',
+    'MS874': 'x-windows-874 ms-874 ms874 windows-874',
+    'MacCentralEurope': 'x-MacCentralEurope MacCentralEurope',
+    'MacCroatian': 'x-MacCroatian MacCroatian',
+    'MacCyrillic': 'x-MacCyrillic MacCyrillic',
+    'MacDingbat': 'x-MacDingbat MacDingbat',
+    'MacGreek': 'x-MacGreek MacGreek',
+    'MacIceland': 'x-MacIceland MacIceland',
+    'MacRoman': 'x-MacRoman MacRoman',
+    'MacRomania': 'x-MacRomania MacRomania',
+    'MacSymbol': 'x-MacSymbol MacSymbol',
+    'MacThai': 'x-MacThai MacThai',
+    'MacTurkish': 'x-MacTurkish MacTurkish',
+    'Windows1250': 'windows-1250 cp1250 cp5346',
+    'Windows1251': 'windows-1251 ansi-1251 cp1251 cp5347',
+    'Windows1252': 'windows-1252 cp1252 cp5348',
+    'Windows1253': 'windows-1253 cp1253 cp5349',
+    'Windows1254': 'windows-1254 cp1254 cp5350',
+    'Windows1255': 'windows-1255 cp1255',
+    'Windows1256': 'windows-1256 cp1256',
+    'Windows1257': 'windows-1257 cp1257 cp5353',
+    'Windows1258': 'windows-1258 cp1258',
+    'UTF_16': 'UTF-16 UTF_16 utf16 unicode UnicodeBig',
+    'UTF_16BE': 'UTF-16BE UTF_16BE X-UTF-16BE UTF16BE ISO-10646-UCS-2 UnicodeBigUnmarked',
+    'UTF_16LE': 'UTF-16LE UTF_16LE X-UTF-16LE UTF16LE UnicodeLittleUnmarked',
+    'UnicodeLittle': 'x-UTF-16LE-BOM UnicodeLittle',
+}
+for c in NAMES:
+    p = 'gnu/java/nio/charset/%s.java' % c
+    s = read(p)
+    n = NAMES[c].split()
+    s, k = re.subn(r'super\s*\("[^"]*",\s*new String\[\]\s*\{.*?\}\)', 'super("%s", new String[] { %s })' % (n[0], ', '.join('"%s"' % a for a in n[1:])), s, flags=re.S)
+    assert k == 1, c
+    if c in TABLES:
+        a = s.index('{', s.index('lookup')) + 1
+        b = s.index('};', a)
+        t = re.findall(r'0x[0-9a-fA-F]+|\b\d+\b|NONE', re.sub(r'/\*.*?\*/|//[^\n]*', '', s[a:b], flags=re.S))
+        assert len(t) == 256, c
+        for x in TABLES[c].split():
+            i, v = x.split(':')
+            t[int(i, 16)] = 'NONE' if v == 'fffd' else '0x' + v
+        s = s[:a] + '\n' + ', '.join(t) + '\n' + s[b:]
+    write(p, s)
+# Decoders and encoders of our own
+for f in ('UTF_16Decoder', 'UTF_16Encoder', 'UTF_8Decoder', 'UTF_8Encoder'):
+    with open(os.path.join(HERE, '..', 'classpath/gnu/java/nio/charset', f + '.java'), encoding='utf-8') as g:
+        write('gnu/java/nio/charset/%s.java' % f, g.read())
+p = 'gnu/java/nio/charset/UTF_8.java'
+s = read(p)
+s = s[:s.index('  private static final class Decoder')] + '}\n'
+s = s.replace('new Decoder (this)', 'new UTF_8Decoder (this)').replace('new Encoder (this)', 'new UTF_8Encoder (this)')
+write(p, s)
+# The two halves of a pair are one character that they do not have
+for c in ('ByteCharset', 'US_ASCII', 'ISO_8859_1'):
+    p = 'gnu/java/nio/charset/%s.java' % c
+    s, k = re.subn(r'(\n[ \t]*)return CoderResult\.unmappableForLength \(1\);', r'\1return ByteCharset.bad(in);', read(p))
+    assert k == 1, c
+    if c == 'ByteCharset':
+        # of two bytes for the same character the last one counts, but not
+        # for the line feed of EBCDIC (Cp424: 15 and 25)
+        old = 'if (c != 0 && c < NONE)'
+        assert old in s
+        s = s.replace(old, 'if (c != 0 && c < NONE && (c != 10 || lookup[c] == 0))')
+        s = s.replace('  char[] getLookupTable()\n', '''  /** At in begins a char that cannot be encoded */
+  static CoderResult bad(CharBuffer in)
+  {
+    int i = in.position();
+    char c = in.get(i);
+    if (c < 0xD800 || c >= 0xE000)
+      return CoderResult.unmappableForLength(1);
+    if (c >= 0xDC00)
+      return CoderResult.malformedForLength(1);
+    if (in.remaining() < 2)
+      return CoderResult.UNDERFLOW;
+    char d = in.get(i + 1);
+    return d >= 0xDC00 && d < 0xE000 ? CoderResult.unmappableForLength(2) : CoderResult.malformedForLength(1);
+  }
+
+  char[] getLookupTable()
+''', 1)
+    write(p, s)
+patch('gnu/java/nio/charset/Cp424.java', [('    public Cp424()', '''    public boolean contains(java.nio.charset.Charset cs)
+    {
+        return cs instanceof Cp424;
+    }
+
+    public Cp424()''')])
+# encode() and decode() begin with reset(), whatever was before
+patch('java/nio/charset/CharsetEncoder.java', [('''    if (state != STATE_RESET)
+      throw new IllegalStateException ();
+
+    // REVIEW''', '''    reset ();
+
+    // REVIEW''')])
+patch('java/nio/charset/CharsetDecoder.java', [('''    if (state != STATE_RESET)
+      throw new IllegalStateException ();
+
+    // REVIEW''', '''    reset ();
+
+    // REVIEW''')])
 # canEncode() never tried it
 patch('java/nio/charset/CharsetEncoder.java', [('''          onUnmappableCharacter (CodingErrorAction.REPORT);
 ''', '''          onUnmappableCharacter (CodingErrorAction.REPORT);
@@ -713,7 +879,7 @@ drop('gnu/java/nio/charset/EncodingHelper.java')
 # Channels and readers with them (our own)
 for f in ('java/nio/channels/Channels', 'gnu/java/nio/ChannelInputStream', 'gnu/java/nio/ChannelOutputStream',
           'gnu/java/nio/ChannelReader', 'gnu/java/nio/ChannelWriter', 'gnu/java/nio/InputStreamChannel',
-          'gnu/java/nio/OutputStreamChannel'):
+          'gnu/java/nio/OutputStreamChannel', 'gnu/java/io/decode/DecoderCharset', 'gnu/java/io/encode/EncoderCharset'):
     roots.append(os.path.join(HERE, '..', 'classpath', f + '.java'))
 patch('java/nio/charset/spi/CharsetProvider.java', [('\n        || this instanceof gnu.java.nio.charset.iconv.IconvProvider', '')])
 # The interfaces for databases (drivers come with the programs)

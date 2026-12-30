@@ -398,6 +398,9 @@ static char *HomeDirectory(void) {
     return home;
 }
 
+/* java -Dfile.encoding=name: the class library reads it when the VM starts */
+const char *jaFileEncoding = "8859_1";
+
 /**
  * This method adds a property information to a properties object
  *
@@ -567,7 +570,7 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
 #endif
 
     AddProperty(env, props, "file.separator", "/");
-    AddProperty(env, props, "file.encoding", "8859_1");
+    AddProperty(env, props, "file.encoding", (char *)jaFileEncoding);
     AddProperty(env, props, "path.separator", ",");
     AddProperty(env, props, "line.separator", "\n");
     AddProperty(env, props, "user.name", "unknown");

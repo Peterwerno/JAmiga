@@ -125,6 +125,8 @@ static void EndMainThread(JNIEnv *env) {
     (*env)->MonitorExit(env, vmThread);
 }
 
+extern const char *jaFileEncoding;  // java_lang_VMRuntime.c
+
 /* java -Dname=value: System.setProperty(name, value). definition: name=value */
 static void SetProperty(JNIEnv *env, const char *definition) {
     char name[256];
@@ -267,6 +269,7 @@ int main(int argc, char *argv[]) {
         }
         else if((argv[argp][0] == '-') && (argv[argp][1] == 'D')) {
             // System property: set below, when the VM runs
+            if(!strncmp(argv[argp], "-Dfile.encoding=", 16) && argv[argp][16]) jaFileEncoding = argv[argp] + 16;
         }
         else {
             // Class name as given, with '/' for '.' (java my.pkg.Main)

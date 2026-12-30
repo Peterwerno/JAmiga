@@ -109,7 +109,8 @@ patch(sys.argv[2], """  convertToBytes(buf, offset, len, bbuf, 0);
 """, """  for (int i = offset; i < offset + len; i++)
     if (buf[i] > 0xff)
       {
-        if (out.toString().equals("console"))
+        // (toString() of a ByteArrayOutputStream is all of it)
+        if (! (out instanceof java.io.ByteArrayOutputStream) && out.toString().equals("console"))
           {
             char[] like = new char[len];
             for (int k = 0; k < len; k++)
@@ -119,8 +120,62 @@ patch(sys.argv[2], """  convertToBytes(buf, offset, len, bbuf, 0);
           }
         break;
       }
-  convertToBytes(buf, offset, len, bbuf, 0);
+  out.write(bbuf, 0, encode(buf, offset, len, bbuf, 0));
 """)
+# What the encoding does not have becomes "?" (String.getBytes() returned
+# null), and only one for the two halves of a pair
+patch(sys.argv[2], """  out.write(bbuf);
+""", "")
+patch(sys.argv[2], """  return(len);
+""", """  int n = len;
+  for (int i = offset + 1; i < offset + len; i++)
+    if (isPair(buf, i))
+      n--;
+  return n;
+""")
+patch(sys.argv[2], """              if (bad_char_set)
+                bbuf[bbuf_offset + i] = encoding_table[bad_char];
+              else
+                throw new CharConversionException("Encountered unencodable character: " + buf[buf_offset + i]);
+""", """              if (i > 0 && isPair(buf, buf_offset + i))
+                bbuf_offset--;
+              else
+                bbuf[bbuf_offset + i] = bad_char_set ? encoding_table[bad_char] : (byte) '?';
+""")
+s = open(sys.argv[2], encoding='latin-1').read()
+i = s.index("public byte[]\nconvertToBytes(")
+j = s.index("  return(bbuf);", i)
+k = s.rindex("/**", 0, i)
+s = s[:k] + """private static boolean isPair(char[] buf, int i)
+{
+  return buf[i] >= 0xDC00 && buf[i] < 0xE000 && buf[i - 1] >= 0xD800 && buf[i - 1] < 0xDC00;
+}
+
+public byte[]
+convertToBytes(char[] buf, int offset, int len)
+{
+  byte[] bbuf = new byte[len];
+  int n = encode(buf, offset, len, bbuf, 0);
+  if (n < len)
+    {
+      byte[] b = new byte[n];
+      System.arraycopy(bbuf, 0, b, 0, n);
+      return b;
+    }
+  return bbuf;
+}
+
+public byte[]
+convertToBytes(char[] buf, int buf_offset, int len, byte[] bbuf, int bbuf_offset)
+{
+  encode(buf, buf_offset, len, bbuf, bbuf_offset);
+  return bbuf;
+}
+
+/** Returns the number of bytes */
+""" + s[i:j].replace("public byte[]\nconvertToBytes(", "private int\nencode(").replace(" throws CharConversionException", "") \
+    .replace("  for (int i = 0; i < len; i++)\n", "  int start = bbuf_offset;\n  for (int i = 0; i < len; i++)\n", 1) + "  return bbuf_offset + len - start;" + s[j + len("  return(bbuf);"):]
+open(sys.argv[2], 'w', encoding='latin-1').write(s)
 PY
 
 # java.util.zip.ZipFile: the central directory was read with two or three file
@@ -3217,29 +3272,99 @@ private static String alias(String encoding)
   String a = getSystemProperty("gnu.java.io.encoding_scheme_alias." + encoding, null);
   if (a != null)
     return a;
-  if (encoding.equals("UTF-8") || encoding.equals("utf-8"))
+  // Without "-", "_", ":" and the like, in small letters
+  StringBuffer b = new StringBuffer();
+  for (int i = 0; i < encoding.length(); i++)
+    {
+      char c = encoding.charAt(i);
+      if (c >= 'A' && c <= 'Z')
+        c += 32;
+      if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9')
+        b.append(c);
+    }
+  String n = b.toString();
+  if (n.equals("utf8"))
     return "UTF8";
-  if (encoding.equals("ASCII") || encoding.equals("ascii")
-      || encoding.equals("US-ASCII") || encoding.equals("us-ascii")
-      || encoding.equals("ISO8859_1"))
+  if (n.equals("ascii") || n.equals("usascii") || n.equals("646")
+      || n.equals("iso646us") || n.equals("ascii7"))
+    return "ASCII";
+  if (n.equals("cp819") || n.equals("ibm819"))
     return "8859_1";
-  String[] prefixes = { "ISO-8859-", "iso-8859-", "iso8859_", "iso-latin-", "latin" };
+  // latin5 is number 9, but the first four are the same
+  String[] prefixes = { "iso8859", "8859", "latin", "isolatin", "l" };
   for (int i = 0; i < prefixes.length; i++)
     {
       String p = prefixes[i];
-      if (encoding.length() == p.length() + 1 && encoding.startsWith(p))
+      if (n.length() == p.length() + 1 && n.startsWith(p))
         {
-          char c = encoding.charAt(p.length());
-          if (c >= '1' && c <= '9')
+          char c = n.charAt(p.length());
+          if (c >= '1' && c <= (i < 2 ? '5' : '4'))
             return "8859_" + c;
         }
     }
+  if (n.equals("cyrillic"))
+    return "8859_5";
   return encoding;
 }
 
 static 
 {
   // Initialize hashtables
+""")
+    # All others are those of java.nio.charset, which are in extra.zip
+    for kind, stream in (("Decoder", "InputStream"), ("Encoder", "OutputStream")):
+        low = kind.lower()
+        var = "in" if kind == "Decoder" else "out"
+        s = rep(s, "private static Constructor find%sConstructor(String encoding)" % kind, """private static %s charset%s(%s stream, String encoding)
+    throws UnsupportedEncodingException
+{
+  try
+    {
+      return (%s) Class.forName("gnu.java.io.%s.%sCharset")
+        .getConstructor(new Class[] { %s.class, String.class })
+        .newInstance(new Object[] { stream, encoding });
+    }
+  catch (Exception e)
+    {
+      throw new UnsupportedEncodingException(encoding);
+    }
+}
+
+private static Constructor find%sConstructor(String encoding)""" % (kind, kind, stream, kind, low[:6], kind, stream, kind))
+        s = rep(s, "  Constructor cons = find%sConstructor(encoding);\n" % kind,
+                   "  if (! isOld(encoding))\n    return charset%s(%s, encoding);\n  Constructor cons = find%sConstructor(encoding);\n" % (kind, var, kind))
+        s = rep(s, "  try\n    {\n      Object[] params = new Object[] { %s };\n" % var,
+                   "  try\n    {\n      if (! isOld(default_name))\n        return charset%s(%s, default_name);\n      Object[] params = new Object[] { %s };\n" % (kind, var, var))
+    s = rep(s, "  // Load the class\n  try\n    {\n", """  // Load the class
+  try
+    {
+      default_name = default_encoding;
+      if (! isOld(default_encoding))
+        try
+          {
+            default_decoder_instance = charsetDecoder(null, default_encoding);
+            default_encoder_instance = charsetEncoder(null, default_encoding);
+          }
+        catch (UnsupportedEncodingException e)
+          {
+            // (as a JDK does)
+            default_name = default_encoding = "8859_1";
+          }
+      if (isOld(default_encoding))
+      {
+""")
+    s = rep(s, "      // Add items to the hashtable;\n", "      }\n      // Add items to the hashtable;\n")
+    s = rep(s, "private static String default_encoding;\n", """private static String default_encoding;
+private static String default_name;
+
+/** Is it one of the classes of this package (UTF-8, ASCII, ISO 8859-1, 2, 4
+    and 5; the table of number 3 has gaps in the wrong places)? */
+private static boolean isOld(String encoding)
+{
+  String a = alias(encoding);
+  return a.equals("UTF8") || a.equals("ASCII") || a.startsWith("8859_") && a.length() == 6 && ! a.equals("8859_3")
+    || ! encoding_path.equals("gnu.java.io");
+}
 """)
     return s
 
@@ -3822,6 +3947,11 @@ python3 "$ROOT/ci/i18n.py" "$CP"
 # java.nio
 python3 "$ROOT/ci/nio.py" "$CP" "$WORK/swing/classpath-0.92"
 
+# Encodings of our own for String and java.io (those that need a character set
+# of java.nio.charset are in extra.zip)
+cp "$ROOT"/classpath/gnu/java/io/encode/EncoderUTF8.java "$ROOT"/classpath/gnu/java/io/encode/EncoderASCII.java "$CP/gnu/java/io/encode/"
+cp "$ROOT"/classpath/gnu/java/io/decode/DecoderUTF8.java "$ROOT"/classpath/gnu/java/io/decode/DecoderASCII.java "$CP/gnu/java/io/decode/"
+
 # InputStreamReader and OutputStreamWriter with a Charset, CharsetDecoder or
 # CharsetEncoder
 python3 - "$CP/java/io" <<'PY2'
@@ -3836,6 +3966,11 @@ def patch(name, reps):
 patch('InputStreamReader.java', [
     ('  private Decoder in;\n', """  private Reader in;
 
+  static String oldName(String name)
+  {
+    return name.startsWith("8859_") ? "ISO" + name : name;
+  }
+
   public InputStreamReader(InputStream in, java.nio.charset.Charset charset)
   {
     this(in, charset.newDecoder()
@@ -3849,7 +3984,7 @@ patch('InputStreamReader.java', [
   }
 """),
     ('    return in != null ? in.getSchemeName() : null;\n', """    if (in instanceof Decoder)
-      return ((Decoder) in).getSchemeName();
+      return oldName(((Decoder) in).getSchemeName());
     return in == null ? null : ((gnu.java.nio.ChannelReader) in).getEncoding();
 """),
 ])
@@ -3869,7 +4004,7 @@ patch('OutputStreamWriter.java', [
   }
 """),
     ('    return out != null ? out.getSchemeName () : null;\n', """    if (out instanceof Encoder)
-      return ((Encoder) out).getSchemeName();
+      return InputStreamReader.oldName(((Encoder) out).getSchemeName());
     return out == null ? null : ((gnu.java.nio.ChannelWriter) out).getEncoding();
 """),
 ])
