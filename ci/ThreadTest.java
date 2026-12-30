@@ -33,6 +33,14 @@ public class ThreadTest {
         boolean ends() throws Exception { join(8000); return !isAlive(); }
     }
 
+    static volatile boolean cleaning;
+    static class Garbage {
+        protected void finalize() {
+            cleaning = true;
+            for (long end = System.currentTimeMillis() + 500; System.currentTimeMillis() < end; ) count++;
+        }
+    }
+
     static boolean moves() {
         int c = count;
         for (int i = 0; i < 40 && c == count; i++) pause(50);
@@ -117,6 +125,18 @@ public class ThreadTest {
         t.stop();
         check("stop() ends wait(): " + (t.ends() ? t.end : "-"), t.end.equals("ThreadDeath"));
         synchronized (lock) { check("and the lock is free", true); }
+
+        // stop() while the thread runs a finalize() method, which must not swallow it
+        t = new Loop("finalizer") {
+            void work() throws Exception {
+                for (int i = 0; i < 20 && !cleaning; i++) { new Garbage(); System.gc(); }
+                synchronized (lock) { lock.wait(); }
+            }
+        };
+        t.start();
+        for (int i = 0; i < 300 && !cleaning; i++) pause(20);
+        t.stop();
+        check("stop() while finalize() runs: " + (t.ends() ? t.end : "-"), t.end.equals("ThreadDeath"));
 
         t = new Loop("waiter 2") { void work() throws Exception { synchronized (lock) { lock.wait(); } go = true; } };
         go = false;

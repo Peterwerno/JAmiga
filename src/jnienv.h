@@ -121,6 +121,7 @@ struct VMThread {
         unsigned long volatile requests;
         HEAPHANDLE stopWith;
         int level;
+        int finalizing;        // runs finalize() methods: requests have to wait
         int lifted;            // JaLiftStarving() has added so much
 
         struct VMThread *next;  // To allow a chained list of threads

@@ -50,6 +50,7 @@ void JaInitThread(struct VMThread *thrd) {
 	thrd->stopWith = NULL;
 	thrd->level = 0;
 	thrd->lifted = 0;
+	thrd->finalizing = 0;
 }
 
 /* Has the thread a note that it has not seen yet? */
@@ -134,6 +135,8 @@ int JaRequests(JNIEnv *env) {
 
 	if(!thrd || !(thrd->requests & (THREAD_SUSPEND | THREAD_STOP))) return 0;
 	if(InSystemInit(thrd)) return 0;
+	// RunFinalizers() catches everything: the exception would be lost
+	if(thrd->finalizing) return 0;
 
 	while(thrd->requests & THREAD_SUSPEND) Park(env, thrd);
 

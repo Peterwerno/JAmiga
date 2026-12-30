@@ -2373,6 +2373,7 @@ static int inFinalizers = 0;	/* (also puts References into their queues) */
 static void RunFinalizers(JNIEnv *env) {
     JavaVM *vm = (JavaVM *)((*env)->reserved0);
     struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)((*vm)->reserved0);
+    struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
     jmethodID method = 0, toQueue = 0;
     int i;
 
@@ -2385,6 +2386,7 @@ static void RunFinalizers(JNIEnv *env) {
     inFinalizers = 1;
     waiting = 0;
     Permit();
+    thrd->finalizing = 1;
 
     for(i=0; i<heap->entryCount; i++) {
         struct JavaHeapEntry *e = HeapEntryAt(heap, i);
@@ -2402,6 +2404,7 @@ static void RunFinalizers(JNIEnv *env) {
         javaFinalized++;
         StatusOff(e, MEM_STATUS_FINALIZE);
     }
+    thrd->finalizing = 0;
     inFinalizers = 0;
 }
 

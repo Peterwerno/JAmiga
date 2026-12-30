@@ -47,6 +47,7 @@
 jobject nextThread = NULL;
 JavaVM *nextThreadVM = NULL;
 static int nextThreadLevel = 0;
+static jobject nextJavaThread = NULL;
 /* The calling thread waits until the new one has begun: until then it comes
    before those that work */
 #define START_PRI 2
@@ -102,7 +103,8 @@ startThread(void) {
     // Fill Thread structure
     JaInitThread(thrd);
     thrd->level = nextThreadLevel;
-    thrd->javaThread = NULL; // COME BACK !!!! Assign the thread ID here!
+    // (known from the start: stop() and others may come at once)
+    thrd->javaThread = nextJavaThread;
     thrd->env = env;
     thrd->systemTask = FindTask(NULL);
     thrd->exception = NULL;
@@ -180,6 +182,7 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
     unsigned long wanted = frame->locals[1] ? MAXSTACKSIZE : frame->locals[2];
     unsigned long stackSize = NATIVESTACKSIZE;
     int attempt, level = 0;
+    jobject javaThread = NULL;
 
     if(wanted) stackSize = wanted < MINSTACKSIZE ? MINSTACKSIZE : wanted > MAXSTACKSIZE ? MAXSTACKSIZE : (wanted + 3) & ~3UL;
 
@@ -191,6 +194,7 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
         jclass vmtCls = (*env)->GetObjectClass(env, thread);
         jfieldID tf = vmtCls ? (*env)->GetFieldID(env, vmtCls, "thread", "Ljava/lang/Thread;") : 0;
         jobject jt = tf ? (*env)->GetObjectField(env, thread, tf) : NULL;
+        javaThread = jt;
         jclass tCls = jt ? (*env)->GetObjectClass(env, jt) : NULL;
         jfieldID pf = tCls ? (*env)->GetFieldID(env, tCls, "priority", "I") : 0;
         jfieldID nf = tCls ? (*env)->GetFieldID(env, tCls, "name", "Ljava/lang/String;") : 0;
@@ -225,6 +229,7 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
         nextThread = thread;
         nextThreadVM = vm;
         nextThreadLevel = level;
+        nextJavaThread = javaThread;
         nextThreadState = 0;
 #if JA_TARGETOS == JA_MORPHOS
         proc = CreateNewProcTags(NP_Entry, startThread, NP_CodeType, CODETYPE_PPC, NP_StackSize, stackSize, TAG_END);
@@ -243,7 +248,7 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
         attempt = 2;
 #endif
 
-        nextThread = NULL;
+        nextThread = nextJavaThread = NULL;
         nextThreadVM = NULL;
 
         JAmigaUnlock(&(jhd->lock));
