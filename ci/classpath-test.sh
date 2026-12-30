@@ -2,11 +2,12 @@
 # Written by Peter Werno <pwerno@gmx.de>, part of JAmiga (LGPL).
 # Class-Path in the manifests of JARs (ci/ClassPathTest.java): makes the JARs
 # and compares <command that starts java> with the JDK (JAVA_HOME, 8).
-# ci/classpath-test.sh <directory for the JARs> <command> ...
+# ci/classpath-test.sh <directory for the JARs> <command> ...   (such as ci/vamos.sh, whole path)
 # The command runs in the directory of the JARs.
 OUT=$1; shift; HERE=$(cd "$(dirname "$0")" && pwd); PATH=$JAVA_HOME/bin:$PATH
 mkdir -p "$OUT/classes" "$OUT/src/three" "$OUT/lib/more" "$OUT/lib/with space" "$OUT/lib/folder"
 cd "$OUT" || exit 1
+ln -sf "$HERE"/../classes.zip "$HERE"/../extra.zip .
 for c in One Two Four Five; do echo "public class $c { public String toString() { return \"I am $c\"; } }" > src/$c.java; done
 echo 'package three; public class Three { public String toString() { return "Three of " + getClass().getPackage(); } }' > src/three/Three.java
 javac -nowarn -source 1.4 -target 1.4 -d classes "$HERE/ClassPathTest.java" src/*.java src/three/*.java 2>&1 | grep -A3 error:

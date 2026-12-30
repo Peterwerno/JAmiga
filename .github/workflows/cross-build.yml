@@ -358,6 +358,39 @@ jobs:
               -- src/java -Dnettest=a=b -cp jittest/ NetTest address url 2>&1 | grep -v 'mem_alloc\|WARNING' > net.txt
             diff jdk-net.txt net.txt
           done
+      - name: URLs with ftp and mailto (ci/UrlTest.java; the connections are tested in FS-UAE)
+        run: |
+          # The same output as with the JDK
+          javac -nowarn -source 1.4 -target 1.4 -d jittest ci/UrlTest.java
+          java -cp jittest UrlTest > jdk-url.txt
+          for cpu in 68000 68020; do
+            CPU=$cpu MEM=8192 ci/vamos.sh -cp jittest/ UrlTest > url.txt
+            diff jdk-url.txt url.txt
+          done
+      - name: Class-Path in the manifests of JARs (ci/ClassPathTest.java)
+        run: ci/classpath-test.sh jartest $PWD/ci/vamos.sh
+      - name: Text encodings (ci/EncodingTest.java)
+        run: |
+          # The same output as with the JDK
+          ci/encoding-test.sh ci/vamos.sh enctest
+          CPU=68000 MEM=8192 ci/encoding-test.sh ci/vamos.sh enctest0
+      - name: Time zones with their history (ci/ZoneTest.java)
+        run: |
+          ci/zone-test.sh ci/vamos.sh zonetest
+          CPU=68000 MEM=8192 N=16 ci/zone-test.sh ci/vamos.sh zonetest0
+      - name: Inner classes and ArrayStoreException (ci/InnerClassTest.java, ci/ArrayStoreTest.java)
+        run: |
+          # The same output as with the JDK (which leaves out the messages of
+          # exceptions in hot code, if it may)
+          javac -nowarn -source 1.4 -target 1.4 -d jittest ci/InnerClassTest.java ci/ArrayStoreTest.java
+          for t in InnerClassTest ArrayStoreTest; do
+            java -XX:-OmitStackTraceInFastThrow -cp jittest $t > jdk-$t.txt
+            for run in "68020 on" "68020 off" "68000 on"; do
+              set -- $run
+              CPU=$1 JIT=$2 MEM=8192 ci/vamos.sh -cp jittest/ $t > $t.txt
+              echo "== $t $run"; diff jdk-$t.txt $t.txt
+            done
+          done
       - name: Sounds of the MIDI synthesizer (ci/synthtest.c, on this machine)
         run: |
           gcc -O2 -Wall -fsanitize=undefined,address -I ci/synthtest -I java-sound -o synthtest ci/synthtest.c java-sound/synth.c java-sound/synthbank.c -lm
@@ -570,7 +603,7 @@ jobs:
         run: AROS_FILES=/tmp/aros-files ci/ssl-test.sh
       - name: The same with a 68060 (instruction cache, missing instructions)
         run: CPU=68060 AROS_FILES=/tmp/aros-files ci/ssl-test.sh
-      - name: LDAP in the emulated A1200, with OpenLDAP on this machine
+      - name: LDAP and FTP in the emulated A1200, with servers on this machine
         run: AROS_FILES=/tmp/aros-files ci/ldap-test.sh
       - name: java.rmi in the emulated Amiga, alone and with the JDK on this machine
         run: AROS_FILES=/tmp/aros-files ci/rmi-test.sh
@@ -586,6 +619,8 @@ jobs:
           grep -q 'Hallo Peter' gui-out/hello.txt
           test "$(grep -c '^Sub-Thread' gui-out/threads.txt)" -eq 50
           grep -q '^ALL OK' gui-out/sync.txt
+          # stop(), suspend(), priorities
+          grep -q '^0 errors' gui-out/stop.txt
           grep -q '^ALL OK' gui-out/objects.txt
           grep -q '^ALL OK' gui-out/refs.txt
           grep -q '^first java.lang.ExceptionInInitializerError' gui-out/init.txt

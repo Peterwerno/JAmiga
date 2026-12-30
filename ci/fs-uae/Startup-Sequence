@@ -15,6 +15,7 @@ java >DH0:out/sync.txt -cp DH0:test/ SyncTest threads
 java >DH0:out/objects.txt -cp DH0:test/ ObjectTest threads
 java >DH0:out/init.txt -cp DH0:test/ InitTest threads
 java >DH0:out/refs.txt -cp DH0:test/ RefTest threads large
+java >DH0:out/stop.txt -cp DH0:test/ ThreadTest
 ; Ctrl-C, and exit() while other threads are busy (tools/BreakRun.c)
 BreakRun >>DH0:out/break.txt loop DH0:out/ready DH0:out/break-loop.txt 1 java -cp DH0:test/ BreakTest loop DH0:out/ready
 BreakRun >>DH0:out/break.txt calls DH0:out/ready DH0:out/break-calls.txt 1 java -cp DH0:test/ BreakTest calls DH0:out/ready

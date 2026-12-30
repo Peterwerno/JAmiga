@@ -300,11 +300,16 @@ void JAmiga_java_lang_VMClass_getModifiers(JNIEnv *env, struct MethodFrame *fram
     // (a primitive type is public final abstract)
     if(clInfo->accessFlags & CLASS_FLAG_ARRAY) {
         // an array is as public as what is in it
-        struct ClassInfo *element = clInfo;
-        while((element->accessFlags & CLASS_FLAG_ARRAY) && element->elementClass)
-            element = (struct ClassInfo *)GetHeapAddress(*vm, element->elementClass);
-        own = OwnEntry(element);
-        if(own) flags = (flags & ~7) | (own->flags & 7);
+        // (elementClass is only there when there was such an array)
+        const char *name = (const char *)clInfo->className;
+        struct ClassInfo *element;
+        while(*name == '[') name++;
+        cls = *name == 'L' ? JaFindType(env, clInfo->loader, name) : NULL;
+        element = cls ? (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls) : NULL;
+        if(element) {
+            own = OwnEntry(element);
+            flags = (flags & ~7) | ((own ? own->flags : element->accessFlags) & 7);
+        }
     }
     if(clInfo->accessFlags & CLASS_FLAG_PRIMITIVE) flags = CLASS_FLAG_PUBLIC | CLASS_FLAG_FINAL | CLASS_FLAG_ABSTRACT;
     frame->stack[frame->stackPointer++] = (unsigned long)(flags & ~CLASS_FLAG_SUPER);

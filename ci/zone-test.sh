@@ -13,9 +13,9 @@ if [ "$1" = jdk ]; then
 fi
 RUN=$1; OUT=$2; mkdir -p "$OUT/classes"
 "${JAVA_HOME:+$JAVA_HOME/bin/}javac" -nowarn -source 1.4 -target 1.4 -d "$OUT/classes" "$HERE/ZoneTest.java" 2>&1 | grep -A3 error:
-$RUN "$OUT/classes" ZoneTest > "$OUT/dates.txt" 2>&1 &
+$RUN -cp "$OUT/classes/" ZoneTest > "$OUT/dates.txt" 2>&1 &
 for i in $(seq 0 $((N - 1))); do
-  $RUN "$OUT/classes" ZoneTest all $i $N > "$OUT/all$i.txt" 2>&1 & [ $((i % 4)) = 2 ] && wait
+  $RUN -cp "$OUT/classes/" ZoneTest all $i $N > "$OUT/all$i.txt" 2>&1 & [ $((i % 4)) = 2 ] && wait
 done
 wait
 { cat "$OUT/dates.txt"; for i in $(seq 0 $((N - 1))); do tail -n +2 "$OUT/all$i.txt"; done; } > "$OUT/all.txt"
