@@ -66,7 +66,6 @@ final class IntuiDrag implements DragSourceContextPeer, DropTargetContextPeer, R
             up = (code & 0x80) != 0;
             cancel = !up;               // another button
         }
-        else if((type & de.jamiga.intuition.Window.WINDOW_EVENT_VANILLAKEY) != 0) cancel = (code & 0xFF) == 27;
         else if((type & de.jamiga.intuition.Window.WINDOW_EVENT_RAWKEY) != 0) {
             // (the qualifier of these keys themselves)
             int key = code == 0x60 || code == 0x61 ? InputEvent.SHIFT_MASK : code == 0x63 ? InputEvent.CTRL_MASK : 0;
