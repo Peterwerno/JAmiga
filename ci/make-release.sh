@@ -52,6 +52,8 @@ for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Bildwandler Dr
   printf '.KEY args/F\n.BRA {\n.KET }\n%s\n' "/java $options-cp examples.jar $p $args" > "$D/Programs/$p"
 done
 cp "$ROOT/release/Testlauf" "$D/"
+# The language of the programs
+cp "$ROOT/release/Sprache" "$D/Programs/"
 for f in LIESMICH README; do
   sed "s/@VERSION@/$VERSION/g; s/@ARCHIVE@/$ARCHIVE/g" "$ROOT/release/$f.txt" |
     iconv -f UTF-8 -t ISO-8859-1 > "$D/$f"

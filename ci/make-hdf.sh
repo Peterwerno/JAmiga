@@ -53,7 +53,7 @@ if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   iconv -f UTF-8 -t ISO-8859-1 "$ROOT/examples/LIESMICH.txt" > "$D/Programs/LIESMICH"
   cp "$ROOT/LICENSE" "$D/Programs/lizenz.txt"
   # The language of the programs: Sprache polski
-  printf '.KEY name/A\n.BRA {\n.KET }\nEcho >ENV:Language "{name}" NOLINE\n' > "$D/Programs/Sprache"
+  cp "$ROOT/release/Sprache" "$D/Programs/"
   SCRIPTS="$SCRIPTS Programs/Sprache"
   # Runs a program on a screen with more colours (tools/Farben.c)
   [ ! -f "$ROOT/build/Farben" ] || cp "$ROOT/build/Farben" "$D/Programs/"

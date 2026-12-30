@@ -474,8 +474,11 @@ Muttersprachler die Übersetzungen geprüft; Verbesserungen sind willkommen.
 
 Eine andere Sprache für alle Programme oder nur für eines:
 
-  SetEnv Language français
+  Execute Sprache français    (in der Schublade Programs)
   java -Duser.language=fr Main
+
+"Execute Sprache" ohne Namen nimmt wieder die Sprache des Amiga. Dauerhaft,
+auch nach einem Neustart:  SetEnv SAVE Language français
 
 
 Wenn etwas nicht geht
