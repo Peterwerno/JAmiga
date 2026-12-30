@@ -285,6 +285,9 @@ int JaLiftStarving(JavaVM *vm) {
 		thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;
 		if(READY(thrd) && thrd->systemTask->tc_Node.ln_Pri > top) top = thrd->systemTask->tc_Node.ln_Pri;
 	}
+	// The watcher, which calls this, must stay above all it lifts: it has to
+	// take that back. (A thread may have borrowed the watcher's priority)
+	if(top > jamigaBasePri + WATCHER_PRI - 2) top = jamigaBasePri + WATCHER_PRI - 2;
 	for(i = 0; i < heap->entryCount; i++) {
 		if(!(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD)) continue;
 		thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;

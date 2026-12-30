@@ -261,7 +261,7 @@ void JaStartWatcher(JNIEnv *env) {
 #if (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
 	watcher = (struct Task *)CreateNewProcTags(NP_Entry, (ULONG)Watcher, NP_StackSize, WATCH_STACK,
 	                                           NP_Name, (ULONG)"JAmiga Ctrl-C",
-	                                           NP_Priority, jamigaBasePri + 4, TAG_END);
+	                                           NP_Priority, jamigaBasePri + WATCHER_PRI, TAG_END);
 	// (without it the program cannot be stopped, but it runs)
 	if(watcher) (*env)->reserved2 = (void *)JaPoll;
 #endif

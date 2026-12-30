@@ -47,6 +47,9 @@
 #define THREAD_ENDING	8	/* stop() has no effect any more */
 #define THREAD_WAITS	16	/* in wait() or sleep(), looks when it wakes up */
 
+/* The process that looks for CTRL-C and lifts starving threads, above the base */
+#define WATCHER_PRI 4
+
 /* In a new struct VMThread */
 void JaInitThread(struct VMThread *thrd);
 /* Is there a note that a thread has not seen yet? (the loops stay open) */
