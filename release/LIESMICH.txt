@@ -23,8 +23,8 @@ Neu seit 0.0.17
   - Bilder in Echtfarben unter MorphOS, AmigaOS 4.1 und mit Grafikkarten.
     Amigas mit höchstens 256 Farben rastern sie wie bisher.
   - Sprachen: JAmiga spricht die Sprache des Amiga, siehe "Sprache".
-  - Fehlermeldungen nennen Datei und Zeile, java -ea prüft die
-    Zusicherungen. Bisher prüfte JAmiga sie immer; wer das möchte, muss
+  - Fehlermeldungen nennen Datei und Zeile, java -ea prüft
+    Assertions (assert). Bisher prüfte JAmiga sie immer; wer das möchte, muss
     jetzt -ea angeben. Dazu das Beispielprogramm Fehlersuche
   - Tasten: Ein Programm erfährt, wann jede Taste losgelassen wird, auch
     Shift, Ctrl und Alt. Das Klavier spielt so lange, wie du drückst, auch
@@ -489,7 +489,7 @@ Eine nicht abgefangene Exception zeigt zu jedem Aufruf Datei und Zeile, zum
 Beispiel "at Hallo.main(Hallo.java:7)", außer wenn das Programm mit -g:none
 übersetzt wurde.
 
-java -ea Hallo  prüft die Zusicherungen (assert) des Programms,
+java -ea Hallo  prüft die Assertions (assert) des Programms,
 java -ea:mein.paket... Hallo  die eines Pakets,  java -ea:Name Hallo  die einer
 Klasse. -da schaltet sie wieder aus.
 
