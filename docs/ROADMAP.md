@@ -43,8 +43,10 @@ tested on all three systems: classic Amiga, MorphOS and AmigaOS 4.1. It must
 still run on Amigas without an accelerator.
 
 A comparison with the public classes of Java 1.4 on 28 December 2026 found
-2253 of 2542 classes (CORBA not counted). In the classes that exist, 72 of
-about 22000 methods and fields are missing. The order below is a proposal:
+2253 of 2542 classes (CORBA not counted). On 30 December, with points 1 to 8
+done, it found 2452. Of the 90 that are missing, 50 belong to what JAmiga
+leaves out (see below), and programs hardly need the other 40. In the classes
+that exist, 42 of about 23500 methods and fields are missing.
 
 1. **Regular expressions:** done, `java.util.regex` is JAmiga's own now (see
    [BUILDING.md](BUILDING.md)).
@@ -68,6 +70,29 @@ about 22000 methods and fields are missing. The order below is a proposal:
 8. **Smaller gaps:** line numbers in stack traces and `java -ea` are done (see
    [BUILDING.md](BUILDING.md)), and so are `Robot`, `BufferStrategy` and more
    languages than English and German.
+
+Tests against the JDK on 30 December 2026 showed more gaps. They come after
+release 0.0.18, in one round, and then the version is called 1.4 (decided on
+30 December 2026):
+
+9. **Text encodings:** `String.getBytes()`, `InputStreamReader`,
+   `OutputStreamWriter` and the XML parser know only ASCII, UTF-8 and
+   ISO-8859-1 to -5. windows-1252, ISO-8859-15, UTF-16, Cp850 and others are
+   in `java.nio.charset` already and have to be connected.
+10. **Threads:** `setPriority()`, `yield()`, `stop()`, `suspend()` and
+    `resume()` do nothing.
+11. **Reflection:** inner classes are not found (`getDeclaredClasses()`,
+    `getClasses()`, `getDeclaringClass()`), and their modifiers are wrong.
+12. **`ArrayStoreException`:** storing an object of the wrong class in an array
+    is not noticed. The check costs speed, so it is measured first.
+13. **Small things:** `ftp:` and `mailto:` URLs, the `Class-Path` line of a
+    JAR's manifest, messages of the exceptions for arrays and casts, and
+    missing time zones.
+
+Not planned for 1.4: partly transparent areas, smooth edges and clips that are
+not rectangles in `Graphics2D`, `SSLServerSocket` and certificates of the
+client, and the security checks for programs of others (the default
+`SecurityManager` allows everything).
 
 JAmiga 1.4 leaves out CORBA, JAAS and JGSS, which programs on an Amiga hardly
 need (decided on 29 December 2026).
