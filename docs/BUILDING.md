@@ -848,6 +848,35 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   - *Tests:* `ci/DndTest.java`, run by `ci/dnd-test.sh` with `tools/MouseRun.c`
     at the mouse. `DndTest mouse` on a JDK uses `java.awt.Robot`. Try it with
     `examples/Ziehen.java`.
+- **BufferStrategy** (`java.awt.image`; `ci/buffers.py` puts it into Classpath):
+  `createBufferStrategy()` of `Canvas` and `Window` gives one buffer in chip
+  memory, a bitmap that the blitter copies to the window in `show()`.
+  - More than two buffers are accepted, but only one is made. Page flipping
+    is not there: asking for it throws an `AWTException`, as the
+    documentation of Java allows. The capabilities say so.
+  - The buffer of a window has no room for the borders, which Intuition draws;
+    points still count from the corner of the window, as in the JDK.
+  - `setIgnoreRepaint(true)` is honoured: when Intuition asks for a new
+    picture, the buffer is shown again. `repaint()` of the program itself still
+    calls `paint()`, as in the JDK.
+  - `VolatileImage` is the same bitmap and never lost.
+    `setFullScreenWindow()` makes the window as large as the screen, there is no
+    exclusive mode and no change of the display mode.
+- **Robot** (`java.awt.Robot`, `de.jamiga.intuition.Input`): moves the mouse and
+  presses keys with `IND_WRITEEVENT` of `input.device`, so every program on the
+  Amiga sees them, not only Java. `MapANSI()` finds the keys in the keymap of
+  the user.
+  - `getPixelColor()` and `createScreenCapture()` read the screen that the Java
+    windows are on, through `ReadPixelLine8()`, or in true colour through
+    `cybergraphics.library` or `Picasso96API.library`.
+  - `waitForIdle()` waits for `input.device`, for the messages of the windows
+    and then for the event queue.
+  - *Missing:* a letter key still gives pressed, typed and released at once, and
+    Shift, Ctrl and Alt give no events of their own: a limit of the windows, not
+    of the robot.
+  - *Tests:* `ci/RobotTest.java`, run by `ci/gui-test.sh`. It needs a mouse at
+    port 1. Try both with `examples/Baelle.java` and
+    `examples/Geisterhand.java`.
 - **javax.naming and LDAP** (`classpath/javax/naming`, `classpath/de/jamiga/ldap`,
   in `extra.zip`): programs ask for `com.sun.jndi.ldap.LdapCtxFactory` as with
   the JDK. Names, attributes, `InitialContext` and `NamingManager` are JAmiga's

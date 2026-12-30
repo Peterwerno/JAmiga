@@ -38,7 +38,7 @@ BOOT=$ROOT/classes.zip:$ROOT/extra.zip
 [ "$HAVE_AWT" = 1 ] && BOOT=$BOOT:$ROOT/swing.zip
 SRC="$SRC $ROOT/ci/SoundTest.java $ROOT/ci/MidiTest.java $ROOT/ci/FloatTest.java"
 # java.beans and pictures need AWT, and java.rmi is tested with them
-[ "$HAVE_AWT" = 1 ] && SRC="$SRC $ROOT/ci/ExtraTest.java $ROOT/ci/ImageIOTest.java $ROOT/ci/RmiTest.java $ROOT/ci/PrintTest.java"
+[ "$HAVE_AWT" = 1 ] && SRC="$SRC $ROOT/ci/ExtraTest.java $ROOT/ci/ImageIOTest.java $ROOT/ci/RmiTest.java $ROOT/ci/PrintTest.java $ROOT/ci/RobotTest.java"
 for f in "$ROOT"/examples/*.java; do
   if [ "$HAVE_AWT" = 1 ] || ! grep -q '^import javax*\.\(awt\|swing\)' "$f"; then SRC="$SRC $f"; fi
 done

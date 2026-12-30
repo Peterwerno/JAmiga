@@ -209,6 +209,11 @@ def icons():
     d['Ziehen'] = (small(2, 3, 'url(#blue)', 'url(#paper)') + lines(6, 15, [15, 9], 5) + small(19, 20, 'url(#orange)', 'url(#paper)') + lines(23, 40, [12]) +
                    rect(20, 12, 17, 9, 'url(#yellow)', 1.5) + plain(23, 15.4, 11, 2.2, '#8a5a10') +
                    path('M31 19v15l3.600-3.400 2.700 6 3.200-1.500-2.700-5.700h5z', '#fff', INK, 1.6))
+    ball = lambda x, y, r, f: circle(x, y, r, f) + '<ellipse cx="%g" cy="%g" rx="%g" ry="%g" fill="#ffffffd0"/>' % (x - r * .35, y - r * .4, r * .3, r * .22)
+    d['Baelle'] = window(path('M6 24q5-9 11 14q6-24 17-13', 'none', '#9aa4b8', 1.8) + ball(36, 29, 7.5, 'url(#red)') + ball(17, 33, 6.5, 'url(#blue)') +
+                         ball(10, 20, 4.6, 'url(#green)') + ball(25, 19, 4.2, 'url(#yellow)'))
+    d['Geisterhand'] = (path('M4 41V20q0-16 15-16t15 16v21l-5-4-5 4-5-4-5 4-5-4z', 'url(#pearl)') + dot(14, 18, 2.6, INK) + dot(24, 18, 2.6, INK) +
+                        '<ellipse cx="19" cy="25.500" rx="2.600" ry="3.200" fill="%s"/>' % INK + path('M29 22v19l4.400-4.200 3.200 7.400 4-1.800-3.200-7h6z', 'url(#red)', INK, 1.6))
     # ---- Apps
     d['JIU'] = (rect(3, 8, 36, 30, 'url(#wood)', 1) + landscape(7, 12, 28, 22) + rect(7, 12, 28, 22, 'none', 0, INK, 1) +
                 path('M44 11L30 30', 'none', INK, 6) + path('M44 11L30 30', 'none', '#e8c060', 3) +

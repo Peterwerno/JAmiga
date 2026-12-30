@@ -287,6 +287,9 @@ Programs and double-click it. Or in the Shell:
                 file; also without a printer, see "Printing"
   Ziehen        drag and drop: rows between two windows, text, colours and
                 icons of the Workbench
+  Baelle        bouncing balls without flicker, also on the whole screen
+  Geisterhand   the Amiga moves its own mouse, types and draws a house;
+                please touch nothing meanwhile
   Browser       shows HTML pages (Swing), from a disk or over http(s)
   Adressen      address book with Swing: table, form, search, load and save
   Uhr           a clock, drawn with Graphics2D

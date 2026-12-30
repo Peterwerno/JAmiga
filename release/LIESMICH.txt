@@ -301,6 +301,10 @@ Programs öffnen und doppelt anklicken. Oder in der Shell:
                 PDF; auch ohne Drucker, siehe "Drucken"
   Ziehen        Drag and Drop: Zeilen zwischen zwei Fenstern, Text, Farben
                 und Symbole von der Workbench mit der Maus ziehen
+  Baelle        springende Bälle ohne Flackern, auch über den ganzen
+                Bildschirm
+  Geisterhand   der Amiga bewegt seine Maus selbst, schreibt und malt ein
+                Haus; so lange bitte nichts anfassen
   Browser       zeigt HTML-Seiten an (Swing), von der Platte, über http
                 oder https
   Adressen      Adressbuch mit Swing: Tabelle, Formular, Suche, Dateien
