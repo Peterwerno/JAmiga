@@ -167,6 +167,11 @@ public class IntuiImage extends Image implements ImageConsumer {
         return i;
     }
 
+    /** Frees the memory of an image to draw into, for good */
+    void free() {
+        bitMap.close();
+    }
+
     /** Frees the memory; the image is loaded again when it is needed */
     public void flush() {
         BitMap old;
@@ -613,6 +618,7 @@ public class IntuiImage extends Image implements ImageConsumer {
     /** Any other kind of image (BufferedImage) as one that can be drawn */
     static IntuiImage of(Image image) {
         if(image instanceof IntuiImage) return (IntuiImage)image;
+        if(image instanceof IntuiVolatileImage) return ((IntuiVolatileImage)image).image();
         // (IntuiWindowGfx draws a BufferedImage without this)
         IntuiImage i = fromProducer(image.getSource());
         i.loading = true;

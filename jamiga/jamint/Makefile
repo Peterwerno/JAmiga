@@ -40,7 +40,7 @@ DDIR = ../../build/libs/
 LIBNAME = jamint.library
 
 # examplefuncsgcc.o
-$(DDIR)$(LIBNAME): jamint.o de_jamiga_int_Window.o de_jamiga_int_Screen.o de_jamiga_int_RastPort.o de_jamiga_int_ViewPort.o de_jamiga_int_Gadget.o de_jamiga_int_Menu.o de_jamiga_int_Font.o de_jamiga_int_FileReq.o de_jamiga_int_BitMap.o de_jamiga_int_Clip.o drawlist.o imgdecode.o math32.o
+$(DDIR)$(LIBNAME): jamint.o de_jamiga_int_Window.o de_jamiga_int_Screen.o de_jamiga_int_RastPort.o de_jamiga_int_ViewPort.o de_jamiga_int_Gadget.o de_jamiga_int_Menu.o de_jamiga_int_Font.o de_jamiga_int_FileReq.o de_jamiga_int_BitMap.o de_jamiga_int_Clip.o de_jamiga_int_Input.o drawlist.o imgdecode.o math32.o
 	gcc $(LFLAGS) -o $@ *.o $(LIBFLAGS)
 	
 jamint.o: jamint.c jamint.h
@@ -78,6 +78,9 @@ de_jamiga_int_BitMap.o: de_jamiga_int_BitMap.c de_jamiga_int_BitMap.h imgdecode.
 
 de_jamiga_int_Clip.o: de_jamiga_int_Clip.c de_jamiga_int_Clip.h jamint.h
 	gcc $(CFLAGS) -o $@ de_jamiga_int_Clip.c
+
+de_jamiga_int_Input.o: de_jamiga_int_Input.c de_jamiga_int_Input.h de_jamiga_int_BitMap.h
+	gcc $(CFLAGS) -o $@ de_jamiga_int_Input.c
 
 imgdecode.o: imgdecode.c imgdecode.h
 	gcc $(CFLAGS) -o $@ imgdecode.c

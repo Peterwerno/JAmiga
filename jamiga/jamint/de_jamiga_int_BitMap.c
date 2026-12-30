@@ -212,11 +212,8 @@ int JamintFindPen(struct ViewPort *vp, int r, int g, int b) {
     return pen;
 }
 
-/* The colours of the screen by pen; returns its depth */
-static int ScreenColours(jint *colours) {
-    struct Screen *scr = LockPubScreen(NULL);
+int JamintScreenColours(struct Screen *scr, jint *colours) {
     int depth, i, n;
-    if(!scr) return 0;
     depth = GetBitMapAttr(scr->RastPort.BitMap, BMA_DEPTH);
     n = depth < 8 ? 1 << depth : 256;
     for(i = 0; i < n; i++) {
@@ -224,6 +221,15 @@ static int ScreenColours(jint *colours) {
         GetRGB32(scr->ViewPort.ColorMap, i, 1, rgb);
         colours[i] = 0xFF000000 | (rgb[0] >> 24) << 16 | (rgb[1] >> 24) << 8 | rgb[2] >> 24;
     }
+    return depth;
+}
+
+/* The colours of the Workbench screen by pen; returns its depth */
+static int ScreenColours(jint *colours) {
+    struct Screen *scr = LockPubScreen(NULL);
+    int depth;
+    if(!scr) return 0;
+    depth = JamintScreenColours(scr, colours);
     UnlockPubScreen(NULL, scr);
     return depth;
 }
@@ -1377,6 +1383,17 @@ JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_BitMap_nativeGetPixels(JNIEn
     jint *colours, *out, *d;
 
     if((*env)->GetArrayLength(env, pixels) < (jint)UMUL16(m->width, m->height)) return JNI_FALSE;
+    if(m->bitMap && GetBitMapAttr(m->bitMap, BMA_DEPTH) > 8) {
+        // On a graphics card with true colours (never with a mask)
+        BOOL ok = FALSE;
+        out = (*env)->GetIntArrayElements(env, pixels, NULL);
+        if(out) {
+            ok = JamintReadTrueColour(m->bitMap, 0, 0, m->width, m->height, out);
+            for(x = UMUL16(m->width, m->height); x-- > 0;) out[x] |= 0xFF000000;
+            (*env)->ReleaseIntArrayElements(env, pixels, out, 0);
+        }
+        return ok ? JNI_TRUE : JNI_FALSE;
+    }
     colours = AllocVec(256 << 2, MEMF_ANY | MEMF_CLEAR);
     if(!colours) return JNI_FALSE;
     if(!ReadablePlanes(m, planes, &rowBytes, &copy)) {

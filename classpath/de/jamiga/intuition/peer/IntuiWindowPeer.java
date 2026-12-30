@@ -59,6 +59,8 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
         boolean started;
         /** Set when the window could be opened */
         boolean opened;
+        /** Waits for messages, the last one is done */
+        volatile boolean idle;
         /** Set by stopListener() */
         boolean stopping;
         
@@ -116,7 +118,9 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             int[] msg = new int[6];
             while(!stopping) {
                 try {
+                    idle = true;
                     port.waitMsg(msg);
+                    idle = false;
                 }
                 catch (Exception e) {
                     // Only stopListener() and the VM's exit interrupt this
@@ -372,9 +376,8 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                     finally {
                         quiet = false;
                     }
-                    Graphics g = component.getGraphics();
-                    if(g == null) return;
-                    try {
+                    Graphics g = component.getIgnoreRepaint() ? null : component.getGraphics();
+                    if(g != null) try {
                         Insets in = getInsets();
                         g.clearRect(in.left, in.top, component.getWidth() - in.left - in.right,
                                     component.getHeight() - in.top - in.bottom);
@@ -647,6 +650,30 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
     static volatile boolean dragBegan;
     /** The program has places to drop something, see IntuiToolkit.dropsUsed() */
     static volatile boolean drops;
+
+    /**
+     * Waits until all windows have handled the input that they got, so that
+     * its events are in the queue: for java.awt.Robot
+     */
+    static void waitForInput() {
+        // Twice, as a message may be in the listener's hands just now
+        for(int quiet = 0, i = 0; quiet < 2 && i < 500; i++) {
+            try {
+                Thread.sleep(20);
+            }
+            catch(InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            quiet++;
+            for(java.util.Enumeration e = de.jamiga.intuition.Window.getOpenWindows(); quiet > 0 && e.hasMoreElements(); ) {
+                de.jamiga.intuition.Window w = (de.jamiga.intuition.Window)e.nextElement();
+                if(!(w.userData instanceof IntuiWindowPeer)) continue;
+                WindowPortListener l = ((IntuiWindowPeer)w.userData).listener;
+                if(l != null && (!l.idle || Input.isPending(w))) quiet = 0;
+            }
+        }
+    }
 
     /** Something is dragged from this window on; false: that is so already */
     boolean dragBegins(IntuiDrag d) {

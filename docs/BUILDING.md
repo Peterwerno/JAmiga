@@ -210,6 +210,15 @@ repository; `ci/more-apps.sh` fetches twelve of the 24 programs, `ci/big-apps.sh
 from the same script, the sources of the GPL and LGPL programs and of the
 changed classes of Jeppers.
 
+The programs with a window have Workbench icons, `release/icons/*.info`.
+They are made by `tools/icons/make.py` (needs `cairosvg` and `pillow`) from
+the drawings in `tools/icons/draw.py`; both archive scripts copy the icon of
+every start script that has one. Each file holds a picture with four colours
+for AmigaOS 2.0 to 3.1 and one with up to 64 for AmigaOS 3.5 to 4.1, MorphOS and
+AROS. The default tool is `C:IconX`, which runs the start script in its
+drawer; if the program prints something, a console window opens and stays.
+The hard disk image has no icons, because it has no Workbench.
+
 Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 (4 MB with AWT). The GitHub release should also carry
 `classpath-0.12.tar.gz`, `classpath-0.92.tar.gz` and (from 0.0.11 on) `classpath-0.98.tar.gz`, the sources of most of `classes.zip`,
@@ -235,7 +244,9 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   when memory is short, in the thread that asks for memory. An object is
   freed when two rounds in a row did not reach it (three with a
   `finalize()` method). The VM leaves the system 256 KB and throws an
-  `OutOfMemoryError` instead. `ci/GarbageTest.java` tests this, also with
+  `OutOfMemoryError` instead. If not even that fits any more, a spare one
+  from the start of the VM is thrown, without a stack trace
+  (`MakeSpareNoMemory()`). `ci/GarbageTest.java` tests this, also with
   several threads (in FS-UAE; vamos has no threads).
 - **References** (`classpath/java/lang/ref`, `src/gc.c`): the GC does not
   follow the object of a `SoftReference`, `WeakReference` or
@@ -837,6 +848,35 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   - *Tests:* `ci/DndTest.java`, run by `ci/dnd-test.sh` with `tools/MouseRun.c`
     at the mouse. `DndTest mouse` on a JDK uses `java.awt.Robot`. Try it with
     `examples/Ziehen.java`.
+- **BufferStrategy** (`java.awt.image`; `ci/buffers.py` puts it into Classpath):
+  `createBufferStrategy()` of `Canvas` and `Window` gives one buffer in chip
+  memory, a bitmap that the blitter copies to the window in `show()`.
+  - More than two buffers are accepted, but only one is made. Page flipping
+    is not there: asking for it throws an `AWTException`, as the
+    documentation of Java allows. The capabilities say so.
+  - The buffer of a window has no room for the borders, which Intuition draws;
+    points still count from the corner of the window, as in the JDK.
+  - `setIgnoreRepaint(true)` is honoured: when Intuition asks for a new
+    picture, the buffer is shown again. `repaint()` of the program itself still
+    calls `paint()`, as in the JDK.
+  - `VolatileImage` is the same bitmap and never lost.
+    `setFullScreenWindow()` makes the window as large as the screen, there is no
+    exclusive mode and no change of the display mode.
+- **Robot** (`java.awt.Robot`, `de.jamiga.intuition.Input`): moves the mouse and
+  presses keys with `IND_WRITEEVENT` of `input.device`, so every program on the
+  Amiga sees them, not only Java. `MapANSI()` finds the keys in the keymap of
+  the user.
+  - `getPixelColor()` and `createScreenCapture()` read the screen that the Java
+    windows are on, through `ReadPixelLine8()`, or in true colour through
+    `cybergraphics.library` or `Picasso96API.library`.
+  - `waitForIdle()` waits for `input.device`, for the messages of the windows
+    and then for the event queue.
+  - *Missing:* a letter key still gives pressed, typed and released at once, and
+    Shift, Ctrl and Alt give no events of their own: a limit of the windows, not
+    of the robot.
+  - *Tests:* `ci/RobotTest.java`, run by `ci/gui-test.sh`. It needs a mouse at
+    port 1. Try both with `examples/Baelle.java` and
+    `examples/Geisterhand.java`.
 - **javax.naming and LDAP** (`classpath/javax/naming`, `classpath/de/jamiga/ldap`,
   in `extra.zip`): programs ask for `com.sun.jndi.ldap.LdapCtxFactory` as with
   the JDK. Names, attributes, `InitialContext` and `NamingManager` are JAmiga's

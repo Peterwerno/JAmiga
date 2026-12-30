@@ -242,8 +242,7 @@ In der Shell, zum Beispiel nach Work:
 
 Es entsteht die Schublade Work:JAmiga. Eine Installation ist nicht nötig:
 JAmiga ändert nichts am System. Zum Entfernen einfach die Schublade
-löschen. (Die Schublade hat kein Icon. Auf der Workbench siehst du sie,
-wenn du dir im Menü "Fenster" alle Dateien anzeigen lässt.)
+und JAmiga.info löschen.
 
 "java", "javac", "ecj.jar", "classes.zip", "swing.zip", "extra.zip",
 "lines.dat" und "Libs" müssen zusammen in einer Schublade bleiben. (Ohne
@@ -282,6 +281,9 @@ angefangene Testbericht.txt trotzdem nützlich.
 
 Beispielprogramme
 -----------------
+Die Programme mit Fenster haben ein Icon: die Schubladen JAmiga und
+Programs öffnen und doppelt anklicken. Oder in der Shell:
+
   CD Work:JAmiga/Programs
   Execute TicTacToe
 
@@ -299,6 +301,10 @@ Beispielprogramme
                 PDF; auch ohne Drucker, siehe "Drucken"
   Ziehen        Drag and Drop: Zeilen zwischen zwei Fenstern, Text, Farben
                 und Symbole von der Workbench mit der Maus ziehen
+  Baelle        springende Bälle ohne Flackern, auch über den ganzen
+                Bildschirm
+  Geisterhand   der Amiga bewegt seine Maus selbst, schreibt und malt ein
+                Haus; so lange bitte nichts anfassen
   Browser       zeigt HTML-Seiten an (Swing), von der Platte, über http
                 oder https
   Adressen      Adressbuch mit Swing: Tabelle, Formular, Suche, Dateien

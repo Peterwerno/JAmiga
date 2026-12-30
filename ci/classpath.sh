@@ -3461,6 +3461,8 @@ if [ "${WITH_AWT:-0}" = 1 ]; then
   python3 "$ROOT/ci/html.py" "$CP" "$WORK"/html/classpath-*
   # Drag and drop
   python3 "$ROOT/ci/dnd.py" "$CP" "$WORK"/swing/classpath-* "$ROOT/classpath"
+  # BufferStrategy and Robot
+  python3 "$ROOT/ci/buffers.py" "$CP" "$ROOT/classpath"
 fi
 
 # java.net on top of java-net/ (javanet.library)

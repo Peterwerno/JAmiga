@@ -37,11 +37,28 @@
 #include "runtime.h"
 #include "mnemonics.h"
 #include "jit.h"
+#include "gc.h"
 #include "jconv.h"
 #include "ctrlc.h"
 #include "java_lang_VMSystem.h"
 
 volatile int debug=0;	// DEBUG_... (ctrlc.h)
+
+/* For the case that there is not even enough memory for an OutOfMemoryError */
+static jobject spareNoMemory = NULL;
+
+/**
+ * Makes the spare OutOfMemoryError while the VM starts. Its constructor does
+ * not run: a stack trace from here would only be misleading.
+ *
+ * @param env (JNIEnv *) the environment
+ */
+void MakeSpareNoMemory(JNIEnv *env) {
+	jclass clazz = (*env)->FindClass(env, "java/lang/OutOfMemoryError");
+
+	spareNoMemory = clazz ? (*env)->AllocObject(env, clazz) : NULL;
+	if(spareNoMemory) ((struct JavaHeapEntry *)spareNoMemory)->status |= MEM_STATUS_ALWAYSREACHED;
+}
 
 /**
  * This method raises an exception into the current environment
@@ -65,7 +82,11 @@ void RaiseException(JNIEnv *env, const char *clName, const char *info) {
 	clazz = (*env)->FindClass(env, clName);
 	if(clazz) (*env)->ThrowNew(env, clazz, info);
 	thrd->heapFrames += 100;
-	if(noMemory) osMemEmergency--;
+	if(noMemory) {
+		osMemEmergency--;
+		// Without an exception the program would go on with a null reference
+		if(!thrd->exception) thrd->exception = (HEAPHANDLE)spareNoMemory;
+	}
 }
 
 /*

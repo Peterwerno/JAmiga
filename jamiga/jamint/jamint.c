@@ -63,6 +63,7 @@
 #include "de_jamiga_int_FileReq.h"
 #include "de_jamiga_int_BitMap.h"
 #include "de_jamiga_int_Clip.h"
+#include "de_jamiga_int_Input.h"
 
 #define VERSION		1
 #define REVISION		0
@@ -1211,6 +1212,41 @@ static struct JNINativeMethod vmNativeMethodList[] = {
         "nativeRead",
         "()Ljava/lang/String;",
         &Java_de_jamiga_intuition_Clip_nativeRead,
+        0
+    },
+    {
+        "de/jamiga/intuition/Input",
+        "nativeMove",
+        "(III)Z",
+        &Java_de_jamiga_intuition_Input_nativeMove,
+        0
+    },
+    {
+        "de/jamiga/intuition/Input",
+        "nativeSend",
+        "(ZII)Z",
+        &Java_de_jamiga_intuition_Input_nativeSend,
+        0
+    },
+    {
+        "de/jamiga/intuition/Input",
+        "nativeFindKey",
+        "(I)I",
+        &Java_de_jamiga_intuition_Input_nativeFindKey,
+        0
+    },
+    {
+        "de/jamiga/intuition/Input",
+        "nativePending",
+        "(I)Z",
+        &Java_de_jamiga_intuition_Input_nativePending,
+        0
+    },
+    {
+        "de/jamiga/intuition/Input",
+        "nativeReadScreen",
+        "(IIII[I)Z",
+        &Java_de_jamiga_intuition_Input_nativeReadScreen,
         0
     },
 };

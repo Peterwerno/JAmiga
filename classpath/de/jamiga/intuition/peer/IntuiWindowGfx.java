@@ -368,6 +368,12 @@ public class IntuiWindowGfx extends Graphics2D {
         noClip();
     }
 
+    /** 0, 0 is here from now on, also after setTransform() */
+    void setOrigin(int x, int y) {
+        originX = tx = x;
+        originY = ty = y;
+    }
+
     /** Back to the component's area, or no clip at all in a window */
     private void noClip() {
         clipped = false;
@@ -825,7 +831,8 @@ public class IntuiWindowGfx extends Graphics2D {
 
     /** One that was made for a single drawImage() is not needed any more */
     private static void drawn(Image image, BitMap b) {
-        if(!(image instanceof IntuiImage) && !(image instanceof java.awt.image.BufferedImage)) b.close();
+        if(!(image instanceof IntuiImage) && !(image instanceof java.awt.image.BufferedImage) &&
+           !(image instanceof IntuiVolatileImage)) b.close();
     }
 
     private static boolean complete(Image image) {

@@ -36,7 +36,7 @@ mkdir "$D/Programs/Seiten"
 cp "$ROOT"/examples/seiten/* "$D/Programs/Seiten/"
 # Start scripts, to be run in the drawer Programs ("/" is the parent drawer).
 # What follows the name goes to the program
-for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Bildwandler Drucken Ziehen Adressen Browser Uhr Fehlersuche Mandelbrot Schlange Klavier Abspielen MidiSpieler MidiAufnahme Tonaufnahme Rechner Umwandeln Tresor Holen WebServer LdapSuche AdressServer Plauderei; do
+for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Bildwandler Drucken Ziehen Baelle Geisterhand Adressen Browser Uhr Fehlersuche Mandelbrot Schlange Klavier Abspielen MidiSpieler MidiAufnahme Tonaufnahme Rechner Umwandeln Tresor Holen WebServer LdapSuche AdressServer Plauderei; do
   args='{args}'
   [ $p != Zeichenbrett ] || args='{args$Haus.bild}'
   [ $p != Adressen ] && [ $p != AdressServer ] || args='{args$freunde.txt}'
@@ -56,6 +56,14 @@ for f in LIESMICH README; do
   sed "s/@VERSION@/$VERSION/g; s/@ARCHIVE@/$ARCHIVE/g" "$ROOT/release/$f.txt" |
     iconv -f UTF-8 -t ISO-8859-1 > "$D/$f"
 done
+# Icons (tools/icons/make.py): for the drawers, the programs with a window and the guides
+cp "$ROOT/release/icons/JAmiga.info" "$WORK/"
+cp "$ROOT/release/icons/Programs.info" "$D/"
+for f in LIESMICH README; do cp "$ROOT/release/icons/Text.info" "$D/$f.info"; done
+for i in "$ROOT"/release/icons/*.info; do
+  p=$(basename "$i" .info)
+  [ ! -f "$D/Programs/$p" ] || cp "$i" "$D/Programs/"
+done
 cp "$ROOT/LICENSE" "$D/Licenses/JAmiga-LGPL"
 cp "$ROOT/release/CPL-1.0.txt" "$D/Licenses/ECJ-CPL"
 cp "$ROOT/classpath/de/jamiga/print/fonts/OFL.txt" "$D/Licenses/Liberation-OFL"
@@ -66,11 +74,11 @@ tar xzf "$CPTAR" -C "$WORK" --wildcards '*/COPYING' '*/LICENSE'
 cat "$WORK"/classpath*/LICENSE > "$D/Licenses/Classpath-LICENSE"
 cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"
 
-(cd "$WORK" && jlha a level2.lha JAmiga) >/dev/null
+(cd "$WORK" && jlha a level2.lha JAmiga JAmiga.info) >/dev/null
 # Header level 0 for old LhA versions, script bit for the start scripts
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" JAmiga/Testlauf \
   JAmiga/Programs/TicTacToe JAmiga/Programs/MineSweeper JAmiga/Programs/Bedienelemente \
-  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Bildwandler JAmiga/Programs/Drucken JAmiga/Programs/Ziehen JAmiga/Programs/Adressen JAmiga/Programs/Browser JAmiga/Programs/Uhr JAmiga/Programs/Fehlersuche JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange JAmiga/Programs/Klavier JAmiga/Programs/Abspielen JAmiga/Programs/MidiSpieler JAmiga/Programs/MidiAufnahme JAmiga/Programs/Tonaufnahme \
+  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Bildwandler JAmiga/Programs/Drucken JAmiga/Programs/Ziehen JAmiga/Programs/Baelle JAmiga/Programs/Geisterhand JAmiga/Programs/Adressen JAmiga/Programs/Browser JAmiga/Programs/Uhr JAmiga/Programs/Fehlersuche JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange JAmiga/Programs/Klavier JAmiga/Programs/Abspielen JAmiga/Programs/MidiSpieler JAmiga/Programs/MidiAufnahme JAmiga/Programs/Tonaufnahme \
   JAmiga/Programs/Rechner JAmiga/Programs/Umwandeln JAmiga/Programs/Tresor JAmiga/Programs/Holen JAmiga/Programs/WebServer \
   JAmiga/Programs/LdapSuche JAmiga/Programs/AdressServer JAmiga/Programs/Plauderei
 rm -rf "${WORK:?}"
