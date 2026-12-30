@@ -54,6 +54,8 @@ if [ -f "$ROOT/examples/jars/examples.jar" ]; then
   cp "$ROOT/LICENSE" "$D/Programs/lizenz.txt"
   # Runs a program on a screen with more colours (tools/Farben.c)
   [ ! -f "$ROOT/build/Farben" ] || cp "$ROOT/build/Farben" "$D/Programs/"
+  # Looks for errors of an emulator with transparent pictures (tools/BlitTest.c)
+  [ ! -f "$ROOT/build/BlitTest" ] || cp "$ROOT/build/BlitTest" "$D/Programs/"
   # One-word start scripts (script bit set below): CD SYS:Programs, TicTacToe
   # What follows the name goes to the program; after "|": the default for it
   P=SYS:Programs
@@ -66,6 +68,8 @@ Bilder -cp $P/examples.jar Bilder|$P/Galerie/Landschaft.jpg
 Bildwandler -cp $P/examples.jar Bildwandler|$P/Galerie/Landschaft.jpg
 Drucken -cp $P/examples.jar Drucken|$P/Galerie/Landschaft.jpg
 Ziehen -cp $P/examples.jar Ziehen
+Baelle -cp $P/examples.jar Baelle
+Geisterhand -cp $P/examples.jar Geisterhand
 Adressen -cp $P/examples.jar Adressen|$P/freunde.txt
 Browser -cp $P/examples.jar Browser|$P/Seiten/index.html
 Uhr -cp $P/examples.jar Uhr
@@ -105,6 +109,7 @@ PrefsTest -cp $P/examples.jar PrefsTest
 ExtraTest -cp $P/examples.jar ExtraTest
 ImageIOTest -cp $P/examples.jar ImageIOTest|compare
 PrintTest -cp $P/examples.jar PrintTest|compare
+RobotTest -cp $P/examples.jar RobotTest|time
 CryptoTest -cp $P/examples.jar CryptoTest|compare
 Tresor -cp $P/examples.jar Tresor
 SoundTest -cp $P/examples.jar SoundTest|play

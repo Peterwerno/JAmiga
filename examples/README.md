@@ -26,6 +26,8 @@ commands, from `SYS:`:
 | `java -cp Programs/examples.jar Bildwandler picture [new file] [quality] [klein n]` | `javax.imageio`: tells what is in a picture (GIF, PNG, JPEG, BMP, IFF) or saves it as .png, .jpg or .bmp |
 | `java -cp Programs/examples.jar Tresor zu\|auf file new-file [password]` | `javax.crypto`: locks a file with a password (`zu`) and opens it (`auf`); `Tresor zeige file [password]` lists what is in a `KeyStore` |
 | `java -cp Programs/examples.jar Ziehen` | Drag and drop: rows between two windows, text, colours, and icons of the Workbench |
+| `java -cp Programs/examples.jar Baelle` | `BufferStrategy`: bouncing balls, with and without a buffer, in a window or over the whole screen |
+| `java -cp Programs/examples.jar Geisterhand` | `Robot`: the Amiga moves its own mouse, types, draws a house and saves a picture of the window |
 | `java -cp Programs/examples.jar Adressen [file]` | Swing: address book with a table, a form, search, menus and file chooser |
 | `java -cp Programs/examples.jar Browser [file or address]` | Swing: shows HTML pages (`seiten/`) with a JEditorPane, follows links, loads over http too |
 | `java -cp Programs/examples.jar Uhr` | Graphics2D: a clock with turned shapes, thick lines and a gradient, drawn through a BufferedImage |

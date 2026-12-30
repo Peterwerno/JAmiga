@@ -94,6 +94,15 @@ final class IntuiGraphicsEnvironment extends GraphicsEnvironment {
             return configuration;
         }
 
+        public DisplayMode[] getDisplayModes() {
+            return new DisplayMode[] { getDisplayMode() };
+        }
+
+        /** A window as large as the screen will do, see ci/buffers.py */
+        public boolean isFullScreenSupported() {
+            return false;
+        }
+
         public DisplayMode getDisplayMode() {
             return new DisplayMode(Screen.workbenchScreen.getWidth(), Screen.workbenchScreen.getHeight(), BitMap.depth(),
                                    DisplayMode.REFRESH_RATE_UNKNOWN);
@@ -114,7 +123,21 @@ final class IntuiGraphicsEnvironment extends GraphicsEnvironment {
         }
 
         public VolatileImage createCompatibleVolatileImage(int w, int h) {
-            throw new UnsupportedOperationException();
+            return new IntuiVolatileImage(w, h, null, null);
+        }
+
+        public VolatileImage createCompatibleVolatileImage(int w, int h, ImageCapabilities caps) {
+            return createCompatibleVolatileImage(w, h);
+        }
+
+        /** The blitter copies images */
+        public ImageCapabilities getImageCapabilities() {
+            return new ImageCapabilities(true);
+        }
+
+        /** Pages cannot be flipped, only copied */
+        public BufferCapabilities getBufferCapabilities() {
+            return new BufferCapabilities(getImageCapabilities(), getImageCapabilities(), null);
         }
 
         public ColorModel getColorModel() {

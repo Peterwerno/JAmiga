@@ -31,6 +31,7 @@
 #define DE_JAMIGA_INTUITION_BITMAP_H
 
 #include <graphics/view.h>
+#include <intuition/screens.h>
 #include "jni.h"
 
 /* The library is loaded; the last program has closed it */
@@ -41,6 +42,13 @@ void JamintFreeBitMaps(void);
  * corner exclusive), x, y, width, height in the RastPort; only what is
  * inside of the corners clip (inclusive) */
 void JamintDrawPicture(APTR picture, struct RastPort *rp, const LONG *box, const LONG *clip);
+
+/* The colours of a screen (0xFFRRGGBB) by pen, up to 256; returns its depth */
+int JamintScreenColours(struct Screen *scr, jint *colours);
+
+/* Reads a part of a bitmap with more than 256 colours: w * h times 0x..RRGGBB
+ * (de_jamiga_int_Input.c) */
+BOOL JamintReadTrueColour(struct BitMap *bitMap, int x, int y, int w, int h, jint *out);
 
 /* The pen for a colour (0-255 each) on the screen of a ViewPort */
 int JamintFindPen(struct ViewPort *vp, int r, int g, int b);

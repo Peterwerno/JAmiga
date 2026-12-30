@@ -202,6 +202,21 @@ Ziehen mit der Maus (Drag and Drop):
                 fallen lassen: Die Liste zeigt die Dateien, das Textfeld
                 den Inhalt.
 
+Bewegte Bilder und Robot:
+  Baelle        springende Bälle, erst in einem Puffer gezeichnet und dann
+                auf einmal gezeigt (BufferStrategy). Ohne das Häkchen bei
+                "Puffer" sieht man, wie es ohne ihn flackert. + und - ändern
+                die Zahl der Bälle, "Vollbild" nimmt den ganzen Bildschirm.
+  Geisterhand   der Amiga bedient sich selbst (Robot): Die Maus bewegt sich
+                von allein, schreibt einen Text, klickt einen Knopf an und
+                malt ein Haus. Am Ende speichert das Programm ein Bild des
+                Fensters in RAM:Geisterhand.png. So lange die Maus und die
+                Tastatur bitte nicht anfassen.
+  RobotTest     prüft Robot und BufferStrategy, bewegt dabei die Maus und
+                drückt Tasten; am Ende muss "ALL OK" stehen
+  BlitTest      prüft, ob der Blitter durchsichtige Bilder richtig zeichnet
+                (für Emulatoren); hinter jeder Zeile muss "ok" stehen
+
 Verschlüsselung:
   Tresor        verschließt eine Datei mit einem Passwort und öffnet sie
                 wieder (AES), dauert auf einem A1200 einige Sekunden:
