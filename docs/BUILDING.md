@@ -862,11 +862,13 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   - `VolatileImage` is the same bitmap and never lost.
     `setFullScreenWindow()` makes the window as large as the screen, there is no
     exclusive mode and no change of the display mode.
-  - On an A1200 in vAmiga 5.1 with the AROS ROM, transparent pictures 28 pixels
-    wide had strips beside them, probably from `BltMaskBitMapRastPort()`. Never
-    seen in FS-UAE. On bitplanes `BlitPlanes()` in `de_jamiga_int_BitMap.c` now
-    uses `BltTemplate()` as for letters. `BlitTest` (`tools/BlitTest.c`) tries
-    all ways.
+  - Transparent pictures are drawn into bitplanes by the CPU
+    (`MaskPlanes()` in `de_jamiga_int_BitMap.c`, a hook for
+    `DoHookClipRects()`). With the blitter, an A1200 in vAmiga 5.1 with the
+    AROS ROM showed strips beside them up to the next word boundary, even out of
+    the window; the cause was not found, FS-UAE never shows it, and `BlitTest`
+    (`tools/BlitTest.c`), which tries all ways of the blitter, finds no error
+    there. On a graphics card `BltMaskBitMapRastPort()` draws them.
 - **Robot** (`java.awt.Robot`, `de.jamiga.intuition.Input`): moves the mouse and
   presses keys with `IND_WRITEEVENT` of `input.device`, so every program on the
   Amiga sees them, not only Java. `MapANSI()` finds the keys in the keymap of
