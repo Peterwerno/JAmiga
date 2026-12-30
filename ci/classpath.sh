@@ -3948,6 +3948,7 @@ PY
 
 # Languages and countries
 python3 "$ROOT/ci/i18n.py" "$CP"
+python3 "$ROOT/ci/timezones.py" "$CP"
 
 # java.nio
 python3 "$ROOT/ci/nio.py" "$CP" "$WORK/swing/classpath-0.92"
@@ -4174,6 +4175,8 @@ rm -rf "$OUT/java/nio/charset" "$OUT/gnu/java/nio/charset" "$OUT/java/nio/channe
 # are in extra.zip
 mkdir -p "$OUT/gnu/java/locale/data"
 cp "$ROOT"/classpath/gnu/java/locale/data/[a-z][a-z] "$OUT/gnu/java/locale/data/"
+mkdir -p "$OUT/gnu/java/util"
+cp -r "$ROOT/classpath/gnu/java/util/zones" "$OUT/gnu/java/util/"
 if [ "${WITH_AWT:-0}" = 1 ]; then
   cp "$CP/resource/javax/swing/text/html/default.css" "$OUT/javax/swing/text/html/"
 fi

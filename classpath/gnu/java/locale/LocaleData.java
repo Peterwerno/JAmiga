@@ -194,6 +194,11 @@ public final class LocaleData
     return zones;
   }
 
+  /** What a zone has in the tz database, and its name in the data */
+  private static final String[] SAME = { "Western European Time", "WET", "Central European Time", "CET",
+    "Eastern European Time", "EET", "Eastern Standard Time", "EST",
+    "Central Standard Time", "CST", "Mountain Standard Time", "MST", "Pacific Standard Time", "PST" };
+
   /** The name of a time zone, or null. Europe/Berlin and others have that of their zone. */
   public static String zoneName(TimeZone zone, boolean summer, boolean full, String[][] zones)
   {
@@ -202,14 +207,11 @@ public final class LocaleData
     for (int i = 0; i < zones.length; i++)
       if (id.equals(zones[i][0]) && zones[i].length > k)
         return zones[i][k];
-    int hours = zone.getRawOffset() / 3600000;
     String same = null;
-    if (id.equals("UTC"))
-      return null;
-    if (id.startsWith("Europe/") || id.equals("MET"))
-      same = hours == 0 ? id.equals("Europe/London") || id.equals("Europe/Dublin") ? null : "WET" : hours == 1 ? "CET" : hours == 2 ? "EET" : null;
-    else if (id.startsWith("America/") && zone.useDaylightTime())
-      same = hours == -5 ? "EST" : hours == -6 ? "CST" : hours == -7 ? "MST" : hours == -8 ? "PST" : null;
+    String english = gnu.java.util.ZoneFiles.name(id, false, true);
+    for (int i = 0; english != null && i < SAME.length; i += 2)
+      if (english.equals(SAME[i]))
+        same = SAME[i + 1];
     for (int i = 0; same != null && i < zones.length; i++)
       if (same.equals(zones[i][0]) && zones[i].length > k)
         return zones[i][k];
