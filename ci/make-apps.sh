@@ -202,6 +202,14 @@ for f in LIESMICH README; do
     iconv -f UTF-8 -t ISO-8859-1 > "$D/$f"
 done
 
+# Icons (tools/icons/make.py) for the drawer, the programs with a window and the guides
+cp "$ROOT/release/icons/Apps.info" "$WORK/JAmiga/"
+for f in LIESMICH README; do cp "$ROOT/release/icons/Text.info" "$D/$f.info"; done
+for i in "$ROOT"/release/icons/*.info; do
+  p=$(basename "$i" .info)
+  [ ! -f "$D/$p" ] || cp "$i" "$D/"
+done
+
 (cd "$WORK" && jlha a level2.lha JAmiga) >/dev/null
 # shellcheck disable=SC2086
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" $SCRIPTS

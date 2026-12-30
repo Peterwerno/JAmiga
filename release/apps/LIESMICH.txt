@@ -20,6 +20,9 @@ Die Programme liegen dann in der Schublade Work:JAmiga/Apps.
 
 Starten
 -------
+Die Programme mit Fenster haben in der Schublade Apps ein Icon: doppelt
+anklicken. In der Shell starten alle:
+
   CD Work:JAmiga/Apps
   Execute LuaJ
 

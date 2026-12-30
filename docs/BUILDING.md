@@ -210,6 +210,15 @@ repository; `ci/more-apps.sh` fetches twelve of the 24 programs, `ci/big-apps.sh
 from the same script, the sources of the GPL and LGPL programs and of the
 changed classes of Jeppers.
 
+The programs with a window have Workbench icons, `release/icons/*.info`.
+They are made by `tools/icons/make.py` (needs `cairosvg` and `pillow`) from
+the drawings in `tools/icons/draw.py`; both archive scripts copy the icon of
+every start script that has one. Each file holds a picture with four colours
+for AmigaOS 2.0 to 3.1 and one with up to 64 for AmigaOS 3.5 to 4.1, MorphOS and
+AROS. The default tool is `C:IconX`, which runs the start script in its
+drawer; if the program prints something, a console window opens and stays.
+The hard disk image has no icons, because it has no Workbench.
+
 Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 (4 MB with AWT). The GitHub release should also carry
 `classpath-0.12.tar.gz`, `classpath-0.92.tar.gz` and (from 0.0.11 on) `classpath-0.98.tar.gz`, the sources of most of `classes.zip`,

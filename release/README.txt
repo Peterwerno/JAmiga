@@ -232,9 +232,7 @@ In the Shell, for example to Work:
   lha x @ARCHIVE@ Work:
 
 This creates the drawer Work:JAmiga. There is nothing to install: JAmiga
-does not change your system. To remove it, delete the drawer. (It has no
-icon. To see it on the Workbench, choose to show all files in the Window
-menu.)
+does not change your system. To remove it, delete the drawer and JAmiga.info.
 
 "java", "javac", "ecj.jar", "classes.zip", "swing.zip", "extra.zip",
 "lines.dat" and "Libs" must stay together in one drawer. (Without "lines.dat"
@@ -271,6 +269,9 @@ Testbericht.txt is still useful.
 
 Example programs (in German)
 ----------------------------
+The programs with a window have an icon: open the drawers JAmiga and
+Programs and double-click it. Or in the Shell:
+
   CD Work:JAmiga/Programs
   Execute TicTacToe
 
