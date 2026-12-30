@@ -30,7 +30,7 @@ final class IntuiPopup {
     private static final int FLAGS = Window.WINDOW_FLAG_BORDERLESS | Window.WINDOW_FLAG_REPORTMOUSE |
                                      Window.WINDOW_FLAG_RMBTRAP | Window.WINDOW_FLAG_NOCAREREFRESH;
     private static final int EVENTS = Window.WINDOW_EVENT_MOUSEBUTTONS | Window.WINDOW_EVENT_MOUSEMOVE |
-                                      Window.WINDOW_EVENT_RAWKEY | Window.WINDOW_EVENT_VANILLAKEY |
+                                      Window.WINDOW_EVENT_RAWKEY |
                                       Window.WINDOW_EVENT_INACTIVEWINDOW;
     /** Frame of the menu, space beside a text, for a check mark, an arrow */
     private static final int FX = 4, FY = 2, GAP = 6, MARK = 16, ARROW = 14;
@@ -272,10 +272,6 @@ final class IntuiPopup {
             case Window.WINDOW_EVENT_RAWKEY:
                 if((code & 0x80) == 0) key(code, modifiers);
                 return true;
-            case Window.WINDOW_EVENT_VANILLAKEY:
-                if((code & 0xFF) == 27) close();
-                else if((code & 0xFF) == 13) choose(depth - 1, modifiers);
-                return true;
             case Window.WINDOW_EVENT_ACTIVEWINDOW:
                 return true;
             case Window.WINDOW_EVENT_INACTIVEWINDOW:
@@ -360,6 +356,13 @@ final class IntuiPopup {
     private void key(int code, int modifiers) {
         Level l = levels[depth - 1];
         switch(code) {
+            case 0x45:      // Esc
+                close();
+                break;
+            case 0x43:      // enter
+            case 0x44:      // return
+                choose(depth - 1, modifiers);
+                break;
             case 0x4C:      // up
             case 0x4D:      // down
                 int d = code == 0x4C ? -1 : 1, i = l.selected;

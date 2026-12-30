@@ -30,6 +30,8 @@
 
 #include <proto/dos.h>
 #include <proto/exec.h>
+#include <proto/keymap.h>
+#include <devices/inputevent.h>
 #include <intuition/intuition.h>
 
 #include "jni.h"
@@ -174,6 +176,32 @@ JNIEXPORT void JNICALL Java_de_jamiga_msg_MessagePort_nativeWaitPort(JNIEnv *env
     }
 }
 
+/* Finds the character of a key, and the one it has without shift and the
+ * others; -1 when it has none, or several (cursor and function keys).
+ * IDCMP_VANILLAKEY would do the first, but it does not tell when the key goes
+ * up. */
+static void MapKey(struct IntuiMessage *msg, jint *keys) {
+    struct Library *KeymapBase = OpenLibrary((CONST_STRPTR)"keymap.library", 36);
+    struct InputEvent event;
+    UBYTE text[8];
+    int i;
+
+    if(!KeymapBase) return;
+    event.ie_NextEvent = NULL;
+    event.ie_Class = IECLASS_RAWKEY;
+    event.ie_SubClass = 0;
+    event.ie_Code = msg->Code;
+    event.ie_Qualifier = msg->Qualifier;
+    /* The keys before it, for accents. Only valid until the reply. */
+    event.ie_EventAddress = msg->IAddress ? *(APTR *)msg->IAddress : NULL;
+    for(i = 0; i < 2; i++) {
+        if(MapRawKey(&event, (STRPTR)text, sizeof(text), NULL) == 1) keys[i] = text[0];
+        event.ie_Qualifier &= IEQUALIFIER_NUMERICPAD;
+        event.ie_EventAddress = NULL;
+    }
+    CloseLibrary(KeymapBase);
+}
+
 /**
  * This method waits for the next message of Intuition, copies what the
  * window peers need into an array and replies to it. Without an object for
@@ -187,14 +215,15 @@ JNIEXPORT void JNICALL Java_de_jamiga_msg_MessagePort_nativeWaitPort(JNIEnv *env
  * @param env (JNIEnv *) the environment
  * @param clazz (jclass) the MessagePort class
  * @param portPtr (jint) the pointer to the port structure
- * @param data (jintArray) gets class, code, qualifier, mouse x, mouse y
- *             and the pointer to the window; all 0: there was a signal
- *             but no message
+ * @param data (jintArray) gets class, code, qualifier, mouse x, mouse y,
+ *             the pointer to the window, and for a key that went down its
+ *             character and the one without qualifiers (-1: none);
+ *             all 0: there was a signal but no message
  */
 JNIEXPORT void JNICALL Java_de_jamiga_msg_MessagePort_nativeWaitIntuiMsg(JNIEnv *env, jclass clazz, jint portPtr, jintArray data) {
     struct MsgPort *port = (struct MsgPort *)portPtr;
     struct IntuiMessage *msg, *next;
-    jint values[6];
+    jint values[8];
     int i;
 
     while(!(msg = (struct IntuiMessage *)GetMsg(port))) {
@@ -203,8 +232,8 @@ JNIEXPORT void JNICALL Java_de_jamiga_msg_MessagePort_nativeWaitIntuiMsg(JNIEnv 
         // The signal was for the icons that were dropped on the window,
         // see Window.nativeAcceptIcons()
         if(!port->mp_MsgList.lh_Head->ln_Succ) {
-            for(i = 0; i < 6; i++) values[i] = 0;
-            (*env)->SetIntArrayRegion(env, data, 0, 6, values);
+            for(i = 0; i < 8; i++) values[i] = 0;
+            (*env)->SetIntArrayRegion(env, data, 0, 8, values);
             return;
         }
     }
@@ -229,9 +258,11 @@ JNIEXPORT void JNICALL Java_de_jamiga_msg_MessagePort_nativeWaitIntuiMsg(JNIEnv 
     values[3] = msg->MouseX;
     values[4] = msg->MouseY;
     values[5] = (jint)msg->IDCMPWindow;
+    values[6] = values[7] = -1;
+    if(msg->Class == IDCMP_RAWKEY && !(msg->Code & IECODE_UP_PREFIX)) MapKey(msg, values + 6);
     ReplyMsg((struct Message *)msg);
 
-    (*env)->SetIntArrayRegion(env, data, 0, 6, values);
+    (*env)->SetIntArrayRegion(env, data, 0, 8, values);
 }
 
 /**
