@@ -32,12 +32,15 @@
  *   into the pens of the Workbench screen while they are loaded, so only
  *   the bitplanes stay in memory (320 x 200 with 4 colours: 16 KB), in fast
  *   memory if there is some. To draw one, the part in sight is copied to
- *   chip memory for a moment, for the blitter.
+ *   chip memory for a moment, for the blitter; one with transparent parts is
+ *   drawn by the CPU where the screen has bitplanes (MaskPlanes()).
  * - Offscreen pictures, which a program draws into itself: a bitmap in chip
  *   memory with a layer, so that all drawing is clipped to it.
  */
 
+#include <string.h>
 #include <exec/memory.h>
+#include <utility/hooks.h>
 #include <proto/exec.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
@@ -48,6 +51,7 @@
 #include <graphics/view.h>
 #include <intuition/screens.h>
 
+#include "SDI_compiler.h"
 #include "jni.h"
 #include "imgdecode.h"
 #include "de_jamiga_int_BitMap.h"
@@ -599,42 +603,152 @@ static void CopyRows(UBYTE *to, int toStep, const UBYTE *from, int fromStep, int
     }
 }
 
-/*
- * Draws a picture with transparent parts like letters: takes away what is
- * under it, then sets the bits of one plane after the other. Its transparent
- * pixels must be 0 in all planes. On an A1200 in vAmiga (AROS ROM)
- * BltMaskBitMapRastPort() leaves strips of the picture beside it when it does
- * not start at a word; tools/BlitTest.c shows that. Letters are right there.
- */
-static void BlitPlanes(struct BitMap *bm, UBYTE *mask, int sx, int sy, struct RastPort *rp, int dx, int dy, int w, int h) {
-    ULONG at = UMUL16(sy, bm->BytesPerRow) + ((sx >> 4) << 1);
-    UBYTE before = rp->Mask, pen = rp->FgPen, mode = rp->DrawMode;
-    int p;
+/* A picture with a mask on its way into bitplanes, for MaskHook() */
+struct Masked {
+    UBYTE *planes[8];
+    UBYTE *mask;		// 1: visible
+    int depth, rowBytes;
+    int x, y;			// the pixel of the source at 0, 0 of the layer
+    int first, last;	// the columns of the source that may be read
+    UBYTE write;		// the planes of the target to change
+};
 
-    SetDrMd(rp, JAM1);
-    SetAPen(rp, 0);
-    BltTemplate((PLANEPTR)(mask + at), sx & 15, bm->BytesPerRow, rp, dx, dy, w, h);
-    SetAPen(rp, 255);
-    for(p = 0; p < bm->Depth; p++) {
-        rp->Mask = before & (1 << p);
-        BltTemplate((PLANEPTR)((UBYTE *)bm->Planes[p] + at), sx & 15, bm->BytesPerRow, rp, dx, dy, w, h);
+/* So many pairs of words of a row at once */
+#define ROW_PAIRS	32
+
+/* n * 32 pixels of a row from bit x on (may be negative); words of the source
+ * that lie outside of first to last are 0 */
+static void ShiftRow(ULONG *to, const UWORD *row, int x, int n, int first, int last) {
+    int i = x >> 4, left = x & 15, right = 16 - left;
+    while(n > 0) {
+        if(i >= first && i + 2 <= last) {
+            // In the middle: as many as possible without looking
+            const UWORD *p = row + i;
+            int k = (last - i) >> 1;
+            if(k > n) k = n;
+            n -= k;
+            i += k << 1;
+            if(left == 0) for(; k > 0; k--, p += 2) *to++ = *(const ULONG *)p;
+            else for(; k > 0; k--) {
+                ULONG v = *(const ULONG *)p << left;
+                p += 2;
+                *to++ = v | (UWORD)(*p >> right);
+            }
+        }
+        else {
+            ULONG v = i >= first && i <= last ? row[i] : 0;
+            v <<= 16;
+            if(i + 1 >= first && i + 1 <= last) v |= row[i + 1];
+            v <<= left;
+            if(i + 2 >= first && i + 2 <= last) v |= row[i + 2] >> right;
+            *to++ = v;
+            i += 2;
+            n--;
+        }
     }
-    rp->Mask = before;
-    // (RastPort.java remembers the pen)
-    SetAPen(rp, pen);
-    SetDrMd(rp, mode);
 }
 
-/* mask: the visible pixels; clean: the others are 0 in all planes;
- * shape: draws only this mask, into that of the target */
-static void Blit(struct BitMap *bm, UBYTE *mask, BOOL clean, int sx, int sy, struct RastPort *rp, int dx, int dy, int w, int h, BOOL shape) {
-    if(shape) {
+/* The visible pixels of the source into the box of a bitmap; x, y: the pixel
+ * of the source that belongs to its corner */
+static void DrawMasked(const struct Masked *s, struct BitMap *bm, int x1, int y1, int x2, int y2, int x, int y) {
+    int firstWord = x1 >> 4, words = (x2 >> 4) - firstWord + 1, pairs = (words + 1) >> 1, depth = bm->Depth, p, k, i;
+    ULONG left = 0xFFFFFFFF >> (x1 & 15), right = 0xFFFFFFFF << (31 - ((x2 - (firstWord << 4)) & 31));
+
+    if(depth > 8) depth = 8;
+    x -= x1 & 15;
+    for(; y1 <= y2; y1++, y++) {
+        ULONG to = UMUL16(y1, bm->BytesPerRow) + (firstWord << 1), from = UMUL16(y, s->rowBytes);
+        for(i = 0; i < pairs; i += ROW_PAIRS) {
+            ULONG mask[ROW_PAIRS], bits[ROW_PAIRS], all = 0;
+            int n = pairs - i < ROW_PAIRS ? pairs - i : ROW_PAIRS;
+            // An odd word at the end: the one behind it is not ours
+            BOOL odd = i + n == pairs && (words & 1);
+            ShiftRow(mask, (const UWORD *)(s->mask + from), x + (i << 5), n, s->first, s->last);
+            if(i == 0) mask[0] &= left;
+            if(i + n == pairs) mask[n - 1] &= right;
+            for(k = 0; k < n; k++) all |= mask[k];
+            if(!all) continue;
+            for(p = 0; p < depth; p++) {
+                ULONG *d = (ULONG *)((UBYTE *)bm->Planes[p] + to) + i;
+                const ULONG *m = mask, *b = bits;
+                if(!(s->write & (1 << p))) continue;
+                if(p < s->depth) ShiftRow(bits, (const UWORD *)(s->planes[p] + from), x + (i << 5), n, s->first, s->last);
+                else for(k = 0; k < n; k++) bits[k] = 0;
+                for(k = odd ? n - 1 : n; k > 0; k--, d++) {
+                    ULONG v = *m++, w = *b++;
+                    if(v == 0xFFFFFFFF) *d = w;
+                    else if(v) *d ^= (*d ^ w) & v;
+                }
+                if(odd) *(UWORD *)d ^= (*(UWORD *)d ^ (UWORD)(*b >> 16)) & (UWORD)(*m >> 16);
+            }
+        }
+    }
+}
+
+/* What DoHookClipRects() gives to the hook */
+struct ClipMessage {
+    struct Layer *layer;
+    struct Rectangle bounds;	// in the bitmap
+    LONG offsetX, offsetY;		// the same corner in the layer
+};
+
+static SAVEDS ASM ULONG MaskHook(REG(a0, struct Hook *hook), REG(a2, struct RastPort *rp), REG(a1, struct ClipMessage *c)) {
+    struct Masked *s = hook->h_Data;
+    // Another task may draw beside it, in the same words
+    OwnBlitter();
+    WaitBlit();
+    DrawMasked(s, rp->BitMap, c->bounds.MinX, c->bounds.MinY, c->bounds.MaxX, c->bounds.MaxY, s->x + c->offsetX, s->y + c->offsetY);
+    DisownBlitter();
+    return 0;
+}
+
+/*
+ * Draws a picture with a mask into bitplanes, with the CPU. Not with the
+ * blitter: on an A1200 in vAmiga 5.1, BltMaskBitMapRastPort() and BltTemplate()
+ * drew up to the next word boundary on both sides, even out of the window.
+ * The source may lie in any memory. For the mask of a
+ * target, "planes" is the mask itself.
+ */
+static void MaskPlanes(UBYTE **planes, int depth, UBYTE *mask, int rowBytes, int sx, int sy, struct RastPort *rp, int dx, int dy, int w, int h) {
+    struct Masked s;
+    struct Hook hook;
+    struct Rectangle box;
+    int i;
+
+    for(i = 0; i < depth; i++) s.planes[i] = planes[i];
+    s.mask = mask;
+    s.depth = depth;
+    s.rowBytes = rowBytes;
+    s.x = sx - dx;
+    s.y = sy - dy;
+    s.first = sx >> 4;
+    s.last = (sx + w - 1) >> 4;
+    s.write = rp->Mask;
+    box.MinX = dx;
+    box.MinY = dy;
+    box.MaxX = dx + w - 1;
+    box.MaxY = dy + h - 1;
+    memset(&hook, 0, sizeof(hook));
+    hook.h_Entry = (APTR)MaskHook;
+    hook.h_Data = &s;
+    DoHookClipRects(&hook, rp, &box);
+}
+
+/* Whether the CPU can draw there */
+static BOOL HasPlanes(struct RastPort *rp) {
+    return (GetBitMapAttr(rp->BitMap, BMA_FLAGS) & BMF_STANDARD) != 0;
+}
+
+/* mask: the visible pixels, or NULL; shape: draws only this mask, into that of
+ * the target */
+static void Blit(struct BitMap *bm, UBYTE *mask, int sx, int sy, struct RastPort *rp, int dx, int dy, int w, int h, BOOL shape) {
+    if(mask && HasPlanes(rp)) MaskPlanes(shape ? &mask : (UBYTE **)bm->Planes, shape ? 1 : bm->Depth, mask, bm->BytesPerRow, sx, sy, rp, dx, dy, w, h);
+    else if(shape) {
         SetAPen(rp, 1);
         SetDrMd(rp, JAM1);
         if(mask) BltTemplate((PLANEPTR)(mask + UMUL16(sy, bm->BytesPerRow) + ((sx >> 4) << 1)), sx & 15, bm->BytesPerRow, rp, dx, dy, w, h);
         else RectFill(rp, dx, dy, dx + w - 1, dy + h - 1);
     }
-    else if(mask && clean && (GetBitMapAttr(rp->BitMap, BMA_FLAGS) & BMF_STANDARD)) BlitPlanes(bm, mask, sx, sy, rp, dx, dy, w, h);
     else if(mask) BltMaskBitMapRastPort(bm, sx, sy, rp, dx, dy, w, h, 0xE0, mask);
     else BltBitMapRastPort(bm, sx, sy, rp, dx, dy, w, h, 0xC0);
 }
@@ -669,7 +783,14 @@ static void DrawPicture(struct JavaBitMap *m, struct RastPort *rp, int sx, int s
     if(w <= 0 || h <= 0) return;
 
     if(m->bitMap) {
-        Blit(m->bitMap, m->mask, FALSE, sx, sy, rp, dx, dy, w, h, shape);
+        Blit(m->bitMap, m->mask, sx, sy, rp, dx, dy, w, h, shape);
+        return;
+    }
+    if(m->mask && HasPlanes(rp)) {
+        // Without a copy in chip memory
+        UBYTE *from[8];
+        for(i = 0; i < m->depth; i++) from[i] = m->planes + m->planeSize * i;
+        MaskPlanes(shape ? &m->mask : from, shape ? 1 : m->depth, m->mask, m->rowBytes, sx, sy, rp, dx, dy, w, h);
         return;
     }
     words = ((sx + w + 15) >> 4) - (sx >> 4);
@@ -688,7 +809,7 @@ static void DrawPicture(struct JavaBitMap *m, struct RastPort *rp, int sx, int s
             CopyRows(to, rowBytes, m->planes + from, m->rowBytes, words, n);
         }
         if(m->mask) CopyRows(to, rowBytes, m->mask + UMUL16(sy, m->rowBytes) + ((sx >> 4) << 1), m->rowBytes, words, n);
-        Blit(&bm, m->mask ? to : NULL, TRUE, sx & 15, 0, rp, dx, dy, w, n, shape);
+        Blit(&bm, m->mask ? to : NULL, sx & 15, 0, rp, dx, dy, w, n, shape);
         WaitBlit();		// the CPU writes there again, or it is freed
         sy += n;
         dy += n;
@@ -777,7 +898,7 @@ static void DrawScaled(struct JavaBitMap *m, struct RastPort *rp, const jint *s,
                     }
                     before = line;
                 }
-                Blit(&bm, m->mask ? mem + plane * m->depth : NULL, !m->bitMap, 0, 0, rp, x1, y1, w, n, shape);
+                Blit(&bm, m->mask ? mem + plane * m->depth : NULL, 0, 0, rp, x1, y1, w, n, shape);
                 WaitBlit();
                 y1 += n;
             }
