@@ -3786,6 +3786,8 @@ patch('gnu/java/net/protocol/file/Connection.java', '''  /**
   /**
    * "Connects" to the file by opening it.
 ''')
+# ... and the same for "jar:file:RAM%20Disk:x.jar!/" (Tomcat, which gets it from Xerces)
+patch('gnu/java/net/protocol/jar/Connection.java', '              File f = new File (url.getFile());\n', '              File f = gnu.java.net.protocol.file.Connection.file (url);\n')
 # Applet.newAudioClip(): the sounds are in extra.zip (classpath/de/jamiga/sound)
 patch('java/applet/Applet.java', '''    // This requires an implementation of AudioClip in gnu.java.applet.
     throw new Error("Not implemented");

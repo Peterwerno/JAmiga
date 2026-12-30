@@ -56,6 +56,19 @@ public class JarTest
     System.out.println(names);
     jar.close();
 
+    // A JAR with a space in its name, as it is and as %20
+    File space = new File("with space.jar");
+    InputStream from = new FileInputStream(args[0]);
+    OutputStream to = new FileOutputStream(space);
+    byte[] buf = new byte[4000];
+    for (int n; (n = from.read(buf)) > 0;)
+      to.write(buf, 0, n);
+    from.close();
+    to.close();
+    System.out.println("space: " + sum(new URL("jar:file:with space.jar!/big.txt").openStream()));
+    System.out.println("%20: " + sum(new URL("jar:file:with%20space.jar!/big.txt").openStream()));
+    space.deleteOnExit();
+
     ZipInputStream zip = new ZipInputStream(new FileInputStream(args[0]));
     for (ZipEntry e; (e = zip.getNextEntry()) != null;)
       if (e.getName().equals("big.txt"))
