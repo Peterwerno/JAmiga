@@ -117,12 +117,10 @@ struct VMThread {
         int interrupted;
 
         // What other threads ask of it (suspend(), stop(), see threads.h),
-        // what stop() throws, and the priority relative to main's process
+        // and what stop() throws
         unsigned long volatile requests;
         HEAPHANDLE stopWith;
-        int level;
         int finalizing;        // runs finalize() methods: requests have to wait
-        int lifted;            // JaLiftStarving() has added so much
 
         struct VMThread *next;  // To allow a chained list of threads
 

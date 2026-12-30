@@ -3,8 +3,7 @@
 /**
  * Thread.stop(), suspend(), resume(), yield() and setPriority().
  * Needs a real exec, so it runs in the emulator (not in vamos). The output
- * says itself what is wrong. With "p": which share of the time threads with
- * different priorities get.
+ * says itself what is wrong. With "e": the time in which many threads end.
  */
 public class ThreadTest {
     static volatile int count;
@@ -59,8 +58,8 @@ public class ThreadTest {
 
     public static void main(String[] args) throws Exception {
         final Object lock = new Object();
-        if (args.length > 0 && args[0].equals("p")) {
-            priorities();
+        if (args.length > 0 && args[0].equals("e")) {
+            endings(args.length > 1 ? Integer.parseInt(args[1]) : 600);
             return;
         }
 
@@ -262,26 +261,37 @@ public class ThreadTest {
         for (;;) count++;
     }
 
-    /** Which share does a thread get? */
-    static void priorities() throws Exception {
-        final int[] n = new int[2];
-        int[][] p = { { 5, 5 }, { 7, 5 }, { 3, 5 }, { 1, 10 } };
-        for (int i = 0; i < p.length; i++) {
-            n[0] = n[1] = 0;
-            Thread a = new Thread() { public void run() { for (;;) n[0]++; } };
-            Thread b = new Thread() { public void run() { for (;;) n[1]++; } };
-            a.setPriority(p[i][0]);
-            b.setPriority(p[i][1]);
-            Thread.currentThread().setPriority(10);
-            a.start();
-            b.start();
-            pause(2000);
-            a.stop();
-            b.stop();
-            a.join();
-            b.join();
-            Thread.currentThread().setPriority(5);
-            System.out.println("priority " + p[i][0] + ": " + n[0] + ", priority " + p[i][1] + ": " + n[1]);
+    /**
+     * Many threads with a low priority end while others work and want the
+     * same locks. This took 20 times as long with real priorities.
+     */
+    static void endings(int n) throws Exception {
+        long before = System.currentTimeMillis();
+        go = true;
+        Thread[] busy = new Thread[3];
+        for (int i = 0; i < busy.length; i++) {
+            busy[i] = new Thread("busy " + i) { public void run() { while (go) { Object o = new byte[40]; count++; } } };
+            busy[i].start();
         }
+        final int[] ended = { 0 };
+        for (int i = 0; i < n; i += 4) {
+            Thread[] t = new Thread[4];
+            for (int k = 0; k < t.length; k++) {
+                t[k] = new Thread("short") {
+                    public void run() {
+                        for (int j = 0; j < 20; j++) { Object o = new byte[40]; }
+                        synchronized (ended) { ended[0]++; }
+                    }
+                };
+                t[k].setPriority(1 + k);
+                t[k].start();
+            }
+            for (int k = 0; k < t.length; k++) t[k].join();
+            if (i % 200 == 0) System.out.println(i);
+        }
+        go = false;
+        for (int i = 0; i < busy.length; i++) busy[i].join();
+        System.out.println(ended[0] + " threads have ended");
+        System.err.println(System.currentTimeMillis() - before + " ms");
     }
 }

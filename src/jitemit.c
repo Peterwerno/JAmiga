@@ -3306,6 +3306,12 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 			e->fix[i].exit = e->fix[n].exit;
 		else {
 			e->fix[i].exit = e->pos;
+			if(target->pollFlag) {
+				w16(e, 0x4AB9);                      /* tst.l pollFlag */
+				w32(e, target->pollFlag);
+				w16(e, 0x6700);                      /* beq.w target */
+				w16(e, (t - e->pos) & 0xFFFF);
+			}
 			EmitExit(e, e->fix[i].target);
 		}
 	}
@@ -3317,6 +3323,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 		unsigned short t = entry[e->fix[i].target];
 		long d;
 		if(t == JIT_NOENTRY) goto done;
+		if(e->fix[i].exit && target->pollFlag) t = (unsigned short)e->fix[i].exit;
 		d = e->fix[i].abs ? (long)t : (long)t - (long)e->fix[i].pos;
 		if(d < -32768 || d > 32767) goto done;
 		out[e->fix[i].pos] = (unsigned char)((d >> 8) & 0xFF);
@@ -3329,7 +3336,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 		struct JitLoop *loops = (struct JitLoop *)e->fix;
 		for(i = n = 0; i < e->nfix; i++) {
 			struct Fixup f = e->fix[i];
-			if(!f.exit) continue;
+			if(!f.exit || target->pollFlag) continue;
 			loops[n].pos = (unsigned short)f.pos;
 			loops[n++].other = (unsigned short)(f.abs ? f.exit : f.exit - f.pos);
 		}

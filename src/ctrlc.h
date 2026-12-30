@@ -33,7 +33,8 @@
  *  - the interpreter: "debug", which it tests before every byte code
  *    anyway, gets the bit DEBUG_POLL. JaPoll() is called then.
  *  - native code: the displacement of every branch backwards is replaced by
- *    one to an exit to the interpreter (JitOpenLoops(), jit68k.c).
+ *    one to an exit to the interpreter (JitOpenLoops(), jit68k.c). On
+ *    MorphOS and AmigaOS 4 it looks at a flag instead (JitTarget.pollFlag).
  *  - calls from native code to native code find no room for the frame
  *    (frameLimit) and go through the interpreter, too.
  * JaCloseLoops() makes all of it as fast as before.
@@ -62,9 +63,6 @@ void JaCloseLoops(JavaVM *vm);
 /* The same for suspend() and stop(): both reasons have to be gone before
    the loops are closed */
 void JaLoopsForThreads(JavaVM *vm, int open);
-/* (locking.c, see JaObtainContended() there) */
-void JaForgetBoost(void);
-void JaChangePri(struct Task *task, int by);
 
 void JaCheckExitRequest(void);
 

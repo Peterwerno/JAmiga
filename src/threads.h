@@ -23,8 +23,7 @@
  */
 
 /*
- * What one thread asks of another: suspend(), resume(), stop(), and the
- * priorities.
+ * What one thread asks of another: suspend(), resume(), stop().
  *
  * suspend() and stop() only leave a note in the other thread's struct
  * VMThread. The thread itself looks at it in JaPoll() (see ctrlc.h: loops
@@ -47,9 +46,6 @@
 #define THREAD_ENDING	8	/* stop() has no effect any more */
 #define THREAD_WAITS	16	/* in wait() or sleep(), looks when it wakes up */
 
-/* The process that looks for CTRL-C and lifts starving threads, above the base */
-#define WATCHER_PRI 4
-
 /* In a new struct VMThread */
 void JaInitThread(struct VMThread *thrd);
 /* Is there a note that a thread has not seen yet? (the loops stay open) */
@@ -71,21 +67,14 @@ void JaSuspend(JNIEnv *env, HEAPHANDLE thread);
 void JaResume(JNIEnv *env, HEAPHANDLE thread);
 void JaStop(JNIEnv *env, HEAPHANDLE thread, HEAPHANDLE throwable);
 
-/* Priorities: Java's 1 to 3 is one below main's process, 4 to 6 the same,
-   7 to 10 one above */
-int JaThreadLevel(int priority);
-extern int jamigaBasePri;
-void JaSetPriority(JNIEnv *env, HEAPHANDLE thread, int priority);
-
 /*
- * Exec does not run a process at all while one with a higher priority works.
- * The process of ctrlc.c calls this a few times per second: threads that
- * wait for the processor behind others of this VM come first for a moment.
- * Returns if there are any; then JaLowerLifted() has to follow.
+ * Java's priorities have no effect, as with the JDK on Linux. Exec does not
+ * run a process at all while one with a higher priority works. So a thread
+ * above the others stops all programs, even the Shell window on MorphOS, and
+ * one below them hardly ever ends: a program with threads of both kinds
+ * (NetBeans) took much longer, whatever was done against it (lending
+ * priorities to the owners of locks, raising those that wait for long).
  */
-int JaLiftStarving(JavaVM *vm);
-void JaLowerLifted(JavaVM *vm);
-
 void JaYield(void);
 
 #endif

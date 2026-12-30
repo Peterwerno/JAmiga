@@ -191,6 +191,12 @@ struct JitTarget {
 	unsigned long storeStub;
 	int storeAnyOffset;
 	int storePassOffset;
+
+	/* 0, or the address of a long: every branch backwards looks at it and
+	   leaves to the interpreter if it is not 0. For systems that translate
+	   68k code themselves, where the code of a running loop must not be
+	   changed (struct JitLoop); there are no JitLoops then. */
+	unsigned long pollFlag;
 };
 
 /* A branch backwards: every loop has one. The word at pos in the code (a

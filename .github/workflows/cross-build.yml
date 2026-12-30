@@ -77,7 +77,7 @@ jobs:
           python-version: "3.12"
       - run: pip install amitools greenlet machine68k
       - name: Test the JIT code generator (68000, 68020 and 68040 in machine68k)
-        run: python3 ci/jit-test.py --random 400
+        run: python3 ci/jit-test.py --random 400 && python3 ci/jit-test.py --random 100 --poll
       - name: Build GNU Classpath 0.12
         run: |
           ci/fetch-classpath.sh /tmp/classpath-0.12.tar.gz

@@ -85,8 +85,9 @@ in one round after release 0.0.18, and with it the version is called 1.4
 9. **Text encodings:** done, `String.getBytes()`, `InputStreamReader`,
    `OutputStreamWriter`, the XML parser and `-Dfile.encoding` know the same 55
    encodings as `java.nio.charset`.
-10. **Threads:** done, `setPriority()`, `yield()`, `stop()`, `suspend()` and
-    `resume()` work.
+10. **Threads:** done, `yield()`, `stop()`, `suspend()` and `resume()` work.
+    `setPriority()` is only remembered, as with the JDK on Linux: real
+    priorities made programs such as NetBeans much slower.
 11. **Reflection:** done, `getDeclaredClasses()`, `getClasses()`,
     `getDeclaringClass()` and the modifiers of inner classes.
 12. **`ArrayStoreException`:** done. Storing an object in an array takes about

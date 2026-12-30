@@ -545,13 +545,15 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   in the class path of the VM (`AddManifestPath()` in `src/jnienv.c`) and in
   `URLClassLoader`, when the JAR is first used (`ci/classpath-test.sh`).
 - **Threads** (`src/threads.c`, `src/ctrlc.c`): a Java thread is a process.
-  Java's priorities 1 to 10 are priorities of the process around that with
-  which `java` was started. With Exec the highest priority always wins, so
-  nobody else would ever run beside a busy thread; the watcher of Ctrl-C
-  therefore lets starving threads run for 20 ms five times a second, and who
-  waits for a lock lends its priority to the owner. `stop()`, `suspend()` and
-  Ctrl-C reach a thread when it jumps back in a loop, calls a method or
-  waits; to do so the JIT opens the loops of its code for as long as it takes.
+  Java's priorities have no effect, as with the JDK on Linux: with Exec the
+  highest priority always wins, so a busy thread above the others stops the
+  whole system, and with threads below them NetBeans took almost twice as
+  long to start. `stop()`, `suspend()` and Ctrl-C reach a thread
+  when it jumps back in a loop, calls a method or waits; to do so the JIT
+  opens the loops of its code for as long as it takes. On MorphOS and
+  AmigaOS 4, which translate 68k code themselves, the loops look at a flag
+  instead (`JitTarget.pollFlag`; `JAMIGAJIT=poll` does the same elsewhere):
+  MorphOS crashes now and then if the code of a running loop changes.
   No thread is stopped in the static initializer of a library class.
   `ci/ThreadTest.java` runs in FS-UAE.
 - **`ArrayStoreException`** (`JaCanStore()` in `src/interpreter.c`, JIT:

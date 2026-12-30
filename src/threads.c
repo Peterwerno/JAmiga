@@ -23,7 +23,7 @@
  */
 
 /*
- * suspend(), resume(), stop(), yield() and priorities: see threads.h
+ * suspend(), resume(), stop() and yield(): see threads.h
  */
 
 #include <string.h>
@@ -42,14 +42,9 @@
 
 extern struct ExecBase *SysBase;
 
-int jamigaBasePri = 0;
-static volatile int levelsUsed = 0;	/* has any thread another priority than main? */
-
 void JaInitThread(struct VMThread *thrd) {
 	thrd->requests = 0;
 	thrd->stopWith = NULL;
-	thrd->level = 0;
-	thrd->lifted = 0;
 	thrd->finalizing = 0;
 }
 
@@ -62,15 +57,10 @@ static int Unseen(unsigned long requests) {
 int JaUnseenRequests(JavaVM *vm) {
 	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)(*vm)->reserved0;
 	struct VMThread *thrd;
-	int i, unseen = 0;
+	int i = 0, unseen = 0;
 
 	JAmigaLock(&(heap->lock));
-	for(i = 0; i < heap->entryCount; i++) {
-		if(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) {
-			thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;
-			if(thrd && Unseen(thrd->requests)) unseen = 1;
-		}
-	}
+	while((thrd = NextVMThread(heap, &i)) != NULL) if(Unseen(thrd->requests)) unseen = 1;
 	JAmigaUnlock(&(heap->lock));
 	return unseen;
 }
@@ -84,7 +74,6 @@ void JaEndRequests(JavaVM *vm, struct VMThread *thrd) {
 	thrd->stopWith = NULL;
 	Permit();
 	if(Unseen(old)) JaLoopsForThreads(vm, 0);
-	JaForgetBoost();
 }
 
 /* Stands still until resume(). The VM's end takes it out of here, too */
@@ -248,95 +237,22 @@ void JaStop(JNIEnv *env, HEAPHANDLE thread, HEAPHANDLE throwable) {
 		JaLoopsForThreads((JavaVM *)(*env)->reserved0, 1);
 }
 
-int JaThreadLevel(int priority) {
-	if(priority <= 0 || (priority >= 4 && priority <= 6)) return 0;		// (0: not known)
-	levelsUsed = 1;
-	return priority <= 3 ? -1 : 1;
-}
-
-void JaSetPriority(JNIEnv *env, HEAPHANDLE thread, int priority) {
-	JavaVM *vm = (JavaVM *)(*env)->reserved0;
-	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)(*vm)->reserved0;
-	struct VMThread *thrd;
-	int level = JaThreadLevel(priority);
-
-	JAmigaLock(&(heap->lock));
-	thrd = FindThreadMem(*vm, thread);
-	if(thrd && level != thrd->level) {
-		// (relative: the MIDI synthesizer raises its process by itself)
-		JaChangePri(thrd->systemTask, level - thrd->level);
-		thrd->level = level;
-	}
-	JAmigaUnlock(&(heap->lock));
-}
-
-/* ready to run, but another process runs */
-#define READY(thrd) ((thrd) && (thrd)->systemTask && (thrd)->systemTask->tc_State == TS_READY)
-
-int JaLiftStarving(JavaVM *vm) {
-	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)(*vm)->reserved0;
-	struct VMThread *thrd;
-	int i, pri, top = -128, found = 0;
-
-	if(!levelsUsed) return 0;
-	JAmigaLock(&(heap->lock));
-	for(i = 0; i < heap->entryCount; i++) {
-		if(!(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD)) continue;
-		thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;
-		if(READY(thrd) && thrd->systemTask->tc_Node.ln_Pri > top) top = thrd->systemTask->tc_Node.ln_Pri;
-	}
-	// The watcher, which calls this, must stay above all it lifts: it has to
-	// take that back. (A thread may have borrowed the watcher's priority)
-	if(top > jamigaBasePri + WATCHER_PRI - 2) top = jamigaBasePri + WATCHER_PRI - 2;
-	for(i = 0; i < heap->entryCount; i++) {
-		if(!(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD)) continue;
-		thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;
-		if(!READY(thrd) || thrd->lifted || (pri = thrd->systemTask->tc_Node.ln_Pri) >= top) continue;
-		thrd->lifted = top + 1 - pri;
-		JaChangePri(thrd->systemTask, thrd->lifted);
-		found = 1;
-	}
-	JAmigaUnlock(&(heap->lock));
-	return found;
-}
-
-void JaLowerLifted(JavaVM *vm) {
-	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)(*vm)->reserved0;
-	struct VMThread *thrd;
-	int i;
-
-	JAmigaLock(&(heap->lock));
-	for(i = 0; i < heap->entryCount; i++) {
-		if(!(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD)) continue;
-		thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;
-		if(!thrd || !thrd->lifted) continue;
-		JaChangePri(thrd->systemTask, -thrd->lifted);
-		thrd->lifted = 0;
-	}
-	JAmigaUnlock(&(heap->lock));
-}
-
 /*
- * Exec shares the time only among processes of the same priority, so a
- * thread that calls yield() until another one has done something must really
- * wait: threads with a lower priority would never run.
+ * The others get the processor. Exec has no call for that, but a short wait
+ * does it.
  */
 void JaYield(void) {
 	struct MsgPort port;
 	struct timerequest req;
 	BYTE bit;
-	struct Node *next;
-	ULONG micros = levelsUsed ? 5000 : 200;
+	int alone;
 
 	// Nobody wants to run. (AmigaOS 4 and MorphOS keep other lists)
 	if(SysBase->LibNode.lib_Version < 50) {
 		Forbid();
-		next = SysBase->TaskReady.lh_Head;
-		// (a thread with a lower priority runs only while this one waits)
-		if(!next->ln_Succ) next = NULL;
-		else micros = next->ln_Pri < SysBase->ThisTask->tc_Node.ln_Pri ? 20000 : 200;
+		alone = !SysBase->TaskReady.lh_Head->ln_Succ;
 		Permit();
-		if(!next) return;
+		if(alone) return;
 	}
 
 	bit = AllocSignal(-1);
@@ -356,7 +272,7 @@ void JaYield(void) {
 	if(!OpenDevice((STRPTR)TIMERNAME, UNIT_MICROHZ, (struct IORequest *)&req, 0)) {
 		req.tr_node.io_Command = TR_ADDREQUEST;
 		req.tr_time.tv_secs = 0;
-		req.tr_time.tv_micro = micros;
+		req.tr_time.tv_micro = 200;
 		DoIO((struct IORequest *)&req);
 		CloseDevice((struct IORequest *)&req);
 	}

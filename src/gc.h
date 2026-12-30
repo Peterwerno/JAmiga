@@ -136,6 +136,9 @@ void *FindHeapClass(struct JNIInvokeInterface *vm, char *className, void *loader
 void RegisterHeapClass(struct JNIInvokeInterface *vm, HEAPHANDLE h, void *loader);
 int IsClassLoaded(const char *className);
 extern volatile unsigned long osMemRefused;
+/* All threads, one after the other: *i starts at 0, the heap lock must be held.
+   (Never go over all entries for them: a big program has 100,000 and more) */
+struct VMThread *NextVMThread(struct JavaHeapDescriptor *heap, int *i);
 struct VMThread *FindThreadMem(struct JNIInvokeInterface *vm, HEAPHANDLE thrObject);
 HEAPHANDLE FindFreeHeapBlock(struct JNIInvokeInterface *vm, int size, int attributes);
 void *GetHeapAddress(struct JNIInvokeInterface *vm, HEAPHANDLE address);

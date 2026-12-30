@@ -134,6 +134,9 @@ struct JitLoops {
 };
 static struct JitLoops *jitLoops = NULL;
 static int jitLoopsOpen = 0;
+/* What the branches backwards look at if they must not be changed, see
+   JitTarget.pollFlag */
+static volatile long jitPoll = 0;
 static JNIEnv *jitEnv;			// of the thread that translates a method
 long jitCacheUsed = 0;
 static long jitCacheMax = 0;		// 0: depends on the free memory, see JitInit()
@@ -1499,7 +1502,7 @@ static long JitFpuTest(void) {
 
 void JitInit(void) {
 	char *var = getenv("JAMIGAJIT");
-	int force000 = 0, noFpu = 0, noInvoke = 0, noOps = 0, noInline = 0;
+	int force000 = 0, poll = 0, noFpu = 0, noInvoke = 0, noOps = 0, noInline = 0;
 	char *p;
 	unsigned int i;
 
@@ -1511,6 +1514,8 @@ void JitInit(void) {
 		if(!strncmp(p, "off", 3) || (p[0] == '0' && (p[1] == 0 || p[1] == ','))) return;
 		if(!strncmp(p, "68000", 5))
 			force000 = 1;
+		else if(!strncmp(p, "poll", 4))		// as on MorphOS and AmigaOS 4
+			poll = 1;
 		else if(!strncmp(p, "noinv", 5))	// no calls (and helper ops) in native code
 			noInvoke = 1;
 		else if(!strncmp(p, "noinl", 5))	// every call with a frame of its own
@@ -1544,6 +1549,11 @@ void JitInit(void) {
 	jitTarget.storeStub = (unsigned long)JitStoreStub;
 	jitTarget.storeAnyOffset = offsetof(struct ClassInfo, storeAny);
 	jitTarget.storePassOffset = offsetof(struct ClassInfo, storePass);
+	// MorphOS and AmigaOS 4 run 68k code in translated form. If the code of a
+	// loop is changed while a thread is in it, MorphOS now and then goes on at
+	// a wrong address, or never notices (for(;;) ;)
+	if(poll || FindResident((CONST_STRPTR)"MorphOS") || FindResident((CONST_STRPTR)"petunia.library"))
+		jitTarget.pollFlag = (unsigned long)&jitPoll;
 	jitTarget.resolveField = JitResolveField;
 	jitTarget.resolveConst = JitResolveConst;
 	jitTarget.resolveCall = JitResolveCall;
@@ -1735,6 +1745,7 @@ void JitOpenLoops(int open) {
 	SemObtain(&jitSem);
 	if(open != jitLoopsOpen) {
 		jitLoopsOpen = open;
+		jitPoll = open;
 		for(l = jitLoops; l; l = l->next)
 			for(i = 0; i < l->count; i++) {
 				p = (unsigned short *)(l->code + l->loops[i].pos);
@@ -1742,7 +1753,7 @@ void JitOpenLoops(int open) {
 				*p = l->loops[i].other;
 				l->loops[i].other = word;
 			}
-		if(SysBase->LibNode.lib_Version >= 37) CacheClearU();
+		if(jitLoops && SysBase->LibNode.lib_Version >= 37) CacheClearU();
 	}
 	ReleaseSemaphore(&jitSem);
 }

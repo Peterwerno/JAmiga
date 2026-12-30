@@ -42,7 +42,6 @@
 #include "threads.h"
 
 #define WATCH_MICROS	200000	/* how often the watcher looks */
-#define LIFT_MICROS	20000	/* so long threads with a low priority come first */
 #define WATCH_STACK	8192
 
 /* If main does not react to a CTRL-C or a System.exit(), it waits for an object that another
@@ -67,15 +66,11 @@ static void ForThreads(JavaVM *vm, void (*f)(struct VMThread *thrd), int others)
 	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)(*vm)->reserved0;
 	struct Task *me = FindTask(NULL);
 	struct VMThread *thrd;
-	int i;
+	int i = 0;
 
 	JAmigaLock(&(heap->lock));
-	for(i = 0; i < heap->entryCount; i++) {
-		if(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) {
-			thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;
-			if(thrd && thrd->systemTask && (!others || thrd->systemTask != me)) f(thrd);
-		}
-	}
+	while((thrd = NextVMThread(heap, &i)) != NULL)
+		if(thrd->systemTask && (!others || thrd->systemTask != me)) f(thrd);
 	JAmigaUnlock(&(heap->lock));
 }
 
@@ -142,14 +137,9 @@ void JaEndBusyThreads(JavaVM *vm) {
 
 static int IsThread(struct JavaHeapDescriptor *heap, struct Task *task) {
 	struct VMThread *thrd;
-	int i;
+	int i = 0;
 
-	for(i = 0; i < heap->entryCount; i++) {
-		if(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) {
-			thrd = (struct VMThread *)HeapEntryAt(heap, i)->address;
-			if(thrd && thrd->systemTask == task) return 1;
-		}
-	}
+	while((thrd = NextVMThread(heap, &i)) != NULL) if(thrd->systemTask == task) return 1;
 	return 0;
 }
 
@@ -214,14 +204,6 @@ static void Watcher(void) {
 		DateStamp(&now);
 		if(now.ds_Tick == before.ds_Tick && now.ds_Minute == before.ds_Minute) break;
 
-		if(JaLiftStarving(vm)) {
-			timer->tr_node.io_Command = TR_ADDREQUEST;
-			timer->tr_time.tv_secs = 0;
-			timer->tr_time.tv_micro = LIFT_MICROS;
-			DoIO((struct IORequest *)timer);
-			JaLowerLifted(vm);
-		}
-
 		Disable();
 		got = (jamigaMainTask->tc_SigRecvd & SIGBREAKF_CTRL_C) != 0;
 		jamigaMainTask->tc_SigRecvd &= ~SIGBREAKF_CTRL_C;
@@ -257,11 +239,10 @@ static void Watcher(void) {
 
 void JaStartWatcher(JNIEnv *env) {
 	InitSemaphore(&loopSem);
-	jamigaBasePri = jamigaMainTask->tc_Node.ln_Pri;
 #if (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
 	watcher = (struct Task *)CreateNewProcTags(NP_Entry, (ULONG)Watcher, NP_StackSize, WATCH_STACK,
 	                                           NP_Name, (ULONG)"JAmiga Ctrl-C",
-	                                           NP_Priority, jamigaBasePri + WATCHER_PRI, TAG_END);
+	                                           NP_Priority, jamigaMainTask->tc_Node.ln_Pri + 1, TAG_END);
 	// (without it the program cannot be stopped, but it runs)
 	if(watcher) (*env)->reserved2 = (void *)JaPoll;
 #endif
@@ -269,11 +250,6 @@ void JaStartWatcher(JNIEnv *env) {
 
 void JaStopWatcher(void) {
 	exiting = 1;
-	// the Shell gets its process back as it was (Thread.setPriority())
-	if(jamigaMainTask && FindTask(NULL) == jamigaMainTask) {
-		JaForgetBoost();
-		SetTaskPri(jamigaMainTask, jamigaBasePri);
-	}
 	if(!watcher) return;
 	Forbid();
 	if(!watcherStop) {

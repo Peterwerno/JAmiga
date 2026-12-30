@@ -46,11 +46,7 @@
 
 jobject nextThread = NULL;
 JavaVM *nextThreadVM = NULL;
-static int nextThreadLevel = 0;
 static jobject nextJavaThread = NULL;
-/* The calling thread waits until the new one has begun: until then it comes
-   before those that work */
-#define START_PRI 2
 /* Of the thread that is being started: 1 = it runs, 2 = no memory for it */
 static volatile int nextThreadState;
 
@@ -102,7 +98,6 @@ startThread(void) {
 
     // Fill Thread structure
     JaInitThread(thrd);
-    thrd->level = nextThreadLevel;
     // (known from the start: stop() and others may come at once)
     thrd->javaThread = nextJavaThread;
     thrd->env = env;
@@ -123,7 +118,6 @@ startThread(void) {
 
     // The calling thread goes on (nextThread is not valid any more then)
     ThreadStarted(jhd, 1);
-    JaChangePri(thrd->systemTask, thrd->level - START_PRI);
 
     vmThrdCl = (*env)->FindClass(env, "java/lang/VMThread");
     fieldID  = (*env)->GetFieldID(env, vmThrdCl, "thread", "Ljava/lang/Thread;");
@@ -181,7 +175,7 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
     // What the program asks for (a long, usually 0)
     unsigned long wanted = frame->locals[1] ? MAXSTACKSIZE : frame->locals[2];
     unsigned long stackSize = NATIVESTACKSIZE;
-    int attempt, level = 0;
+    int attempt;
     jobject javaThread = NULL;
 
     if(wanted) stackSize = wanted < MINSTACKSIZE ? MINSTACKSIZE : wanted > MAXSTACKSIZE ? MAXSTACKSIZE : (wanted + 3) & ~3UL;
@@ -196,10 +190,8 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
         jobject jt = tf ? (*env)->GetObjectField(env, thread, tf) : NULL;
         javaThread = jt;
         jclass tCls = jt ? (*env)->GetObjectClass(env, jt) : NULL;
-        jfieldID pf = tCls ? (*env)->GetFieldID(env, tCls, "priority", "I") : 0;
         jfieldID nf = tCls ? (*env)->GetFieldID(env, tCls, "name", "Ljava/lang/String;") : 0;
         jstring jn = nf ? (jstring)(*env)->GetObjectField(env, jt, nf) : NULL;
-        if(pf) level = JaThreadLevel((*env)->GetIntField(env, jt, pf));
         if(jn) {
             const char *n = (*env)->GetStringUTFChars(env, jn, NULL);
             if(n) {
@@ -228,7 +220,6 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
         while(nextThreadVM) JAmigaWaitTime(&(jhd->lock), 500, 0);
         nextThread = thread;
         nextThreadVM = vm;
-        nextThreadLevel = level;
         nextJavaThread = javaThread;
         nextThreadState = 0;
 #if JA_TARGETOS == JA_MORPHOS
@@ -236,8 +227,7 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
         while(proc && !nextThreadState) JAmigaWaitNotify(&(jhd->lock));
         if(nextThreadState == 2) proc = NULL;
 #elif (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
-        proc = CreateNewProcTags(NP_Entry, startThread, NP_StackSize, stackSize, NP_Name, procName,
-                                  NP_Priority, jamigaBasePri + START_PRI, TAG_END);
+        proc = CreateNewProcTags(NP_Entry, startThread, NP_StackSize, stackSize, NP_Name, procName, TAG_END);
         // (not interruptible: the new process still needs nextThread)
         while(proc && !nextThreadState) JAmigaWaitNotify(&(jhd->lock));
         if(nextThreadState == 2) proc = NULL;
@@ -356,7 +346,7 @@ void JAmiga_java_lang_VMThread_resume(JNIEnv *env, struct MethodFrame *frame) {
  * @param frame (struct MethodFrame *)
  */
 void JAmiga_java_lang_VMThread_nativeSetPriority(JNIEnv *env, struct MethodFrame *frame) {
-    JaSetPriority(env, (HEAPHANDLE)ThreadOf(env, frame), (jint)frame->locals[1]);
+    // Thread keeps the number; it has no effect, see threads.h
 }
 
 /**

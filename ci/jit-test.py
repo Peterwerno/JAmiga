@@ -32,6 +32,8 @@ STACK = 0x30000
 FRAME = 0x40000
 SP = 0x80000
 RESULT = 0x2F00
+POLLFLAG = 0x2E00                # --poll: JitTarget.pollFlag
+poll = False
 NLOCALS = 8
 NINTS = 5           # locals 0-4 hold ints, 5 an object, 6 an int[], 7 a byte[] (or null)
 STACKSIZE = 64
@@ -84,7 +86,8 @@ class JitTarget(ctypes.Structure):
                 ("newStub", ctypes.c_ulong * 3), ("mathStub", ctypes.c_ulong * 55), ("sqrtStub", ctypes.c_ulong),
                 ("fpCompareStub", ctypes.c_ulong),
                 ("resolveInline", RESOLVE_INLINE), ("storeStub", ctypes.c_ulong),
-                ("storeAnyOffset", ctypes.c_int), ("storePassOffset", ctypes.c_int)]
+                ("storeAnyOffset", ctypes.c_int), ("storePassOffset", ctypes.c_int),
+                ("pollFlag", ctypes.c_ulong)]
 
 
 # ---------------------------------------------------------------- fake heap
@@ -818,6 +821,8 @@ class Runner:
         t.isInstance = 1 if instance else 0
         if inline:
             t.resolveInline = RI
+        if poll:
+            t.pollFlag = POLLFLAG
         size = lib.JitCodeEstimate(len(code))
         out = ctypes.create_string_buffer(size)
         entry = (ctypes.c_ushort * len(code))()
@@ -835,6 +840,10 @@ class Runner:
                 self.mathops[i] = blob[i + 5]
                 blob = blob[:i + 2] + self.math.to_bytes(4, "big") + blob[i + 6:]
         self.loops = st.loopCount
+        if poll:                # tst.l POLLFLAG: the exits of the loops
+            assert not st.loopCount
+            self.loops = blob.count(b"\x4a\xb9" + POLLFLAG.to_bytes(4, "big"))
+            self.mem.w32(POLLFLAG, 1 if stop else 0)
         if stop:                # what JitOpenLoops() in the VM does
             blob = bytearray(blob)
             for i in range(st.loopCount):
@@ -1479,7 +1488,10 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--random", type=int, default=300)
     ap.add_argument("-v", action="store_true")
+    ap.add_argument("--poll", action="store_true", help="loops look at a flag, as on MorphOS and AmigaOS 4")
     args = ap.parse_args()
+    global poll
+    poll = args.poll
     lib = build_lib()
     r = random.Random(args.seed)
     fails = 0

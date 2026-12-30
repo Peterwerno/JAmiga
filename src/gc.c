@@ -364,6 +364,15 @@ static struct JavaHeapEntry *NextThread(struct JavaHeapDescriptor *heap, int *i)
     return NULL;
 }
 
+/* The same for others: the next thread, or NULL */
+struct VMThread *NextVMThread(struct JavaHeapDescriptor *heap, int *i) {
+    struct JavaHeapEntry *e;
+
+    while((e = NextThread(heap, i)) != NULL)
+        if(e->address) return (struct VMThread *)e->address;
+    return NULL;
+}
+
 static void RemoveThreadEntry(struct JavaHeapEntry *e) {
     int i;
     for(i=0; i<threadEntryCount; i++) {
