@@ -58,7 +58,7 @@ struct JavaRequester {
 };
 
 /* A string of the Amiga (ISO 8859-1) as a Java string */
-static jstring NewLatin1(JNIEnv *env, const char *s) {
+jstring JamintNewLatin1(JNIEnv *env, const char *s) {
     jchar *chars;
     jstring result;
     int i, n = 0;
@@ -87,8 +87,8 @@ static SAVEDS ASM ULONG AcceptFile(REG(a0, struct Hook *hook), REG(a2, struct Fi
 
     if((APTR)ap == (APTR)r->req) return TRUE;
     if(ap->ap_Info.fib_DirEntryType > 0 || FindTask(NULL) != r->task || !r->accept) return TRUE;
-    drawer = NewLatin1(env, (const char *)fr->fr_Drawer);
-    name = NewLatin1(env, (const char *)ap->ap_Info.fib_FileName);
+    drawer = JamintNewLatin1(env, (const char *)fr->fr_Drawer);
+    name = JamintNewLatin1(env, (const char *)ap->ap_Info.fib_FileName);
     if(!drawer || !name) return TRUE;
     ok = (*env)->CallBooleanMethod(env, r->obj, r->accept, drawer, name);
     if((*env)->ExceptionOccurred(env)) {
@@ -196,7 +196,7 @@ JNIEXPORT jboolean JNICALL Java_de_jamiga_intuition_FileRequester_nativeRequest(
 JNIEXPORT jstring JNICALL Java_de_jamiga_intuition_FileRequester_nativeResult(JNIEnv *env, jobject obj, jint ptr, jboolean file) {
     struct JavaRequester *r = (struct JavaRequester *)ptr;
 
-    return NewLatin1(env, (const char *)(file ? r->req->fr_File : r->req->fr_Drawer));
+    return JamintNewLatin1(env, (const char *)(file ? r->req->fr_File : r->req->fr_Drawer));
 }
 
 /**

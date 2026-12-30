@@ -90,6 +90,8 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 win.open();
                 this.port = (WindowMessagePort)win.getMessagePort();
                 opened = true;
+                win.userData = IntuiWindowPeer.this;
+                if(drops) win.acceptIcons();
             }
             catch (Exception e) {
                 System.out.println("JAmiga: cannot open window: " + e);
@@ -123,11 +125,14 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                     break;
                 }
                 
+                if(drops) iconsDropped();
                 int type = msg[WindowMessagePort.CLASS], code = msg[WindowMessagePort.CODE];
                 int qualifier = msg[WindowMessagePort.QUALIFIER];
                 int mouseX = msg[WindowMessagePort.MOUSE_X], mouseY = msg[WindowMessagePort.MOUSE_Y];
                 try {
                     IntuiPopup menu = popup;
+                    IntuiDrag d = drag;
+                    if(d != null && dragged(d, type, code, mouseX, mouseY, modifiers(qualifier))) continue;
                     if(menu == null || !popupMessage(menu, type, code, mouseX, mouseY, qualifier, msg[WindowMessagePort.WINDOW]))
                         handleMessage(type, code, mouseX, mouseY, qualifier);
                 }
@@ -139,6 +144,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             
             IntuiPopup menu = popup;
             if(menu != null) menu.close();
+            dragged(drag, de.jamiga.intuition.Window.WINDOW_EVENT_INACTIVEWINDOW, 0, 0, 0, 0);
             // Drop pending messages and close the window in this process,
             // which owns the port and its signal
             try {
@@ -152,6 +158,50 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
             catch (Exception e) {}
         }
         
+        /** Icons of the Workbench are on the window now */
+        private void iconsDropped() {
+            int[] place = new int[2];
+            String[] names;
+            while((names = win.getIcons(place)) != null) IntuiDrag.icons(IntuiWindowPeer.this, names, place[0], place[1]);
+        }
+
+        /**
+         * Hands a message to the drag that began in this window
+         *
+         * @return false when the window has to handle it
+         */
+        private synchronized boolean dragged(IntuiDrag d, int type, int code, int x, int y, int mods) {
+            return d != null && d.owner == IntuiWindowPeer.this && d.input(type, code, x, y, mods);
+        }
+
+        /** Where the button was released last */
+        private int upX, upY, upMods;
+
+        /** The begin of a drag: the button may be up again already */
+        synchronized void dragBegins(IntuiDrag d) {
+            drag = d;
+            dragBegan = true;
+            if(pressedButton == 0) d.input(upX, upY, upMods, true, false);
+            else d.input(clickX, clickY, 0, false, false);
+        }
+
+        /** The component that got the press gets nothing any more */
+        synchronized void dragEnds() {
+            drag = null;
+            pressedButton = 0;
+            pressedOn = clickOn = null;
+        }
+
+        /** Notes that the button is up, for a drag that begins now */
+        private synchronized void released(int x, int y, int mods) {
+            upX = x;
+            upY = y;
+            upMods = mods;
+            pressedButton = 0;
+            pressedOn = null;
+            if(drag != null && drag.owner == IntuiWindowPeer.this) drag.input(x, y, mods, true, false);
+        }
+
         /**
          * Hands a message to the open popup menu
          *
@@ -461,8 +511,7 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 if(wantsMouse(c) && pressedButton == button && x >= hitX && y >= hitY && x < hitX + c.getWidth() && y < hitY + c.getHeight())
                     postMouse(c, MouseEvent.MOUSE_CLICKED, when, mods, x, y, clickCount, false);
             }
-            pressedButton = 0;
-            pressedOn = null;
+            released(x, y, mods);
         }
         
         void mouseMoved(int mods, int x, int y) {
@@ -472,6 +521,8 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
                 if(c.getPeer() instanceof IntuiControlPeer || c.getPeer() instanceof IntuiScrollPanePeer ||
                    wantsMotion(c)) {
                     locate(c);
+                    mods |= pressedButton == 0x69 ? InputEvent.BUTTON3_MASK : pressedButton == 0x6A ? InputEvent.BUTTON2_MASK :
+                            InputEvent.BUTTON1_MASK;
                     postMouse(c, MouseEvent.MOUSE_DRAGGED, System.currentTimeMillis(), mods, x, y, 0, false);
                 }
                 return;
@@ -590,6 +641,35 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
     /** Events for all components are wanted, see IntuiToolkit.addAWTEventListener() */
     static volatile boolean allMouse, allMotion;
 
+    /** What is being dragged, null: nothing */
+    static volatile IntuiDrag drag;
+    /** See LightweightDispatcher */
+    static volatile boolean dragBegan;
+    /** The program has places to drop something, see IntuiToolkit.dropsUsed() */
+    static volatile boolean drops;
+
+    /** Something is dragged from this window on; false: that is so already */
+    boolean dragBegins(IntuiDrag d) {
+        synchronized(focusLock) {
+            WindowPortListener l = listener;
+            if(l == null || drag != null) return false;
+            l.dragBegins(d);
+            return true;
+        }
+    }
+
+    void dragEnds(IntuiDrag d) {
+        WindowPortListener l = listener;
+        if(l != null && drag == d) l.dragEnds();
+        else if(drag == d) drag = null;
+    }
+
+    /** Shows the pointer of a drag, null: the normal one again */
+    void dragPointer(Cursor c) {
+        if(c == null) updateCursorImmediately();
+        else if(win != null) setPointer(c);
+    }
+
     /** Component.setCursor() calls this for each component in the window */
     public void updateCursorImmediately() {
         WindowPortListener l = listener;
@@ -600,8 +680,12 @@ public class IntuiWindowPeer extends IntuiContainerPeer implements WindowPeer {
     /** Shows the cursor that a component or the ones around it have */
     private void setPointer(Component c) {
         de.jamiga.intuition.Window w = win;
-        if(c == null || w == null) return;
-        Cursor cursor = c.getCursor();
+        if(c == null || w == null || drag != null && drag.owner == this) return;
+        setPointer(c.getCursor());
+    }
+
+    private void setPointer(Cursor cursor) {
+        de.jamiga.intuition.Window w = win;
         IntuiCursor own = IntuiCursor.of(cursor);
         if(own != null) own.set(w);
         else w.setPointer(cursor.getType() == Cursor.WAIT_CURSOR ? de.jamiga.intuition.Window.POINTER_BUSY :

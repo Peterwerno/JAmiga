@@ -299,6 +299,8 @@ Programs öffnen und doppelt anklicken. Oder in der Shell:
                 Execute Bildwandler Galerie/Plasma.iff RAM:Plasma.png
   Drucken       zeigt drei Seiten an und druckt sie, oder speichert sie als
                 PDF; auch ohne Drucker, siehe "Drucken"
+  Ziehen        Drag and Drop: Zeilen zwischen zwei Fenstern, Text, Farben
+                und Symbole von der Workbench mit der Maus ziehen
   Browser       zeigt HTML-Seiten an (Swing), von der Platte, über http
                 oder https
   Adressen      Adressbuch mit Swing: Tabelle, Formular, Suche, Dateien

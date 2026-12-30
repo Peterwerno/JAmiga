@@ -821,6 +821,31 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
     and then checks our own part; it needs no printer. Tried in FS-UAE with
     `printer.device` and the driver PostScript of AROS, each way of printing;
     never with a real printer yet. The driver of AROS cannot join strips.
+- **Drag and drop** (`java.awt.dnd`, `TransferHandler`; `ci/dnd.py` puts it into
+  Classpath): the classes of Classpath 0.12 were empty shells.
+  - *The engine* is `IntuiDrag`. A drag begins with `DragSource.startDrag()`.
+    From then on the events of the mouse go to it and no longer to the
+    component, and `IntuiWindowPeer` asks Intuition which window lies under the
+    pointer (`Window.windowAt()`), as the window with the pressed button gets
+    all of its messages. Source and target must be in the same program.
+  - *Icons:* a window that has a `DropTarget` somewhere becomes an AppWindow
+    (`nativeAcceptIcons` in `jamint.library`). Workbench tells about the icons
+    only when they are dropped, so `dragEnter`, `dragOver` and `drop` come at
+    once. The program gets them as `javaFileListFlavor`, and the action is always
+    `ACTION_COPY`. A program without a
+    `DropTarget` does not open `workbench.library`. Programs with a screen of
+    their own get no icons.
+  - *Swing:* `de.jamiga.swing.Transfers` has what the look and feel of the JDK
+    gives to lists, tables, trees, texts, the file chooser and the colour
+    chooser. As in Java 1.4 the selection shows where the drop goes, and comes
+    back when nothing is dropped. `JList`, `JTable` and `JTree` had errors in
+    their selections that this showed, and no `CaretListener` was ever called.
+  - *Missing:* dragging out of Java, to the Workbench or to another Java
+    program. The Workbench has no way for the first. `isDragImageSupported()`
+    is false, the pointer shows the action.
+  - *Tests:* `ci/DndTest.java`, run by `ci/dnd-test.sh` with `tools/MouseRun.c`
+    at the mouse. `DndTest mouse` on a JDK uses `java.awt.Robot`. Try it with
+    `examples/Ziehen.java`.
 - **javax.naming and LDAP** (`classpath/javax/naming`, `classpath/de/jamiga/ldap`,
   in `extra.zip`): programs ask for `com.sun.jndi.ldap.LdapCtxFactory` as with
   the JDK. Names, attributes, `InitialContext` and `NamingManager` are JAmiga's
