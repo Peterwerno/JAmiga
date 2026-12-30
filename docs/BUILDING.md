@@ -1018,6 +1018,8 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `ci/AnimTest.java` (animated GIFs, in FS-UAE);
   `ci/KeyTest.java` types into text fields of Swing and opens windows larger
   than the screen;
+  `ci/TreeTableTest.java` has a tree in a table (as the options of NetBeans)
+  and cell editors of the program, same output as with the JDK;
   `examples/Bilder.java` to try them.
 - **AmigaOS 4:** does not build yet. The library code uses the early OS4
   interface style (`IDOS` in the library manager, one-argument `Open`,
