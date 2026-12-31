@@ -13,7 +13,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <arpa/inet.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/select.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <time.h>
@@ -347,3 +353,122 @@ int main(int argc, char *argv[]) {
 	SystemInit();
 	return SystemRun((void *)header.e_entry, realpath(argv[1], NULL), args);
 }
+
+/* --- sockets: errors, options and addresses are those of 4.4BSD outside --- */
+
+/* 0 or more, or minus the number of the error */
+static int NetResult(int rc) {
+	static const short codes[][2] = {
+		{ EAGAIN, 35 }, { EINPROGRESS, 36 }, { EALREADY, 37 }, { ENOTSOCK, 38 }, { EMSGSIZE, 40 }, { ENOPROTOOPT, 42 }, { EOPNOTSUPP, 45 },
+		{ EAFNOSUPPORT, 47 }, { EADDRINUSE, 48 }, { EADDRNOTAVAIL, 49 }, { ENETDOWN, 50 }, { ENETUNREACH, 51 }, { ECONNABORTED, 53 },
+		{ ECONNRESET, 54 }, { ENOBUFS, 55 }, { EISCONN, 56 }, { ENOTCONN, 57 }, { ETIMEDOUT, 60 }, { ECONNREFUSED, 61 }, { EHOSTUNREACH, 65 },
+	};
+	unsigned int i;
+
+	if(rc >= 0) return rc;
+	for(i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) if(codes[i][0] == errno) return -codes[i][1];
+	return -errno;
+}
+
+int HostSocket(int stream) { return NetResult(socket(AF_INET, (stream ? SOCK_STREAM : SOCK_DGRAM) | SOCK_CLOEXEC, 0)); }
+
+int HostNet(int what, int fd, void *data, int length, int flags, struct HostAddress *address) {
+	struct sockaddr_in name;
+	socklen_t size = sizeof(name);
+	struct sockaddr *n = (struct sockaddr *)&name;
+	static char unknown[1024];	/* like BSD: a UDP socket forgets its address with its connection */
+	int rc = -1, on = 1;
+
+	memset(&name, 0, sizeof(name));
+	name.sin_family = AF_INET;
+	if(address) {
+		name.sin_port = address->port;
+		name.sin_addr.s_addr = address->address;
+	}
+	switch(what) {
+	case HOST_BIND: rc = bind(fd, n, size); unknown[fd] = 0; break;
+	case HOST_CONNECT:
+		// (BSD ends the connection of a UDP socket so)
+		if(!address->port && !address->address) name.sin_family = AF_UNSPEC;
+		unknown[fd] = name.sin_family == AF_UNSPEC;
+		rc = connect(fd, n, size);
+		break;
+	case HOST_LISTEN: rc = listen(fd, flags); break;
+	case HOST_ACCEPT: rc = accept4(fd, n, &size, SOCK_CLOEXEC); break;
+	case HOST_SEND: rc = address ? sendto(fd, data, length, MSG_NOSIGNAL, n, size) : send(fd, data, length, MSG_NOSIGNAL); break;
+	case HOST_RECEIVE: rc = recvfrom(fd, data, length, flags ? MSG_PEEK : 0, n, &size); break;
+	case HOST_SHUTDOWN:
+		// (after that BSD does not let the socket of a server do anything)
+		size = sizeof(on);
+		if(!getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &on, &size) && on) flags = SHUT_RDWR;
+		rc = shutdown(fd, flags);
+		break;
+	case HOST_OWN_NAME:
+		rc = getsockname(fd, n, &size);
+		if(unknown[fd]) name.sin_addr.s_addr = 0;
+		break;
+	case HOST_OTHER_NAME: rc = getpeername(fd, n, &size); break;
+	case HOST_NO_WAITING: rc = ioctl(fd, FIONBIO, &on); unknown[fd] = 0; break;
+	case HOST_AVAILABLE: rc = ioctl(fd, FIONREAD, &on); if(!rc) rc = on; break;
+	}
+	rc = NetResult(rc);
+	if(rc >= 0 && address) {
+		address->port = name.sin_port;
+		address->address = name.sin_addr.s_addr;
+	}
+	return rc;
+}
+
+int HostOption(int fd, int level, int option, void *data, unsigned int *size, int set) {
+	static const short options[][4] = {	/* BSD, Linux */
+		{ 0xffff, 0x0004, SOL_SOCKET, SO_REUSEADDR }, { 0xffff, 0x0008, SOL_SOCKET, SO_KEEPALIVE }, { 0xffff, 0x0020, SOL_SOCKET, SO_BROADCAST },
+		{ 0xffff, 0x0080, SOL_SOCKET, SO_LINGER }, { 0xffff, 0x0100, SOL_SOCKET, SO_OOBINLINE }, { 0xffff, 0x1001, SOL_SOCKET, SO_SNDBUF },
+		{ 0xffff, 0x1002, SOL_SOCKET, SO_RCVBUF }, { 0xffff, 0x1007, SOL_SOCKET, SO_ERROR }, { 6, 1, IPPROTO_TCP, TCP_NODELAY },
+		{ 0, 3, IPPROTO_IP, IP_TOS }, { 0, 9, IPPROTO_IP, IP_MULTICAST_IF }, { 0, 10, IPPROTO_IP, IP_MULTICAST_TTL },
+		{ 0, 11, IPPROTO_IP, IP_MULTICAST_LOOP }, { 0, 12, IPPROTO_IP, IP_ADD_MEMBERSHIP }, { 0, 13, IPPROTO_IP, IP_DROP_MEMBERSHIP },
+	};
+	unsigned int i;
+	int rc;
+
+	for(i = 0; i < sizeof(options) / sizeof(options[0]); i++) if((options[i][0] & 0xffff) == level && options[i][1] == option) {
+		if(set) return NetResult(setsockopt(fd, options[i][2], options[i][3], data, *size));
+		rc = getsockopt(fd, options[i][2], options[i][3], data, size);
+		if(!rc && option == 0x1007 && level == 0xffff) {
+			// (an errno as well)
+			errno = *(int *)data;
+			*(int *)data = errno ? -NetResult(-1) : 0;
+		}
+		// (Linux tells twice the size)
+		if(!rc && level == 0xffff && (option == 0x1001 || option == 0x1002)) *(int *)data /= 2;
+		return NetResult(rc);
+	}
+	errno = ENOPROTOOPT;
+	return NetResult(-1);
+}
+
+/* (the sets have the same bits as those of Linux) */
+int HostSelect(int count, void *read, void *write, void *except) {
+	struct timeval now = { 0, 0 };
+
+	return NetResult(select(count, read, write, except, &now));
+}
+
+/* 0: unknown. Only /etc/hosts: a program without shared libraries has no more */
+unsigned int HostLookUp(const char *name) {
+	unsigned int found = 0;
+	struct in_addr address;
+	char line[512], *word;
+	FILE *f;
+
+	if(inet_aton(name, &address)) return address.s_addr;
+	f = fopen("/etc/hosts", "r");
+	while(f && !found && fgets(line, sizeof(line), f)) {
+		word = strtok(line, " \t\n");
+		if(!word || !inet_aton(word, &address)) continue;
+		while((word = strtok(NULL, " \t\n"))) if(!strcasecmp(word, name)) found = address.s_addr;
+	}
+	if(f) fclose(f);
+	return found;
+}
+
+int HostName(char *to, int size) { return gethostname(to, size); }

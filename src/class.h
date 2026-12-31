@@ -212,6 +212,9 @@ struct ClassInfo {
 	// Does the class override Object.finalize()? 0 = not known yet,
 	// 1 = no, 2 = yes (the GC asks for every dead object)
 	unsigned char finalizerState;
+#ifdef JAMIGA_JDK17
+	unsigned char referenceKind;	// see ReferenceKind() in gc.c, 0 = not known yet
+#endif
 	unsigned short sourceFile;	// constant pool index of the file name, 0: unknown
 
 	struct MethodProfile *profile;	// one per method, NULL: nothing counted yet

@@ -48,6 +48,40 @@ static NATIVE(ClearInterruptEvent) {
 	((struct VMThread *)(*env)->reserved1)->interrupted = JNI_FALSE;
 }
 
+/* Starts a timer. Returns its signal for Wait(); without one a moment has
+   passed and the result is 0 */
+ULONG Java17StartTimer(struct Java17Timer *t, jlong micros) {
+	struct timerequest *req = NULL;
+
+	t->port = CreateMsgPort();
+	if(t->port) req = (struct timerequest *)CreateIORequest(t->port, sizeof(struct timerequest));
+	if(req && OpenDevice((STRPTR)TIMERNAME, UNIT_MICROHZ, (struct IORequest *)req, 0)) {
+		DeleteIORequest((struct IORequest *)req);
+		req = NULL;
+	}
+	t->request = (struct IORequest *)req;
+	if(!req) {
+		if(t->port) DeleteMsgPort(t->port);
+		Delay(1);
+		return 0;
+	}
+	req->tr_node.io_Command = TR_ADDREQUEST;
+	req->tr_time.tv_secs = micros / 1000000 > 100000000 ? 100000000 : (ULONG)(micros / 1000000);
+	req->tr_time.tv_micro = (ULONG)(micros % 1000000);
+	if(!req->tr_time.tv_secs && !req->tr_time.tv_micro) req->tr_time.tv_micro = 1;
+	SendIO((struct IORequest *)req);
+	return 1UL << t->port->mp_SigBit;
+}
+
+/* (only if there was a signal) */
+void Java17StopTimer(struct Java17Timer *t) {
+	if(!CheckIO(t->request)) AbortIO(t->request);
+	WaitIO(t->request);
+	CloseDevice(t->request);
+	DeleteIORequest(t->request);
+	DeleteMsgPort(t->port);
+}
+
 /*
  * park(boolean absolute, long time): waits until another thread calls
  * unpark(), or has done so since the last time; until an interrupt; or until
@@ -57,8 +91,7 @@ static NATIVE(ClearInterruptEvent) {
 static NATIVE(Park) {
 	struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
 	jlong time = ARGLONG(2), micros = time / 1000;
-	struct MsgPort *port = NULL;
-	struct timerequest *req = NULL;
+	struct Java17Timer timer;
 	ULONG timerSig = 0;
 	int go;
 
@@ -77,27 +110,13 @@ static NATIVE(Park) {
 			thrd->parkPermit = 0;
 			return;
 		}
-		port = CreateMsgPort();
-		if(port) req = (struct timerequest *)CreateIORequest(port, sizeof(struct timerequest));
-		if(req && OpenDevice((STRPTR)TIMERNAME, UNIT_MICROHZ, (struct IORequest *)req, 0)) {
-			DeleteIORequest((struct IORequest *)req);
-			req = NULL;
-		}
-		if(req) {
-			req->tr_node.io_Command = TR_ADDREQUEST;
-			req->tr_time.tv_secs = micros / 1000000 > 100000000 ? 100000000 : (ULONG)(micros / 1000000);
-			req->tr_time.tv_micro = (ULONG)(micros % 1000000);
-			if(!req->tr_time.tv_secs && !req->tr_time.tv_micro) req->tr_time.tv_micro = 1;
-			timerSig = 1UL << port->mp_SigBit;
-			SendIO((struct IORequest *)req);
-		}
-		else Delay(1);
+		timerSig = Java17StartTimer(&timer, micros);
 	}
 
 	JaWaitBegins(env);
 	Forbid();
 	thrd->parked = 1;
-	go = thrd->parkPermit || thrd->interrupted || (thrd->requests & THREAD_STOP) || (time && !req);
+	go = thrd->parkPermit || thrd->interrupted || (thrd->requests & THREAD_STOP) || (time && !timerSig);
 	// (Wait() lets the others run in spite of the Forbid())
 	if(!go) Wait(SIGBREAKF_CTRL_E | timerSig);
 	thrd->parked = 0;
@@ -105,13 +124,7 @@ static NATIVE(Park) {
 	Permit();
 	if(!thrd->interrupted) SetSignal(0L, SIGBREAKF_CTRL_E);
 
-	if(req) {
-		if(!CheckIO((struct IORequest *)req)) AbortIO((struct IORequest *)req);
-		WaitIO((struct IORequest *)req);
-		CloseDevice((struct IORequest *)req);
-		DeleteIORequest((struct IORequest *)req);
-	}
-	if(port) DeleteMsgPort(port);
+	if(timerSig) Java17StopTimer(&timer);
 	if(JaWaitEnds(env)) return;
 	JaCheckExitRequest();
 	if(JaEndsHere(env, frame)) JaEndThread(env);

@@ -9,12 +9,18 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class Testlauf17 {
-    static final String[] TESTS = { "LanguageTest", "InvokeTest", "ReflectionTest", "ObjectTest", "FileTest" };
+    static final String[] TESTS = { "LanguageTest", "InvokeTest", "ReflectionTest", "ObjectTest", "FileTest", "ReferenceTest", "NetworkTest" };
 
     public static void main(String[] args) throws Exception {
         PrintStream screen = System.out;
         int errors = 0;
         for (String test : TESTS) {
+            if (test.equals("NetworkTest") && args.length == 0) try (var server = new java.net.ServerSocket(0)) {
+                // (there is a TCP/IP stack)
+            } catch (IOException e) {
+                screen.println("NetworkTest     nicht geprüft: " + e.getMessage());
+                continue;
+            }
             long start = System.currentTimeMillis();
             var output = new ByteArrayOutputStream();
             System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));

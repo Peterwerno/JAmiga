@@ -99,6 +99,13 @@ void Java17SetDomain(jclass clazz, jobject domain);
 void Java17FieldAttributes(JNIEnv *env, jobject field, struct ClassInfo *cl, struct FieldInfo *f);
 void Java17MethodAttributes(JNIEnv *env, jobject method, struct ClassInfo *cl, struct MethodInfo *m);
 
+/* gc.c */
+int Java17FindReferences(JNIEnv *env);
+void Java17CountBytes(JNIEnv *env, long size);
+int Java17HasPending(void);
+HEAPHANDLE Java17TakePending(void);
+void Java17WaitForPending(void);
+
 /* unsafe.c */
 jlong Java17FieldOffset(struct ClassInfo *cl, struct FieldInfo *field);
 
@@ -112,6 +119,19 @@ jobject Java17Constant(JNIEnv *env, HEAPHANDLE caller, int index);
 
 /* thread.c */
 void Java17ClearInterrupted(JNIEnv *env);
+struct Java17Timer {
+	struct MsgPort *port;
+	struct IORequest *request;
+};
+ULONG Java17StartTimer(struct Java17Timer *t, jlong micros);
+void Java17StopTimer(struct Java17Timer *t);
+
+/* net.c: sockets and pipes have numbers, too, but none of a file */
+int Java17IsNet(long number);
+void Java17CloseNet(JNIEnv *env, long number);
+void Java17EndNet(JNIEnv *env, long number);
+long Java17MoveNet(JNIEnv *env, long number, void *data, long length, int writes);
+long Java17MoveNetParts(JNIEnv *env, long number, unsigned long *parts, int count, int writes);
 
 /* files.c */
 char *Java17Path(char *path);
@@ -160,6 +180,6 @@ NATIVE(J17_Zero);
 NATIVE(J17_ZeroLong);
 NATIVE(J17_One);
 
-extern struct JNINativeLibrary java17Invoke, java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17Reflect, java17System, java17Nio, java17Zip, java17Walk;
+extern struct JNINativeLibrary java17Invoke, java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17Reflect, java17System, java17Nio, java17Net, java17Zip, java17Walk;
 
 #endif
