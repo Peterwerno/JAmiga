@@ -75,6 +75,7 @@ jobs:
             out/ppc-amigaos/java.map
             out/ppc-morphos/java
             out/ppc-morphos/java.map
+            out/ppc-*-17/java
             out/ppc-*/javac
             out/ppc-*/rmi*
       - name: Build GNU Classpath 0.12
@@ -83,6 +84,8 @@ jobs:
           ci/classpath.sh /tmp/classpath-0.12.tar.gz
       - name: Compare the version for AmigaOS 4 with the JDK
         run: ci/ppc-test.sh
+      - name: Compare the version with Java 17 with the JDK
+        run: ci/java17-test.sh
 
   vamos:
     name: Run under vamos (${{ matrix.part }})
