@@ -486,7 +486,12 @@ void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
                 sig = Wait((1L << port->mp_SigBit) | SIGBREAKF_CTRL_E);
                 // Main is also woken by a CTRL-C and by System.exit() in
                 // another thread; with shutdown hooks it goes on sleeping
+#ifdef JAMIGA_JDK17
+                if((sig & SIGBREAKF_CTRL_E) && !Java17Interrupted(thrd) && !JaExitDue()) sig &= ~SIGBREAKF_CTRL_E;
+                if(sig) break;
+#else
                 if(sig != SIGBREAKF_CTRL_E || JaMainInterrupted() || JaExitDue()) break;
+#endif
             }
             sig &= SIGBREAKF_CTRL_E;
             if(!CheckIO((struct IORequest *)req)) AbortIO((struct IORequest *)req);

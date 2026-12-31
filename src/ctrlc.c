@@ -341,6 +341,14 @@ int JaMainInterrupted(void) {
 	       (((struct VMThread *)(*jamigaMainEnv)->reserved1)->requests & THREAD_STOP);
 }
 
+#ifdef JAMIGA_JDK17
+int Java17Interrupted(struct VMThread *thrd) {
+	if(!thrd || thrd->interrupted || (thrd->requests & THREAD_STOP)) return 1;
+	// The end of the VM (main: JaExitDue())
+	return (jamigaEnding || jamigaStopping) && thrd->systemTask != jamigaMainTask;
+}
+#endif
+
 /* Threads that own a window close it when the VM ends. They must not end
    before that, and they never loop. */
 static int OwnsWindow(JNIEnv *env, struct VMThread *thrd) {

@@ -81,6 +81,9 @@ void JaYield(void);
 /* java17/ */
 void Java17ClearInterrupted(JNIEnv *env);
 void Java17EndThread(JNIEnv *env, jobject thread);
+/* CTRL-E has come: is it an interrupt()? It may also be left over from an
+   unpark(), which must not end a sleep() or wait() */
+int Java17Interrupted(struct VMThread *thrd);
 #endif
 
 #endif

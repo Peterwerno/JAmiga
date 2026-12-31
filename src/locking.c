@@ -223,7 +223,13 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 		sig = Wait(waitMask);
 		// Main is also woken by a CTRL-C and by System.exit() in another
 		// thread. If the program goes on (shutdown hooks), so does the wait
+#ifdef JAMIGA_JDK17
+		if((sig & SIGBREAKF_CTRL_E) && !Java17Interrupted(thrd)) sig = sig == SIGBREAKF_CTRL_E ? sig : sig & ~SIGBREAKF_CTRL_E;
+		else break;
+		if(sig != SIGBREAKF_CTRL_E) break;
+#else
 		if(sig != SIGBREAKF_CTRL_E || JaMainInterrupted()) break;
+#endif
 		if((leave = JaExitDue()) != 0) break;
 		// The hooks' thread was started meanwhile, which waits, too, and
 		// clears CTRL-F
