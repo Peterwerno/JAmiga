@@ -1917,6 +1917,79 @@ static struct MethodInfo *OwnMethod(struct ClassInfo *clInfo, int id, int isStat
 	return ((m[low].flags & METHOD_FLAG_STATIC) != 0) == isStatic ? &m[low] : NULL;
 }
 
+/* The method of an interface with this entity ID that classes inherit */
+static struct MethodInfo *InheritedMethod(struct ClassInfo *inter, int id) {
+	struct MethodInfo *m = OwnMethod(inter, id, 0);
+	return m && !(m->flags & METHOD_FLAG_PRIVATE) ? m : NULL;
+}
+
+/* Is "above" the interface itself or one that it extends? */
+static int ExtendsInterface(JavaVM *vm, struct ClassInfo *inter, struct ClassInfo *above) {
+	int i;
+
+	if(inter == above) return 1;
+	for(i = 0; i < inter->interfaceCount; i++)
+		if(inter->interfaces[i] && ExtendsInterface(vm, (struct ClassInfo *)GetHeapAddress(*vm, inter->interfaces[i]), above)) return 1;
+	return 0;
+}
+
+/* Does another interface of the class (first) have the method, too, and
+   extend this one? Then that one counts. */
+static int IsOverridden(JavaVM *vm, struct ClassInfo *first, int id, struct ClassInfo *by) {
+	struct ClassInfo *clInfo, *inter;
+	int i;
+
+	for(clInfo = first; clInfo; clInfo = clInfo->superClass ? (struct ClassInfo *)GetHeapAddress(*vm, clInfo->superClass) : NULL) {
+		for(i = 0; i < clInfo->interfaceCount; i++) {
+			if(!clInfo->interfaces[i]) continue;
+			inter = (struct ClassInfo *)GetHeapAddress(*vm, clInfo->interfaces[i]);
+			if(inter != by && InheritedMethod(inter, id) && ExtendsInterface(vm, inter, by)) return 1;
+			if(IsOverridden(vm, inter, id, by)) return 1;
+		}
+	}
+	return 0;
+}
+
+static void CollectDefaults(JavaVM *vm, struct ClassInfo *first, struct ClassInfo *clInfo, int id, struct MethodInfo **found, int *conflict) {
+	struct ClassInfo *inter;
+	struct MethodInfo *m;
+	int i;
+
+	for(; clInfo; clInfo = clInfo->superClass ? (struct ClassInfo *)GetHeapAddress(*vm, clInfo->superClass) : NULL) {
+		for(i = 0; i < clInfo->interfaceCount; i++) {
+			if(!clInfo->interfaces[i]) continue;
+			inter = (struct ClassInfo *)GetHeapAddress(*vm, clInfo->interfaces[i]);
+			if(!(inter->status & CLASS_STATUS_DEFAULTS)) continue;
+			m = InheritedMethod(inter, id);
+			if(m && m != *found && !(m->flags & METHOD_FLAG_ABSTRACT) && !IsOverridden(vm, first, id, inter)) {
+				if(*found) *conflict = 1;
+				*found = m;
+			}
+			CollectDefaults(vm, first, inter, id, found, conflict);
+		}
+	}
+}
+
+/**
+ * Looks for the method that a class inherits from its interfaces when neither
+ * it nor a superclass has one (JVMS 5.4.6): the default method of the
+ * interface that no other one with this method extends.
+ *
+ * @param vm (JavaVM *) the VM
+ * @param clInfo (struct ClassInfo *) the class, or an interface
+ * @param id (int) the entity ID of the name and type
+ * @param conflict (int *) becomes 1 if there are two of them, may be NULL
+ * @return the method, or NULL
+ */
+struct MethodInfo *FindDefaultMethod(JavaVM *vm, struct ClassInfo *clInfo, int id, int *conflict) {
+	struct MethodInfo *found = NULL;
+	int two = 0;
+
+	if(clInfo->status & CLASS_STATUS_DEFAULTS) CollectDefaults(vm, clInfo, clInfo, id, &found, &two);
+	if(conflict) *conflict = two;
+	return two ? NULL : found;
+}
+
 /**
  * Looks for an instance method in a class, its superclasses and interfaces
  *

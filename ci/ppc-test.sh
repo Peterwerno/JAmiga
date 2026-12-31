@@ -25,6 +25,14 @@ for t in "FloatTest check" "InlineTest check" InitTest FieldTest PathTest RegexT
   diff "$WORK/jdk.txt" "$WORK/ppc.txt" | head -20
   [ -s "$WORK/ppc.txt" ] && cmp -s "$WORK/jdk.txt" "$WORK/ppc.txt"; result $? "$t"
 done
+# Class files newer than Java 1.4
+javac -nowarn -source 1.8 -target 1.8 -d "$WORK" ci/DefaultTest.java
+java -cp "$WORK" DefaultTest > "$WORK/jdk.txt"
+for jit in on t1 off; do
+  (export JAMIGAJIT=$jit; java_ppc DefaultTest) > "$WORK/ppc.txt"
+  diff "$WORK/jdk.txt" "$WORK/ppc.txt" | head -20
+  [ -s "$WORK/ppc.txt" ] && cmp -s "$WORK/jdk.txt" "$WORK/ppc.txt"; result $? "DefaultTest, JAMIGAJIT=$jit"
+done
 # Random programs, each method translated at once, after three calls or never
 RANDOM_FROM=${RANDOM_FROM:-1} RANDOM_TO=${RANDOM_TO:-20}
 for i in $(seq $RANDOM_FROM $RANDOM_TO); do python3 ci/random-java.py $i > "$WORK/F$i.java"; done

@@ -48,6 +48,12 @@
 #define CONSTPOOL_TYPE_METHODREF				10
 #define CONSTPOOL_TYPE_INTERFACEMETHODREF	11
 #define CONSTPOOL_TYPE_NAMEANDTYPE			12
+#define CONSTPOOL_TYPE_METHODHANDLE		15	/* from here on: not used yet, without content */
+#define CONSTPOOL_TYPE_METHODTYPE			16
+#define CONSTPOOL_TYPE_DYNAMIC				17
+#define CONSTPOOL_TYPE_INVOKEDYNAMIC		18
+#define CONSTPOOL_TYPE_MODULE				19
+#define CONSTPOOL_TYPE_PACKAGE				20
 
 // Defines for FIELD access flags
 
@@ -56,8 +62,9 @@
 #define CLASS_FLAG_SUPER		0x0020
 #define CLASS_FLAG_INTERFACE	0x0200
 #define CLASS_FLAG_ABSTRACT	0x0400
-#define CLASS_FLAG_ARRAY        0x4000
-#define CLASS_FLAG_PRIMITIVE    0x8000
+#define CLASS_FLAGS_JAVA		0xF631	/* those of the class file (0x4000: an enum) */
+#define CLASS_FLAG_ARRAY		0x0800	/* only in JAmiga, like the next one */
+#define CLASS_FLAG_PRIMITIVE	0x0100
 
 #define FIELD_FLAG_PUBLIC		0x0001
 #define FIELD_FLAG_PRIVATE		0x0002
@@ -94,6 +101,7 @@
 #define CLASS_STATUS_ININITIALIZER      0x0008
 #define CLASS_STATUS_APPCLASS		0x0010	/* loaded from the application class path (not classes.zip) */
 #define CLASS_STATUS_FAILED		0x0020	/* its static initializer threw an exception: not usable */
+#define CLASS_STATUS_DEFAULTS		0x0040	/* it or a class or interface above it is an interface with a default method */
 
 // Structures for the constant pool
 
@@ -308,6 +316,7 @@ void NumberClass(JNIEnv *env, struct ClassInfo *clazz);
 int InitializeClass(JNIEnv *env, HEAPHANDLE clHdl);
 // (jnienv.c; for classes that have been numbered)
 struct MethodInfo *FindInstanceMethod(JavaVM *vm, jclass clazz, int id);
+struct MethodInfo *FindDefaultMethod(JavaVM *vm, struct ClassInfo *clInfo, int id, int *conflict);
 struct MethodInfo *FindClassInitializer(JavaVM *vm, struct ClassInfo *clInfo);
 void CalcExtraArgs(struct MethodInfo *method);
 

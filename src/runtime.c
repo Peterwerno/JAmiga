@@ -227,6 +227,7 @@ struct MethodInfo *FindVirtualMethod(JNIEnv *env, struct MethodInfo *nameAndType
 	int i, id = -1;
 
 	if(!objInf) return NULL;
+	if(nameAndType->flags & METHOD_FLAG_PRIVATE) return nameAndType;	// nothing overrides it
 	// Same entity ID = same name and type (see NumberEntity). Only classes
 	// that are completely loaded have their methods numbered; for the
 	// others compare the strings.
@@ -257,7 +258,7 @@ struct MethodInfo *FindVirtualMethod(JNIEnv *env, struct MethodInfo *nameAndType
 			clInfo = NULL;
 	}
 
-	return NULL;
+	return id >= 0 ? FindDefaultMethod(vm, (struct ClassInfo *)GetHeapAddress(*vm, objInf->clazz), id, NULL) : NULL;
 }
 
 /**

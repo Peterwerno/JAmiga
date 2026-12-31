@@ -271,6 +271,17 @@ jobs:
             grep -v '^ok' jittest-$N.txt
             grep -q '^ALL OK' jittest-$N.txt
           RUN
+      - name: Class files newer than Java 1.4 (ci/DefaultTest.java)
+        if: matrix.part == 'vm'
+        run: |
+          mkdir -p defaulttest
+          javac -nowarn -source 1.8 -target 1.8 -d defaulttest ci/DefaultTest.java
+          java -cp defaulttest DefaultTest > jdk-default.txt
+          ci/each.sh "68020 on" "68020 t1" "68020 off" "68000 on" <<'RUN'
+            CPU=$1 JIT=$2 MEM=15000 ci/vamos.sh -cp defaulttest/ DefaultTest > default-$N.txt
+            diff jdk-default.txt default-$N.txt
+          RUN
+          ci/vamos.sh -cp defaulttest/ DefaultTest lambda | grep '^java.lang.LinkageError'
       - name: Floating point (ci/fpmath.c, ci/FloatTest.java)
         if: matrix.part == 'vm'
         run: |

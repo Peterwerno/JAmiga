@@ -389,6 +389,15 @@ on the real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
   the JDK (`AddAssertion()` in `src/main.c`, `VMClassLoader`). They are off without
   an option; up to 0.0.17 they were always on. `ci/AssertTest.java` must print the
   same as with the JDK.
+- **Class files newer than Java 1.4:** the VM ignores the version of a class file.
+  It knows constants that are classes (`Foo.class` since Java 5) and `default`,
+  `static` and private methods of interfaces. When no class has a method,
+  `FindDefaultMethod()` in `src/jnienv.c` looks for it in the interfaces
+  (JVMS 5.4.6). The bit `CLASS_STATUS_DEFAULTS` says whether there can be any, so
+  programs for Java 1.4 lose no time. `invokedynamic` (lambdas) throws a
+  `LinkageError` when it is reached. The class library is still that of Java 1.4:
+  `enum` and joined strings need classes it does not have. `ci/DefaultTest.java`
+  must print the same as with the JDK.
 - **Reflection:** `Field.get()`/`set()` box and unbox primitive values, the
   other `getXxx()`/`setXxx()` and the arguments of `Method.invoke()` widen
   them. `ci/FieldTest.java` must print the same as with the JDK.

@@ -614,6 +614,12 @@ int JitResolveConst(void *ctx, int cpIndex, unsigned long *value) {
 		value[0] = (unsigned long)((struct ConstPoolStringContent *)c)->string;
 		return 1;
 	}
+	// a class that is loaded
+	if((c = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_CLASS)) != NULL &&
+	   ((struct ConstPoolClassContent *)c)->classHandle) {
+		value[0] = (unsigned long)((struct ConstPoolClassContent *)c)->classHandle;
+		return 1;
+	}
 	return 0;
 }
 
