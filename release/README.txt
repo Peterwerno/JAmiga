@@ -11,6 +11,17 @@ helps a lot, see "Test run".
 Please save your work first, a crash is possible.
 
 
+New since 1.4.1
+---------------
+  - MorphOS: JAmiga could clear away objects that a thread was still using.
+    Programs with several threads, so also those with windows, could get
+    wrong results, report exceptions or crash. This is fixed.
+  - Classic Amigas: loops run faster, as the JIT compiler now keeps their
+    local variables in registers. Simple loops with whole numbers often take
+    only a third to half of the time on an A1200.
+  - AmigaOS 4.1: no changes that you would notice.
+
+
 New since 1.4.0
 ---------------
   - AmigaOS 4.1 and MorphOS now have a JAmiga of their own for the PowerPC,
