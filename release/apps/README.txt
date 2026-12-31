@@ -16,6 +16,8 @@ are the same for all. Unpack both archives in the same place, for example:
   lha x JAmiga-@VERSION@-68k.lha Work:
   lha x @ARCHIVE@ Work:
 
+Under AmigaOS 4.1 the command is  xadUnFile  instead of  lha x .
+
 The programs are then in the drawer Work:JAmiga/Apps.
 
 

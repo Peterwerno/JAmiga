@@ -305,6 +305,10 @@ In the Shell, for example to Work:
 
   lha x @ARCHIVE@ Work:
 
+AmigaOS 4.1 does not come with a command lha. There it works like this:
+
+  xadUnFile @ARCHIVE@ Work:
+
 This creates the drawer Work:JAmiga. There is nothing to install: JAmiga
 does not change your system. To remove it, delete the drawer and JAmiga.info.
 

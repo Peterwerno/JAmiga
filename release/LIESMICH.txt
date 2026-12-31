@@ -317,6 +317,10 @@ In der Shell, zum Beispiel nach Work:
 
   lha x @ARCHIVE@ Work:
 
+AmigaOS 4.1 hat von Haus aus keinen Befehl lha. Dort geht es so:
+
+  xadUnFile @ARCHIVE@ Work:
+
 Es entsteht die Schublade Work:JAmiga. Eine Installation ist nicht nötig:
 JAmiga ändert nichts am System. Zum Entfernen einfach die Schublade
 und JAmiga.info löschen.

@@ -17,6 +17,8 @@ Beispiel:
   lha x JAmiga-@VERSION@-68k.lha Work:
   lha x @ARCHIVE@ Work:
 
+Unter AmigaOS 4.1 heißt der Befehl  xadUnFile  statt  lha x .
+
 Die Programme liegen dann in der Schublade Work:JAmiga/Apps.
 
 
