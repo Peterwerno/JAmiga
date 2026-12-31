@@ -33,8 +33,11 @@ FRAME = 0x40000
 SP = 0x80000
 RESULT = 0x2F00
 POLLFLAG = 0x2E00                # --poll: JitTarget.pollFlag
+NULLARRAY = 0x2D00               # JitTarget.nullArray: pointer to an array of length 0
+ENV, THREAD = 0xAAA0, 0xCCC0     # A5 and A6
 poll = False
 NLOCALS = 8
+FRAMELOCALS = 11    # those of the frame: 8-10 count loops (rnd_loops)
 NINTS = 5           # locals 0-4 hold ints, 5 an object, 6 an int[], 7 a byte[] (or null)
 STACKSIZE = 64
 
@@ -87,7 +90,8 @@ class JitTarget(ctypes.Structure):
                 ("fpCompareStub", ctypes.c_ulong),
                 ("resolveInline", RESOLVE_INLINE), ("storeStub", ctypes.c_ulong),
                 ("storeAnyOffset", ctypes.c_int), ("storePassOffset", ctypes.c_int),
-                ("pollFlag", ctypes.c_ulong)]
+                ("pollFlag", ctypes.c_ulong), ("nullArray", ctypes.c_ulong),
+                ("noRegions", ctypes.c_int)]
 
 
 # ---------------------------------------------------------------- fake heap
@@ -217,7 +221,7 @@ class JitLoop(ctypes.Structure):
 class JitStats(ctypes.Structure):
     _fields_ = [("nativeOps", ctypes.c_int), ("exitOps", ctypes.c_int),
                 ("directEntry", ctypes.c_int), ("returnPc", ctypes.c_int),
-                ("loopCount", ctypes.c_int), ("loops", ctypes.POINTER(JitLoop))]
+                ("loopCount", ctypes.c_int), ("loops", ctypes.POINTER(JitLoop)), ("regions", ctypes.c_int)]
 
 
 def build_lib():
@@ -709,7 +713,7 @@ class Runner:
         # movem.l d1-d2/a3,RESULT; movem.l (sp)+,...; rts
         self.enter = self._stub(None, [0x48E7, 0x3F3E] + ([0xF23C, 0x9000, 0, 0x80] if cpu == "68040" else []) +
                                [0x206F, 0x0030, 0x246F, 0x0034, 0x266F, 0x0038,
-                                       0x286F, 0x003C, 0x4E90, 0x48F9, 0x0806, 0x0000, RESULT, 0x4CDF, 0x7CFC, 0x4E75])
+                                       0x286F, 0x003C, 0x4E90, 0x48F9, 0x2806, 0x0000, RESULT, 0x4CDF, 0x7CFC, 0x4E75])
 
     def _stub(self, fn, words):
         if fn:
@@ -733,20 +737,25 @@ class Runner:
             self.m.get_cpu().w_reg(0, fn(a, b) & M32)
         return handler
 
+    def _env(self):
+        assert self.m.get_cpu().r_reg(13) == ENV, "a5 is not env"
+
     def _exit(self, opcode, pc):
+        self._env()
         cpu = self.m.get_cpu()
         self.mem.w32(FRAME + 16, cpu.r_reg(0) & 0xFFFF)
         self.mem.w32(FRAME + 28, (cpu.r_reg(11) - STACK) // 4)
 
-    def _step(self, bpc):
+    def _step(self, bpc, regs=range(8)):
         """Runs the byte code at bpc on the values in memory; returns 1 for an exception"""
+        self._env()
         cpu = self.m.get_cpu()
         n = (cpu.r_reg(11) - STACK) // 4
         S = [self.mem.r32(STACK + 4 * i) for i in range(n)]
-        L = [self.mem.r32(LOCALS + 4 * i) for i in range(NLOCALS)]
+        L = [self.mem.r32(LOCALS + 4 * i) for i in range(FRAMELOCALS)]
         H = bytearray(self.mem.r_block(HEAP, HEAPSIZE))
         npc, L, S, H = reference(self.code, L, S, H, pc=bpc, single=True)
-        self._clobber(list(range(8)) + [8, 9])
+        self._clobber(list(regs) + [8, 9])
         if npc == bpc:
             self.mem.w32(FRAME + 16, bpc)
             self.mem.w32(FRAME + 28, n)
@@ -758,7 +767,7 @@ class Runner:
 
     def _op(self, opcode, pc):
         cpu = self.m.get_cpu()
-        S = self._step(cpu.r_reg(0) & 0xFFFF)
+        S = self._step(cpu.r_reg(0) & 0xFFFF, range(3))      # (C functions keep D3-D7)
         if S is not None:
             for i, v in enumerate(S):
                 self.mem.w32(STACK + 4 * i, v)
@@ -802,7 +811,8 @@ class Runner:
                     cpu.w_reg(1 + i, S[len(S) - nres + i])
         return handler
 
-    def run(self, code, locals_, stack, heap, verbose=False, instance=False, stop=False, inline=True):
+    def run(self, code, locals_, stack, heap, verbose=False, instance=False, stop=False, inline=True,
+            start=0, regions=True):
         lib = self.lib
         t = JitTarget()
         t.cpu020 = t.mul64 = 1 if self.cpu != "68000" else 0
@@ -823,6 +833,11 @@ class Runner:
             t.resolveInline = RI
         if poll:
             t.pollFlag = POLLFLAG
+        t.noRegions = 0 if regions else 1
+        t.nullArray = NULLARRAY
+        self.mem.w32(NULLARRAY, NULLARRAY + 16)
+        self.mem.w32(NULLARRAY + 16 + ALEN_OFF, 0)
+        self.mem.w32(THREAD + 4, ENV)
         size = lib.JitCodeEstimate(len(code))
         out = ctypes.create_string_buffer(size)
         entry = (ctypes.c_ushort * len(code))()
@@ -854,7 +869,7 @@ class Runner:
             disasm(blob, entry, code, self.cpu)
         mem = self.mem
         mem.w_block(CODE, blob)
-        for i in range(NLOCALS):
+        for i in range(FRAMELOCALS):
             mem.w32(LOCALS + 4 * i, locals_[i] & M32)
         for i in range(STACKSIZE):
             mem.w32(STACK + 4 * i, (stack[i] & M32) if i < len(stack) else 0xDEADBEEF)
@@ -862,7 +877,7 @@ class Runner:
         mem.w32(FRAME + 28, 0x5555)
         mem.w32(FRAME + 36, STACK)
         mem.w_block(HEAP, bytes(heap))
-        e = entry[0]
+        e = entry[start]
         assert e != 0xFFFF
         sp = SP - 16
         mem.w32(sp, CODE + (e & 0x7FFF))
@@ -884,11 +899,12 @@ class Runner:
             assert cpu.r_reg(8 + r) == 0x2220 * r, "a%d clobbered" % r
         assert cpu.r_sp() == SP - 16, "sp %x" % cpu.r_sp()
         ret = s32(cpu.r_reg(0))
-        L = [mem.r32(LOCALS + 4 * i) for i in range(NLOCALS)]
+        assert mem.r32(RESULT + 12) == ENV, "a5 is not env"
+        L = [mem.r32(LOCALS + 4 * i) for i in range(FRAMELOCALS)]
         H = bytearray(mem.r_block(HEAP, HEAPSIZE))
         if ret >= 0:            # returned: only the result counts
             assert code[st.returnPc] in range(0xAC, 0xB2)
-            return "return", L, [mem.r32(RESULT + 4 * i) for i in range(ret)], H, st, entry
+            return "return", None, [mem.r32(RESULT + 4 * i) for i in range(ret)], H, st, entry
         assert ret == -1
         sptr = mem.r32(FRAME + 28)
         S = [mem.r32(STACK + 4 * i) for i in range(sptr)]
@@ -957,6 +973,7 @@ BIN = [0x60, 0x64, 0x68, 0x6C, 0x70, 0x78, 0x7A, 0x7C, 0x7E, 0x80, 0x82]
 
 # Locals with references, first local with an int (0 is "this" in a method
 # that is called with an object)
+SAFE = False             # few exceptions, for loops
 FLOATS = 0.04            # how often rnd_program() calls rnd_float()
 REFS = {-1: 5, 0: 6, 1: 7}
 LOW = 0
@@ -968,12 +985,18 @@ def heap_op(r, a):
         loc = REFS.get(kind)
         if loc and r.random() < 0.7:
             if r.random() < 0.1 and loc >= NINTS:
-                a.op(0x12, 58 if r.random() < 0.2 else (50 if kind < 0 else 51 + kind), 0x3A, loc)   # astore
+                a.op(0x12, 58 if r.random() < (0.02 if SAFE else 0.2) else (50 if kind < 0 else 51 + kind), 0x3A, loc)   # astore
             a.op(0x19, loc)
         else:
-            a.op(0x12, 58 if r.random() < 0.05 else (50 if kind < 0 else 51 + kind))
+            a.op(0x12, 58 if r.random() < (0.01 if SAFE else 0.05) else (50 if kind < 0 else 51 + kind))
 
     def index(n):
+        if SAFE and r.random() < 0.96:
+            if r.random() < 0.5:
+                a.op(0x10, r.randrange(n))
+            else:                                               # local & 3
+                a.op(0x15, r.randrange(NLOCALS), 0x06, 0x7E)
+            return
         a.op(0x10, r.choice([0, 1, n - 1, n, 0xFF, r.randrange(n), r.randrange(n)]))
 
     def value(two):
@@ -1001,27 +1024,27 @@ def heap_op(r, a):
         a.op(0xBE)
         return 1
     if k < 0.65:
-        cp = r.choice(list(IFIELDS) + [30])
+        cp = r.choice(list(IFIELDS) + ([] if SAFE else [30]))
         handle(-1)
         a.op(0xB4, 0, cp)
         return 2 if cp in IFIELDS and IFIELDS[cp][0] in "JD" else 1
     if k < 0.75:
-        cp = r.choice(list(IFIELDS) + [30])
+        cp = r.choice(list(IFIELDS) + ([] if SAFE else [30]))
         handle(-1)
         two = cp in IFIELDS and IFIELDS[cp][0] in "JD"
         value(two)
         a.op(0xB5, 0, cp)
         return 0
     if k < 0.85:
-        cp = r.choice(list(SFIELDS) + [31])
+        cp = r.choice(list(SFIELDS) + ([] if SAFE else [31]))
         a.op(0xB2, 0, cp)
         return 2 if cp in SFIELDS and SFIELDS[cp][0] in "JD" else 1
     if k < 0.93:
-        cp = r.choice(list(SFIELDS) + [31])
+        cp = r.choice(list(SFIELDS) + ([] if SAFE else [31]))
         value(cp in SFIELDS and SFIELDS[cp][0] in "JD")
         a.op(0xB3, 0, cp)
         return 0
-    cp = r.choice(list(CONSTS) + [49])
+    cp = r.choice(list(CONSTS) + ([] if SAFE else [49]))
     if r.random() < 0.5:
         a.op(0x12, cp)
     else:
@@ -1174,7 +1197,7 @@ def rnd_call(r, a, limit):
     return CALLS[idx][1]
 
 
-def rnd_program(r, length, callee=None, calls=0.03):
+def rnd_program(r, length, callee=None, calls=0.03, body=False):
     """Random stack-consistent int code with forward branches; ends with an unsupported op (ireturn)."""
     a = Asm()
     limit = 1000
@@ -1306,7 +1329,7 @@ def rnd_program(r, length, callee=None, calls=0.03):
             pending.append((l, depth))
         else:
             k = r.random()
-            if k < 0.1:
+            if k < (0.01 if body else 0.1):
                 # leave with an unsupported op in the middle sometimes: jsr
                 a.op(0xA8, 0, 3)
                 break
@@ -1343,6 +1366,21 @@ def rnd_program(r, length, callee=None, calls=0.03):
                 a.op(0x15, r.randrange(NLOCALS))
             a.op([0xB1, 0xAC, 0xAD][callee[0]])
         return a.done(), depth
+    if body:
+        # all branches end here, with no operands left
+        top = max([depth] + [p[1] for p in pending])
+        for d in range(depth, top):
+            for p in [p for p in pending if p[1] == d]:
+                a.label(p[0])
+                pending.remove(p)
+            a.op(0x15, r.randrange(NLOCALS))
+        for d in range(top, -1, -1):
+            for p in pending:
+                if p[1] == d:
+                    a.label(p[0])
+            if d:
+                a.op(*([0x36, r.randrange(LOW, NINTS)] if r.random() < 0.7 else [0x57]))
+        return a.done(), 0
     here = [p for p in pending if p[1] == depth]
     for p in here:
         a.label(p[0])
@@ -1357,6 +1395,61 @@ def rnd_program(r, length, callee=None, calls=0.03):
             a.label(p[0])
     a.op(0xB1)  # return: the stack may have any depth here
     return a.done(), depth
+
+
+def rnd_loops(r, this=False):
+    """Random programs in loops: one in the other, behind each other, with the
+    condition at the start or the end, and ways out of the middle"""
+    global SAFE, REFS, LOW
+    saved = REFS, LOW
+    if this:
+        REFS, LOW = {-1: 0, 0: 6, 1: 7}, 1
+    SAFE = True
+    a = Asm()
+    names = []
+
+    def body(length):
+        a.code += rnd_program(r, length, calls=r.choice([0, 0, 0.1]), body=True)[0]
+
+    def loop(level, outer):
+        name = str(len(names))
+        names.append(name)
+        v = NLOCALS + level                 # this local counts, no other code changes it
+        rounds = r.randrange(1, 6)
+        a.op(0x03, 0x36, v)
+        kind = r.randrange(4)
+        if kind == 1:                       # goto condition; { ... } condition
+            a.br(0xA7, "c" + name)
+        a.label("t" + name)
+        if kind == 0:                       # while(v < rounds) { ... goto }
+            a.op(0x15, v, 0x10, rounds)
+            a.br(0xA2, "e" + name)
+        for _ in range(r.randrange(1, 4)):
+            if level < 2 and r.random() < 0.35 and len(names) < 7:
+                loop(level + 1, name)
+            else:
+                body(r.randrange(1, 14))
+            if r.random() < 0.2:            # break, continue, continue with the outer loop
+                a.op(0x15, r.randrange(NLOCALS))
+                a.br(r.choice([0x99, 0x9B, 0x9D]), r.choice(["e" + name, "n" + name, "n" + (outer or name)]))
+        a.label("n" + name)
+        a.op(0x84, v, 1)
+        if kind == 0:
+            a.br(0xA7, "t" + name)
+        else:
+            a.label("c" + name)
+            a.op(0x15, v, 0x10, rounds)
+            a.br(0xA1, "t" + name)
+        a.label("e" + name)
+
+    if r.random() < 0.5:
+        body(r.randrange(1, 8))
+    for _ in range(r.randrange(1, 3)):
+        loop(0, None)
+    a.op(0x15, r.randrange(NLOCALS), 0xAC)
+    SAFE = False
+    REFS, LOW = saved
+    return a.done()
 
 
 def loop_programs():
@@ -1495,7 +1588,8 @@ def main():
     lib = build_lib()
     r = random.Random(args.seed)
     fails = 0
-    total = stopped = inlined = left = nans = 0
+    total = stopped = inlined = left = nans = entered = 0
+    regions = {}
     for cpu, stub in (("68000", 0), ("68020", 0), ("68040", 0), ("68040", 1)):
         run = Runner(lib, cpu, stub)
         cases = [(name, c, None) for name, c in loop_programs()]
@@ -1506,17 +1600,24 @@ def main():
                 make_callees(r)
                 c, _ = rnd_program(r, r.randrange(3, 30), calls=0.3)
             cases.append(("random%d" % i, c, (dict(CALLS), dict(CALLEES))))
+            if i % 2:
+                make_callees(r)
+            this = r.random() < 0.3
+            cases.append(("loops%d%s" % (i, "this" if this else ""), rnd_loops(r, this), (dict(CALLS), dict(CALLEES))))
         for name, code, calls in cases:
             if calls:
                 CALLS.clear()
                 CALLS.update(calls[0])
                 CALLEES.clear()
                 CALLEES.update(calls[1])
-            L0 = [rnd_val(r) & M32 for _ in range(NLOCALS)]
+            L0 = [rnd_val(r) & M32 for _ in range(FRAMELOCALS)]
             H0 = heap_init(r)
-            if name.startswith("random"):
+            if name.startswith(("random", "loops")):
                 for k in range(3):
                     L0[NINTS + k] = 0 if r.random() < 0.07 else HANDLES[50 + k]
+            this = name.endswith("this")
+            if this:
+                L0[0] = HANDLES[50]
             S0 = [rnd_val(r) & M32 for _ in range(r.randrange(0, 3))]
             rounded[0] = False
             before = run.gaveup
@@ -1526,39 +1627,57 @@ def main():
                     left += 1
                     continue
                 total += 1
-                pc, L, S, H, st, entry = run.run(code, L0, S0, H0, verbose=args.v and name in ("sumloop",))
+                pc, L, S, H, st, entry = run.run(code, L0, S0, H0, verbose=args.v and name in ("sumloop",), instance=this)
+                k = min(st.regions, 1)
+                regions[k] = regions.get(k, 0) + 1
                 if pc == "return":
                     n = {0xAD: 2, 0xAF: 2, 0xB1: 0}.get(code[want[0]], 1)
                     if code[want[0]] in range(0xAC, 0xB2):
-                        want = (pc, want[1], want[2][len(want[2]) - n:], want[3])
+                        want = (pc, None, want[2][len(want[2]) - n:], want[3])
                 got = (pc, L, S, H)
                 if got == want and calls and any(code[k] in range(0xB6, 0xBA) for k in range(len(code))):
                     bails = run.gaveup
-                    run.run(code, L0, S0, H0, inline=False)
+                    run.run(code, L0, S0, H0, inline=False, instance=this)
                     inlined += run.gaveup - bails != bails - before
                     run.gaveup = bails
                 if run.loops and got == want:
                     # loops opened (Ctrl-C): no branch backwards stays in native
                     # code, and the interpreter can go on where it stops
-                    pc, L, S, H, st, entry = run.run(code, L0, S0, H0, stop=True)
+                    pc, L, S, H, st, entry = run.run(code, L0, S0, H0, stop=True, instance=this)
                     stopped += 1
                     if pc == "return" or run.cycles > 200 * len(code) + 10000:
-                        assert name.startswith("random"), "loop not left"
+                        assert name.startswith(("random", "loops")), "loop not left"
                         got = (pc, L, S, H)
                     else:
                         got = reference(code, L, S, H, pc=pc)
                         if code[got[0]] in range(0xAC, 0xB2) and want[0] == "return":
-                            got = ("return", got[1], got[2][len(got[2]) - len(want[2]):] if want[2] else [], got[3])
+                            got = ("return", None, got[2][len(got[2]) - len(want[2]):] if want[2] else [], got[3])
+                if got == want and name.startswith("loops"):
+                    # the interpreter comes in somewhere in the middle
+                    st1, ways = (0, L0, S0, H0), []
+                    for _ in range(300):
+                        st1 = reference(code, *st1[1:], pc=st1[0], single=True)
+                        if ways and st1[0] == ways[-1][0]:
+                            break
+                        if entry[st1[0]] != 0xFFFF and st1[0]:
+                            ways.append(st1)
+                    if ways:
+                        w = r.choice(ways)
+                        pc, L, S, H, st, entry = run.run(code, w[1], w[2], w[3], start=w[0], instance=this)
+                        entered += 1
+                        got = (pc, L, S, H)
+                        if got != want:
+                            print("entered at", w[0])
                 if got != want and cpu == "68040" and nan_matters(code, L0, S0, H0):
                     nans += 1
                     continue
                 if got != want:
                     fails += 1
                     print("FAIL %s %s: code %s" % (cpu, name, " ".join("%02x" % b for b in code)))
-                    print("   want pc=%s L=%s S=%s" % (want[0], [hex(x) for x in want[1]], [hex(x) for x in want[2]]))
-                    print("   got  pc=%s L=%s S=%s" % (pc, [hex(x) for x in L], [hex(x) for x in S]))
+                    print("   want pc=%s L=%s S=%s" % (want[0], [hex(x) for x in want[1] or []], [hex(x) for x in want[2]]))
+                    print("   got  pc=%s L=%s S=%s" % (pc, [hex(x) for x in L or []], [hex(x) for x in S]))
                     if fails < 3:
-                        run.run(code, L0, S0, H0, verbose=True)
+                        run.run(code, L0, S0, H0, verbose=True, instance=this)
                     if want[3] != H:
                         diff = [hex(HEAP + i) for i in range(HEAPSIZE) if want[3][i] != H[i]]
                         print("   heap differs at", diff[:8])
@@ -1567,6 +1686,8 @@ def main():
                 print("ERROR %s %s: %s; code %s" % (cpu, name, ex, " ".join("%02x" % b for b in code)))
     print("jit-test: %d cases, %d failed, %d with loops, %d with inlined calls, "
           "%d left out (rounding), %d with other bits in a NaN" % (total, fails, stopped, inlined, left, nans))
+    print("          %d with local variables in registers, %d where that did not work, %d entered in the middle" %
+          (regions.get(1, 0), regions.get(-1, 0), entered))
     return 1 if fails else 0
 
 

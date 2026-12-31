@@ -38,6 +38,7 @@
  *   <n>        code cache size in KB (default: a part of the free memory, see
  *              JitInit())
  *   nofpu      68k: do not use the FPU, if there is one
+ *   noreg      68k: do not keep local variables in registers during a whole loop
  *   noinv      leave method calls (and the byte codes of noop) to the interpreter
  *   noop       leave float/double, some long operations, new, type
  *              checks, monitors, athrow and ldc of strings to the interpreter

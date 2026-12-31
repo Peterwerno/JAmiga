@@ -334,6 +334,16 @@ jobs:
               --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ InlineTest check 2>&1 | grep -v 'mem_alloc\|WARNING' > inline.txt
             echo "== $run"; diff jdk-inline.txt inline.txt
           done
+      - name: Loops with local variables in registers (ci/LoopTest.java)
+        if: matrix.part == 'vm'
+        run: |
+          # The same output as with the JDK
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/LoopTest.java
+          java -cp jittest LoopTest check > jdk-loop.txt
+          ci/each.sh "68020 on" "68000 on" "68020 t1" "68000 t1,poll" "68020 noreg" <<'RUN'
+            CPU=$1 JIT=$2 MEM=8192 ci/vamos.sh -cp jittest/ LoopTest check > loop-$N.txt
+            diff jdk-loop.txt loop-$N.txt
+          RUN
       - name: Stack traces with line numbers (ci/TraceTest.java, ci/MessageTest.java) and java -ea (ci/AssertTest.java)
         if: matrix.part == 'vm'
         run: |
