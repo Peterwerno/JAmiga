@@ -1,0 +1,8 @@
+/* jconfig.h for JAmiga (see README.JAmiga) */
+#define HAVE_PROTOTYPES
+#define HAVE_UNSIGNED_CHAR
+#define HAVE_UNSIGNED_SHORT
+#define HAVE_STDDEF_H
+#define HAVE_STDLIB_H
+#undef CHAR_IS_UNSIGNED
+#undef RIGHT_SHIFT_IS_UNSIGNED

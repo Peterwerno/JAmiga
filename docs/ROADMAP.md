@@ -162,5 +162,6 @@ still there in 17; of the 146 of 17, 143 are still there in 21.
    the network with https. Then start time and memory are measured.
 4. **VM, second part:** done: `invokedynamic` with `java.lang.invoke`, for
    lambdas, streams and for joining strings.
-5. Windows, Swing, sound and printing.
+5. **Windows and Swing:** done for PowerPC. Sound, printing and drag and drop
+   are still missing.
 6. OpenJDK 21.

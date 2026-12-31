@@ -303,14 +303,14 @@ on the real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
 `ci/build-ppc.sh` also builds `out/ppc-amigaos-17/java` and
 `out/ppc-morphos-17/java` (`make JDK17=1` in `ppc/`): the same VM with the
 class library of OpenJDK 17. `ci/java17-classes.sh OUT` makes it from a JDK 17
-on the computer that builds: `lib/modules` has unchanged modules of OpenJDK in
-the JDK's own format (big endian), the rest of `lib/` time zones and
-certificates, `conf/` settings. They belong next to `java`, and so does
+on the computer that builds: `lib/modules` has modules of OpenJDK in
+the JDK's own format (big endian), unchanged except `java.desktop`, the rest
+of `lib/` time zones, certificates and fonts, `conf/` settings. They belong next to `java`, and so does
 `release`; `-Xbootclasspath:` names another file or drawer.
 `ci/java17-test.sh` compares with the JDK. `ci/java17-report.sh` puts the same
 tests into `Testlauf17.jar` for an Amiga.
 
-- **`java17/`** has everything that OpenJDK writes in C, about 300 functions,
+- **`java17/`** has everything that OpenJDK writes in C, about 500 functions,
   written for JAmiga (nothing is copied from the C code of OpenJDK, which has another
   licence). In `src/` there are only small parts with `#ifdef JAMIGA_JDK17`. The
   version with our own library does not change by a single byte.
@@ -350,12 +350,32 @@ tests into `Testlauf17.jar` for an Amiga.
   as `accept()` would wait for ever on MorphOS.
   The live CD of MorphOS has no network until `ifconfig lo0 127.0.0.1 up`; then
   `NetworkTest` runs there.
+- **Windows** (`java17/window.c`, `java17/desktop/sun/awt/amiga`): the toolkit
+  is that of OpenJDK for the Mac without its lower half (`sun.lwawt`: AWT with
+  components of Swing); `ci/java17-classes.sh` gets it from GitHub. Below it
+  is `AmigaWindow`, one Intuition window for each window of Java. Programs draw into a
+  picture in memory (`WindowSurface`), and the thread of the toolkit copies
+  what has changed to the screen about 10 ms later with
+  `WritePixelArray()`. It needs a screen with 15 bits or more. The menus of `java.awt`
+  are those of Intuition, `FileDialog` is that of `asl.library`.
+- **Drawing** (`java17/draw.c`, `shape.c`, `blit.c`): the loops of Java 2D, with
+  about a dozen formats of pixels. The results are those of the JDK except for
+  rounding in smooth edges and transparent colours.
+- **Fonts** (`java17/font.c`): FreeType 2.13.3 in `java17/freetype/` with the
+  DejaVu fonts in `lib/fonts`. Letters and their widths are those of the JDK. No
+  ligatures and no right-to-left scripts yet (`sun.font.AmigaLayout`).
+- **Pictures** (`java17/picture.c`, `jpeg.c`): GIF, and JPEG with the library of
+  the Independent JPEG Group (6b, as in the JDK) in `java17/jpeg/`.
+- **Tests with windows:** with `OS4RUN_INPUT=file`, `ci/os4run` has a
+  screen in memory; the file says what the user does and when to take a picture
+  of the screen (`ci/os4run/windows.c`). SwingSet2 and J2Ddemo of OpenJDK run there.
 - **What works:** the language with lambdas, collections, streams,
   `String.format()`, threads, files and channels, JAR files, reflection with
   annotations, serialization, `StackWalker`, logging, XML, SQL, date and time,
   network with `HttpClient`, `HttpServer` and https (TLS 1.3 of OpenJDK).
-  The Eclipse compiler, JUnit 5, Rhino, H2, Guava and Gson run.
-- **Not yet:** windows, other programs (`ProcessBuilder`), stack traces of other threads.
+  The Eclipse compiler, JUnit 5, Rhino, H2, Guava, Gson and Swing run.
+- **Not yet:** other programs (`ProcessBuilder`), stack traces of other threads,
+  sound, printing, drag and drop, colour profiles (`java2d.cmm`).
 
 ## Known state (December 2026)
 

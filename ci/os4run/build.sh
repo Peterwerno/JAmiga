@@ -14,7 +14,9 @@ case "$1" in
 system)
   SDK=$(dirname "$(echo '#include <interfaces/exec.h>' | ppc-amigaos-gcc -E - | sed -n 's/^# 1 "\(.*\/interfaces\/exec.h\)".*/\1/p' | head -1)")
   # The names of the functions, for a message
-  for i in exec.library:exec:Exec debug:exec:Debug dos.library:dos:DOS utility.library:utility:Utility timer.device:timer:Timer bsdsocket.library:bsdsocket:Socket; do
+  for i in exec.library:exec:Exec debug:exec:Debug dos.library:dos:DOS utility.library:utility:Utility timer.device:timer:Timer bsdsocket.library:bsdsocket:Socket \
+      intuition.library:intuition:Intuition graphics.library:graphics:Graphics layers.library:layers:Layers gadtools.library:gadtools:GadTools \
+      keymap.library:keymap:Keymap cybergraphics.library:cybergraphics:CyberGfx; do
     file=${i#*:}
     echo "\"${i%%:*}\","
     sed -n "/^struct ${i##*:}IFace/,/^}/p" "$(ls "$SDK/${file%:*}.h" "$SDK/../../netinclude/interfaces/${file%:*}.h" 2>/dev/null | head -1)" |

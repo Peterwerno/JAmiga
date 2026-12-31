@@ -1,6 +1,6 @@
 /* Written by Peter Werno <pwerno@gmx.de>, part of JAmiga (LGPL).
  * The Amiga side of ci/os4run: as much of exec.library, dos.library,
- * utility.library and timer.device as JAmiga needs. No windows, no sound. */
+ * utility.library and timer.device as JAmiga needs. Windows are in windows.c; no sound. */
 #include <exec/exec.h>
 #include <exec/execbase.h>
 #include <exec/interfaces.h>
@@ -18,6 +18,19 @@
 #include <interfaces/timer.h>
 #include <libraries/bsdsocket.h>
 #include <interfaces/bsdsocket.h>
+#include <intuition/intuition.h>
+#include <intuition/intuitionbase.h>
+#include <intuition/classes.h>
+#include <graphics/gfxbase.h>
+#include <libraries/gadtools.h>
+#include <devices/inputevent.h>
+#include <devices/clipboard.h>
+#include <interfaces/intuition.h>
+#include <interfaces/graphics.h>
+#include <interfaces/layers.h>
+#include <interfaces/gadtools.h>
+#include <interfaces/keymap.h>
+#include <interfaces/cybergraphics.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <netdb.h>
@@ -57,6 +70,8 @@ static struct List timers;	/* struct TimeRequest */
 static struct List ports;
 static unsigned int memoryLimit = 128 << 20;
 static int debug;
+
+#define SET(i, prefix, name) i.name = (void *)prefix##_##name
 
 static VARARGS68K void Message(const char *format, ...) {
 	char text[1024];
@@ -576,6 +591,10 @@ static struct SocketIFace iSocket;
 
 static struct Library dosBase, utilityBase, timerBase, socketBase;
 
+static struct Process *NewProcess(const struct TagItem *tags);
+#include "windows.c"
+
+
 static struct Known known[] = {
 	{ (struct Library *)&execBase, "exec.library", "main", &iExec, sizeof(iExec) },
 	{ (struct Library *)&execBase, "exec.library", "debug", &iDebug, sizeof(iDebug) },
@@ -583,6 +602,13 @@ static struct Known known[] = {
 	{ &utilityBase, "utility.library", "main", &iUtility, sizeof(iUtility) },
 	{ &timerBase, "timer.device", "main", &iTimer, sizeof(iTimer) },
 	{ &socketBase, "bsdsocket.library", "main", &iSocket, sizeof(iSocket) },
+	// (only with OS4RUN_INPUT, windows.c)
+	{ (struct Library *)&intuitionBase, "intuition.library", "main", &iIntuition, sizeof(iIntuition) },
+	{ (struct Library *)&graphicsBase, "graphics.library", "main", &iGraphics, sizeof(iGraphics) },
+	{ &layersBase, "layers.library", "main", &iLayers, sizeof(iLayers) },
+	{ &gadtoolsBase, "gadtools.library", "main", &iGadTools, sizeof(iGadTools) },
+	{ &keymapBase, "keymap.library", "main", &iKeymap, sizeof(iKeymap) },
+	{ &cyberBase, "cybergraphics.library", "main", &iCyber, sizeof(iCyber) },
 	{ NULL }
 };
 
@@ -668,6 +694,7 @@ static struct Library *E_OpenLibrary(struct ExecIFace *Self, CONST_STRPTR name, 
 	struct Known *k;
 
 	for(k = known; k->base; k++) if(!strcmp(k->name, (const char *)name)) {
+		if(!inputFile && k > &known[5]) break;
 		if(k->base->lib_Version < version) return NULL;
 		if(k->base == &socketBase) return OpenSockets();
 		k->base->lib_OpenCnt++;
@@ -725,6 +752,10 @@ static struct IORequest *E_CreateIORequest(struct ExecIFace *Self, const struct 
 static void E_DeleteIORequest(struct ExecIFace *Self, struct IORequest *io) { Release(io); }
 
 static LONG E_OpenDevice(struct ExecIFace *Self, CONST_STRPTR name, ULONG unit, struct IORequest *io, ULONG flags) {
+	if(inputFile && !strcmp((const char *)name, "clipboard.device")) {
+		io->io_Device = (struct Device *)&clipboardBase;
+		return io->io_Error = 0;
+	}
 	if(strcmp((const char *)name, "timer.device")) {
 		if(debug) Message("os4run: no %s\n", name);
 		io->io_Device = NULL;
@@ -752,6 +783,12 @@ static void E_BeginIO(struct ExecIFace *Self, struct IORequest *io) {
 	Enter();
 	io->io_Message.mn_Node.ln_Type = NT_MESSAGE;
 	io->io_Error = 0;
+	if(io->io_Device == (struct Device *)&clipboardBase) {
+		ClipboardIO((struct IOClipReq *)io);
+		if(!(io->io_Flags & IOF_QUICK)) DoPut(io->io_Message.mn_ReplyPort, &io->io_Message, NT_REPLYMSG);
+		Leave();
+		return;
+	}
 	if(io->io_Command == TR_ADDREQUEST) {
 		io->io_Flags &= ~IOF_QUICK;
 		HostClock(&s, &m);
@@ -1827,8 +1864,6 @@ static in_addr_t S_gethostid(struct SocketIFace *Self) {
 
 /* --- the start --- */
 
-#define SET(i, prefix, name) i.name = (void *)prefix##_##name
-
 static void AddAssign(const char *name, int length, const char *path) {
 	int i;
 
@@ -1894,6 +1929,9 @@ void SystemInit(void) {
 	SET(iTimer, T, GetSysTime);
 	SET(iDebug, D, ReadTaskContext);
 
+	WindowsInit();
+	inputFile = HostGetenv("OS4RUN_INPUT");
+
 	debug = HostGetenv("OS4RUN_DEBUG") != NULL;
 	if((text = HostGetenv("OS4RUN_MEM"))) {
 		for(memoryLimit = 0; *text; text++) memoryLimit = memoryLimit * 10 + *text - '0';
@@ -1944,6 +1982,7 @@ int SystemRun(int (*entry)(char *, int, void *), const char *program, char *args
 	*slash = 0;
 	p->pr.pr_ProgramDir = NewLock(path);
 	p->pr.pr_CurrentDir = NewLock(hostRoot);
+	if(inputFile) OpenScreen();
 	HostTicks(OnTick);
 	start.state = WAIT_SIGNAL;
 	current = NULL;

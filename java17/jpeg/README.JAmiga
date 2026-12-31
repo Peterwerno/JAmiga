@@ -1,0 +1,9 @@
+The JPEG library of the Independent JPEG Group, release 6b (jpegsrc.v6b.tar.gz),
+without the programs and the parts that Java does not use. See README for the
+terms. Changed for JAmiga:
+- jconfig.h is our own.
+- jmorecfg.h: the fast and the floating point DCT, scaling in the DCT, smoothing
+  and colour quantization are switched off.
+java17/jpeg.c uses it.
+
+This software is based in part on the work of the Independent JPEG Group.

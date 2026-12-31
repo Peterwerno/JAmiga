@@ -1,0 +1,4 @@
+FreeType 2.13.3 (https://freetype.org), only what TrueType fonts need.
+Licence: FTL.TXT. Changed: include/freetype/config/ftmodule.h (fewer modules)
+, ftoption.h (lines marked "not in JAmiga"), src/base (brackets around
+memory->free and memory->realloc, which are macros here).

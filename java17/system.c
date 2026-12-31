@@ -267,6 +267,8 @@ static NATIVE(VmProperties) {
 		// (the other way needs classes made at run time)
 		"sun.reflect.inflationThreshold", "2147483647",
 		"java.class.path", vmInfo->userClassPath,
+		"native.encoding", "ISO-8859-1",
+		"sun.font.fontmanager", "sun.awt.amiga.AmigaFontManager",
 	};
 	jobjectArray result = (*env)->NewObjectArray(env, COUNT(fixed) + 2 * java17PropertyCount + 2, (*env)->FindClass(env, "java/lang/String"), NULL);
 	int n = 0, i;

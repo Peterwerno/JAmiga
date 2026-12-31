@@ -1,29 +1,73 @@
 #!/bin/sh
 # Written by Peter Werno <pwerno@gmx.de>, part of JAmiga (LGPL).
-# The class library for the version with Java 17: modules of a JDK 17,
-# unchanged. Its licence (GPL 2 with Classpath Exception) has to go with it,
-# OUT/licence has the texts.
+# The class library for the version with Java 17: modules of a JDK 17. They
+# are unchanged except java.desktop, where java17/desktop and sun.lwawt of
+# OpenJDK (its version for the Mac) replace what draws on X11. The licence of
+# OpenJDK (GPL 2 with Classpath Exception) has to go with it, OUT/licence has
+# the texts, and those of the fonts and libraries.
 #   ci/java17-classes.sh OUT   -> OUT/lib/, conf/, licence/, release
 # lib, conf and release belong beside the program java: lib/modules has the
 # classes, the rest of lib/ time zones and certificates, conf/ settings.
 set -eu
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
 JDK17=${JDK17:-${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}}
 mkdir -p "$1"
 OUT=$(cd "$1" && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "${WORK:?}"' EXIT
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS || true
-# Those without windows and what looks into the VM. Languages: those of the
+
+# java.desktop. The sources of sun.lwawt come from GitHub, or are in LWAWT.
+JMODS="$JDK17/jmods"
+TAG=jdk-17.0.2-ga
+LW="$WORK/lwawt"
+mkdir -p "$LW/sun/lwawt" "$LW/sun/awt" "$WORK/new" "$WORK/jmods"
+if [ -n "${LWAWT:-}" ]; then cp -r "$LWAWT/sun" "$LW"
+else
+  for c in awt/FullScreenCapable lwawt/PlatformEventNotifier lwawt/PlatformComponent lwawt/PlatformDropTarget lwawt/PlatformWindow lwawt/SecurityWarningWindow \
+      lwawt/LWButtonPeer lwawt/LWCanvasPeer lwawt/LWCheckboxPeer lwawt/LWChoicePeer lwawt/LWComponentPeer lwawt/LWContainerPeer lwawt/LWCursorManager \
+      lwawt/LWGraphicsConfig lwawt/LWKeyboardFocusManagerPeer lwawt/LWLabelPeer lwawt/LWLightweightFramePeer lwawt/LWListPeer lwawt/LWMouseInfoPeer \
+      lwawt/LWPanelPeer lwawt/LWRepaintArea lwawt/LWScrollBarPeer lwawt/LWScrollPanePeer lwawt/LWTextAreaPeer lwawt/LWTextComponentPeer lwawt/LWTextFieldPeer \
+      lwawt/LWToolkit lwawt/LWWindowPeer; do
+    echo "url = https://raw.githubusercontent.com/openjdk/jdk17u/$TAG/src/java.desktop/macosx/classes/sun/$c.java"
+    echo "output = $LW/sun/$c.java"
+  done > "$WORK/curl.txt"
+  curl -fsS --retry 5 --parallel -K "$WORK/curl.txt"
+fi
+"$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.desktop=$ROOT/java17/desktop:$LW" -d "$WORK/new" \
+  $(find "$ROOT/java17/desktop" "$LW" -name '*.java') 2>&1 | grep -v '^Note' || true
+[ -f "$WORK/new/sun/awt/amiga/AmigaToolkit.class" ]
+"$JDK17/bin/jmod" extract --dir "$WORK/desktop" "$JMODS/java.desktop.jmod" &
+"$JDK17/bin/jmod" extract --dir "$WORK/base" "$JMODS/java.base.jmod"
+wait
+(cd "$WORK/desktop/classes" && rm -rf sun/awt/X11 sun/awt/X11* sun/java2d/x11 sun/java2d/xr sun/java2d/opengl sun/awt/UNIXToolkit* sun/awt/screencast)
+cp -r "$WORK/new/." "$WORK/desktop/classes"
+python3 "$ROOT/ci/java17-nohashes.py" "$WORK/base/classes/module-info.class"
+"$JDK17/bin/jmod" create --class-path "$WORK/desktop/classes" --legal-notices "$WORK/desktop/legal" --config "$WORK/desktop/conf" "$WORK/jmods/java.desktop.jmod" &
+"$JDK17/bin/jmod" create --class-path "$WORK/base/classes" --legal-notices "$WORK/base/legal" --config "$WORK/base/conf" --libs "$WORK/base/lib" "$WORK/jmods/java.base.jmod"
+wait
+for m in "$JMODS"/*.jmod; do [ -f "$WORK/jmods/$(basename "$m")" ] || ln -s "$m" "$WORK/jmods"; done
+
+# Those without what looks into the VM. Languages: those of the
 # Amiga catalogs
-MODULES=java.base,java.logging,java.net.http,java.xml,java.compiler,java.sql,java.naming,java.prefs,java.scripting,java.instrument,java.transaction.xa,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.localedata,jdk.zipfs
+MODULES=java.base,java.desktop,java.datatransfer,java.logging,java.net.http,java.xml,java.compiler,java.sql,java.naming,java.prefs,java.scripting,java.instrument,java.transaction.xa,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.localedata,jdk.zipfs
 LOCALES=en,de,fr,it,es,pt,nl,da,sv,no,fi,pl,cs,hu,sl,hr,tr,el,ru
 # (jlink also adds the forms of java.lang.invoke that most programs need)
-"$JDK17/bin/jlink" --endian big --add-modules "$MODULES" --include-locales="$LOCALES" --output "$WORK/jre"
+"$JDK17/bin/jlink" --endian big --module-path "$WORK/jmods" --add-modules "$MODULES" --include-locales="$LOCALES" --output "$WORK/jre"
 rm -rf "${OUT:?}/licence" "${OUT:?}/lib" "${OUT:?}/conf"
 mkdir "$OUT/lib"
 cp -rL "$WORK/jre/lib/modules" "$WORK/jre/lib/jrt-fs.jar" "$WORK/jre/lib/tzdb.dat" "$WORK/jre/lib/security" "$OUT/lib"
 cp -rL "$WORK/jre/conf" "$OUT/conf"
 cp "$WORK/jre/release" "$OUT/release"
 cp -rL "$WORK/jre/legal" "$OUT/licence"
+# Fonts (package fonts-dejavu-core, or FONTS)
+FONTS=${FONTS:-/usr/share/fonts/truetype/dejavu}
+mkdir "$OUT/lib/fonts"
+cp "$FONTS"/DejaVuSans.ttf "$FONTS"/DejaVuSans-Bold.ttf "$FONTS"/DejaVuSerif.ttf "$FONTS"/DejaVuSerif-Bold.ttf "$FONTS"/DejaVuSansMono.ttf "$FONTS"/DejaVuSansMono-Bold.ttf "$OUT/lib/fonts"
+mkdir "$OUT/licence/fonts" "$OUT/licence/freetype" "$OUT/licence/jpeg"
+cp "$ROOT/java17/dejavu.txt" "$OUT/licence/fonts/LICENSE"
+cp "$ROOT/java17/freetype/FTL.TXT" "$ROOT/java17/freetype/LICENSE.TXT" "$OUT/licence/freetype"
+cp "$ROOT/java17/jpeg/README" "$ROOT/java17/jpeg/README.JAmiga" "$OUT/licence/jpeg"
+[ ! -f "$WORK/jre/lib/psfontj2d.properties" ] || cp "$WORK/jre/lib/psfontj2d.properties" "$OUT/lib"
 chmod -R u+w "$OUT/lib" "$OUT/conf" "$OUT/licence"
 ls -l "$OUT/lib/modules"

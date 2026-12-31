@@ -1082,6 +1082,13 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17net", &java17Net, NULL);
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17zip", &java17Zip, NULL);
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17walk", &java17Walk, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17draw", &java17Draw, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17shape", &java17Shape, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17blit", &java17Blit, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17font", &java17Font, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17window", &java17Window, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17picture", &java17Picture, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17jpeg", &java17Jpeg, NULL);
 #else
 
         // Now, store the standard in & out:
