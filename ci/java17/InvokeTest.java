@@ -26,6 +26,7 @@ public class InvokeTest {
   static int sum(int... a){int s=0;for(int x:a)s+=x;return s;}
   static MethodHandle mh(String n, MethodType t) throws Exception { return MethodHandles.lookup().findStatic(InvokeTest.class,n,t); }
   public static void main(String[] args) throws Throwable {
+    Locale.setDefault(Locale.US);	// (numbers look different in other languages)
     MethodHandles.Lookup l = MethodHandles.lookup();
     int cap = 11; long lc = 1L<<40; double dc = 2.5;
     t("op", () -> { Op o = (a,b,c) -> a + b + (long)(c*dc) + lc + cap; return o.go(1,2,3.0); });
