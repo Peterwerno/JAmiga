@@ -1,7 +1,11 @@
 name: Cross build
 
 on:
+  # Other branches are tested by their pull request, or by hand (Actions >
+  # Cross build > Run workflow), not twice for each push
   push:
+    branches: [main]
+    tags: ["**"]
   pull_request:
   workflow_dispatch:
 
@@ -81,9 +85,15 @@ jobs:
         run: ci/ppc-test.sh
 
   vamos:
-    name: Run under vamos (m68k)
+    name: Run under vamos (${{ matrix.part }})
     needs: build
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each part has a machine of its own and runs the steps with its name
+        # after "if:". A step without "if:" runs in all parts.
+        part: [vm, library, encodings, crypto]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
@@ -98,43 +108,52 @@ jobs:
           python-version: "3.12"
       - run: pip install amitools greenlet machine68k
       - name: Test the JIT code generator (68000, 68020 and 68040 in machine68k)
+        if: matrix.part == 'vm'
         run: python3 ci/jit-test.py --random 400 && python3 ci/jit-test.py --random 100 --poll
       - name: Build GNU Classpath 0.12
         run: |
           ci/fetch-classpath.sh /tmp/classpath-0.12.tar.gz
-          # Once with AWT for the test of java.awt.image
-          WITH_AWT=1 ci/classpath.sh /tmp/classpath-0.12.tar.gz
-          mkdir awt && mv classes.zip extra.zip awt/
+          # Once more with AWT, for the tests in awt/, at the same time
+          cp -r . /tmp/with-awt
+          (cd /tmp/with-awt && WITH_AWT=1 ci/classpath.sh /tmp/classpath-0.12.tar.gz > /tmp/with-awt.txt 2>&1) &
           ci/classpath.sh /tmp/classpath-0.12.tar.gz
+          wait $! || { cat /tmp/with-awt.txt; exit 1; }
+          mkdir -p awt jittest
+          cp /tmp/with-awt/classes.zip /tmp/with-awt/extra.zip awt/
+          cp -r src build awt/
+          # (CI only: the compiled classes replace the class sources here.)
+          rm -rf classpath && mv classpath-build classpath
       - name: Start the VM
+        if: matrix.part == 'vm'
         run: |
           vamos -- src/java -version | tee version.txt
           grep -q 'JAmiga - Java for Amiga' version.txt
       - name: Start the VM without classes.zip (a message, no crash)
+        if: matrix.part == 'vm'
         run: |
           mkdir empty
           (cd empty && timeout 60 vamos -m 8192 -s 64 -- ../src/java -cp none/ HelloWorld 2>&1 | tee ../noclasses.txt) || true
           grep -q 'classes.zip not found' noclasses.txt
           ! grep -q 'failed with' noclasses.txt
       - name: Run HelloWorld
+        if: matrix.part == 'vm'
         run: |
           # The VM looks for classes in ./classpath/ and for its libraries
           # in JAMIGALIBPATH. 8 MB RAM, like an Amiga with fast RAM.
-          # (CI only: the compiled classes replace the class sources here.)
-          rm -rf classpath && mv classpath-build classpath
           echo "Peter" | timeout 300 vamos -m 8192 -s 64 -V jam:$PWD \
             -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java HelloWorld 2>&1 | grep -v mem_alloc | tee hello.txt
           grep -q 'Hallo Peter' hello.txt
       - name: Nothing touches address 0, which stops a program on AmigaOS 4.1 (ci/lowmem.py)
+        if: matrix.part == 'vm'
         run: |
           mkdir -p lowmem
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d lowmem ci/StartTest.java ci/ObjectTest.java
-          LOW="timeout 600 python3 ci/lowmem.py -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ -- src/java"
-          echo "Peter" | $LOW HelloWorld
-          $LOW -cp lowmem/ StartTest
-          $LOW -cp lowmem/ ObjectTest check
+          ci/each.sh HelloWorld "-cp lowmem/ StartTest" "-cp lowmem/ ObjectTest check" <<'RUN'
+            echo "Peter" | timeout 600 python3 ci/lowmem.py -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ -- src/java "$@"
+          RUN
       - name: System properties, encodings and class loaders (ci/StartTest.java)
+        if: matrix.part == 'vm'
         run: |
           mkdir -p starttest
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d starttest ci/StartTest.java
@@ -148,6 +167,7 @@ jobs:
           timeout 300 vamos -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp own/ HelloWorld 2>&1 | grep '^my own'
       - name: Many languages, and the language of the system (ci/LocaleTest.java)
+        if: matrix.part == 'vm'
         run: |
           mkdir -p localetest
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d localetest ci/LocaleTest.java
@@ -158,6 +178,7 @@ jobs:
           $LANGUAGES --set-var Language=polski -- src/java -cp localetest/ LocaleTest system 2>/dev/null | grep '^pl_PL marca'
           $LANGUAGES --set-var Language=deutsch -- src/java -Duser.language=fr -cp localetest/ LocaleTest system 2>/dev/null | grep '^fr.* mars'
       - name: Picture files (ci/imgtest.py) and java.awt.image (ci/ImageClassTest.java)
+        if: matrix.part == 'library'
         run: |
           pip install pillow
           python3 ci/imgtest.py
@@ -165,11 +186,12 @@ jobs:
           mkdir imagetest
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip -d imagetest ci/ImageClassTest.java
           java -cp imagetest ImageClassTest > jdk-images.txt
-          cp -r src build imagetest awt/
+          cp -r imagetest awt/
           (cd awt && timeout 300 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp imagetest/ ImageClassTest 2>&1) | grep -v 'mem_alloc\|WARNING' > images.txt
           diff jdk-images.txt images.txt
       - name: Serialization (ci/SerialTest.java)
+        if: matrix.part == 'library'
         run: |
           mkdir awt/serialtest
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip -d awt/serialtest ci/SerialTest.java
@@ -180,6 +202,7 @@ jobs:
             diff jdk-serial.txt serial.txt
           done
       - name: ZIP and JAR files (ci/ziptest.py, ci/JarTest.java)
+        if: matrix.part == 'library'
         run: |
           python3 ci/ziptest.py classes.zip
           # A compressed JAR; must print the same as with the JDK
@@ -198,11 +221,12 @@ jobs:
             diff jdk-jartest.txt jartest.txt
           done
       - name: The javac command (ci/javac-test.sh)
+        if: matrix.part == 'library'
         run: |
           ci/ecj.sh
-          ci/javac-test.sh 68000
-          ci/javac-test.sh 68020
+          echo 'ci/javac-test.sh $1' | ci/each.sh 68000 68020
       - name: Example programs (class library, collections, JUnit, BeanShell, Rhino)
+        if: matrix.part == 'library'
         run: |
           ci/examples.sh
           J="timeout 900 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ -- src/java"
@@ -222,6 +246,7 @@ jobs:
           $J -cp $X/js-1.5R4.1.jar org.mozilla.javascript.tools.shell.Main examples/hallo.js 2>&1 | grep -v mem_alloc | tee rhino.txt
           grep -q 'Fibonacci: 0, 1, 1, 2, 3, 5, 8, 13' rhino.txt
       - name: Bench gives the same results with and without the JIT
+        if: matrix.part == 'vm'
         run: |
           for cpu in 68000 68020; do
             for jit in off 68000 on; do
@@ -236,17 +261,18 @@ jobs:
             done
           done
       - name: Calls, exceptions and GC in native code (ci/JitTest.java)
+        if: matrix.part == 'vm'
         run: |
           mkdir -p jittest
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/JitTest.java
-          for run in "68020 on" "68020 off" "68020 68000" "68000 on" "68020 noop" "68020 noinv"; do
-            set -- $run
+          ci/each.sh "68020 on" "68020 off" "68020 68000" "68000 on" "68020 noop" "68020 noinv" <<'RUN'
             timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
-              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ JitTest 2>&1 | grep -v mem_alloc > jittest.txt
-            echo "== $run"; grep -v '^ok' jittest.txt
-            grep -q '^ALL OK' jittest.txt
-          done
+              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ JitTest 2>&1 | grep -v mem_alloc > jittest-$N.txt
+            grep -v '^ok' jittest-$N.txt
+            grep -q '^ALL OK' jittest-$N.txt
+          RUN
       - name: Floating point (ci/fpmath.c, ci/FloatTest.java)
+        if: matrix.part == 'vm'
         run: |
           # The routines for Amigas without an FPU, compared with this machine
           gcc -O2 -Wall -o fpmath-here ci/fpmath.c -lm
@@ -266,24 +292,26 @@ jobs:
             echo "== $run"; diff jdk-float.txt float.txt
           done
       - name: Cost of synchronized methods and blocks (ci/SyncTest.java)
+        if: matrix.part == 'vm'
         run: |
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/SyncTest.java
           timeout 300 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp jittest/ SyncTest time 20000 2>&1 | grep -v mem_alloc | tee synctest.txt
           test "$(grep -c '^time' synctest.txt)" -eq 10
       - name: New objects and arrays (ci/ObjectTest.java)
+        if: matrix.part == 'vm'
         run: |
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/ObjectTest.java
-          for run in "68020 on" "68020 off" "68000 on" "68020 noop"; do
-            set -- $run
+          ci/each.sh "68020 on" "68020 off" "68000 on" "68020 noop" <<'RUN'
             timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
-              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ ObjectTest check 2>&1 | grep -v mem_alloc > objecttest.txt
-            echo "== $run"; grep -v '^ok' objecttest.txt
-            grep -q '^ALL OK' objecttest.txt
-          done
+              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ ObjectTest check 2>&1 | grep -v mem_alloc > objecttest-$N.txt
+            grep -v '^ok' objecttest-$N.txt
+            grep -q '^ALL OK' objecttest-$N.txt
+          RUN
           timeout 300 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp jittest/ ObjectTest time 5000 2>&1 | grep '^time'
       - name: Calls of native methods (ci/NativeTest.java)
+        if: matrix.part == 'vm'
         run: |
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/NativeTest.java
           for run in "68020 on" "68020 off" "68020 68000" "68000 on" "68020 noinv"; do
@@ -294,6 +322,7 @@ jobs:
             grep -q '^ALL OK' nativetest.txt
           done
       - name: Short methods that become part of their callers (ci/InlineTest.java)
+        if: matrix.part == 'vm'
         run: |
           # The same output as with the JDK
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/InlineTest.java
@@ -306,6 +335,7 @@ jobs:
             echo "== $run"; diff jdk-inline.txt inline.txt
           done
       - name: Stack traces with line numbers (ci/TraceTest.java, ci/MessageTest.java) and java -ea (ci/AssertTest.java)
+        if: matrix.part == 'vm'
         run: |
           # The same output as with the JDK
           mkdir tracetest
@@ -330,6 +360,7 @@ jobs:
             echo "== $options"; diff jdk-assert.txt assert.txt
           done
       - name: Exceptions in static initializers (ci/InitTest.java)
+        if: matrix.part == 'vm'
         run: |
           # The same output as with the JDK
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/InitTest.java
@@ -341,6 +372,7 @@ jobs:
             echo "== $run"; diff jdk-init.txt inittest.txt
           done
       - name: Reflection and paths (ci/FieldTest.java, ci/PathTest.java)
+        if: matrix.part == 'vm'
         run: |
           # The same output as with the JDK
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/FieldTest.java ci/PathTest.java
@@ -354,9 +386,11 @@ jobs:
             done
           done
       - name: A program with its own class loader (ci/LoaderTest.java)
+        if: matrix.part == 'vm'
         run: |
           ci/loader-test.sh 68020
       - name: Packages, manifest attributes and java.class.path (ci/packagetest)
+        if: matrix.part == 'vm'
         run: |
           # The same output as with the JDK
           mkdir pkgtest
@@ -369,6 +403,7 @@ jobs:
             diff jdk-package.txt package.txt
           done
       - name: Addresses, URLs and -D (ci/NetTest.java; sockets are tested in FS-UAE)
+        if: matrix.part == 'library'
         run: |
           # The same output as with the JDK
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/NetTest.java
@@ -380,6 +415,7 @@ jobs:
             diff jdk-net.txt net.txt
           done
       - name: URLs with ftp and mailto (ci/UrlTest.java; the connections are tested in FS-UAE)
+        if: matrix.part == 'library'
         run: |
           # The same output as with the JDK
           javac -nowarn -source 1.4 -target 1.4 -d jittest ci/UrlTest.java
@@ -389,17 +425,21 @@ jobs:
             diff jdk-url.txt url.txt
           done
       - name: Class-Path in the manifests of JARs (ci/ClassPathTest.java)
+        if: matrix.part == 'library'
         run: ci/classpath-test.sh jartest $PWD/ci/vamos.sh
       - name: Text encodings (ci/EncodingTest.java)
+        if: matrix.part == 'encodings'
         run: |
           # The same output as with the JDK
           ci/encoding-test.sh ci/vamos.sh enctest
           CPU=68000 MEM=8192 ci/encoding-test.sh ci/vamos.sh enctest0
       - name: Time zones with their history (ci/ZoneTest.java)
+        if: matrix.part == 'crypto'
         run: |
           ci/zone-test.sh ci/vamos.sh zonetest
           CPU=68000 MEM=8192 N=16 ci/zone-test.sh ci/vamos.sh zonetest0
       - name: Inner classes and ArrayStoreException (ci/InnerClassTest.java, ci/ArrayStoreTest.java)
+        if: matrix.part == 'library'
         run: |
           # The same output as with the JDK (which leaves out the messages of
           # exceptions in hot code, if it may)
@@ -414,15 +454,18 @@ jobs:
             done
           done
       - name: Sounds of the MIDI synthesizer (ci/synthtest.c, on this machine)
+        if: matrix.part == 'library'
         run: |
           gcc -O2 -Wall -fsanitize=undefined,address -I ci/synthtest -I java-sound -o synthtest ci/synthtest.c java-sound/synth.c java-sound/synthbank.c -lm
           ./synthtest check > synth.txt || { grep -v ' ok' synth.txt; exit 1; }
           tail -1 synth.txt
       - name: TLS with good and bad servers (on this machine), and its arithmetic in vamos
+        if: matrix.part == 'vm'
         run: |
           ci/tls-test.sh
           ci/tls-test.sh math
       - name: XML, preferences and the other packages in extra.zip (ci/XmlTest.java, ...)
+        if: matrix.part == 'library'
         run: |
           # The same output as with the JDK. java.beans needs AWT; threads
           # (logging, events of the preferences) are tested in FS-UAE.
@@ -450,6 +493,7 @@ jobs:
             -- src/java -cp extratest/ SoundTest amiga 2>&1) | grep -v 'mem_alloc\|WARNING' | tee sound.txt
           diff ci/soundtest-amiga.txt sound.txt
       - name: javax.naming (ci/NamingTest.java; LDAP is tested in FS-UAE)
+        if: matrix.part == 'library'
         run: |
           # The same output as with the JDK
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip:awt/extra.zip -d awt/extratest ci/NamingTest.java
@@ -460,11 +504,13 @@ jobs:
             echo "== $cpu"; diff jdk-naming.txt naming.txt
           done
       - name: The rmic command (stubs checked by the JDK; calls are tested in FS-UAE)
+        if: matrix.part == 'library'
         run: |
           mkdir -p awt/ci
           cp ci/rmic-test.sh ci/RmiTest.java awt/ci/
           for cpu in 68000 68020; do echo "== $cpu"; awt/ci/rmic-test.sh $cpu; done
       - name: java.nio (ci/NioTest.java; threads and sockets are tested in FS-UAE)
+        if: matrix.part == 'library'
         run: |
           # The same output as with the JDK
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip:awt/extra.zip -d awt/extratest ci/NioTest.java
@@ -477,6 +523,7 @@ jobs:
             echo "== $run"; diff jdk-nio.txt nio.txt
           done
       - name: javax.imageio (ci/ImageIOTest.java; JPEG is tested in FS-UAE)
+        if: matrix.part == 'library'
         run: |
           # The same output as with the JDK. vamos does not reuse the memory
           # that a program gives back, so it gets more
@@ -484,34 +531,41 @@ jobs:
           (cd awt && java -Djava.awt.headless=true -cp extratest ImageIOTest > ../jdk-imageio.txt)
           grep -q '^DONE' jdk-imageio.txt
           vamosrun() { # processor, KB, JIT, part
-            (cd awt && timeout 600 vamos -C $1 -m $2 -H disable -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
-              --set-var JAMIGAJIT=$3 -- src/java -cp extratest/ ImageIOTest $4 2>&1) | grep -v 'mem_alloc\|WARNING' > imageio.txt
-            echo "== $*"; diff jdk-imageio.txt imageio.txt
+            # (in a directory of its own, because the test writes files)
+            mkdir -p imageio/$N && ln -s $PWD/awt/* imageio/$N/
+            (cd imageio/$N && timeout 600 vamos -C $1 -m $2 -H disable -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+              --set-var JAMIGAJIT=$3 -- src/java -cp extratest/ ImageIOTest $4 2>&1) | grep -v 'mem_alloc\|WARNING' | diff jdk-imageio$4.txt -
           }
-          vamosrun 68020 131072 on
+          export -f vamosrun
           # (a 68000 has 16 MB at most, too little for the other parts)
           for part in params streams registry listeners; do
-            (cd awt && java -Djava.awt.headless=true -cp extratest ImageIOTest $part > ../jdk-imageio.txt)
-            vamosrun 68000 15000 on $part
-            vamosrun 68020 131072 off $part
+            (cd awt && java -Djava.awt.headless=true -cp extratest ImageIOTest $part > ../jdk-imageio$part.txt)
           done
+          ci/each.sh "68020 131072 on" "68000 15000 on "{params,streams,registry,listeners} "68020 131072 off "{params,streams,registry,listeners} <<'RUN'
+            vamosrun "$@"
+          RUN
       - name: Printing (ci/PrintTest.java, without a printer)
+        if: matrix.part == 'crypto'
         run: |
           # The formats and attributes as with the JDK, then our own pages
           mkdir awt/printtest
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath awt/classes.zip:awt/extra.zip -d awt/printtest ci/PrintTest.java
           (cd awt && java -Djava.awt.headless=true -Djavax.accessibility.assistive_technologies= -cp printtest PrintTest > printtest/PrintTest.txt)
           tail -1 awt/printtest/PrintTest.txt | grep -q '^OWN$'
-          # (vamos can't end the AWT thread at System.exit(), so each run is stopped)
+          # (vamos can't end the AWT thread at System.exit(), so each run is
+          # stopped, when the last line is there)
           for jit in on off; do
-            (cd awt && timeout 240 vamos -C 68020 -m 65536 -H disable -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
+            (cd awt && exec timeout 240 vamos -C 68020 -m 65536 -H disable -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
               --set-var JAMIGAJIT=$jit -- src/java -cp printtest/ PrintTest compare > ../print-$jit.txt 2>&1) &
+            (while kill -0 $! 2>/dev/null && ! grep -qs '^ALL OK\|^[0-9]* FAILED' print-$jit.txt; do sleep 1; done
+              kill $! 2>/dev/null || true) &
           done
           wait
           cat print-on.txt print-off.txt
           grep -q '^ALL OK' print-on.txt
           grep -q '^ALL OK' print-off.txt
       - name: javax.crypto and KeyStore (ci/CryptoTest.java)
+        if: matrix.part == 'crypto'
         run: |
           # The same output as with the JDK, and each reads the KeyStores of the other
           mkdir awt/cryptotest
@@ -522,14 +576,16 @@ jobs:
             (cd awt && timeout 600 vamos -C $c -m $m -H disable -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
               --set-var JAMIGAJIT=$j -- src/java -cp cryptotest/ CryptoTest "$@" 2>&1) | grep -v 'mem_alloc\|WARNING'
           }
-          for part in digest mac cipher stream password rsa dsa dh random store certificate; do
-            jdk $part > jdk-crypto.txt
-            grep -q '^DONE' jdk-crypto.txt
-            echo "== $part"
-            vamosrun 68020 131072 on $part | diff jdk-crypto.txt -
-            vamosrun 68020 131072 off $part | diff jdk-crypto.txt -
-            vamosrun 68000 15000 on $part | diff jdk-crypto.txt -
+          export -f jdk vamosrun
+          RUNS=()
+          for part in rsa dsa dh digest mac cipher stream password random store certificate; do
+            jdk $part > jdk-$part.txt
+            grep -q '^DONE' jdk-$part.txt
+            RUNS+=("68000 15000 on $part" "68020 131072 off $part" "68020 131072 on $part")
           done
+          ci/each.sh "${RUNS[@]}" <<'RUN'
+            vamosrun "$@" | diff jdk-$4.txt -
+          RUN
           mkdir -p awt/keys1 awt/keys2
           jdk write keys1
           vamosrun 68020 131072 on write keys2
@@ -539,6 +595,7 @@ jobs:
             vamosrun 68020 131072 on read $d | diff jdk-crypto.txt -
           done
       - name: java.math.BigDecimal (ci/BigDecimalTest.java)
+        if: matrix.part == 'crypto'
         run: |
           # The same output as with the JDK
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/BigDecimalTest.java
@@ -549,24 +606,26 @@ jobs:
             diff jdk-decimal.txt decimal.txt
           done
       - name: Regular expressions (ci/RegexTest.java)
+        if: matrix.part == 'crypto'
         run: |
           # The same output as with the JDK (which needs a large stack for the long text)
           javac -nowarn -encoding ISO-8859-1 -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/RegexTest.java
           java -Xss16m -cp jittest RegexTest > jdk-regex.txt
           grep -q '^DONE' jdk-regex.txt
-          for run in "68020 on" "68020 off" "68000 on"; do
-            set -- $run
+          ci/each.sh "68020 on" "68020 off" "68000 on" <<'RUN'
             timeout 300 vamos -C $1 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
-              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ RegexTest 2>&1 | grep -v 'mem_alloc\|WARNING' > regex.txt
-            echo "== $run"; diff jdk-regex.txt regex.txt
-          done
+              --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ RegexTest 2>&1 | grep -v 'mem_alloc\|WARNING' > regex-$N.txt
+            diff jdk-regex.txt regex-$N.txt
+          RUN
       - name: Garbage collection when memory runs low (ci/GarbageTest.java)
+        if: matrix.part == 'vm'
         run: |
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/GarbageTest.java
           timeout 300 vamos -C 68020 -m 8192 -s 64 -V jam:$PWD -a libs:jam:build/libs --set-var JAMIGALIBPATH=jam:build/libs/ \
             -- src/java -cp jittest/ GarbageTest 0 500 2>&1 | grep -v mem_alloc | tee garbage.txt
           grep -q '^ALL OK' garbage.txt
       - name: Weak, soft and phantom references (ci/RefTest.java)
+        if: matrix.part == 'vm'
         run: |
           javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/RefTest.java
           java -Xmx32m -cp jittest RefTest > jdk-refs.txt
@@ -576,6 +635,7 @@ jobs:
             echo "== JIT $jit"; diff jdk-refs.txt refs.txt
           done
       - name: Profile the VM (sampling, informational)
+        if: matrix.part == 'vm'
         continue-on-error: true
         run: |
           # Where do the 68k cycles go? Start-up alone (Bench 0), then with
@@ -589,13 +649,18 @@ jobs:
           done
 
   gui:
-    name: AWT in FS-UAE (AROS kickstart)
+    name: AWT in FS-UAE (${{ matrix.part }})
     needs: build
     # Informational until it has been green for a while (see
     # docs/BUILDING.md), so it does not fail the workflow
     continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each part has a machine of its own, as in the job above
+        part: [vm, windows, sound]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
@@ -616,28 +681,29 @@ jobs:
       - name: Fetch AROS kickstart and disk libraries
         run: ci/fetch-aros-libs.sh /tmp/aros-files
       - name: Boot an emulated A1200 and run the tests
-        run: AROS_FILES=/tmp/aros-files GUI_TIMEOUT=420 ci/gui-test.sh
+        if: matrix.part != 'sound'
+        run: PART=${{ matrix.part }} AROS_FILES=/tmp/aros-files GUI_TIMEOUT=420 ci/gui-test.sh
       - name: Drag and drop in the emulated A1200
+        if: matrix.part == 'windows'
         run: AROS_FILES=/tmp/aros-files ci/dnd-test.sh
       - name: Play sounds in the emulated A1200 and look at the recording
+        if: matrix.part == 'sound'
         run: AROS_FILES=/tmp/aros-files ci/sound-test.sh
       - name: https in the emulated A1200, with servers on this machine
+        if: matrix.part == 'vm'
         run: AROS_FILES=/tmp/aros-files ci/ssl-test.sh
       - name: The same with a 68060 (instruction cache, missing instructions)
+        if: matrix.part == 'sound'
         run: CPU=68060 AROS_FILES=/tmp/aros-files ci/ssl-test.sh
       - name: LDAP and FTP in the emulated A1200, with servers on this machine
+        if: matrix.part == 'vm'
         run: AROS_FILES=/tmp/aros-files ci/ldap-test.sh
       - name: java.rmi in the emulated Amiga, alone and with the JDK on this machine
+        if: matrix.part == 'sound'
         run: AROS_FILES=/tmp/aros-files ci/rmi-test.sh
       - name: Check results
+        if: matrix.part == 'vm'
         run: |
-          # The window must have been on screen: read its title from the
-          # screenshots
-          for f in gui-out/shot-*.png; do
-            convert "$f" -resize 300% -colorspace Gray -normalize /tmp/ocr.png
-            tesseract /tmp/ocr.png - 2>/dev/null
-          done > gui-out/ocr.txt
-          grep -v '^\s*$' gui-out/ocr.txt | uniq | head -60
           grep -q 'Hallo Peter' gui-out/hello.txt
           test "$(grep -c '^Sub-Thread' gui-out/threads.txt)" -eq 50
           grep -q '^ALL OK' gui-out/sync.txt
@@ -655,12 +721,21 @@ jobs:
           grep -q '^hook ends' gui-out/break-hookmain.txt
           diff gui-out/net-jdk.txt gui-out/net.txt
           diff gui-out/nio-jdk.txt gui-out/nio.txt
-          grep -q 'wrong: ALL OK$' gui-out/imageio.txt
           tail -1 gui-out/exec.txt | grep -x 'ALL OK'
           diff gui-out/extra-jdk.txt gui-out/extra.txt
           diff gui-out/prefs-jdk.txt gui-out/prefs.txt
+      - name: Check results of the windows
+        if: matrix.part == 'windows'
+        run: |
+          # The window must have been on screen: read its title from the
+          # screenshots
+          ls gui-out/shot-*.png | xargs -P "$(nproc)" -I{} sh -c \
+            'convert {} -resize 300% -colorspace Gray -normalize {}.ocr.png; OMP_THREAD_LIMIT=1 tesseract {}.ocr.png {} 2>/dev/null; rm {}.ocr.png'
+          cat gui-out/shot-*.png.txt > gui-out/ocr.txt; rm gui-out/shot-*.png.txt
+          grep -v '^\s*$' gui-out/ocr.txt | uniq | head -60
           grep -q '^font Serif 1 14' gui-out/serial.txt
           grep -q '^ALL OK' gui-out/image.txt
+          grep -q 'wrong: ALL OK$' gui-out/imageio.txt
           grep -q '^ALL OK' gui-out/anim.txt
           grep -q '^ALL OK' gui-out/robot.txt
           grep -q '^ALL OK' gui-out/resize.txt
@@ -672,9 +747,9 @@ jobs:
           diff ci/dnd-expected.txt dnd-out/result.txt
           grep -Eqi 'AWT World|Please wait' gui-out/ocr.txt
       - uses: actions/upload-artifact@v5
-        if: always()
+        if: always() && matrix.part != 'sound'
         with:
-          name: gui-screenshots
+          name: gui-screenshots-${{ matrix.part }}
           path: |
             gui-out/
             dnd-out/
