@@ -273,6 +273,7 @@ static NATIVE(DefineClass) {
 	clazz = J_DefineClass(env, name ? name : "", OBJ(5), (jbyte *)ELEMENTS(ARG(2)) + ARG(3), ARG(4));
 	if(!clazz && !(*env)->ExceptionOccurred(env)) RaiseException(env, "java/lang/ClassFormatError", name);
 	free(name);
+	Java17SetDomain(clazz, OBJ(6));
 	RESULT(clazz);
 }
 

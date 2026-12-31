@@ -29,38 +29,124 @@
 
 #include "java17.h"
 #include <dos/dosextens.h>
+#include <strings.h>
 
 /* The open files: Java numbers them (0 to 2 are those of the Shell) */
-static BPTR *files = NULL;
-static unsigned char *append = NULL;
-static int fileCount = 0;
+static struct OpenFile *files = NULL;
+#define FILE_COUNT 256
 
-static int NewNumber(BPTR file, int appends) {
-	int i, n = -1;
-
+static int Table(void) {
 	Forbid();
 	if(!files) {
-		files = calloc(256, sizeof(BPTR));
-		append = calloc(256, 1);
-		fileCount = files && append ? 256 : 0;
-		if(fileCount) {
-			files[0] = Input();
-			files[1] = files[2] = Output();
+		files = calloc(FILE_COUNT, sizeof(struct OpenFile));
+		if(files) {
+			files[0].file = Input();
+			files[1].file = files[2].file = Output();
 		}
 	}
-	for(i = 3; file && i < fileCount && n < 0; i++) {
-		if(files[i]) continue;
-		files[i] = file;
-		append[i] = appends;
+	Permit();
+	return files != NULL;
+}
+
+/* /dev/random or /dev/urandom, after Java17Path(). It is NIL: then, but reading gives random bytes */
+int Java17IsRandom(const char *path) {
+	return !strcmp(path, "dev:random") || !strcmp(path, "dev:urandom");
+}
+
+/* A number for a file or (file is 0) a directory, -1: too many are open */
+int Java17NewNumber(BPTR file, const char *path, int appends) {
+	char *name = strdup(path);
+	int i, n = -1;
+
+	if(!name || !Table()) return -1;
+	Forbid();
+	for(i = 3; i < FILE_COUNT && n < 0; i++) {
+		if(files[i].users) continue;
+		memset(files + i, 0, sizeof(struct OpenFile));
+		files[i].file = file;
+		files[i].name = name;
+		files[i].users = 1;
+		files[i].appends = appends;
+		files[i].random = Java17IsRandom(path);
 		n = i;
 	}
 	Permit();
+	if(n < 0) free(name);
 	return n;
 }
 
-static BPTR FileOf(int number) {
-	if(!files) NewNumber(0, 0);
-	return number >= 0 && number < fileCount ? files[number] : 0;
+/* The entry of a number, NULL: closed */
+struct OpenFile *Java17File(int number) {
+	if(!Table() || number < 0 || number >= FILE_COUNT) return NULL;
+	return number < 3 || (files[number].users && !files[number].closed) ? files + number : NULL;
+}
+
+/* The open file with this path that has to be closed first for something */
+struct OpenFile *Java17FileInUse(const char *path) {
+	char *want = Java17FullName(path), *has;
+	struct OpenFile *found = NULL;
+	int i;
+
+	for(i = 3; want && files && i < FILE_COUNT && !found; i++) {
+		if(!files[i].users || !files[i].file) continue;
+		has = Java17FullName(files[i].name);
+		if(has && !strcasecmp(want, has)) found = files + i;
+		free(has);
+	}
+	free(want);
+	return found;
+}
+
+/* Gives a file back; the last one closes it and does what had to wait */
+void Java17Release(struct OpenFile *f) {
+	struct OpenFile old;
+	int last;
+
+	Forbid();
+	last = f->users == 1;
+	old = *f;
+	if(!last) f->users--;
+	else f->closed = 1;
+	Permit();
+	if(!last) return;
+	if(old.file) Close(old.file);
+	if(old.pending & PENDING_DATE) SetFileDate((STRPTR)old.name, &old.date);
+	if(old.pending & PENDING_PROTECTION) SetProtection((STRPTR)old.name, old.protection);
+	if(old.pending & PENDING_DELETE) DeleteFile((STRPTR)old.name);
+	free(old.name);
+	f->users = 0;
+}
+
+void Java17CloseNumber(int number) {
+	struct OpenFile *f = number > 2 ? Java17File(number) : NULL;
+
+	if(!f) return;
+	f->closed = 1;
+	Java17Release(f);
+}
+
+/* The full path of something that exists, free() it; NULL: there is none */
+char *Java17FullName(const char *path) {
+	char *name = malloc(512);
+	BPTR lock;
+	int ok = 0;
+
+	if(!name) return NULL;
+	lock = Lock((STRPTR)path, SHARED_LOCK);
+	if(lock) ok = NameFromLock(lock, (STRPTR)name, 512);
+	else if(IoErr() == ERROR_OBJECT_IN_USE) {
+		// Somebody writes it: the name of its directory and its own
+		char *part = (char *)FilePart((STRPTR)path);
+		strncpy(name, path, 511);
+		name[511] = 0;
+		if(part - path < 512) name[part - path] = 0;
+		lock = Lock((STRPTR)name, SHARED_LOCK);
+		if(lock) ok = NameFromLock(lock, (STRPTR)name, 512) && AddPart((STRPTR)name, (STRPTR)part, 512);
+	}
+	if(lock) UnLock(lock);
+	if(ok) return name;
+	free(name);
+	return NULL;
 }
 
 /**
@@ -116,6 +202,20 @@ char *Java17Path(char *path) {
 	return path;
 }
 
+/* A full path as Java sees it, "/Work:/Java/x": every drawer is a name of its own there. free() it */
+char *Java17JavaPath(const char *path) {
+	char *result = malloc(strlen(path) + 3), *out = result;
+
+	if(!result) return NULL;
+	*out++ = '/';
+	while(*path) {
+		*out++ = *path;
+		if(*path++ == ':' && *path && *path != '/') *out++ = '/';
+	}
+	*out = 0;
+	return result;
+}
+
 /* The path in a String for AmigaDOS, free() it. NULL: exception */
 static char *PathArgument(JNIEnv *env, jstring string) {
 	const char *text = string ? (*env)->GetStringUTFChars(env, string, NULL) : NULL;
@@ -138,7 +238,7 @@ static char *PathArgument(JNIEnv *env, jstring string) {
 }
 
 /* The path in a java.io.File */
-static char *FilePath(JNIEnv *env, jobject file) {
+char *Java17FilePath(JNIEnv *env, jobject file) {
 	static jfieldID id = 0;
 
 	if(!file) {
@@ -180,18 +280,29 @@ static unsigned long *NumberOf(JNIEnv *env, jobject stream) {
 	return fd ? &FIELD(fd, numberID) : NULL;
 }
 
-static BPTR FileArgument(JNIEnv *env, struct MethodFrame *frame) {
+static struct OpenFile *FileArgument(JNIEnv *env, struct MethodFrame *frame) {
 	unsigned long *number = NumberOf(env, OBJ(0));
-	BPTR file = number ? FileOf(*number) : 0;
+	struct OpenFile *f = number ? Java17File(*number) : NULL;
 
-	if(!file) RaiseException(env, "java/io/IOException", "Stream Closed");
-	return file;
+	if(!f || !f->file) {
+		RaiseException(env, "java/io/IOException", "Stream Closed");
+		return NULL;
+	}
+	return f;
 }
 
 /* Examines a file; 0: there is none */
-static int ExaminePath(const char *path, struct FileInfoBlock *fib) {
-	BPTR lock = Lock((STRPTR)path, SHARED_LOCK);
-	int ok = lock && Examine(lock, fib);
+int Java17Examine(const char *path, struct FileInfoBlock *fib) {
+	BPTR lock;
+	int ok;
+
+	if(Java17IsRandom(path)) {
+		memset(fib, 0, sizeof(*fib));
+		fib->fib_DirEntryType = -3;
+		return 1;
+	}
+	lock = Lock((STRPTR)path, SHARED_LOCK);
+	ok = lock && Examine(lock, fib);
 
 	if(lock) UnLock(lock);
 	return ok;
@@ -199,7 +310,7 @@ static int ExaminePath(const char *path, struct FileInfoBlock *fib) {
 
 static int IsDirectory(const char *path) {
 	struct FileInfoBlock *fib = AllocDosObject(DOS_FIB, NULL);
-	int is = fib && ExaminePath(path, fib) && fib->fib_DirEntryType > 0;
+	int is = fib && Java17Examine(path, fib) && fib->fib_DirEntryType > 0;
 
 	if(fib) FreeDosObject(DOS_FIB, fib);
 	return is;
@@ -216,11 +327,12 @@ static void OpenIt(JNIEnv *env, struct MethodFrame *frame, int write, int append
 		SetIoErr(ERROR_OBJECT_WRONG_TYPE);
 		file = 0;
 	}
+	else if(Java17IsRandom(path)) file = Open((STRPTR)"NIL:", MODE_NEWFILE);
 	else file = Open((STRPTR)path, !write ? MODE_OLDFILE : create ? MODE_NEWFILE : MODE_READWRITE);
 	if(!file) Error(env, path, 1);
 	else {
 		if(appends) Seek(file, 0, OFFSET_END);
-		n = NewNumber(file, appends);
+		n = Java17NewNumber(file, path, appends);
 		if(n >= 0 && number) *number = n;
 		else {
 			Close(file);
@@ -235,41 +347,88 @@ static NATIVE(OpenOutput) { OpenIt(env, frame, 1, ARG(2) != 0, !ARG(2)); }
 /* RandomAccessFile: 1 = reading only */
 static NATIVE(OpenRandom) { OpenIt(env, frame, !(ARG(2) & 1), 0, 0); }
 
-static void CloseNumber(int number) {
-	BPTR file = 0;
-
-	Forbid();
-	if(number > 2 && number < fileCount) {
-		file = files[number];
-		files[number] = 0;
-	}
-	Permit();
-	if(file) Close(file);
-}
-
 static NATIVE(CloseDescriptor) {
 	jfieldID id = (*env)->GetFieldID(env, (*env)->FindClass(env, "java/io/FileDescriptor"), "fd", "I");
 	int number = FIELD(ARG(0), id);
 
 	FIELD(ARG(0), id) = (unsigned long)-1;
-	CloseNumber(number);
+	Java17CloseNumber(number);
 }
 
-static NATIVE(CleanupClose) { CloseNumber(ARG(0)); }
+static NATIVE(CleanupClose) { Java17CloseNumber(ARG(0)); }
 static NATIVE(NoHandle) { RESULTLONG(-1); }
 
 static NATIVE(GetAppend) {
-	FileOf(0);
-	RESULT(ARG(0) < (unsigned long)fileCount ? append[ARG(0)] : 0);
+	struct OpenFile *f = Java17File(ARG(0));
+	RESULT(f ? f->appends : 0);
+}
+
+/*
+ * Java can go behind the end of a file, AmigaDOS cannot: "beyond" is the
+ * position then. What is written there comes after zeros.
+ */
+long Java17Position(struct OpenFile *f) {
+	return f->beyond ? f->beyond : Seek(f->file, 0, OFFSET_CURRENT);
+}
+
+long Java17Size(struct OpenFile *f) {
+	long at = Seek(f->file, 0, OFFSET_END);
+
+	return at < 0 ? -1 : Seek(f->file, at, OFFSET_BEGINNING);
+}
+
+int Java17Seek(struct OpenFile *f, long to) {
+	long size = Java17Size(f);
+
+	if(size < 0 || to < 0) return -1;
+	f->beyond = to > size ? to : 0;
+	return Seek(f->file, to > size ? size : to, OFFSET_BEGINNING) < 0 ? -1 : 0;
+}
+
+long Java17Read(struct OpenFile *f, void *data, long length) {
+	if(f->random) {
+		Java17Random(data, length);
+		return length;
+	}
+	return f->beyond ? 0 : Read(f->file, data, length);
+}
+
+/* Writes zeros up to the position "to", which is behind the end */
+static int Fill(struct OpenFile *f, long to) {
+	static const char zeros[256];
+	long n = Seek(f->file, 0, OFFSET_END) < 0 ? -1 : Seek(f->file, 0, OFFSET_CURRENT);
+
+	if(n < 0) return -1;
+	for(n = to - n; n > 0; n -= sizeof(zeros)) {
+		long part = n < (long)sizeof(zeros) ? n : (long)sizeof(zeros);
+		if(Write(f->file, (APTR)zeros, part) != part) return -1;
+	}
+	return 0;
+}
+
+long Java17Write(struct OpenFile *f, const void *data, long length) {
+	if(f->appends) Seek(f->file, 0, OFFSET_END);
+	else if(f->beyond && length > 0 && Fill(f, f->beyond) < 0) return -1;
+	f->beyond = 0;
+	return length > 0 ? Write(f->file, (APTR)data, length) : 0;
+}
+
+/* The position stays, if the file is still that long */
+int Java17SetSize(struct OpenFile *f, long size) {
+	long at = Java17Position(f), now = Java17Size(f);
+
+	if(at < 0 || now < 0) return -1;
+	if(size > now ? Fill(f, size) < 0 : SetFileSize(f->file, size, OFFSET_BEGINNING) < 0) return -1;
+	return Java17Seek(f, at > size ? size : at);
 }
 
 static NATIVE(ReadByte) {
-	BPTR file = FileArgument(env, frame);
+	struct OpenFile *file = FileArgument(env, frame);
 	unsigned char byte;
 	long n;
 
 	if(!file) return;
-	n = Read(file, &byte, 1);
+	n = Java17Read(file, &byte, 1);
 	if(n < 0) Error(env, NULL, 0);
 	else RESULT(n ? (long)byte : -1);
 }
@@ -284,7 +443,7 @@ static int CheckRange(JNIEnv *env, struct MethodFrame *frame) {
 
 /* readBytes(byte[], int, int) */
 static NATIVE(ReadBytes) {
-	BPTR file;
+	struct OpenFile *file;
 	long n;
 
 	if(!CheckRange(env, frame)) return;
@@ -293,76 +452,68 @@ static NATIVE(ReadBytes) {
 		return;
 	}
 	if(!(file = FileArgument(env, frame))) return;
-	n = Read(file, (char *)ELEMENTS(ARG(1)) + ARG(2), ARG(3));
+	n = Java17Read(file, (char *)ELEMENTS(ARG(1)) + ARG(2), ARG(3));
 	if(n < 0) Error(env, NULL, 0);
 	else RESULT(n ? n : -1);
 }
 
-static void WriteIt(JNIEnv *env, BPTR file, const void *data, long length, int appends) {
-	if(appends) Seek(file, 0, OFFSET_END);
-	if(length > 0 && Write(file, (APTR)data, length) != length) Error(env, NULL, 0);
+static void WriteIt(JNIEnv *env, struct OpenFile *file, const void *data, long length) {
+	if(length > 0 && Java17Write(file, data, length) != length) Error(env, NULL, 0);
 }
 
 /* write(int, boolean append), write0(int) */
 static NATIVE(WriteByte) {
-	BPTR file = FileArgument(env, frame);
+	struct OpenFile *file = FileArgument(env, frame);
 	unsigned char byte = ARG(1);
 
-	if(file) WriteIt(env, file, &byte, 1, 0);
+	if(file) WriteIt(env, file, &byte, 1);
 }
 
 /* writeBytes(byte[], int, int [, boolean append]) */
 static NATIVE(WriteBytes) {
-	BPTR file;
+	struct OpenFile *file;
 
 	if(!CheckRange(env, frame)) return;
 	file = FileArgument(env, frame);
-	if(file) WriteIt(env, file, (char *)ELEMENTS(ARG(1)) + ARG(2), ARG(3), 0);
+	if(file) WriteIt(env, file, (char *)ELEMENTS(ARG(1)) + ARG(2), ARG(3));
 }
 
 static NATIVE(Position) {
-	BPTR file = FileArgument(env, frame);
-	long n = file ? Seek(file, 0, OFFSET_CURRENT) : 0;
+	struct OpenFile *file = FileArgument(env, frame);
+	long n = file ? Java17Position(file) : 0;
 
 	if(n < 0) Error(env, NULL, 0);
 	else if(file) RESULTLONG(n);
 }
 
-static long SizeOf(BPTR file) {
-	long at = Seek(file, 0, OFFSET_END), size;
-
-	if(at < 0) return -1;
-	size = Seek(file, at, OFFSET_BEGINNING);
-	return size;
-}
-
 static NATIVE(Length) {
-	BPTR file = FileArgument(env, frame);
-	long n = file ? SizeOf(file) : 0;
+	struct OpenFile *file = FileArgument(env, frame);
+	long n = file ? Java17Size(file) : 0;
 
 	if(n < 0) Error(env, NULL, 0);
 	else if(file) RESULTLONG(n);
 }
 
 static NATIVE(SeekTo) {
-	BPTR file = FileArgument(env, frame);
+	struct OpenFile *file = FileArgument(env, frame);
 
-	if(file && (ARG(1) || Seek(file, ARG(2), OFFSET_BEGINNING) < 0)) Error(env, NULL, 0);
+	if(file && (ARG(1) || Java17Seek(file, ARG(2)) < 0)) Error(env, NULL, 0);
 }
 
 static NATIVE(SetLength) {
-	BPTR file = FileArgument(env, frame);
+	struct OpenFile *file = FileArgument(env, frame);
 
-	if(file && SetFileSize(file, ARG(2), OFFSET_BEGINNING) < 0) Error(env, NULL, 0);
+	if(file && (ARG(1) || Java17SetSize(file, ARG(2)) < 0)) Error(env, NULL, 0);
 }
 
 static NATIVE(Skip) {
-	BPTR file = FileArgument(env, frame);
+	struct OpenFile *f = FileArgument(env, frame);
+	BPTR file = f ? f->file : 0;
 	long at, want, size;
 
 	if(!file) return;
 	at = Seek(file, 0, OFFSET_CURRENT);
-	size = at < 0 ? -1 : SizeOf(file);
+	size = at < 0 ? -1 : Java17Size(f);
 	if(size < 0) {
 		Error(env, NULL, 0);
 		return;
@@ -375,7 +526,8 @@ static NATIVE(Skip) {
 }
 
 static NATIVE(Available) {
-	BPTR file = FileArgument(env, frame);
+	struct OpenFile *f = FileArgument(env, frame);
+	BPTR file = f ? f->file : 0;
 	long at, size;
 
 	if(!file) return;
@@ -384,7 +536,7 @@ static NATIVE(Available) {
 		return;
 	}
 	at = Seek(file, 0, OFFSET_CURRENT);
-	size = at < 0 ? -1 : SizeOf(file);
+	size = at < 0 ? -1 : Java17Size(f);
 	RESULT(size > at ? size - at : 0);
 }
 
@@ -395,10 +547,8 @@ static NATIVE(Canonicalize) {
 	char *path = PathArgument(env, OBJ(1)), *full;
 
 	if(!path) return;
-	full = malloc(strlen(path) + 2);
+	full = Java17JavaPath(path[0] == '/' && !path[1] ? "" : path);
 	if(full) {
-		full[0] = '/';
-		strcpy(full + 1, path[0] == '/' && !path[1] ? "" : path);
 		RESULT(NameString(env, full));
 		free(full);
 	}
@@ -411,30 +561,28 @@ static NATIVE(Canonicalize) {
 #define BA_DIRECTORY	4
 
 static NATIVE(GetAttributes) {
-	char *path = FilePath(env, OBJ(1));
+	char *path = Java17FilePath(env, OBJ(1));
 	struct FileInfoBlock *fib;
 	int result = 0;
 
 	if(!path) return;
 	if(path[0] == '/' && !path[1]) result = BA_EXISTS | BA_DIRECTORY;
 	else if((fib = AllocDosObject(DOS_FIB, NULL)) != NULL) {
-		if(ExaminePath(path, fib)) result = BA_EXISTS | (fib->fib_DirEntryType > 0 ? BA_DIRECTORY : BA_REGULAR);
+		if(Java17Examine(path, fib)) result = BA_EXISTS | (fib->fib_DirEntryType > 0 ? BA_DIRECTORY : BA_REGULAR);
 		FreeDosObject(DOS_FIB, fib);
 	}
 	free(path);
 	RESULT(result);
 }
 
-#define AMIGA_EPOCH	252460800	/* 1978 instead of 1970, in seconds */
-
 static void FileValue(JNIEnv *env, struct MethodFrame *frame, int time) {
-	char *path = FilePath(env, OBJ(1));
+	char *path = Java17FilePath(env, OBJ(1));
 	struct FileInfoBlock *fib;
 	jlong result = 0;
 
 	if(!path) return;
 	if((fib = AllocDosObject(DOS_FIB, NULL)) != NULL) {
-		if(ExaminePath(path, fib))
+		if(Java17Examine(path, fib))
 			result = !time ? (jlong)(unsigned long)fib->fib_Size :
 				((jlong)fib->fib_Date.ds_Days * 86400 + fib->fib_Date.ds_Minute * 60 + AMIGA_EPOCH) * 1000 + fib->fib_Date.ds_Tick * 20;
 		FreeDosObject(DOS_FIB, fib);
@@ -448,13 +596,13 @@ static NATIVE(GetTime) { FileValue(env, frame, 1); }
 
 /* checkAccess(File, int: 4 read, 2 write, 1 execute) */
 static NATIVE(CheckAccess) {
-	char *path = FilePath(env, OBJ(1));
+	char *path = Java17FilePath(env, OBJ(1));
 	struct FileInfoBlock *fib;
 	int result = 0;
 
 	if(!path) return;
 	if((fib = AllocDosObject(DOS_FIB, NULL)) != NULL) {
-		if(ExaminePath(path, fib)) result = !(ARG(2) & 2) || !(fib->fib_Protection & FIBF_WRITE);
+		if(Java17Examine(path, fib)) result = !(ARG(2) & 2) || !(fib->fib_Protection & FIBF_WRITE);
 		FreeDosObject(DOS_FIB, fib);
 	}
 	free(path);
@@ -462,15 +610,15 @@ static NATIVE(CheckAccess) {
 }
 
 static NATIVE(Delete) {
-	char *path = FilePath(env, OBJ(1));
+	char *path = Java17FilePath(env, OBJ(1));
 
 	if(!path) return;
-	RESULT(DeleteFile((STRPTR)path) ? 1 : 0);
+	RESULT(Java17Delete(path));
 	free(path);
 }
 
 static NATIVE(CreateDirectory) {
-	char *path = FilePath(env, OBJ(1));
+	char *path = Java17FilePath(env, OBJ(1));
 	BPTR lock;
 
 	if(!path) return;
@@ -481,7 +629,7 @@ static NATIVE(CreateDirectory) {
 }
 
 static NATIVE(RenameTo) {
-	char *from = FilePath(env, OBJ(1)), *to = from ? FilePath(env, OBJ(2)) : NULL;
+	char *from = Java17FilePath(env, OBJ(1)), *to = from ? Java17FilePath(env, OBJ(2)) : NULL;
 
 	if(to) RESULT(Rename((STRPTR)from, (STRPTR)to) ? 1 : 0);
 	free(from);
@@ -512,7 +660,7 @@ static NATIVE(CreateFile) {
 
 /* list(File): the names, null if it is no directory */
 static NATIVE(ListFiles) {
-	char *path = FilePath(env, OBJ(1));
+	char *path = Java17FilePath(env, OBJ(1));
 	struct FileInfoBlock *fib = path ? AllocDosObject(DOS_FIB, NULL) : NULL;
 	BPTR lock = fib ? Lock((STRPTR)path, SHARED_LOCK) : 0;
 	jclass string = (*env)->FindClass(env, "java/lang/String");

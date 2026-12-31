@@ -288,6 +288,11 @@ int main(int argc, char *argv[]) {
         }
 #ifdef JAMIGA_JDK17
         else if(!strncmp(argv[argp], "-Xbootclasspath:", 16)) java17BootPath = argv[argp] + 16;
+        else if((i = Java17ModuleOption(argv[argp], argv[argp + 1])) > 0) argp += i - 1;
+        else if(!strcmp(argv[argp], "--class-path") && argp + 1 < argc) vmArgs.classpath = argv[++argp];
+        else if(!strncmp(argv[argp], "-X", 2) || !strcmp(argv[argp], "-server") || !strcmp(argv[argp], "-client") || !strncmp(argv[argp], "--enable-", 9)) {
+            // Memory and the like: options of the JDK that mean nothing here
+        }
 #endif
         else {
             // Class name as given, with '/' for '.' (java my.pkg.Main)

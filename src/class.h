@@ -234,6 +234,8 @@ struct ClassInfo {
 	struct InnerInfo *innerInfo;	// the InnerClasses attribute, NULL: none
 #ifdef JAMIGA_JDK17
 	unsigned char *bootstrapMethods;	// the attribute as it is in the file
+	struct Attribute *attributes;		// others that only reflection needs (java17/reflect.c)
+	HEAPHANDLE protectionDomain;
 #endif
 };
 
@@ -257,6 +259,9 @@ struct FieldInfo {
 	int position;
 	jvalue value;		// only used by static
 	unsigned short initValue;
+#ifdef JAMIGA_JDK17
+	unsigned short order;	// in the class file (the fields get sorted)
+#endif
 };
 
 // Structure(s) that store information about methods
@@ -333,6 +338,7 @@ void NumberClass(JNIEnv *env, struct ClassInfo *clazz);
 void Java17ClassMade(JNIEnv *env, HEAPHANDLE clazz);	/* java17/klass.c */
 void Java17CastError(JNIEnv *env, HEAPHANDLE from, HEAPHANDLE to);
 struct MethodFrame;
+int Java17Attribute(struct ClassInfo *cl, const char *name, const char *type, int index, const unsigned char *data, long length, long room);
 /* java17/invoke.c */
 int Java17HiddenFrame(struct MethodInfo *m);
 int Java17Invoke(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, struct ConstPoolRefContent *ref, struct MethodFrame **result);

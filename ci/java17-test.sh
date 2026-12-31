@@ -16,7 +16,7 @@ cp "$ROOT/out/ppc-amigaos-17/java" "$WORK/java" || exit 1
 errors=0
 for t in "$ROOT"/ci/java17/*.java; do
   t=$(basename "$t" .java)
-  "$JDK17/bin/java" -cp "$WORK/test" "$t" > "$WORK/jdk.txt"
+  (cd "$WORK" && "$JDK17/bin/java" -cp test "$t") > "$WORK/jdk.txt"
   for jit in on t1 off; do
     (cd "$WORK" && OS4JAVA="$WORK/java" JAMIGAJIT=$jit PATH="$ROOT/ci/os4run/bin:$PATH" \
       timeout 120 vamos -V "jam:$WORK" -- java -cp test "$t" 2>&1) > "$WORK/ppc.txt"

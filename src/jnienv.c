@@ -370,7 +370,7 @@ void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs) {
 #ifdef JAMIGA_JDK17
 	// The class library only. Its class loader has the rest (java.class.path)
 	{
-		const char *sys = java17BootPath ? java17BootPath : FileExists("PROGDIR:java17.zip") ? "PROGDIR:java17.zip" : "java17.zip";
+		const char *sys = java17BootPath ? java17BootPath : FileExists("PROGDIR:lib/modules") ? "PROGDIR:lib/modules" : "lib/modules";
 		h = RequestHeapMem(*vm, strlen(sys) + 1, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
 		if(!h) return;
 		fullPath = GetHeapAddress(*vm, h);
@@ -663,6 +663,13 @@ jclass J_FindClass(JNIEnv *env, const char *name) {
  * the system class loader for them, as programs like BeanShell expect.
  */
 /* classes.zip, swing.zip or extra.zip? */
+/* Are the classes in one file, not in a directory? */
+#ifdef JAMIGA_JDK17
+#define IsArchive(path) (strstr(path, ".jar") || strstr(path, ".zip") || (strlen(path) >= 7 && !strcmp((path) + strlen(path) - 7, "modules")))
+#else
+#define IsArchive(path) (strstr(path, ".jar") || strstr(path, ".zip"))
+#endif
+
 static int IsSystemZip(const char *pathEntry) {
 	return strstr(pathEntry, CLASSES_ZIP) || strstr(pathEntry, SWING_ZIP) || IsZip(pathEntry, EXTRA_ZIP);
 }
@@ -823,7 +830,7 @@ static jclass FindClassLocked(JNIEnv *env, const char *name) {
 	for(n = -first; n<vmInfo->classPathCount; n++) {
 		i = n < 0 ? n + first : n;
 		if(n < 0 && IsSystemZip(vmInfo->classPaths[i])) continue;
-		if(strstr(vmInfo->classPaths[i], ".jar") || strstr(vmInfo->classPaths[i], ".zip")) {
+		if(IsArchive(vmInfo->classPaths[i])) {
 			// In zipped file (see zipfile.h)
 			int added = 0;
 			if(NotInZip(vmInfo->classPaths[i], name)) continue;
@@ -985,7 +992,16 @@ jclass JaFindClass(JNIEnv *env, HEAPHANDLE loader, const char *name) {
 	struct ClassInfo *clInfo;
 	jclass retVal;
 
+#ifdef JAMIGA_JDK17
+	// (java.sql and others have a class loader written in Java)
+	if(!loader) return (*env)->FindClass(env, name);
+	if(!strncmp(name, "java/", 5)) {
+		retVal = (*env)->FindClass(env, name);
+		if(retVal || (*env)->ExceptionOccurred(env)) return retVal;
+	}
+#else
 	if(!loader || !strncmp(name, "java/", 5)) return (*env)->FindClass(env, name);
+#endif
 	retVal = (jclass)FindHeapClass(*vm, (char *)name, loader);
 	if(retVal) {
 		clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)retVal);
@@ -1111,7 +1127,7 @@ static int ReadResourceLocked(JNIEnv *env, const char *name, unsigned char *buf,
 	while(*name == '/') name++;
 	if(!*name || strlen(name) > 200) return -1;
 	for(i=0; i<vmInfo->classPathCount; i++) {
-		if(strstr(vmInfo->classPaths[i], ".jar") || strstr(vmInfo->classPaths[i], ".zip")) {
+		if(IsArchive(vmInfo->classPaths[i])) {
 			int added = 0;
 			if(NotInZip(vmInfo->classPaths[i], name)) continue;
 			if(!OpenClassPathZip(vmInfo, i, &added)) continue;

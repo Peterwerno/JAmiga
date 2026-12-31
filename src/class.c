@@ -644,6 +644,9 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	    j = readWordFromClass(&bufReader);
 	    if(j & FIELD_FLAG_STATIC) {
 		retVal->classVars[clPos].flags = j;
+#ifdef JAMIGA_JDK17
+		retVal->classVars[clPos].order = i;
+#endif
 		// Field Name
 		j = readWordFromClass(&bufReader);
 		if((j <= 0) || (j >= retVal->constPoolCount)) break;
@@ -670,7 +673,13 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			retVal->classVars[clPos].initValue = attr;
 		    }
 		    else {
+#ifdef JAMIGA_JDK17
+			int index = attr;
+#endif
 			attr = readLongFromClass(&bufReader);
+#ifdef JAMIGA_JDK17
+			if(!Java17Attribute(retVal, retVal->classVars[clPos].name, retVal->classVars[clPos].type, index, bufReader, attr, bufLen - ((int)bufReader - (int)buf))) break;
+#endif
 			bufReader += attr;
 		    }
 		    j--;
@@ -680,6 +689,9 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	    }
 	    else {
 		retVal->instanceVars[instPos].flags = j;
+#ifdef JAMIGA_JDK17
+		retVal->instanceVars[instPos].order = i;
+#endif
 		// Field Name
 		j = readWordFromClass(&bufReader);
 		if((j <= 0) || (j >= retVal->constPoolCount)) break;
@@ -695,8 +707,15 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		// Read and ignore attributes:
 		j = readWordFromClass(&bufReader);
 		while(j > 0) {
+#ifdef JAMIGA_JDK17
+		    int index = readWordFromClass(&bufReader);
+#else
 		    readWordFromClass(&bufReader);
+#endif
 		    attr = readLongFromClass(&bufReader);
+#ifdef JAMIGA_JDK17
+		    if(!Java17Attribute(retVal, retVal->instanceVars[instPos - 1].name, retVal->instanceVars[instPos - 1].type, index, bufReader, attr, bufLen - ((int)bufReader - (int)buf))) break;
+#endif
 		    bufReader += attr;
 		    j--;
 		}
@@ -797,7 +816,13 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			retVal->throwsInfo = info;
 		    }
 		    else {
+#ifdef JAMIGA_JDK17
+			int index = attr;
+#endif
 			attr = readLongFromClass(&bufReader);
+#ifdef JAMIGA_JDK17
+			if(!Java17Attribute(retVal, retVal->methods[i].name, retVal->methods[i].type, index, bufReader, attr, bufLen - ((int)bufReader - (int)buf))) break;
+#endif
 			bufReader += attr;
 		    }
 		}
@@ -836,6 +861,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		if(!retVal->bootstrapMethods) break;
 		memcpy(retVal->bootstrapMethods, bufReader, attr);
 	    }
+	    else if(!Java17Attribute(retVal, NULL, NULL, i, bufReader, attr, bufLen - ((int)bufReader - (int)buf))) break;
 #endif
 	    bufReader += attr;
 	}

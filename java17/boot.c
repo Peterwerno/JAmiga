@@ -29,6 +29,7 @@
 #include "java17.h"
 #include "monitor.h"
 #include "lines.h"
+#include <stdio.h>
 
 char *java17Properties[JAVA17_PROPERTIES];
 int java17PropertyCount = 0;
@@ -60,6 +61,33 @@ static int Failed(JNIEnv *env, const char *when) {
 		if(exc) Printf("Caused by: ");
 	}
 	return 1;
+}
+
+/*
+ * --add-opens x and the like, for main.c: java.lang.Module gets them as
+ * properties with a number. Returns how many arguments it was, 0: another option
+ */
+int Java17ModuleOption(const char *option, const char *next) {
+	static const struct { const char *option, *property; } all[] = {
+		{ "--add-opens", "addopens" }, { "--add-exports", "addexports" }, { "--add-reads", "addreads" }, { "--add-modules", "addmods" }
+	};
+	static int numbers[COUNT(all)];
+	const char *value;
+	char *text;
+	int i, length;
+
+	for(i = 0; i < COUNT(all); i++) {
+		length = strlen(all[i].option);
+		if(strncmp(option, all[i].option, length) || (option[length] && option[length] != '=')) continue;
+		value = option[length] ? option + length + 1 : next;
+		text = value ? malloc(strlen(value) + 40) : NULL;
+		if(text && java17PropertyCount < JAVA17_PROPERTIES) {
+			sprintf(text, "jdk.module.%s.%d=%s", all[i].property, numbers[i]++, value);
+			java17Properties[java17PropertyCount++] = text;
+		}
+		return option[length] || !next ? 1 : 2;
+	}
+	return 0;
 }
 
 /* Finds and initializes a class */
@@ -94,7 +122,7 @@ int Java17Boot(JavaVM *vm, JNIEnv *env, struct VMThread *thrd) {
 
 	// (Class first: loading Object needs it, and would find itself twice)
 	if(!(*env)->FindClass(env, "java/lang/Class") || !(*env)->FindClass(env, "java/lang/Object")) {
-		Printf("JAmiga: java17.zip not found (the classes of OpenJDK 17)\n");
+		Printf("JAmiga: lib/modules beside java not found, or too little memory (the class library of OpenJDK 17)\n");
 		return 0;
 	}
 	InitializePrimitives(vm, env);
@@ -174,4 +202,5 @@ void Java17Shutdown(JNIEnv *env) {
 
 	if(method) (*env)->CallStaticVoidMethod(env, clazz, method);
 	(*env)->ExceptionClear(env);
+	Java17WriteMaps();
 }

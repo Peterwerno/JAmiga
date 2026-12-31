@@ -301,10 +301,13 @@ on the real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
 
 `ci/build-ppc.sh` also builds `out/ppc-amigaos-17/java` and
 `out/ppc-morphos-17/java` (`make JDK17=1` in `ppc/`): the same VM with the
-class library of OpenJDK 17. `ci/java17-classes.sh OUT` makes its
-`java17.zip`, the unchanged module `java.base` of a JDK 17 on the computer
-that builds, with `lib/` (time zones, certificates) and `conf/`. They belong
-next to `java`; `-Xbootclasspath:` names another ZIP file or drawer. `ci/java17-test.sh` compares with the JDK.
+class library of OpenJDK 17. `ci/java17-classes.sh OUT` makes it from a JDK 17
+on the computer that builds: `lib/modules` has unchanged modules of OpenJDK in
+the JDK's own format (big endian), the rest of `lib/` time zones and
+certificates, `conf/` settings. They belong next to `java`, and so does
+`release`; `-Xbootclasspath:` names another file or drawer.
+`ci/java17-test.sh` compares with the JDK. `ci/java17-report.sh` puts the same
+tests into `Testlauf17.jar` for an Amiga.
 
 - **`java17/`** has everything that OpenJDK writes in C, about 300 functions,
   written for JAmiga (nothing is copied from the C code of OpenJDK, which has another
@@ -323,10 +326,20 @@ next to `java`; `-Xbootclasspath:` names another ZIP file or drawer. `ci/java17-
   in the entry of the constant pool. The JIT calls these through
   `JitInvoke()`. Classes made at run time that have no name of their own
   (hidden classes) are not found by name and are left out of stack traces.
+- **`lib/modules`** (`java17/image.c`): the VM reads the classes of the boot
+  modules itself, a class loader written in Java those of the others
+  (`java.sql`, `java.compiler`, ...).
+- **ZIP** (`java17/zip.c`) uses zlib 1.3 in `java17/zlib/`, so compressed data
+  is that of the JDK byte for byte.
+- **`java.nio`** (`java17/nio.c`): a mapped file is a copy in memory, written
+  back by `force()` and at the end. AmigaDOS does not delete an open file or
+  change its date; that waits until it is closed.
 - **What works:** the language with lambdas, collections, streams,
-  `String.format()`, threads, files, reflection, date and time.
-- **Not yet:** weak references (they keep their objects), JAR files as class
-  path, `java.nio` channels, network, windows.
+  `String.format()`, threads, files and channels, JAR files, reflection with
+  annotations, serialization, `StackWalker`, logging, XML, SQL, date and time.
+  The Eclipse compiler, JUnit 5, Rhino, H2, Guava and Gson run.
+- **Not yet:** weak references (they keep their objects), network, windows,
+  other programs (`ProcessBuilder`), stack traces of other threads.
 
 ## Known state (December 2026)
 

@@ -288,6 +288,15 @@ static NATIVE(Init) {
 	FIELD(ARG(0), memberClazz) = (unsigned long)clazz;
 }
 
+unsigned long Java17Target(JNIEnv *env, jobject member) { return Ready(env) ? Target((HEAPHANDLE)member) : 0; }
+
+int Java17SetMember(JNIEnv *env, jobject member, struct MethodInfo *m) {
+	if(!Ready(env) || !SetTarget(env, (HEAPHANDLE)member, (unsigned long)m)) return 0;
+	FIELD(member, memberFlags) = MethodFlags(m, CLASS(m->clazz), 0);
+	FIELD(member, memberClazz) = (unsigned long)m->clazz;
+	return 1;
+}
+
 /* expand(MemberName): name and type of one from init() */
 static NATIVE(Expand) {
 	struct MethodInfo *m;

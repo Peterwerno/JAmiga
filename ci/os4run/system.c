@@ -1306,8 +1306,9 @@ static LONG D_Delete(struct DOSIFace *Self, CONST_STRPTR name) {
 	LINUX(name, 0);
 
 	Enter();
-	rc = HostStat(path, &s) ? 1 : HostRemove(path) ? 2 : 0;
+	rc = HostStat(path, &s) ? 1 : HostIsOpen(path) ? 3 : HostRemove(path) ? 2 : 0;
 	Leave();
+	if(rc == 3) return Error(ERROR_OBJECT_IN_USE);
 	return rc == 2 ? Error(s.directory ? ERROR_DIRECTORY_NOT_EMPTY : ERROR_DELETE_PROTECTED) : Finish(rc);
 }
 
