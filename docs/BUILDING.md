@@ -214,6 +214,12 @@ script `Testlauf` are in `release/`. Testers run `Execute Testlauf` and
 send back `Testbericht.txt`. `jlha` writes level 2 headers, which
 `ci/lha-level0.py` turns into level 0 for old LhA versions.
 
+With `AmigaOS4` or `MorphOS` as a third argument it packs
+`JAmiga-<version>-AmigaOS4.lha` or `JAmiga-<version>-MorphOS.lha` from the
+programs of `ci/build-ppc.sh`. They have the same Java files and guides, but
+neither the drawer `Libs` nor `Farben` (only for AGA). The other two archives
+are the same for all systems.
+
 `ci/make-apps.sh <out-dir> <dir with the JARs>` packs the second archive,
 `JAmiga-Apps-<version>.lha`: programs by other authors with start scripts,
 guides (`release/apps/`) and their license texts. The JARs are not in the

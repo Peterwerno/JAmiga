@@ -51,8 +51,8 @@ Was man braucht
     Execute NetBeans
   Das Skript sucht NetBeans in Work:NetBeans und in Apps/Big/NetBeans.
   Liegt es woanders:  Execute NetBeans DH1:Tools/NetBeans
-  Bis zum Fenster dauert es im emulierten 68060 und unter AmigaOS 4.1 etwa
-  eine Minute. Beim Beenden kommt die Shell erst nach bis zu einer Minute
+  Bis zum Fenster dauert es im emulierten 68060 etwa eine Minute, mit JAmiga
+  für AmigaOS 4.1 und MorphOS etwa 10 Sekunden (in QEMU). Beim Beenden kommt die Shell erst nach bis zu einer Minute
   zurück, so lange räumt NetBeans auf.
 
 Ohne Internet auf dem Amiga
@@ -134,7 +134,8 @@ What you need
     Execute NetBeans
   The script looks for NetBeans in Work:NetBeans and in Apps/Big/NetBeans.
   If it is somewhere else:  Execute NetBeans DH1:Tools/NetBeans
-  The window takes about a minute on an emulated 68060 and on AmigaOS 4.1.
+  The window takes about a minute on an emulated 68060, about 10 seconds with
+  JAmiga for AmigaOS 4.1 and MorphOS (in QEMU).
   When you quit, the Shell comes back after up to a minute, because NetBeans
   cleans up.
 

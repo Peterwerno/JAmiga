@@ -1,14 +1,28 @@
 JAmiga @VERSION@ - Java for the Amiga
 ==============================
 
-JAmiga runs Java programs (Java 1.4) on classic Amigas, including programs
-with windows (AWT and Swing). The version number now says which Java it is:
-with 1.4.0 Java 1.4 is finished, except for what "Known limits" lists.
+JAmiga runs Java programs (Java 1.4) on classic Amigas, under AmigaOS 4.1 and
+under MorphOS, including programs with windows (AWT and Swing). Java 1.4 is
+finished, except for what "Known limits" lists.
 So far JAmiga has only run in emulators, with the free AROS Kickstart and
 under MorphOS 3.22 and AmigaOS 4.1 (both in QEMU). It has NOT been tried on
 real Amigas with AmigaOS or on real PowerPC machines yet. A report from there
 helps a lot, see "Test run".
 Please save your work first, a crash is possible.
+
+
+New since 1.4.0
+---------------
+  - AmigaOS 4.1 and MorphOS now have a JAmiga of their own for the PowerPC,
+    with its own JIT compiler. It runs without the 68k emulation and is much
+    faster: in QEMU on a Mac, NetBeans opens in 5 to 6 seconds, and Tomcat
+    starts in 5 to 6 instead of 30 to more than 80 seconds. It has not been
+    tried on real PowerPC machines yet.
+  - There are three archives, see "Which archive". The Java programs are the
+    same for all three.
+  - Fixed: Ctrl-C could very rarely stop the system ("Memory freed twice")
+    while a program was changing the title of its window. The test run
+    reported an error on German systems that was none.
 
 
 New since 0.0.18
@@ -257,12 +271,23 @@ New since 0.0.6
     bars ...), with the example program Bedienelemente
 
 
+Which archive
+-------------
+  JAmiga-@VERSION@-68k.lha       classic Amigas with a 68000 to 68060
+  JAmiga-@VERSION@-AmigaOS4.lha  AmigaOS 4.1 (PowerPC)
+  JAmiga-@VERSION@-MorphOS.lha   MorphOS 3 (PowerPC)
+
+This guide is in all three archives, this one is @ARCHIVE@.
+The 68k version runs under AmigaOS 4.1 and MorphOS, too, but much slower.
+
+
 Requirements
 ------------
-  - 68000 or better. An FPU (68881, 68882, 68040, 68060) is used if there
-    is one, but not needed
-  - AmigaOS 3.0 or newer (Kickstart 39 or higher), AmigaOS 4.1 or
-    MorphOS 3
+  - 68k: 68000 or better and AmigaOS 3.0 or newer (Kickstart 39 or higher).
+    An FPU (68881, 68882, 68040, 68060) is used if there is one, but not
+    needed
+  - PowerPC: AmigaOS 4.1 or MorphOS 3. AltiVec is not needed. Tested with
+    AmigaOS 4.1 Final Edition and MorphOS 3.22
   - 3 MB of free memory for programs in the Shell, 4 MB for programs with
     a window, 6 MB for Swing (example Adressen), more is better. With too
     little memory the window does not open or stays empty. An A1200 without
@@ -283,9 +308,13 @@ In the Shell, for example to Work:
 This creates the drawer Work:JAmiga. There is nothing to install: JAmiga
 does not change your system. To remove it, delete the drawer and JAmiga.info.
 
+Do you have the 68k version under AmigaOS 4.1 or MorphOS already? Then rename
+or delete the old drawer JAmiga first. Save your own files in it before.
+
 "java", "javac", "ecj.jar", "classes.zip", "swing.zip", "extra.zip",
-"lines.dat" and "Libs" must stay together in one drawer. (Without "lines.dat"
-everything runs, but error messages show no line numbers of the class library.)
+"lines.dat" and "Libs" must stay together in one drawer. (Only the 68k version
+has "Libs". Without "lines.dat" everything runs, but error messages show no
+line numbers of the class library.)
 
 
 First start
@@ -391,7 +420,7 @@ of AROS and that of the emulator FS-UAE.
 
 Close the window to end a program with a window.
 
-To start a program with more colours:
+To start a program with more colours (only the 68k version):
 
   Farben 256 Execute Bilder
 
@@ -418,7 +447,7 @@ printer.device of AROS.
 
 AmigaOS 4.1
 -----------
-JAmiga runs there as a 68k program, as on a classic Amiga.
+Take the archive JAmiga-@VERSION@-AmigaOS4.lha.
   - Sound: JAmiga plays through AHI. On a newly installed system AHI has
     no mode yet and is silent. In SYS:Prefs/AHI switch to "Unit 0", choose
     a mode with 16 bit stereo (in QEMU "VIA-AC97:HiFi 16 bit stereo++"),
@@ -429,7 +458,7 @@ JAmiga runs there as a 68k program, as on a classic Amiga.
 
 MorphOS
 -------
-JAmiga runs there as a 68k program, too.
+Take the archive JAmiga-@VERSION@-MorphOS.lha.
   - Network: on the live CD it is switched off after each start. In the
     settings for the network switch on eth1 with DHCP and click on "Use".
     Without this step even programs that only talk to each other on the
@@ -557,9 +586,10 @@ Known limits
     if it has 256 colours or less
   - Swing: HTML without JavaScript
   - Graphics2D: no smooth edges, no partial transparency
-  - AmigaOS 4.1: about one start of NetBeans in five takes several times as
-    long as usual (measured in QEMU). It does not hang then, the 68k
-    emulation of AmigaOS is busy.
+  - The 68k version under AmigaOS 4.1: some programs sometimes take several
+    times as long as usual, for example NetBeans at about one start in five
+    (measured in QEMU). It does not hang then, the 68k emulation of AmigaOS is
+    busy.
 
 
 Source code and license

@@ -1,13 +1,13 @@
 # Roadmap
 
-As of December 2026; the newest release is 1.4.0. The steps come one after
+As of December 2026; the newest release is 1.4.1. The steps come one after
 the other. There are no dates, and points marked **open** are not decided.
 
 | Step | Result | Runs on |
 | --- | --- | --- |
 | 1 | Releases 0.0.15 to 0.0.18 (done) | classic Amiga, MorphOS, AmigaOS 4.1 (68k version) |
 | 2 | **JAmiga 1.4** (done, release 1.4.0): Java 1.4 is finished | the same three (68k version) |
-| 3 | Native PPC version with its own JIT | MorphOS, AmigaOS 4.1 |
+| 3 | Native PPC version with its own JIT (done, release 1.4.1) | MorphOS, AmigaOS 4.1 |
 | 4 | Newer Java, for example Java 8 | open, see below |
 
 ## 1. Releases 0.0.15 to 0.0.18 (done)
@@ -109,15 +109,18 @@ need (decided on 29 December 2026).
 True-colour pictures on MorphOS, AmigaOS 4.1 and graphics cards are done, too
 (see [BUILDING.md](BUILDING.md)).
 
-## 3. Native PPC version
+## 3. Native PPC version (done)
+
+Released as 1.4.1 on 31 December 2026.
 
 A native version for MorphOS and AmigaOS 4.1, with a JIT compiler that
-produces PPC code. Release 1.4.0 runs there through the 68k emulation of
-both systems.
+produces PPC code. Up to release 1.4.0 JAmiga ran there through the 68k
+emulation of both systems.
 
 - **Done:** the native version and its JIT compiler. The test run and larger
   programs, NetBeans among them, work on both systems in QEMU.
-- **Next:** the packages for AmigaOS 4.1 and MorphOS.
+- **Done:** the packages for AmigaOS 4.1 and MorphOS.
+- **Not done yet:** a test on real PowerPC machines.
 
 **Decided:** no fork. Everything stays in this repository on `main`, divided
 into folders: `m68k/` for the JIT and the assembler of the 68k, `ppc/` for the

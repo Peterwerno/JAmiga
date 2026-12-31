@@ -8,8 +8,10 @@ change, the changed ones are named below.
 
 Unpacking
 ---------
-You need JAmiga @VERSION@ itself first (JAmiga-@VERSION@-68k.lha), an older
-version is not enough. Unpack both archives in the same place, for example:
+You need JAmiga @VERSION@ itself first, an older version is not enough:
+JAmiga-@VERSION@-68k.lha for classic Amigas, for the PowerPC
+JAmiga-@VERSION@-AmigaOS4.lha or JAmiga-@VERSION@-MorphOS.lha. The programs here
+are the same for all. Unpack both archives in the same place, for example:
 
   lha x JAmiga-@VERSION@-68k.lha Work:
   lha x @ARCHIVE@ Work:

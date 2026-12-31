@@ -1,31 +1,47 @@
 #!/bin/sh
-# Builds the release archive for real Amigas: JAmiga-<version>-68k.lha with
+# Builds a release archive: JAmiga-<version>-<system>.lha with
 # one drawer (VM, compiler, libraries, classes.zip, swing.zip, extra.zip, lines.dat, examples, guide, test run).
 # Expects src/java, build/libs, build/Farben, build/javac (ci/build.sh), classes.zip
 # (ci/classpath.sh with WITH_AWT=1), ecj.jar (ci/ecj.sh) and examples/jars/examples.jar (ci/examples.sh).
-# Usage: ci/make-release.sh <out-dir> <classpath-0.12.tar.gz>
+# For AmigaOS4 and MorphOS: the programs of ci/build-ppc.sh in place of src/java,
+# build/libs, build/Farben and build/javac.
+# Usage: ci/make-release.sh <out-dir> <classpath-0.12.tar.gz> [68k|AmigaOS4|MorphOS]
 # Needs jlha (Debian/Ubuntu: jlha-utils) and python3.
 set -eu
 mkdir -p "$1"
 OUT=$(cd "$1" && pwd)
 CPTAR=$2
+SYSTEM=${3:-68k}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 VERSION=$(sed -n 's/^#define JAMIGA_VERSION_NUMBER "\(.*\)"/\1/p' "$ROOT/config.h")
-ARCHIVE=JAmiga-$VERSION-68k.lha
+ARCHIVE=JAmiga-$VERSION-$SYSTEM.lha
 WORK=$(mktemp -d)
 D=$WORK/JAmiga
-mkdir -p "$D/Libs" "$D/Programs" "$D/Licenses"
+mkdir -p "$D/Programs" "$D/Licenses"
+case $SYSTEM in
+  68k) BIN= ;;
+  AmigaOS4) BIN=$ROOT/out/ppc-amigaos ;;
+  MorphOS) BIN=$ROOT/out/ppc-morphos ;;
+  *) echo "unknown system: $SYSTEM" >&2; exit 1 ;;
+esac
 
 python3 - "$ROOT/classes.zip" <<'PY'
 import sys, zipfile
 if 'java/awt/Frame.class' not in zipfile.ZipFile(sys.argv[1]).namelist():
     sys.exit("classes.zip has no AWT: build it with WITH_AWT=1")
 PY
-cp "$ROOT/src/java" "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$ROOT/lines.dat" "$ROOT/build/javac" "$ROOT/ecj.jar" "$ROOT"/build/rmi[cdr]* "$D/"
-cp "$ROOT"/build/libs/*.library "$D/Libs/"
+cp "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$ROOT/lines.dat" "$ROOT/ecj.jar" "$D/"
+if [ -z "$BIN" ]; then
+  cp "$ROOT/src/java" "$ROOT/build/javac" "$ROOT"/build/rmi[cdr]* "$D/"
+  mkdir "$D/Libs"
+  cp "$ROOT"/build/libs/*.library "$D/Libs/"
+  # Runs a program on a screen with more colours (tools/Farben.c)
+  cp "$ROOT/build/Farben" "$D/Programs/"
+else
+  # The native methods are inside java
+  for p in java javac rmic rmiregistry rmid; do cp "$BIN/$p" "$D/"; done
+fi
 cp "$ROOT/examples/jars/examples.jar" "$ROOT"/examples/*.bild "$ROOT/examples/freunde.txt" "$ROOT/examples/Hallo.java" "$ROOT/examples/Fehlersuche.java" "$ROOT/examples/buecher.xml" "$ROOT"/examples/*.xsl "$D/Programs/"
-# Runs a program on a screen with more colours (tools/Farben.c)
-cp "$ROOT/build/Farben" "$D/Programs/"
 mkdir "$D/Programs/Galerie"
 cp "$ROOT"/examples/bilder/* "$D/Programs/Galerie/"
 mkdir "$D/Programs/Klaenge"

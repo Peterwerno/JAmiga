@@ -6,8 +6,9 @@ Foundation, hier in einer Version von 2004. Er läuft fast unverändert mit
 JAmiga; was geändert ist, steht in Big/Tomcat/Licenses/README.
 
 Auspacken
-  Du brauchst zuerst JAmiga @VERSION@ (JAmiga-@VERSION@-68k.lha), eine ältere
-  Version reicht nicht. Beide Archive an derselben Stelle auspacken:
+  Du brauchst zuerst JAmiga @VERSION@, eine ältere Version reicht nicht. Nimm
+  statt 68k das Archiv AmigaOS4 oder MorphOS, wenn du eines davon hast. Beide
+  Archive an derselben Stelle auspacken:
     lha x JAmiga-@VERSION@-68k.lha Work:
     lha x @ARCHIVE@ Work:
   Das Archiv JAmiga-Apps ist dafür nicht nötig.
@@ -21,8 +22,8 @@ Was man braucht
 Starten, in der Shell
     CD Work:JAmiga/Apps
     Execute Tomcat
-  Der Start dauert etwa eine Minute oder länger. Wenn "Server startup in ..."
-  erscheint, ist er bereit. Dann in einem Browser auf dem Amiga öffnen:
+  Der Start dauert etwa eine Minute oder länger, mit JAmiga für den PowerPC
+  nur einige Sekunden. Wenn "Server startup in ..." erscheint, ist er bereit. Dann in einem Browser auf dem Amiga öffnen:
     http://localhost:8080/          Startseite von Tomcat
     http://localhost:8080/amiga/    kleine Testseite (JSP)
   Mit dem Browser von JAmiga, in einer zweiten Shell:
@@ -39,8 +40,10 @@ Gut zu wissen
   - Eigene Seiten kommen in eine Schublade in Big/Tomcat/webapps, zum
     Beispiel webapps/amiga. Eine neue Schublade findet Tomcat beim nächsten
     Start.
-  - Unter AmigaOS 4.1 fehlten in einem Test einmal nach dem Start einige
-    Seiten. Dann Tomcat beenden und neu starten.
+  - Mit der Version für 68k fehlten unter AmigaOS 4.1 in einem Test einmal
+    nach dem Start einige Seiten. Dann Tomcat beenden und neu starten.
+  - "Execute Tomcat stop" geht erst, wenn Tomcat bereit ist. Vorher meldet es
+    "Connection refused".
   - Diese alte Version hat bekannte Sicherheitslücken. Nimm sie zum
     Ausprobieren und mache sie nicht aus dem Internet erreichbar.
   - Lizenz: Apache 2.0, siehe Big/Tomcat/LICENSE und NOTICE. Die Lizenzen
@@ -55,8 +58,9 @@ Foundation, here in a version of 2004. It runs almost unchanged with JAmiga;
 Big/Tomcat/Licenses/README tells what is changed.
 
 Unpacking
-  You need JAmiga @VERSION@ first (JAmiga-@VERSION@-68k.lha), an older version
-  is not enough. Unpack both archives in the same place:
+  You need JAmiga @VERSION@ first, an older version is not enough. Take the
+  archive AmigaOS4 or MorphOS instead of 68k if you have one of these. Unpack
+  both archives in the same place:
     lha x JAmiga-@VERSION@-68k.lha Work:
     lha x @ARCHIVE@ Work:
   The archive JAmiga-Apps is not needed for this.
@@ -70,7 +74,8 @@ Requirements
 Starting, in the Shell
     CD Work:JAmiga/Apps
     Execute Tomcat
-  The start takes about a minute or longer. Tomcat is ready when it prints
+  The start takes about a minute or longer, with JAmiga for the PowerPC only
+  some seconds. Tomcat is ready when it prints
   "Server startup in ...". Then open in a browser on the Amiga:
     http://localhost:8080/          start page of Tomcat
     http://localhost:8080/amiga/    small test page (JSP, in German)
@@ -87,8 +92,10 @@ Good to know
     then translates it into Java and compiles it. After that it is fast.
   - Your own pages go into a drawer in Big/Tomcat/webapps, for example
     webapps/amiga. Tomcat finds a new drawer at its next start.
-  - Under AmigaOS 4.1 some pages were missing after one start in a test.
-    Stop Tomcat then and start it again.
+  - With the 68k version some pages were missing under AmigaOS 4.1 after one
+    start in a test. Stop Tomcat then and start it again.
+  - "Execute Tomcat stop" works only when Tomcat is ready. Before that it says
+    "Connection refused".
   - This old version has known security holes. Use it to try things out and
     do not make it reachable from the Internet.
   - License: Apache 2.0, see Big/Tomcat/LICENSE and NOTICE. The licenses of
