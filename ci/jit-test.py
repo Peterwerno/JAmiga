@@ -52,7 +52,7 @@ class JitField(ctypes.Structure):
 
 class JitCall(ctypes.Structure):
     _fields_ = [("ref", ctypes.c_ulong), ("args", ctypes.c_int), ("result", ctypes.c_int),
-                ("intrinsic", ctypes.c_int)]
+                ("type", ctypes.c_int), ("intrinsic", ctypes.c_int)]
 
 
 class JitInline(ctypes.Structure):
@@ -223,7 +223,7 @@ class JitStats(ctypes.Structure):
 def build_lib():
     d = tempfile.mkdtemp()
     so = os.path.join(d, "libjitemit.so")
-    subprocess.check_call(["gcc", "-O2", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", "-o", so, SRC])
+    subprocess.check_call(["gcc", "-O2", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", "-I", os.path.join(HERE, "..", "src"), "-o", so, SRC])
     lib = ctypes.CDLL(so)
     lib.JitEmit.restype = ctypes.c_int
     lib.JitEmit.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.POINTER(JitTarget), ctypes.c_char_p,

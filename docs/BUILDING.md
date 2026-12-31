@@ -27,7 +27,8 @@ versions for PowerPC, see [The native versions](#the-native-versions-for-powerpc
 Code for one processor only has its own folder: `m68k/` has the 68k JIT
 (`jit68k.c`, `jitemit.c`, `jitmath.S`), the assembler for https and
 encryption, and arithmetic that does without `utility.library`; `ppc/` has
-the PowerPC parts. All other folders are for both. Short pieces for one
+the PowerPC parts with their JIT (`jitppc.c`, `jitemit.c`, `jitstub.S`). What
+both JITs share is in `src/jitvm.c`, `src/jitcode.h` and `src/jitops.h`. All other folders are for both. Short pieces for one
 processor stay there behind `#ifdef`.
 
 `ci/build.sh <target>` runs the original Makefiles. They call plain `gcc`,
@@ -244,9 +245,8 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 ## The native versions for PowerPC
 
 `ci/build-ppc.sh` builds `out/ppc-amigaos/java` and `out/ppc-morphos/java`
-from the same sources as the 68k version, with `ppc/Makefile`. They run Java
-in the interpreter; a JIT for the PowerPC is the next step. Both work on the
-real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
+from the same sources as the 68k version, with `ppc/Makefile`. Both work
+on the real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
 
 - **One program:** all native methods are inside `java` (`JA_LINK_STATIC`,
   table at the end of `src/libs.c`). The drawer `Libs` and the
@@ -266,7 +266,30 @@ real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
   scripts of the 68k version can run it. Ctrl-C or a time limit shows what
   every task does; the addresses are those in `java.map`.
 - **`ci/ppc-test.sh`** compares with the JDK and tests threads and the GC with
-  a change of tasks every 0.3 ms.
+  a change of tasks every 0.3 ms. It also runs random programs of
+  `ci/random-java.py`; `RANDOM_FROM=1000 RANDOM_TO=1200 ci/ppc-test.sh` takes
+  others, for a change of the JIT.
+- **The JIT** (`ppc/jitemit.c` makes the code, `ppc/jitstub.S` is the fixed
+  code for calls, locks and new objects, `ppc/jitppc.c` connects it with the
+  VM). It translates a method after 100 calls and loops: the interpreter is fast
+  here, and most methods never run that often. The options of `JAMIGAJIT`
+  are in `src/jit.h`; `t1` translates everything at once.
+  - Local variables stay in registers during the whole method, the most used
+    ones first: `r14` to `r27` and `f14` to `f31`. Operands are in `r3` to
+    `r10` and `f1` to `f13`; `r28` to `r31` point to the operand stack, the
+    locals, the frame and the thread.
+  - Short methods without calls have two versions. The one for calls
+    from translated code uses neither a frame nor the C stack; it builds the frame
+    only when it has to go on in the interpreter (exceptions, classes that are not
+    ready). It does not ask for room either, therefore `frameLimit` is 512
+    bytes before the end of the memory for frames.
+  - Loops look at `jitPoll` when they jump back. `JitOpenLoops()` sets it to
+    stop them, so code never changes after it was written.
+  - The code is in blocks of 256 KB, on AmigaOS 4 with `MEMF_EXECUTABLE`:
+    other memory may not run code there, and `ci/os4run` crashes too in that case.
+    The code depends on its address (branches to the stubs are relative).
+  - `fmod()` of clib2 returns x for `x % 0.0`, `JA_FMOD` in
+    `src/interpreter.c` corrects it.
 
 ## Known state (December 2026)
 

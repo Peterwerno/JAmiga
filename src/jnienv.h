@@ -67,7 +67,15 @@ struct MethodFrame;
 #define VMTHREAD_FRAME_CACHE 8
 
 // Bytes of a thread's frame area. Deeper calls take their frames from the heap.
+#ifdef JA_NATIVE_PPC
+#define VMTHREAD_FRAME_AREA 131072
+// Room behind frameLimit: short methods in native code use it without asking
+// (JIT_LEAF_ROOM in ppc/jitemit.h)
+#define VMTHREAD_FRAME_ROOM 512
+#else
 #define VMTHREAD_FRAME_AREA 16384
+#define VMTHREAD_FRAME_ROOM 0
+#endif
 #define VMTHREAD_MAX_FRAMES 4000
 
 // This much of the C stack stays free when Java code calls C or a nested

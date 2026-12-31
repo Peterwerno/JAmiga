@@ -45,6 +45,13 @@ void *HostAllocCode(unsigned int size) {
 	return memory == MAP_FAILED ? NULL : memory;
 }
 
+/* MEMF_EXECUTABLE: the pages may run code. Other memory may not, as on OS 4 */
+void HostExecutable(void *memory, unsigned int size) {
+	unsigned long start = (unsigned long)memory & -4096;
+
+	mprotect((void *)start, (unsigned long)memory + size - start, PROT_READ | PROT_WRITE | PROT_EXEC);
+}
+
 unsigned int HostUsed(void) { return used; }
 
 int HostOpen(const char *path, int mode) {

@@ -33,8 +33,8 @@ CRYPTO_INC = -I$(R)/$(SSL) -I$(R)/$(SSL)/picotls -I$(R)/$(SSL)/bearssl/inc -I$(R
 VM = $(wildcard $(R)/src/*.c)
 PARTS = java-lang java-io java-nio java-net java-ssl java-crypto java-print java-sound java-util jamiga/jamint jamiga/jammsg
 SOURCES = $(VM) $(foreach p,$(PARTS),$(wildcard $(R)/$(p)/*.c)) \
-	$(R)/$(SSL)/picotls/picotls.c $(wildcard $(R)/$(SSL)/bearssl/src/*.c) $(R)/ppc/native.c
-OBJECTS = $(patsubst $(R)/%.c,$(OUT)/%.o,$(SOURCES)) $(OUT)/ppc/call.o
+	$(R)/$(SSL)/picotls/picotls.c $(wildcard $(R)/$(SSL)/bearssl/src/*.c) $(R)/ppc/native.c $(R)/ppc/jitppc.c $(R)/ppc/jitemit.c
+OBJECTS = $(patsubst $(R)/%.c,$(OUT)/%.o,$(SOURCES)) $(OUT)/ppc/call.o $(OUT)/ppc/jitstub.o
 
 all: $(OUT)/java $(addprefix $(OUT)/,javac rmic rmiregistry rmid)
 
@@ -57,14 +57,14 @@ $(OUT)/%.o: $(R)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -DvmLibrary=vmLibrary_$(libname) \
 		$(INCLUDES) -I$(dir $<) $(if $(filter $(R)/java-ssl/% $(R)/java-crypto/%,$<),$(CRYPTO_INC)) \
-		$(if $(filter %/curves.c %/cipher.c %/bignum.c %/hash.c %/block.c %/power.c %/picotls.c $(R)/java-ssl/bearssl/%,$<),-DJA_PLAIN_C) \
+		$(if $(filter %/curves.c %/cipher.c %/bignum.c %/hash.c %/block.c %/power.c %/picotls.c $(R)/java-ssl/bearssl/% %/ppc/jitemit.c,$<),-DJA_PLAIN_C) \
 		$(if $(filter $(R)/java-io/% $(R)/java-nio/% $(R)/jamiga/%,$<),-DThrowException=$(subst -,_,$(notdir $(patsubst %/,%,$(dir $<))))_ThrowException) \
 		$(if $(filter $(R)/ppc/%,$<),-DJA_NATIVE_C) \
 		$(if $(findstring picotls/picotls.c,$<),-Wno-unused-function -Wno-unused-variable) -c -MMD -o $@ $<
 
-$(OUT)/ppc/call.o: call.S
+$(OUT)/ppc/%.o: %.S jitemit.h $(R)/src/jitcode.h
 	@mkdir -p $(dir $@)
-	$(CC) -c -o $@ $<
+	$(CC) -I$(R)/src -c -o $@ $<
 
 clean:
 	rm -rf $(OUT)
