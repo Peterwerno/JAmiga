@@ -168,7 +168,11 @@ struct ObjectInfo;
 
 // Room for the fields of java.lang.Class (4 in GNU Classpath), whose objects
 // the classes are. They are where every object has its fields.
+#ifdef JAMIGA_JDK17
+#define CLASS_JAVA_FIELDS 15	/* (OpenJDK 17) */
+#else
 #define CLASS_JAVA_FIELDS 6
+#endif
 
 struct ClassInfo {
 	struct ObjectInfo object;
@@ -313,6 +317,9 @@ struct MethodProfile {
 struct MethodProfile *MethodProfile(struct MethodInfo *method);
 struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const jbyte *buf, jsize buflen);
 void NumberClass(JNIEnv *env, struct ClassInfo *clazz);
+#ifdef JAMIGA_JDK17
+void Java17ClassMade(JNIEnv *env, HEAPHANDLE clazz);	/* java17/klass.c */
+#endif
 int InitializeClass(JNIEnv *env, HEAPHANDLE clHdl);
 // (jnienv.c; for classes that have been numbered)
 struct MethodInfo *FindInstanceMethod(JavaVM *vm, jclass clazz, int id);

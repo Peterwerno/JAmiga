@@ -76,5 +76,11 @@ void JaStop(JNIEnv *env, HEAPHANDLE thread, HEAPHANDLE throwable);
  * priorities to the owners of locks, raising those that wait for long).
  */
 void JaYield(void);
+#ifdef JAMIGA_JDK17
+
+/* java17/ */
+void Java17ClearInterrupted(JNIEnv *env);
+void Java17EndThread(JNIEnv *env, jobject thread);
+#endif
 
 #endif

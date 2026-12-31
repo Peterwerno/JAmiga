@@ -32,6 +32,9 @@
 #include <stdlib.h>
 #include "jit.h"
 #include "jni.h"
+#ifdef JAMIGA_JDK17
+#include "../java17/java17.h"
+#endif
 #include "jnienv.h"
 #include "vmprof.h"
 #include "gc.h"
@@ -83,6 +86,7 @@ static struct JNINativeMethod vmNativeMethodList[] = {
                 &Java_TestNative_nativeMethod,
                 0,
         },
+#ifndef JAMIGA_JDK17	/* (those of java17/ instead) */
 /* Native methods of java.lang.reflect.Array */
 	{
 		"java/lang/reflect/Array",
@@ -869,6 +873,7 @@ static struct JNINativeMethod vmNativeMethodList[] = {
 		&JAmiga_java_lang_VMThread_interrupted,
 		NATIVE_METHOD_JAMIGASPECIAL
 	}
+#endif
 };
 
 static struct JNINativeLibrary vmLibrary = {
@@ -1065,6 +1070,13 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "reflect", &vmLibrary, NULL);
 
 	InitializeNativeInterface(((JavaVM *)&vm->reserved1), *env);
+#ifdef JAMIGA_JDK17
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17class", &java17Class, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17unsafe", &java17Unsafe, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17system", &java17System, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17thread", &java17Thread, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17files", &java17Files, NULL);
+#else
 
         // Now, store the standard in & out:
         vmIOCls = (*env)->FindClass(env, "de/jamiga/io/IOInfo");
@@ -1086,6 +1098,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
             if(fieldID) (*env)->SetStaticIntField(env, vmIOCls, fieldID, (int)myArgs->stdOut);
         }
 
+#endif
 	// Inside the ENV structure, initialize thread:
 	h = RequestHeapMem(vm, sizeof(struct VMThread), MEM_STATUS_LOCKED | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_DONOTLOCK | MEM_STATUS_THREAD);
 	if(!h) {
@@ -1113,6 +1126,14 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 
 	(*env)->reserved1 = (void *)thrd;
 
+#ifdef JAMIGA_JDK17
+	*p_vm = (JavaVM *)&vm->reserved1;
+	*p_env = (JNIEnv *)env;
+	SetGCEnvironment(*p_vm, *p_env);
+	if(!Java17Boot(*p_vm, *p_env, thrd)) return JNI_ERR;
+	MakeSpareNoMemory(*p_env);
+	return JNI_OK;
+#endif
         // Initialize primitives
         InitializePrimitives((JavaVM *)&vm->reserved1, env);
 

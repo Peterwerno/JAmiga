@@ -7,6 +7,9 @@
 
 #include "config.h"
 #include "jni.h"
+#ifdef JAMIGA_JDK17
+#include "../java17/java17.h"
+#endif
 
 #include "libs.h"   // remove this again
 #include "class.h"
@@ -112,6 +115,10 @@ static int CheckSystem(void) {
  * know it. (The process stays, it ends the VM.)
  */
 static void EndMainThread(JNIEnv *env) {
+#ifdef JAMIGA_JDK17
+    Java17EndThread(env, (jobject)((struct VMThread *)(*env)->reserved1)->javaThread);
+    return;
+#else
     jobject thread = (jobject)((struct VMThread *)(*env)->reserved1)->javaThread;
     jfieldID field = (*env)->GetFieldID(env, (*env)->GetObjectClass(env, thread), "vmThread", "Ljava/lang/VMThread;");
     jobject vmThread = field ? (*env)->GetObjectField(env, thread, field) : NULL;
@@ -121,6 +128,7 @@ static void EndMainThread(JNIEnv *env) {
     (*env)->SetObjectField(env, thread, field, NULL);
     ObjectNotify(env, (HEAPHANDLE)vmThread, 1);
     (*env)->MonitorExit(env, vmThread);
+#endif
 }
 
 extern const char *jaFileEncoding;  // java_lang_VMRuntime.c
@@ -253,7 +261,9 @@ int main(int argc, char *argv[]) {
             goto runClass;
         }
         else if(!strcmp(argv[argp], "-version")) {
-#ifdef JA_NATIVE_PPC
+#if defined(JAMIGA_JDK17)
+            Printf("JAmiga - Java for Amiga - Version %s, native PowerPC, with the classes of OpenJDK 17\n", version);
+#elif defined(JA_NATIVE_PPC)
             Printf("JAmiga - Java for Amiga - Version %s, native PowerPC\n", version);
 #else
             Printf("JAmiga - Java for Amiga - Version %s\n", version);
@@ -271,8 +281,14 @@ int main(int argc, char *argv[]) {
         }
         else if((argv[argp][0] == '-') && (argv[argp][1] == 'D')) {
             // System property: set below, when the VM runs
+#ifdef JAMIGA_JDK17
+            if(java17PropertyCount < JAVA17_PROPERTIES) java17Properties[java17PropertyCount++] = argv[argp] + 2;
+#endif
             if(!strncmp(argv[argp], "-Dfile.encoding=", 16) && argv[argp][16]) jaFileEncoding = argv[argp] + 16;
         }
+#ifdef JAMIGA_JDK17
+        else if(!strncmp(argv[argp], "-Xbootclasspath:", 16)) java17BootPath = argv[argp] + 16;
+#endif
         else {
             // Class name as given, with '/' for '.' (java my.pkg.Main)
             for(i = 0; argv[argp][i] && i < (int)sizeof(className) - 1; i++)
@@ -323,12 +339,18 @@ runClass:
             }
 
             // System properties (-Dname=value)
+#ifndef JAMIGA_JDK17	// (they are in the first ones already)
             for(i=1; i<argp; i++)
                 if(argv[i][0] == '-' && argv[i][1] == 'D') SetProperty(env, argv[i] + 2);
+#endif
 
             // Load Class as in parameter
             // COME BACK !!!! Replace dots with / or $ !!!
+#ifdef JAMIGA_JDK17
+            clazz = Java17MainClass(env, className);
+#else
             clazz = (*env)->FindClass(env, className);
+#endif
             if(!clazz) {
                 (*env)->ExceptionClear(env);
                 Printf("Error: Class not found: %s\n", className);
@@ -382,6 +404,9 @@ ended:
             EndMainThread(env);
             WaitForUserThreads(env);
             // Shutdown hooks (System.exit() runs them itself)
+#ifdef JAMIGA_JDK17
+            Java17Shutdown(env);
+#endif
             if(JaHasShutdownHooks(env)) {
                 clazz = (*env)->FindClass(env, "java/lang/System");
                 method = clazz ? (*env)->GetStaticMethodID(env, clazz, "exit", "(I)V") : 0;

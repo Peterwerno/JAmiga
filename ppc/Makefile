@@ -9,7 +9,8 @@
 CC = ppc-amigaos-gcc
 TARGET := $(shell $(CC) -dumpmachine)
 R = ..
-OUT = $(R)/out/$(TARGET)
+# make JDK17=1: with the class library of OpenJDK 17 (java17/)
+OUT = $(R)/out/$(TARGET)$(if $(JDK17),-17)
 
 ifneq ($(findstring morphos,$(TARGET)),)
 SYSTEM = -noixemul
@@ -24,13 +25,13 @@ endif
 # (the VM compares and copies data under other types, like the 68k version)
 CFLAGS = -O2 -Wall -Wno-pointer-sign -Wno-deprecated-declarations -Wno-unused-value -fno-strict-aliasing -fno-asynchronous-unwind-tables \
 	-mcpu=powerpc $(SYSTEM) -D__USE_INLINE__ -D__USE_BASETYPE__ -D__USE_OLD_TIMEVAL__ \
-	-include $(R)/ppc/native.h $(EXTRA)
+	-include $(R)/ppc/native.h $(if $(JDK17),-DJAMIGA_JDK17) $(EXTRA)
 INCLUDES = -I. $(INC) -I$(R) -I$(R)/src -I$(R)/include -I$(R)/include/SDI
 
 SSL = java-ssl
 CRYPTO_INC = -I$(R)/$(SSL) -I$(R)/$(SSL)/picotls -I$(R)/$(SSL)/bearssl/inc -I$(R)/$(SSL)/bearssl/src
 
-VM = $(wildcard $(R)/src/*.c)
+VM = $(wildcard $(R)/src/*.c) $(if $(JDK17),$(wildcard $(R)/java17/*.c))
 PARTS = java-lang java-io java-nio java-net java-ssl java-crypto java-print java-sound java-util jamiga/jamint jamiga/jammsg
 SOURCES = $(VM) $(foreach p,$(PARTS),$(wildcard $(R)/$(p)/*.c)) \
 	$(R)/$(SSL)/picotls/picotls.c $(wildcard $(R)/$(SSL)/bearssl/src/*.c) $(R)/ppc/native.c $(R)/ppc/jitppc.c $(R)/ppc/jitemit.c
@@ -64,7 +65,7 @@ $(OUT)/%.o: $(R)/%.c
 
 $(OUT)/ppc/%.o: %.S jitemit.h $(R)/src/jitcode.h
 	@mkdir -p $(dir $@)
-	$(CC) -I$(R)/src -c -o $@ $<
+	$(CC) -I$(R)/src $(if $(JDK17),-DJAMIGA_JDK17) -c -o $@ $<
 
 clean:
 	rm -rf $(OUT)

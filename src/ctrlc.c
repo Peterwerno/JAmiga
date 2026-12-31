@@ -273,6 +273,9 @@ void JaReportBreak(void) {
 }
 
 int JaHasShutdownHooks(JNIEnv *env) {
+#ifdef JAMIGA_JDK17
+	return 0;	// COME BACK !!!! (CTRL-C does not run them)
+#endif
 	jclass cls = (*env)->FindClass(env, "java/lang/Runtime");
 	jfieldID current = cls ? (*env)->GetStaticFieldID(env, cls, "current", "Ljava/lang/Runtime;") : 0;
 	jfieldID hooks = cls ? (*env)->GetFieldID(env, cls, "shutdownHooks", "Ljava/util/Set;") : 0;

@@ -44,7 +44,11 @@
  * @return the method
  */
 struct MethodInfo *FindMethodInfo(JNIEnv *env, jobject methodObj, struct MethodFrame *frame) {
+#ifdef JAMIGA_JDK17
+    static struct ReflectMember members = { "java/lang/reflect/Method", "clazz" };
+#else
     static struct ReflectMember members = { "java/lang/reflect/Method", "declaringClass" };
+#endif
     int slot;
     struct ClassInfo *clInfo = FindReflected(env, methodObj, &members, &slot, frame);
 

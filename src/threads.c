@@ -43,6 +43,9 @@
 extern struct ExecBase *SysBase;
 
 void JaInitThread(struct VMThread *thrd) {
+#ifdef JAMIGA_JDK17
+    thrd->parkPermit = thrd->parked = 0;
+#endif
 	thrd->requests = 0;
 	thrd->stopWith = NULL;
 	thrd->finalizing = 0;

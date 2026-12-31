@@ -135,6 +135,9 @@ void ReleaseHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address);
 void *FindHeapClass(struct JNIInvokeInterface *vm, char *className, void *loader);
 void RegisterHeapClass(struct JNIInvokeInterface *vm, HEAPHANDLE h, void *loader);
 int IsClassLoaded(const char *className);
+#ifdef JAMIGA_JDK17
+void ForEachClass(JNIEnv *env, void (*f)(JNIEnv *env, HEAPHANDLE clazz));
+#endif
 extern volatile unsigned long osMemRefused;
 /* All threads, one after the other: *i starts at 0, the heap lock must be held.
    (Never go over all entries for them: a big program has 100,000 and more) */

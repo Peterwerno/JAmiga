@@ -157,6 +157,12 @@ struct VMThread {
         // jmp_buf in startThread(): System.exit() in a thread other than
         // main ends the thread there and lets main end the VM
         void *exitJump;
+#ifdef JAMIGA_JDK17
+
+        // LockSupport.park() and unpark(), see java17/thread.c
+        int volatile parkPermit;
+        int volatile parked;
+#endif
 };
 
 // Allocates the frame area of a new thread (runtime.c)
@@ -244,6 +250,9 @@ HEAPHANDLE NewArrayObject(JavaVM *vm, HEAPHANDLE clazz, jsize length, int shift,
 void InitializeNativeInterface(JavaVM *vm, struct JNINativeInterface *env);
 void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs);
 void CloseClassPathZips(JavaVM *vm);
+#ifdef JAMIGA_JDK17
+extern const char *java17BootPath;	// -Xbootclasspath:, or NULL
+#endif
 int InitializePrimitives(JavaVM *vm, JNIEnv *env);
 
 jclass GeneratePrimitiveClass(JNIEnv *env, char *name, jclass clazz, jclass superClass);
