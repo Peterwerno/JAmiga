@@ -1,15 +1,28 @@
 JAmiga @VERSION@ - Java für den Amiga
 ==============================
 
-JAmiga führt Java-Programme (Java 1.4) auf klassischen Amigas aus, auch
-mit eigenen Fenstern (AWT und Swing). Die Versionsnummer sagt jetzt, welches
-Java es ist: Mit 1.4.0 ist Java 1.4 fertig, bis auf das, was unter "Bekannte
-Grenzen" steht.
+JAmiga führt Java-Programme (Java 1.4) auf klassischen Amigas, unter
+AmigaOS 4.1 und unter MorphOS aus, auch mit eigenen Fenstern (AWT und Swing).
+Java 1.4 ist fertig, bis auf das, was unter "Bekannte Grenzen" steht.
 JAmiga lief bisher nur in Emulatoren, mit dem freien AROS-Kickstart und unter
 MorphOS 3.22 und AmigaOS 4.1 (beide in QEMU). Auf echten Amigas mit
 AmigaOS und auf echten PowerPC-Rechnern ist es noch NICHT erprobt. Ein
 Testbericht von dort hilft sehr, siehe "Testlauf".
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
+
+
+Neu seit 1.4.0
+--------------
+  - AmigaOS 4.1 und MorphOS haben jetzt ein eigenes JAmiga für den PowerPC,
+    mit eigenem JIT-Compiler. Es läuft ohne die 68k-Emulation und ist viel
+    schneller: In QEMU auf einem Mac öffnet sich NetBeans in 5 bis 6
+    Sekunden, und Tomcat startet in 5 bis 6 statt 30 bis über 80 Sekunden.
+    Auf echten PowerPC-Rechnern ist es noch nicht erprobt.
+  - Es gibt drei Archive, siehe "Welches Archiv". Die Java-Programme sind für
+    alle drei dieselben.
+  - Behobene Fehler: Ctrl-C konnte das System sehr selten anhalten ("Memory
+    freed twice"), wenn ein Programm gerade seinen Fenstertitel änderte. Der
+    Testlauf meldete auf deutschen Systemen einen Fehler, der keiner war.
 
 
 Neu seit 0.0.18
@@ -269,12 +282,24 @@ Neu seit 0.0.6
     Rollbalken ...), dazu das Beispielprogramm Bedienelemente
 
 
+Welches Archiv
+--------------
+  JAmiga-@VERSION@-68k.lha       klassische Amigas mit 68000 bis 68060
+  JAmiga-@VERSION@-AmigaOS4.lha  AmigaOS 4.1 (PowerPC)
+  JAmiga-@VERSION@-MorphOS.lha   MorphOS 3 (PowerPC)
+
+Diese Anleitung liegt in allen drei Archiven, dieses hier ist
+@ARCHIVE@. Die Version für 68k läuft auch unter
+AmigaOS 4.1 und MorphOS, dort aber viel langsamer.
+
+
 Was du brauchst
 ---------------
-  - Prozessor 68000 oder besser. Eine FPU (68881, 68882, 68040, 68060)
-    wird benutzt, wenn eine da ist, aber nicht gebraucht
-  - AmigaOS 3.0 oder neuer (Kickstart 39 oder höher), AmigaOS 4.1
-    oder MorphOS 3
+  - 68k: Prozessor 68000 oder besser und AmigaOS 3.0 oder neuer (Kickstart
+    39 oder höher). Eine FPU (68881, 68882, 68040, 68060) wird benutzt,
+    wenn eine da ist, aber nicht gebraucht
+  - PowerPC: AmigaOS 4.1 oder MorphOS 3. AltiVec ist nicht nötig. Getestet
+    mit AmigaOS 4.1 Final Edition und MorphOS 3.22
   - 3 MB freier Speicher für Programme in der Shell, 4 MB für Programme
     mit Fenster, 6 MB für Swing (Beispiel Adressen), mehr ist besser. Mit
     zu wenig Speicher öffnet sich das Fenster nicht oder bleibt leer. Ein
@@ -292,14 +317,22 @@ In der Shell, zum Beispiel nach Work:
 
   lha x @ARCHIVE@ Work:
 
+AmigaOS 4.1 hat von Haus aus keinen Befehl lha. Dort geht es so:
+
+  xadUnFile @ARCHIVE@ Work:
+
 Es entsteht die Schublade Work:JAmiga. Eine Installation ist nicht nötig:
 JAmiga ändert nichts am System. Zum Entfernen einfach die Schublade
 und JAmiga.info löschen.
 
+Hast du unter AmigaOS 4.1 oder MorphOS schon die Version für 68k? Dann
+benenne die alte Schublade JAmiga vorher um oder lösche sie. Sichere vorher
+eigene Dateien darin.
+
 "java", "javac", "ecj.jar", "classes.zip", "swing.zip", "extra.zip",
-"lines.dat" und "Libs" müssen zusammen in einer Schublade bleiben. (Ohne
-"lines.dat" läuft alles, nur zeigen Fehlermeldungen dann keine Zeilennummern
-der Klassenbibliothek.)
+"lines.dat" und "Libs" müssen zusammen in einer Schublade bleiben. ("Libs"
+gibt es nur in der Version für 68k. Ohne "lines.dat" läuft alles, nur zeigen
+Fehlermeldungen dann keine Zeilennummern der Klassenbibliothek.)
 
 
 Erster Start
@@ -413,7 +446,7 @@ nur mit dem Stack von AROS und dem des Emulators FS-UAE.
 
 Programme mit Fenster beendest du über das Schließsymbol.
 
-Mit mehr Farben startest du ein Programm so:
+Mit mehr Farben startest du ein Programm so (nur Version für 68k):
 
   Farben 256 Execute Bilder
 
@@ -442,7 +475,7 @@ dem printer.device von AROS.
 
 AmigaOS 4.1
 -----------
-JAmiga läuft dort als 68k-Programm, wie auf einem klassischen Amiga.
+Nimm das Archiv JAmiga-@VERSION@-AmigaOS4.lha.
   - Ton: JAmiga spielt über AHI. Auf einem neu installierten System hat
     AHI noch keinen Modus und ist stumm. In SYS:Prefs/AHI auf "Einheit 0"
     umschalten, einen Modus mit 16 Bit Stereo wählen (in QEMU
@@ -454,7 +487,7 @@ JAmiga läuft dort als 68k-Programm, wie auf einem klassischen Amiga.
 
 MorphOS
 -------
-JAmiga läuft auch dort als 68k-Programm.
+Nimm das Archiv JAmiga-@VERSION@-MorphOS.lha.
   - Netzwerk: Auf der Live-CD ist es nach jedem Start ausgeschaltet. In den
     Einstellungen für das Netzwerk eth1 mit DHCP einschalten und auf
     "Benutzen" klicken. Ohne diesen Schritt gehen auch Programme nicht, die
@@ -588,8 +621,9 @@ Bekannte Grenzen
     wenn sie höchstens 256 Farben hat
   - Swing: HTML ohne JavaScript
   - Graphics2D: keine geglätteten Kanten, keine halbe Transparenz
-  - AmigaOS 4.1: Etwa jeder fünfte Start von NetBeans dauert mehrmals so
-    lange wie sonst (in QEMU gemessen). Es hängt dann nicht, sondern die
+  - Die Version für 68k unter AmigaOS 4.1: Manche Programme brauchen
+    manchmal mehrmals so lange wie sonst, zum Beispiel NetBeans bei etwa jedem
+    fünften Start (in QEMU gemessen). Es hängt dann nicht, sondern die
     68k-Emulation von AmigaOS ist beschäftigt.
 
 

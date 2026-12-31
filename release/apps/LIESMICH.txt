@@ -8,12 +8,16 @@ dem Amiga ganz ohne Änderung, was geändert ist, steht unten.
 
 Auspacken
 ---------
-Du brauchst zuerst JAmiga @VERSION@ selbst (JAmiga-@VERSION@-68k.lha),
-eine ältere Version reicht nicht. Packe beide Archive an derselben Stelle
-aus, zum Beispiel:
+Du brauchst zuerst JAmiga @VERSION@ selbst, eine ältere Version reicht nicht:
+JAmiga-@VERSION@-68k.lha für klassische Amigas, für den PowerPC
+JAmiga-@VERSION@-AmigaOS4.lha oder JAmiga-@VERSION@-MorphOS.lha. Die Programme
+hier sind für alle dieselben. Packe beide Archive an derselben Stelle aus, zum
+Beispiel:
 
   lha x JAmiga-@VERSION@-68k.lha Work:
   lha x @ARCHIVE@ Work:
+
+Unter AmigaOS 4.1 heißt der Befehl  xadUnFile  statt  lha x .
 
 Die Programme liegen dann in der Schublade Work:JAmiga/Apps.
 
