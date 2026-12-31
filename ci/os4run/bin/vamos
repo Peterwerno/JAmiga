@@ -1,0 +1,19 @@
+#!/bin/bash
+# Written by Peter Werno <pwerno@gmx.de>, part of JAmiga (LGPL).
+# Takes the arguments of vamos, but runs java for AmigaOS 4 in ci/os4run: with
+# this directory first in PATH the tests for the 68k version test the native one
+R=$(cd "$(dirname "$0")/../../.." && pwd)
+export OS4RUN_ASSIGN="libs=/tmp"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -C|-m|-s|-H|-a) shift ;;
+    -V) shift; [ "${1#*:}" ] && OS4RUN_ASSIGN="$OS4RUN_ASSIGN,${1%%:*}=${1#*:}" ;;
+    --set-var) shift; export "$1" ;;
+    --) shift; break ;;
+  esac
+  shift
+done
+case "$1" in
+  *java) shift; exec qemu-ppc-static "${OS4RUN:-$R/out/os4run}" "${OS4JAVA:-$R/out/ppc-amigaos/java}" "$@" ;;
+  *) echo "os4run: $1 is a 68k program"; exit 1 ;;
+esac

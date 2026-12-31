@@ -36,9 +36,121 @@
 #include <stdlib.h>
 #include <string.h>
 #include <proto/exec.h>
+
+#ifndef JA_LINK_STATIC
 #include <proto/nativelib.h>
 
 struct Library *NativeLibBase;
+#else
+/*
+ * The native versions for AmigaOS 4 and MorphOS have all native methods in
+ * the program. (Libraries of the same name in LIBS: may be those of the 68k
+ * version, or may already be in memory.) What the libraries do when they are
+ * opened first and closed last is done here.
+ */
+#include <proto/intuition.h>
+#include <proto/graphics.h>
+
+extern struct JNINativeLibrary vmLibrary_javalang, vmLibrary_javaio, vmLibrary_javanio, vmLibrary_javanet,
+	vmLibrary_javassl, vmLibrary_javacrypto, vmLibrary_javaprint, vmLibrary_javasound, vmLibrary_javautil,
+	vmLibrary_jamint, vmLibrary_jammsg;
+
+void NetInit(void);
+void NetStop(void);
+void TlsInit(int fast);
+void BigInit(int fast);
+void RandomInit(void);
+void RandomExit(void);
+void PrintInit(void);
+void SoundInit(void);
+void SoundStop(void);
+void MidiInit(void);
+void RecorderInit(void);
+void JamintInitBitMaps(void);
+void JamintFreeBitMaps(void);
+void JamintFreeClip(void);
+void JamintCloseAllFonts(void);
+void JamintFreePointers(void);
+
+extern struct IntuitionBase *IntuitionBase;
+extern struct GfxBase *GfxBase;
+extern struct Library *LayersBase, *GadToolsBase, *DiskfontBase, *WorkbenchBase;
+
+static int randomUsers = 0;
+
+static void InitCrypto(void) {
+	BigInit(0);
+	if(!randomUsers++) RandomInit();
+}
+
+static void InitSsl(void) {
+	TlsInit(0);
+	if(!randomUsers++) RandomInit();
+}
+
+static void ExitRandom(void) {
+	if(!--randomUsers) RandomExit();
+}
+
+static void InitSound(void) {
+	SoundInit();
+	MidiInit();
+	RecorderInit();
+}
+
+static void InitJamint(void) {
+	IntuitionBase = (void *)OpenLibrary("intuition.library", 39);
+	GfxBase = (void *)OpenLibrary("graphics.library", 39);
+	LayersBase = OpenLibrary("layers.library", 39);
+	GadToolsBase = OpenLibrary("gadtools.library", 39);
+	DiskfontBase = OpenLibrary("diskfont.library", 39);
+	JamintInitBitMaps();
+}
+
+static void ExitJamint(void) {
+	JamintFreeBitMaps();
+	JamintFreeClip();
+	JamintCloseAllFonts();
+	JamintFreePointers();
+	if(WorkbenchBase) CloseLibrary(WorkbenchBase);
+	if(DiskfontBase) CloseLibrary(DiskfontBase);
+	if(GadToolsBase) CloseLibrary(GadToolsBase);
+	if(LayersBase) CloseLibrary(LayersBase);
+	if(GfxBase) CloseLibrary((struct Library *)GfxBase);
+	if(IntuitionBase) CloseLibrary((struct Library *)IntuitionBase);
+}
+
+static const struct LinkedLibrary {
+	const char *name;
+	struct JNINativeLibrary *content;
+	void (*init)(void);
+	void (*exit)(void);
+} linkedLibraries[] = {
+	{ "javalang.library", &vmLibrary_javalang, NULL, NULL },
+	{ "javaio.library", &vmLibrary_javaio, NULL, NULL },
+	{ "javanio.library", &vmLibrary_javanio, NULL, NULL },
+	{ "javautil.library", &vmLibrary_javautil, NULL, NULL },
+	{ "javanet.library", &vmLibrary_javanet, NetInit, NetStop },
+	{ "javassl.library", &vmLibrary_javassl, InitSsl, ExitRandom },
+	{ "javacrypto.library", &vmLibrary_javacrypto, InitCrypto, ExitRandom },
+	{ "javaprint.library", &vmLibrary_javaprint, PrintInit, NULL },
+	{ "javasound.library", &vmLibrary_javasound, InitSound, SoundStop },
+	{ "jamint.library", &vmLibrary_jamint, InitJamint, ExitJamint },
+	{ "jammsg.library", &vmLibrary_jammsg, NULL, NULL },
+	{ NULL, NULL, NULL, NULL }
+};
+
+/* The part of the program that is the library of this name; path may be a
+   full name (System.load()) */
+static const struct LinkedLibrary *FindLinked(const char *path) {
+	const struct LinkedLibrary *l;
+	const char *p, *name = path;
+
+	for(p = path; *p; p++) if(*p == '/' || *p == ':') name = p + 1;
+	for(l = linkedLibraries; l->name; l++) if(!strcmp(l->name, name)) return l;
+	return NULL;
+}
+#endif /* JA_LINK_STATIC */
 
 /**
  * Initialize the library handling for a given virtual machine.
@@ -122,6 +234,23 @@ int RegisterLibraryInfo(JavaVM *vm, char *name, struct JNINativeLibrary *nativeI
 	return JNI_OK;
 }
 
+#ifdef JA_LINK_STATIC
+/* Several threads may want the same library at once: only one starts it */
+static int RegisterLinked(JavaVM *vm, const struct LinkedLibrary *linked) {
+	struct LibraryContainer *libs = ((struct VMInfo *)((struct JNIInvokeInterface *)*vm)->reserved2)->libs;
+	int i, rc = JNI_OK;
+
+	JAmigaLock(&(libs->lock));
+	for(i = 0; i < libs->openLibraries && libs->libraries[i].nativeInfo != linked->content; i++);
+	if(i == libs->openLibraries) {
+		if(linked->init) linked->init();
+		rc = RegisterLibraryInfo(vm, (char *)linked->name, linked->content, NULL);
+	}
+	JAmigaUnlock(&(libs->lock));
+	return rc;
+}
+#endif
+
 /**
  * This method adds another library to the library container
  *
@@ -131,8 +260,10 @@ int RegisterLibraryInfo(JavaVM *vm, char *name, struct JNINativeLibrary *nativeI
  */
 int RegisterLibrary(JavaVM *vm, char *name) {
 	char *osName = NULL;
+#ifndef JA_LINK_STATIC
 	struct JNINativeLibrary *nativeInfo;
 	struct Library *myLib;
+#endif
         HEAPHANDLE h = RequestHeapMem(*vm, strlen(name) + 15, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
 
         if(!h) return JNI_ERR;
@@ -152,6 +283,11 @@ int RegisterLibrary(JavaVM *vm, char *name) {
 		while((p = strstr(osName, "//"))) memmove(p + 1, p + 2, strlen(p + 2) + 1);
 	}
 
+#ifdef JA_LINK_STATIC
+	const struct LinkedLibrary *linked = FindLinked(osName);
+	ReleaseHeapMem(*vm, h);
+	if(!linked) printf("There is no %s in this version\n", name);
+#else
 	// Every class with natives calls System.loadLibrary() in its static
 	// initializer: open each library only once (OpenLibrary() with a path
 	// goes through the file system every time)
@@ -170,7 +306,11 @@ int RegisterLibrary(JavaVM *vm, char *name) {
 			}
 		}
 	}
+#endif
 
+#ifdef JA_LINK_STATIC
+	return linked ? RegisterLinked(vm, linked) : JNI_ERR;
+#else
 	// Open library
 	myLib = OpenLibrary(osName, 0);
 	if(!myLib) {
@@ -191,6 +331,7 @@ int RegisterLibrary(JavaVM *vm, char *name) {
 
 	// osName stays allocated (name is the caller's, freed after the call)
 	return RegisterLibraryInfo(vm, osName, nativeInfo, myLib);
+#endif
 }
 
 /**
@@ -244,11 +385,21 @@ int DestroyLibraries(JavaVM *vm) {
 	for(i=0; i<libs->openLibraries; i++) {
 		struct JNINativeLibrary *info = libs->libraries[i].nativeInfo;
 
+#ifdef JA_LINK_STATIC
+		const struct LinkedLibrary *linked = FindLinked(libs->libraries[i].name);
+
+		if(!linked) continue;
+#else
 		if(!libs->libraries[i].osLib) continue;
+#endif
 		for(j = 0; j < info->numberOfMethods; j++)
 			if(!strcmp(info->methods[j].methodName, "JNI_OnUnload"))
 				((void (*)(JavaVM *, void *))info->methods[j].fnPtr)(vm, NULL);
+#ifdef JA_LINK_STATIC
+		if(linked->exit) linked->exit();
+#else
 		CloseLibrary(libs->libraries[i].osLib);
+#endif
 	}
 
 	return JNI_OK;

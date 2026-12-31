@@ -50,7 +50,7 @@
 
 #define IO_EXCEPTION    "java/io/IOException"
 
-extern struct DOSBase *DOSBase;
+extern struct DosLibrary *DOSBase;
 extern struct ExecBase *SysBase;
 
 

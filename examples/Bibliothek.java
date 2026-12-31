@@ -132,7 +132,7 @@ public class Bibliothek {
         });
         check("DecimalFormat", "1,234.57", new Check() {
             public String run() {
-                return new DecimalFormat("#,##0.00").format(1234.5678);
+                return new DecimalFormat("#,##0.00", new DecimalFormatSymbols(Locale.US)).format(1234.5678);
             }
         });
         check("MessageFormat", "Amiga hat 4096 Farben", new Check() {

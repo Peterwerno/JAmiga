@@ -61,6 +61,9 @@
 #define VSTRING		"javanio.library 0.12 (20.01.2005)\r\n"
 #define VERSTAG		"\0$VER: javanio.library 0.12 (20.01.2005)"
 
+#ifndef JA_LINK_STATIC
+// (in a program with everything inside, src/libs.c does all this)
+
 static const char UserLibName[] = "javanio.library";
 static const char UserLibID[]   = "\0$VER: javanio.library 0.12 (20.01.05)";
 
@@ -421,6 +424,8 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 
 	return 0;
 }
+
+#endif /* JA_LINK_STATIC */
 
 static struct JNINativeMethod vmNativeMethodList[] = {
 	{ "gnu/java/nio/channels/FileChannelImpl", "init", "()V", &Java_gnu_java_nio_channels_FileChannelImpl_init, 0 },

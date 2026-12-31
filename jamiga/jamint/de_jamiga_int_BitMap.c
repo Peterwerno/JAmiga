@@ -58,7 +58,7 @@
 #include "imgdecode.h"
 #include "de_jamiga_int_BitMap.h"
 
-extern struct SysBase *SysBase;
+extern struct ExecBase *SysBase;
 extern struct IntuitionBase *IntuitionBase;
 extern struct GfxBase *GfxBase;
 extern struct Library *LayersBase;
@@ -796,7 +796,11 @@ static void MaskPlanes(UBYTE **planes, int depth, UBYTE *mask, int rowBytes, int
     box.MaxX = dx + w - 1;
     box.MaxY = dy + h - 1;
     memset(&hook, 0, sizeof(hook));
+#ifdef JA_NATIVE_PPC
+    JaInitHook(&hook, MaskHook);
+#else
     hook.h_Entry = (APTR)MaskHook;
+#endif
     hook.h_Data = &s;
     DoHookClipRects(&hook, rp, &box);
 }

@@ -35,10 +35,10 @@
 #include <proto/exec.h>
 #include <proto/gadtools.h>
 
-extern struct SysBase *SysBase;
+extern struct ExecBase *SysBase;
 extern struct IntuitionBase *IntuitionBase;
-extern struct DOSBase *DOSBase;
-extern struct GadToolsBase *GadToolsBase;
+extern struct DosLibrary *DOSBase;
+extern struct Library *GadToolsBase;
 
 /**
  * This method creates a new gadget

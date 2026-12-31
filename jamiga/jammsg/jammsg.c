@@ -63,6 +63,9 @@
 #define VSTRING		"jammsg.library 1.0 (21.02.2005)\r\n"
 #define VERSTAG		"\0$VER: jammsg.library 1.0 (21.02.2005)"
 
+#ifndef JA_LINK_STATIC
+// (in a program with everything inside, src/libs.c does all this)
+
 static const char UserLibName[] = "jammsg.library";
 static const char UserLibID[]   = "\0$VER: jammsg.library 1.0 (21.02.05)";
 
@@ -414,6 +417,8 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 
 	return 0;
 }
+
+#endif /* JA_LINK_STATIC */
 
 static struct JNINativeMethod vmNativeMethodList[] = {
 /* Native methods of de.jamiga.msg.MessagePort */

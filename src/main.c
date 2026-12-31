@@ -31,6 +31,13 @@ unsigned long __stack = 65536;
 // Refers to __stkinit(), so that the linker takes swapstack.o from libnix
 extern void __stkinit(void);
 __attribute__((used)) void (*const stackSwapper)(void) = __stkinit;
+#elif defined(JA_NATIVE_PPC)
+// PowerPC code needs more. The Shell of AmigaOS 4 reads the text, the start-up
+// code of the C libraries the variables (clib2, libnix)
+__attribute__((used)) static const char stackTag[] = "$STACK: 524288";
+int __stack_size = 524288;
+unsigned long __stack = 524288;
+#define MIN_FREE_MEMORY (8192L * 1024L)
 #endif
 
 /*
@@ -90,6 +97,11 @@ static int CheckSystem(void) {
             return 0;
         }
         CloseLibrary(lib);
+    }
+#elif defined(JA_NATIVE_PPC)
+    if(SysBase->LibNode.lib_Version < 50) {
+        Printf("This JAmiga needs AmigaOS 4.1 or MorphOS\n");
+        return 0;
     }
 #endif
     return 1;
@@ -241,7 +253,11 @@ int main(int argc, char *argv[]) {
             goto runClass;
         }
         else if(!strcmp(argv[argp], "-version")) {
+#ifdef JA_NATIVE_PPC
+            Printf("JAmiga - Java for Amiga - Version %s, native PowerPC\n", version);
+#else
             Printf("JAmiga - Java for Amiga - Version %s\n", version);
+#endif
             return 0;
         }
         else if(AddAssertion(argv[argp])) {
@@ -263,7 +279,7 @@ int main(int argc, char *argv[]) {
                 className[i] = (argv[argp][i] == '.') ? '/' : argv[argp][i];
             className[i] = 0;
 runClass:
-#if JA_TARGETOS == JA_CLASSIC
+#ifdef JA_AMIGA
             // HelloWorld ran with 2.9 MB free and hung without a message
             // with 1.8 MB (A1200 without fast RAM)
             if(AvailMem(MEMF_ANY) < MIN_FREE_MEMORY) {

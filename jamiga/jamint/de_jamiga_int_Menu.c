@@ -37,11 +37,11 @@
 #include <proto/graphics.h>
 #include <proto/gadtools.h>
 
-extern struct SysBase *SysBase;
-extern struct DOSBase *DOSBase;
+extern struct ExecBase *SysBase;
+extern struct DosLibrary *DOSBase;
 extern struct IntuitionBase *IntuitionBase;
 extern struct GfxBase *GfxBase;
-extern struct GadToolsBase *GadToolsBase;
+extern struct Library *GadToolsBase;
 
 
 /*

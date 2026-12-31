@@ -33,6 +33,10 @@
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <proto/exec.h>
+#ifdef JA_NATIVE_PPC
+#undef Move		/* (graphics.library has one, too) */
+#define Move TlsMove
+#endif
 
 #include "de_jamiga_ssl_Tls.h"
 #include "tls.h"

@@ -1,0 +1,74 @@
+# The native versions of JAmiga for AmigaOS 4 and MorphOS (PowerPC): one
+# program with all native methods inside.
+#
+#   make CC=ppc-amigaos-gcc       -> out/ppc-amigaos/java
+#   make CC=ppc-morphos-gcc       -> out/ppc-morphos/java
+#
+# ci/build-ppc.sh does it with the images of the compilers.
+
+CC = ppc-amigaos-gcc
+TARGET := $(shell $(CC) -dumpmachine)
+R = ..
+OUT = $(R)/out/$(TARGET)
+
+ifneq ($(findstring morphos,$(TARGET)),)
+SYSTEM = -noixemul
+LIBS = -labox -lm
+INC = -Imorphos
+else
+SYSTEM = -mcrt=clib2
+LIBS = -lamiga -lm
+INC = -idirafter $(shell $(CC) -print-prog-name=as | xargs dirname)/../../../SDK/include/netinclude
+endif
+
+# (the VM compares and copies data under other types, like the 68k version)
+CFLAGS = -O2 -Wall -Wno-pointer-sign -Wno-deprecated-declarations -Wno-unused-value -fno-strict-aliasing -fno-asynchronous-unwind-tables \
+	-mcpu=powerpc $(SYSTEM) -D__USE_INLINE__ -D__USE_BASETYPE__ -D__USE_OLD_TIMEVAL__ \
+	-include $(R)/ppc/native.h $(EXTRA)
+INCLUDES = -I. $(INC) -I$(R) -I$(R)/src -I$(R)/include -I$(R)/include/SDI
+
+SSL = java-ssl
+CRYPTO_INC = -I$(R)/$(SSL) -I$(R)/$(SSL)/picotls -I$(R)/$(SSL)/bearssl/inc -I$(R)/$(SSL)/bearssl/src
+
+VM = $(filter-out $(R)/src/jit%.c,$(wildcard $(R)/src/*.c))
+PARTS = java-lang java-io java-nio java-net java-ssl java-crypto java-print java-sound java-util jamiga/jamint jamiga/jammsg
+SOURCES = $(VM) $(filter-out %/math32.c %/math64.c,$(foreach p,$(PARTS),$(wildcard $(R)/$(p)/*.c))) \
+	$(R)/$(SSL)/picotls/picotls.c $(wildcard $(R)/$(SSL)/bearssl/src/*.c) $(R)/ppc/native.c
+OBJECTS = $(patsubst $(R)/%.c,$(OUT)/%.o,$(SOURCES)) $(OUT)/ppc/call.o
+
+all: $(OUT)/java $(addprefix $(OUT)/,javac rmic rmiregistry rmid)
+
+# The small commands start java
+TOOL = $(CC) -O2 -Wall -Wno-pointer-sign -mcpu=powerpc $(SYSTEM) -D__USE_INLINE__ -D__USE_BASETYPE__
+$(OUT)/javac: $(R)/tools/javac.c $(R)/config.h
+	$(TOOL) -o $@ $<
+	$(CC:gcc=strip) $@
+$(OUT)/rmic $(OUT)/rmiregistry $(OUT)/rmid: $(R)/tools/rmi.c $(R)/config.h
+	$(TOOL) $(if $(findstring rmic,$@),,$(if $(findstring rmid,$@),-DRMID,-DREGISTRY)) -o $@ $<
+	$(CC:gcc=strip) $@
+
+$(OUT)/java: $(OBJECTS)
+	$(CC) $(SYSTEM) -o $@.debug $(OBJECTS) $(LIBS) -Wl,-Map,$@.map
+	$(CC:gcc=strip) -o $@ $@.debug
+
+# Names that several of the libraries have get one for each here
+libname = $(notdir $(basename $<))
+$(OUT)/%.o: $(R)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DvmLibrary=vmLibrary_$(libname) \
+		$(INCLUDES) -I$(dir $<) $(if $(filter $(R)/java-ssl/% $(R)/java-crypto/%,$<),$(CRYPTO_INC)) \
+		$(if $(filter %/curves.c %/cipher.c %/bignum.c %/hash.c %/block.c %/power.c %/picotls.c $(R)/java-ssl/bearssl/%,$<),-DJA_PLAIN_C) \
+		$(if $(filter $(R)/java-io/% $(R)/java-nio/% $(R)/jamiga/%,$<),-DThrowException=$(subst -,_,$(notdir $(patsubst %/,%,$(dir $<))))_ThrowException) \
+		$(if $(filter $(R)/ppc/%,$<),-DJA_NATIVE_C) \
+		$(if $(findstring picotls/picotls.c,$<),-Wno-unused-function -Wno-unused-variable) -c -MMD -o $@ $<
+
+$(OUT)/ppc/call.o: call.S
+	@mkdir -p $(dir $@)
+	$(CC) -c -o $@ $<
+
+clean:
+	rm -rf $(OUT)
+
+-include $(OBJECTS:.o=.d)
+
+.PHONY: all clean

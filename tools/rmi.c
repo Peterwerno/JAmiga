@@ -33,7 +33,11 @@
 #define MAIN "de.jamiga.rmi.Rmic"
 #endif
 #define PATHLEN 512
+#ifdef JA_NATIVE_PPC
+#define STACK 524288
+#else
 #define STACK 65536
+#endif
 
 __attribute__((used)) static const char versionTag[] =
     "$VER: " NAME " 0.10 (" JAMIGA_VERSION_DATE ") JAmiga " JAMIGA_VERSION_NUMBER;

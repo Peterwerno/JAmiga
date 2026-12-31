@@ -77,14 +77,15 @@ static void PrepareNativeMethod(struct MethodInfo *method, void *address) {
 void SetThreadStack(struct VMThread *thrd) {
 	thrd->nativeStackLimit = NULL;
 	thrd->internalStackBottom = NULL;
-#if (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AROS)
+#if (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AROS) || defined(JA_NATIVE_PPC)
 	{
 		struct Task *task = thrd->systemTask;
 		char here;
+		char *lower = task ? JaStackLower(task) : NULL;
 		// (else the stack is not the one of the task)
-		if(task && task->tc_SPLower && (char *)task->tc_SPLower < &here) {
-			thrd->nativeStackLimit = (char *)task->tc_SPLower + VMTHREAD_STACK_RESERVE;
-			thrd->internalStackBottom = (char *)task->tc_SPLower + VMTHREAD_STACK_MINIMUM;
+		if(lower && lower < &here) {
+			thrd->nativeStackLimit = lower + VMTHREAD_STACK_RESERVE;
+			thrd->internalStackBottom = lower + VMTHREAD_STACK_MINIMUM;
 		}
 	}
 #endif
@@ -336,7 +337,11 @@ struct MethodFrame *CreateNewFrame(JNIEnv *env, struct MethodInfo *methodInfo) {
         unsigned long *p = retVal->locals;
         while(slots-- > 0) {
             *p++ = 0;
+#if defined(__mc68000__)
             __asm__ __volatile__("" : "+a"(p));
+#else
+            __asm__ __volatile__("" : "+r"(p));
+#endif
         }
     }
 
@@ -461,259 +466,101 @@ asm (
 
 #elif (JA_PROCESSOR == JA_PPC) || (JA_PROCESSOR == JA_PPC_ALTIVEC)
 
-#if (JA_TARGETOS == JA_MORPHOS) || (JA_TARGETOS == JA_AMIGAOS4)
+#ifdef JA_NATIVE_PPC
+
+/* ppc/call.S */
+void JaCallNative(void *function, unsigned long *gpr, double *fpr, unsigned long *stack, long words, void *results);
 
 /*
- * ATTENTION !!!!! The following assembly code is taken from the JamVM Project
- * (http://sourceforge.net/projects/jamvm) and is Copyright (C) by Robert Lougher.
+ * Calls a C function that follows JNI: env, the class (of a static method,
+ * else NULL) and the arguments, as the System V ABI for the PowerPC wants
+ * them. Longs, references and smaller numbers go into r3 to r10, a jlong into
+ * two of them that begin with an odd one; float and double into f1 to f8.
+ * What does not fit is on the stack, jlong and double at a multiple of 8.
+ *
+ * @param sig (char *) the type of the method, "(I)V"
+ * @param args (unsigned long *) the arguments as in the frame
+ * @param stack (unsigned long *) gets the result
+ * @param extraArgs (int) not used
+ * @param stackPointer (int *) grows by the size of the result
  */
+void CallJNIMethod(JNIEnv *env, jclass clazz, char *sig, unsigned long *args, unsigned long *stack, void *funcPtr, int extraArgs, int *stackPointer) {
+	unsigned long gpr[8];
+	double fpr[8];
+	// (a method has at most 255 longs; most have none on the stack)
+	union { double align; unsigned long l[260]; } more;
+	struct { unsigned long r[2]; double f; } result;
+	union { float f; unsigned long l; } value;
+	int g = 0, f = 0, m = 0;
+	const char *p = sig + 1;
 
-//void CallJNIMethod(JNIEnv *env, jclass clazz, char *sig, unsigned long *args, unsigned long *stack, void *funcPtr, int extraArgs, unsigned long *stackPointer)
-asm(
-    "CallJNIMethod:     ;\n"
-        "stwu 1, -64(1) ;\n"
-        "mflr 0         ;\n"
-        "stw 0,68(1)    ;\n"
-        "stw 14,60(1)   ;\n"
-        "stw 15,56(1)   ;\n"
-        "stw 16,52(1)   ;\n"
-        "stw 17,48(1)   ;\n"
-        "stw 18,44(1)   ;\n"
-        "stw 19,40(1)   ;\n"
-        "stw 20,36(1)   ;\n"
+	gpr[g++] = (unsigned long)env;
+	gpr[g++] = clazz ? (unsigned long)clazz : *args++;
+	for(; *p != ')'; p++) {
+		if(*p == 'D' || *p == 'F') {
+			if(f < 8) {
+				if(*p == 'D') fpr[f] = *(double *)args;
+				else fpr[f] = *(float *)args;
+				f++;
+			}
+			else {
+				if(*p == 'D') {
+					m = (m + 1) & ~1;
+					more.l[m++] = args[0];
+					more.l[m++] = args[1];
+				}
+				else more.l[m++] = args[0];
+			}
+			args += *p == 'D' ? 2 : 1;
+			continue;
+		}
+		if(*p == 'J') {
+			// r3 is gpr[0]: r5 and r6, r7 and r8, r9 and r10
+			g = (g + 1) & ~1;
+			if(g < 8) {
+				gpr[g++] = args[0];
+				gpr[g++] = args[1];
+			}
+			else {
+				m = (m + 1) & ~1;
+				more.l[m++] = args[0];
+				more.l[m++] = args[1];
+			}
+			args += 2;
+			continue;
+		}
+		while(*p == '[') p++;
+		if(*p == 'L') while(*p != ';') p++;
+		if(g < 8) gpr[g++] = *args++;
+		else more.l[m++] = *args++;
+	}
 
-        // Set lr to function pointer for calling later
-        "mtlr 8         ;\n"
+	JaCallNative(funcPtr, gpr, fpr, more.l, m, &result);
 
-        // Setup signature and stack pointers
-        "mr 14,5        ;\n"
-        "addi 15,6,-4   ;\n"
-
-        // save pointer to first stack arg for return value
-        "mr 16,7        ;\n"
-
-        // save pointer to stack pointer, to increase according to return type
-        "mr 20,10       ;\n"
-
-        // If instance method set r4 to object pntr
-        "cmpi 0,4,0     ;\n"
-        "bne CJNIMstatic     ;\n"
-        "lwzu 4,4(15)   ;\n"
-
-        // Calc bytes for extra args, round up to 16 bytes
-        // and adjust stack pointer
-    "CJNIMstatic:        ;\n"
-        "cmpi 0,6,0     ;\n"
-        "beq CJNIMnone       ;\n"
-
-        "addi 9,9,3     ;\n"
-        "lwz 0,0(1)     ;\n"
-        "rlwinm 9,9,2,0,27  ;\n"
-        "neg 9,9        ;\n"
-        "stwux 0,1,9    ;\n"
-        "addi 12,1,4    ;\n"
-
-    "CJNIMnone:          ;\n"
-        "lis 17,CJNIMother0@ha   ;\n"
-        "la 17,CJNIMother0@l(17) ;\n"
-        "lis 18,CJNIMfloat0@ha   ;\n"
-        "la 18,CJNIMfloat0@l(18) ;\n"
-        "lis 19,CJNIMlong0@ha    ;\n"
-        "la 19,CJNIMlong0@l(19)  ;\n"
-
-    "CJNIMnext:          ;\n"
-        "mtctr 17       ;\n"
-        "lbzu 0,1(14)   ;\n"
-
-        "cmpi 0,0,')'   ;\n"
-        "cmpi 1,0,'D'   ;\n"
-        "cmpi 5,0,'F'   ;\n"
-        "cmpi 6,0,'J'   ;\n"
-
-        "beq 0,CJNIMfinish   ;\n"
-        "beq 1,CJNIMdo_double    ;\n"
-        "beq 5,CJNIMdo_float ;\n"
-        "beq 6,CJNIMdo_long  ;\n"
-
-    "CJNIMskip_brackets: ;\n"
-        "cmpi 0,0,'['   ;\n"
-        "bne CJNIMout        ;\n"
-        "lbzu 0,1(14)   ;\n"
-        "beq CJNIMskip_brackets  ;\n"
-
-    "CJNIMout:           ;\n"
-        "cmpi 0,0,'L'   ;\n"
-        "bne CJNIMout2       ;\n"
-
-    "CJNIMskip_ref:      ;\n"
-        "lbzu 0,1(14)   ;\n"
-        "cmpi 0,0,';'   ;\n"
-        "bne CJNIMskip_ref   ;\n"
-
-    "CJNIMout2:          ;\n"
-        "addi 17,17,8   ;\n"
-        "addi 19,19,12  ;\n"
-        "lwzu 0,4(15)   ;\n"
-        "bctr           ;\n"
-
-    "CJNIMdo_long:       ;\n"
-        "mtctr 19       ;\n"
-        "lwzu 0,4(15)   ;\n"
-        "addi 17,17,16  ;\n"
-        "addi 19,19,24  ;\n"
-        "lwzu 11,4(15)  ;\n"
-        "bctr           ;\n"
-
-    "CJNIMdo_double:     ;\n"
-        "mtctr 18       ;\n"
-        "lfdu 0,4(15)   ;\n"
-        "addi 18,18,8   ;\n"
-        "addi 15,15,4   ;\n"
-        "bctr           ;\n"
-
-    "CJNIMdo_float:      ;\n"
-        "mtctr 18       ;\n"
-        "lfsu 0,4(15)   ;\n"
-        "addi 18,18,8   ;\n"
-        "bctr           ;\n"
-
-    "CJNIMother0:        ;\n"
-        "mr 5,0         ;\n"
-        "b CJNIMnext         ;\n"
-        "mr 6,0         ;\n"
-        "b CJNIMnext         ;\n"
-        "mr 7,0         ;\n"
-        "b CJNIMnext         ;\n"
-        "mr 8,0         ;\n"
-        "b CJNIMnext         ;\n"
-        "mr 9,0         ;\n"
-        "b CJNIMnext         ;\n"
-        "mr 10,0        ;\n"
-        "b CJNIMnext         ;\n"
-
-        "addi 17,17,-8  ;\n"
-        "addi 19,19,-12 ;\n"
-        "stwu 0,4(12)   ;\n"
-        "b CJNIMnext         ;\n"
-
-    "CJNIMlong0:         ;\n"
-        "mr 5,0         ;\n"
-        "mr 6,11        ;\n"
-        "b CJNIMnext         ;\n"
-        "addi 17,17,8   ;\n"
-        "addi 19,19,12  ;\n"
-        "nop            ;\n"
-        "mr 7,0         ;\n"
-        "mr 8,11        ;\n"
-        "b CJNIMnext         ;\n"
-        "addi 17,17,8   ;\n"
-        "addi 19,19,12  ;\n"
-        "nop            ;\n"
-        "mr 9,0         ;\n"
-        "mr 10,11       ;\n"
-        "b CJNIMnext         ;\n"
-        "addi 17,17,8   ;\n"
-        "addi 19,19,12  ;\n"
-        "nop            ;\n"
-
-        "addi 17,17,-16 ;\n"
-        "addi 19,19,-24 ;\n"
-        "ori 12,12,4    ;\n"
-        "stwu 0,4(12)   ;\n"
-        "stwu 11,4(12)  ;\n"
-        "b CJNIMnext         ;\n"
-
-    "CJNIMfloat0:        ;\n"
-        "fmr 1,0        ;\n"
-        "b CJNIMnext         ;\n"
-        "fmr 2,0        ;\n"
-        "b CJNIMnext         ;\n"
-        "fmr 3,0        ;\n"
-        "b CJNIMnext         ;\n"
-        "fmr 4,0        ;\n"
-        "b CJNIMnext         ;\n"
-        "fmr 5,0        ;\n"
-        "b CJNIMnext         ;\n"
-        "fmr 6,0        ;\n"
-        "b CJNIMnext         ;\n"
-        "fmr 7,0        ;\n"
-        "b CJNIMnext         ;\n"
-        "fmr 8,0        ;\n"
-        "b CJNIMnext         ;\n"
-
-        "addi 18,18,-8  ;\n"
-        "cmpi 0,0,'F'   ;\n"
-        "bne CJNIMstore_double   ;\n"
-        "stfsu 0,4(12)  ;\n"
-        "b CJNIMnext         ;\n"
-
-    "CJNIMstore_double:  ;\n"
-        "ori 12,12,4    ;\n"
-        "stfdu 0,4(12)  ;\n"
-        "addi 12,12,4   ;\n"
-        "b CJNIMnext         ;\n"
-
-        // We've set up the args, so now call the function
-    "CJNIMfinish:        ;\n"
-        "blrl           ;\n"
-
-        // Handle return value
-        "lbz 0,1(14)    ;\n"
-
-        "cmpi 0,0,'V'   ;\n"
-        "cmpi 1,0,'D'   ;\n"
-        "cmpi 5,0,'F'   ;\n"
-        "cmpi 6,0,'J'   ;\n"
-
-        "beq 0, CJNIMreturn  ;\n"
-
-        "beq 1, CJNIMret_double  ;\n"
-        "beq 5, CJNIMret_float   ;\n"
-
-        "stwu 3, 0(16)  ;\n"
-        "lwz 3,0(20)    ;\n"
-        "addi 3,3,1     ;\n"
-        "stw 3,0(20)    ;\n"
-        "bne 6, CJNIMreturn  ;\n"
-
-        "stwu 4, 4(16)  ;\n"
-        "lwz 3,0(20)    ;\n"
-        "addi 3,3,1     ;\n"
-        "stw 3,0(20)    ;\n"
-        "b CJNIMreturn       ;\n"
-
-    "CJNIMret_double:    ;\n"
-        "stfdu 1,0(16)  ;\n"
-        "addi 16,16,4   ;\n"
-        "lwz 3,0(20)    ;\n"
-        "addi 3,3,2     ;\n"
-        "stw 3,0(20)    ;\n"
-        "b CJNIMreturn       ;\n"
-
-    "CJNIMret_float:     ;\n"
-        "stfsu 1,0(16)  ;\n"
-        "lwz 3,0(20)    ;\n"
-        "addi 3,3,1     ;\n"
-        "stw 3,0(20)    ;\n"
-
-    "CJNIMreturn:        ;\n"
-        "addi 3,16,4    ;\n"
-        "lwz 11,0(1)    ;\n"
-        "lwz 0,4(11)    ;\n"
-        "mtlr 0         ;\n"
-
-        "lwz 14,-4(11)  ;\n"
-        "lwz 15,-8(11)  ;\n"
-        "lwz 16,-12(11) ;\n"
-        "lwz 17,-16(11) ;\n"
-        "lwz 18,-20(11) ;\n"
-        "lwz 19,-24(11) ;\n"
-        "lwz 20,-28(11) ;\n"
-
-        "mr 1,11        ;\n"
-        "blr            ;\n"
-    );
-
+	switch(p[1]) {
+		case 'V':
+			return;
+		case 'J':
+			stack[0] = result.r[0];
+			stack[1] = result.r[1];
+			*stackPointer += 2;
+			return;
+		case 'D':
+			*(double *)stack = result.f;
+			*stackPointer += 2;
+			return;
+		case 'F':
+			value.f = result.f;
+			stack[0] = value.l;
+			break;
+		case 'Z': stack[0] = result.r[0] & 0xFF; break;
+		case 'B': stack[0] = (long)(signed char)result.r[0]; break;
+		case 'C': stack[0] = result.r[0] & 0xFFFF; break;
+		case 'S': stack[0] = (long)(short)result.r[0]; break;
+		default: stack[0] = result.r[0];
+	}
+	*stackPointer += 1;
+}
 
 #elif (JA_TARGETOS == JA_MACOSX)
 #elif (JA_TARGETOS == JA_LINUX)

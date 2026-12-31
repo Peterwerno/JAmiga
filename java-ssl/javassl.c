@@ -64,6 +64,9 @@
 #define VSTRING		"javassl.library 1.0 (26.12.2026)\r\n"
 #define VERSTAG		"\0$VER: javassl.library 1.0 (26.12.2026)"
 
+#ifndef JA_LINK_STATIC
+// (in a program with everything inside, src/libs.c does all this)
+
 static const char UserLibName[] = "javassl.library";
 static const char UserLibID[]   = "\0$VER: javassl.library 1.0 (26.12.2026)";
 
@@ -430,6 +433,8 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 
 	return 0;
 }
+
+#endif /* JA_LINK_STATIC */
 
 static struct JNINativeMethod vmNativeMethodList[] = {
 	{ "de/jamiga/ssl/Tls", "create", "(Ljava/lang/String;)I", &Java_de_jamiga_ssl_Tls_create, 0 },

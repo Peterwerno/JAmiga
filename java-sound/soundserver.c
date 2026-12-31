@@ -41,12 +41,16 @@
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <proto/timer.h>
+#ifdef JA_NATIVE_PPC
+#include <clib/alib_protos.h>
+#endif
 
+#include "config.h"
 #include "soundserver.h"
 
 /* opened by the library */
 extern struct ExecBase *SysBase;
-extern struct DOSBase *DOSBase;
+extern struct DosLibrary *DOSBase;
 
 #define SERVER_STACK	8192
 #define SERVER_PRIORITY	10	/* above programs, below the input.device */
@@ -121,15 +125,23 @@ void FreeVoice(struct Voice *v) {
  */
 
 LONG SoundFine(void) {
+#ifdef JA_NATIVE_PPC
+	return 1;
+#else
 	return FindResident((STRPTR)"MorphOS") != NULL || FindResident((STRPTR)"petunia.library") != NULL;
+#endif
 }
 
 /* CMD_WRITE with the flags as they are, which SendIO() would clear */
 static void Begin(struct IORequest *io) {
+#ifdef JA_NATIVE_PPC
+	BeginIO(io);
+#else
 	register struct IORequest *a1 __asm("a1") = io;
 	register struct Device *a6 __asm("a6") = io->io_Device;
 
 	__asm__ volatile("jsr -30(%%a6)" : "+r"(a1) : "r"(a6) : "d0", "d1", "a0", "cc", "memory");
+#endif
 }
 
 static LONG Control(struct Server *s, struct Voice *v, UWORD command, ULONG mask, UBYTE flags) {
@@ -1047,7 +1059,7 @@ static LONG Start(void) {
 	if(!serverPort) {
 		starter = FindTask(NULL);
 		startSignal = 1L << bit;
-		if(CreateNewProcTags(NP_Entry, (ULONG)ServerProcess, NP_StackSize, SERVER_STACK,
+		if(CreateNewProcTags(JA_NP_NATIVE NP_Entry, (ULONG)ServerProcess, JA_NP_STACK(SERVER_STACK),
 		                     NP_Name, (ULONG)"JAmiga sound", NP_Priority, SERVER_PRIORITY, TAG_END))
 			Wait(startSignal);
 	}

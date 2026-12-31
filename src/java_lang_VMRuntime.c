@@ -425,7 +425,7 @@ void AddProperty(JNIEnv *env, jobject props, char *name, char *value) {
  * full path is used because PROGDIR: is not the same in every process.
  */
 static char *DefaultLibraryPath(char *buf, int size) {
-#if JA_TARGETOS == JA_CLASSIC
+#ifdef JA_AMIGA
     BPTR dir;
 
     if((dir = GetProgramDir()) && NameFromLock(dir, (STRPTR)buf, size) &&
@@ -438,7 +438,7 @@ static char *DefaultLibraryPath(char *buf, int size) {
 
 /* The drawer of the java command */
 static char *JavaHome(char *buf, int size) {
-#if JA_TARGETOS == JA_CLASSIC
+#ifdef JA_AMIGA
     BPTR dir = GetProgramDir();
 
     if(dir && NameFromLock(dir, (STRPTR)buf, size)) return buf;
@@ -461,7 +461,7 @@ static char *BootClassPath(struct VMInfo *vmInfo, char *buf, int size) {
 
         if(!strstr(path, ".zip")) break;
         if(out > buf) *out++ = ',';
-#if JA_TARGETOS == JA_CLASSIC
+#ifdef JA_AMIGA
         if(!strncmp(path, "PROGDIR:", 8)) {
             BPTR dir = GetProgramDir();
             int left = size - (int)(out - buf);
@@ -522,7 +522,11 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     AddProperty(env, props, "java.library.path", (libPath && *libPath)?libPath:DefaultLibraryPath(pathBuf, sizeof(pathBuf)));
     AddProperty(env, props, "sun.boot.class.path", BootClassPath(vmInfo, pathBuf, sizeof(pathBuf)));
     AddProperty(env, props, "java.io.tmpdir", "T:");
+#ifndef JA_NATIVE_PPC
     AddProperty(env, props, "java.compiler", "JAmiga JIT");
+#else
+    AddProperty(env, props, "java.compiler", "");
+#endif
     AddProperty(env, props, "java.ext.dirs", "");
 
 #if JA_TARGETOS==JA_CLASSIC
@@ -532,11 +536,11 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
     AddProperty(env, props, "os.name", "Amiga Research OS");
     AddProperty(env, props, "os.version", "3.1");
 #elif JA_TARGETOS==JA_AMIGAOS4
-    AddProperty(env, props, "os.name", "Amiga OS 4.x");
-    AddProperty(env, props, "os.version", "4.x");
+    AddProperty(env, props, "os.name", "Amiga OS");
+    AddProperty(env, props, "os.version", "4.1");
 #elif JA_TARGETOS==JA_MORPHOS
     AddProperty(env, props, "os.name", "MorphOS");
-    AddProperty(env, props, "os.version", "1.4");
+    AddProperty(env, props, "os.version", "3.x");
 #elif JA_TARGETOS==JA_MACOSX
     AddProperty(env, props, "os.name", "Apple Macintosh OS X");
     AddProperty(env, props, "os.version", "10.x");
@@ -560,7 +564,7 @@ void JAmiga_java_lang_VMRuntime_insertSystemProperties(JNIEnv *env, struct Metho
 #elif JA_PROCESSOR==JA_M68060
     AddProperty(env, props, "os.arch", "Motorola 68060");
 #elif JA_PROCESSOR==JA_PPC
-    AddProperty(env, props, "os.arch", "Power PC");
+    AddProperty(env, props, "os.arch", "ppc");
 #elif JA_PROCESSOR==JA_PPC_ALTIVEC
     AddProperty(env, props, "os.arch", "Power PC with Altivec");
 #elif JA_PROCESSOR==JA_INTEL

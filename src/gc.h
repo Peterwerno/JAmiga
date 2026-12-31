@@ -178,6 +178,16 @@ void JAmiga_java_lang_ref_Reference_watch(JNIEnv *env, struct MethodFrame *frame
 int NumberEntity(JavaVM *vm, char *name, char *type);
 int FindEntityID(JavaVM *vm, const char *name, const char *type);
 
+#ifdef JA_NATIVE_PPC
+/* Cleared memory at a multiple of its size, a power of two (ppc/native.c) */
+void *JaAllocAligned(ULONG size);
+void JaFreeAligned(void *memory, ULONG size);
+
+/* The registers r0 to r31 of a task that does not run; returns r1, its stack
+   pointer, or NULL (ppc/native.c) */
+void *JaTaskRegisters(struct Task *task, unsigned long *registers);
+#endif
+
 #endif
 
 

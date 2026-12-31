@@ -14,10 +14,10 @@ uses the prebuilt toolchain images from
 | --- | --- | --- |
 | `m68k-amigaos` | bebbo's amiga-gcc (`m68k-amigaos-gcc`) | AmigaOS 3.x, 68000-68060 |
 | `ppc-amigaos` | adtools (`ppc-amigaos-gcc`) with the OS4 SDK | AmigaOS 4 |
+| `ppc-morphos` | `ppc-morphos-gcc` with the MorphOS SDK | MorphOS |
 
-The OS4 sources are not ported yet, so pushes and pull requests build only
-`m68k-amigaos`. To try the OS4 build, start the workflow by hand (Actions >
-Cross build > Run workflow) and tick "os4".
+The first one builds the 68k version (below), the other two the native
+versions for PowerPC, see [The native versions](#the-native-versions-for-powerpc).
 
 `ci/build.sh <target>` runs the original Makefiles. They call plain `gcc`,
 so the script puts a `gcc` wrapper for the cross compiler first on `PATH`.
@@ -40,7 +40,6 @@ Install Docker Desktop, then in the repository folder:
 
 ```sh
 docker run --rm -v "$PWD":/work -w /work sacredbanana/amiga-compiler:m68k-amigaos ci/build.sh m68k-amigaos
-docker run --rm -v "$PWD":/work -w /work sacredbanana/amiga-compiler:ppc-amigaos ci/build.sh ppc-amigaos
 ```
 
 Results go to `out/`, `src/java` and `build/libs/`.
@@ -230,6 +229,33 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 (4 MB with AWT). The GitHub release should also carry
 `classpath-0.12.tar.gz`, `classpath-0.92.tar.gz` and (from 0.0.11 on) `classpath-0.98.tar.gz`, the sources of most of `classes.zip`,
 `swing.zip` and `extra.zip`.
+
+## The native versions for PowerPC
+
+`ci/build-ppc.sh` builds `out/ppc-amigaos/java` and `out/ppc-morphos/java`
+from the same sources as the 68k version, with `ppc/Makefile`. They run Java
+in the interpreter; a JIT for the PowerPC is the next step. So far nobody has
+tested them on a real AmigaOS 4.1 or MorphOS.
+
+- **One program:** all native methods are inside `java` (`JA_LINK_STATIC`,
+  table at the end of `src/libs.c`). The drawer `Libs` and the
+  `mathieeedoub*` libraries are not used. So a 68k `javaio.library` that is
+  still in memory cannot get into a native program.
+- **`ppc/native.h`** is included into every file first: the functions of the
+  system for both, `malloc()` from the system, tags for new processes (native
+  code, four times the stack). **`ppc/native.c`** has the libraries'
+  bases, on AmigaOS 4 also the interfaces, and what the GC wants to know about
+  other tasks. **`ppc/call.S`** calls a native method with arguments that are
+  only known at run time.
+- **`ci/os4run`** runs the version for AmigaOS 4 under Linux in
+  `qemu-ppc-static`, as vamos does with 68k programs: `host.c` loads the
+  program and has files, memory and task contexts, `system.c` has as much of
+  Exec, DOS and `timer.device` as JAmiga needs, with real tasks. No windows, no
+  network. `ci/os4run/bin/vamos` takes the arguments of vamos, so the test
+  scripts of the 68k version can run it. Ctrl-C or a time limit shows what
+  every task does; the addresses are those in `java.map`.
+- **`ci/ppc-test.sh`** compares with the JDK and tests threads and the GC with
+  a change of tasks every 0.3 ms.
 
 ## Known state (December 2026)
 
@@ -1088,10 +1114,9 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
   `ci/TreeTableTest.java` has a tree in a table (as the options of NetBeans)
   and cell editors of the program, same output as with the JDK;
   `examples/Bilder.java` to try them.
-- **AmigaOS 4:** does not build yet. The library code uses the early OS4
-  interface style (`IDOS` in the library manager, one-argument `Open`,
-  `mathieeedoub*` libraries that OS4 no longer has). The CI job runs but
-  does not fail the workflow until this is ported.
+- **AmigaOS 4 and MorphOS:** a first native version builds, see
+  [The native versions](#the-native-versions-for-powerpc). `ci/build.sh
+  ppc-amigaos` with the old Makefiles does not work any more.
 - The build prints about 650 warnings, mostly signedness of string
   pointers and the `saveds` attribute; they are harmless but worth
   cleaning up.

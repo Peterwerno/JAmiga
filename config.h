@@ -151,7 +151,7 @@
 #define JA_GUI JA_INTUITION
 #define JA_USE_PROCESSES
 #define JA_USE_NET
-#define JA_USE_JIT
+#define JA_LINK_STATIC
 
 #elif defined(__MORPHOS__)
 
@@ -161,7 +161,7 @@
 #define JA_USE_PROCESSES
 #define JA_USE_NET
 #define JA_SEPARATE_NETWORK_PROCESS
-#define JA_USE_JIT
+#define JA_LINK_STATIC
 
 #elif defined(__AROS__)
 
@@ -193,6 +193,22 @@
 #endif
 
 #endif /* JA_AUTOCONFIG */
+
+/* JA_AMIGA: exec, dos and Intuition as on the Amiga.
+   JA_NATIVE_PPC: the native versions for AmigaOS 4 and MorphOS (ppc/) */
+#if (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_MORPHOS)
+#define JA_AMIGA
+#endif
+#if (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_MORPHOS)
+#define JA_NATIVE_PPC
+#endif
+
+/* What CreateNewProcTags() gets for a process of the VM: ppc/native.h has
+   its own */
+#ifndef JA_NP_NATIVE
+#define JA_NP_NATIVE
+#define JA_NP_STACK(size) NP_StackSize, (size)
+#endif
 
 
 /* Developer traces at the places where the VM raises a Java exception

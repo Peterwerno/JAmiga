@@ -239,8 +239,8 @@ static void Watcher(void) {
 
 void JaStartWatcher(JNIEnv *env) {
 	InitSemaphore(&loopSem);
-#if (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
-	watcher = (struct Task *)CreateNewProcTags(NP_Entry, (ULONG)Watcher, NP_StackSize, WATCH_STACK,
+#if defined(JA_AMIGA) || (JA_TARGETOS == JA_AROS)
+	watcher = (struct Task *)CreateNewProcTags(JA_NP_NATIVE NP_Entry, (ULONG)Watcher, JA_NP_STACK(WATCH_STACK),
 	                                           NP_Name, (ULONG)"JAmiga Ctrl-C",
 	                                           NP_Priority, jamigaMainTask->tc_Node.ln_Pri + 1, TAG_END);
 	// (without it the program cannot be stopped, but it runs)

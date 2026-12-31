@@ -26,6 +26,34 @@
  * The native methods of de.jamiga.sound.Recorder, see recorder.h
  */
 
+#include "config.h"
+
+#ifdef JA_NATIVE_PPC
+
+/* It samples with the parallel port and the timers of an Amiga. The machines
+   of AmigaOS 4 and MorphOS have neither */
+
+#include "de_jamiga_sound_Recorder.h"
+#include "soundserver.h"
+#include "recorder.h"
+
+#define N(name) JNICALL Java_de_jamiga_sound_Recorder_##name
+
+void RecorderInit(void) { }
+void ForgetRecorder(APTR owner) { }
+JNIEXPORT jint N(present)(JNIEnv *env, jclass clazz) { return 0; }
+JNIEXPORT jint N(open)(JNIEnv *env, jclass clazz, jint rate, jint frames) { return SOUND_ERROR_DEVICE; }
+JNIEXPORT void N(close)(JNIEnv *env, jclass clazz) { }
+JNIEXPORT jint N(start)(JNIEnv *env, jclass clazz) { return SOUND_ERROR_CLOSED; }
+JNIEXPORT jint N(stop)(JNIEnv *env, jclass clazz) { return SOUND_ERROR_CLOSED; }
+JNIEXPORT jint N(flush)(JNIEnv *env, jclass clazz) { return SOUND_ERROR_CLOSED; }
+JNIEXPORT jint N(available)(JNIEnv *env, jclass clazz) { return 0; }
+JNIEXPORT jint N(position)(JNIEnv *env, jclass clazz) { return 0; }
+JNIEXPORT jint N(hardwareRate)(JNIEnv *env, jclass clazz) { return 0; }
+JNIEXPORT jint N(read)(JNIEnv *env, jclass clazz, jbyteArray data, jint offset, jint frames, jint channels, jint format) { return SOUND_ERROR_CLOSED; }
+
+#else
+
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <exec/execbase.h>
@@ -51,7 +79,7 @@
 
 /* opened by the library */
 extern struct ExecBase *SysBase;
-extern struct DOSBase *DOSBase;
+extern struct DosLibrary *DOSBase;
 
 #define CIAA		((volatile struct CIA *)0xBFE001)
 #define CIAB		((volatile struct CIA *)0xBFD000)
@@ -742,3 +770,5 @@ JNIEXPORT jint JNICALL Java_de_jamiga_sound_Recorder_read(JNIEnv *env, jclass cl
 	(*env)->ReleaseByteArrayElements(env, data, to, 0);
 	return n;
 }
+
+#endif /* JA_NATIVE_PPC */

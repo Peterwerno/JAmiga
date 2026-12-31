@@ -411,7 +411,7 @@ static int LongCommand(struct Child *child, const char *line, LONG *result) {
 	if(end && start.program && start.message.mn_ReplyPort) {
 		strcpy(end, p);
 		strcat(end, "\n");
-		proc = CreateNewProcTags(NP_Entry, (ULONG)RunLong,
+		proc = CreateNewProcTags(JA_NP_NATIVE NP_Entry, (ULONG)RunLong,
 			NP_Name, (ULONG)start.name,
 			NP_Cli, TRUE,
 			NP_CommandName, (ULONG)start.name,
@@ -419,7 +419,7 @@ static int LongCommand(struct Child *child, const char *line, LONG *result) {
 			NP_CloseInput, FALSE,
 			NP_Output, (ULONG)child->out,
 			NP_CloseOutput, FALSE,
-			NP_StackSize, 8192,
+			JA_NP_STACK(8192),
 			TAG_END);
 	}
 	if(proc) {

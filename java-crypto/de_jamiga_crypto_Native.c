@@ -36,7 +36,7 @@
 #include "power.h"
 #include "random.h"
 
-#if defined(__m68k__) || defined(__mc68000__)
+#if defined(__m68k__) || defined(__mc68000__) || defined(JA_NATIVE_PPC)
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <proto/exec.h>

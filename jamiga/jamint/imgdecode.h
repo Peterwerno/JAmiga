@@ -48,7 +48,7 @@ typedef int BOOL;
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <proto/exec.h>
-extern struct SysBase *SysBase;
+extern struct ExecBase *SysBase;
 #define ImgAlloc(size) AllocVec(size, MEMF_ANY | MEMF_CLEAR)
 #define ImgFree(mem) FreeVec(mem)
 #endif

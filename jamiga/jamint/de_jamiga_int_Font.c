@@ -37,11 +37,11 @@
 #include <proto/diskfont.h>
 #include <proto/graphics.h>
 
-extern struct SysBase *SysBase;
+extern struct ExecBase *SysBase;
 extern struct IntuitionBase *IntuitionBase;
-extern struct DOSBase *DOSBase;
-extern struct GadToolsBase *GadToolsBase;
-extern struct DiskfontBase *DiskfontBase;
+extern struct DosLibrary *DOSBase;
+extern struct Library *GadToolsBase;
+extern struct Library *DiskfontBase;
 extern struct GfxBase *GfxBase;
 
 /*

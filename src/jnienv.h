@@ -72,11 +72,19 @@ struct MethodFrame;
 
 // This much of the C stack stays free when Java code calls C or a nested
 // interpreter
+#ifdef JA_NATIVE_PPC
+#define VMTHREAD_STACK_RESERVE 65536	// (PowerPC code needs more of it)
+#else
 #define VMTHREAD_STACK_RESERVE 16384
+#endif
 
 // With less than this left, RunMethod() throws a StackOverflowError. The rest
 // is for making the exception and for C functions that call no Java code.
+#ifdef JA_NATIVE_PPC
+#define VMTHREAD_STACK_MINIMUM 49152
+#else
 #define VMTHREAD_STACK_MINIMUM 10240
+#endif
 
 struct VMThread {
 	HEAPHANDLE javaThread;	// A pointer to the JAVA Thread
@@ -146,6 +154,16 @@ struct VMThread {
 // Allocates the frame area of a new thread (runtime.c)
 void InitFrameArea(JavaVM *vm, struct VMThread *thrd);
 void SetThreadStack(struct VMThread *thrd);
+
+// Where the stack of a task begins and ends. A task of MorphOS has two: one
+// for 68k code, which is in struct Task, and one for PowerPC code (ppc/native.c)
+#if defined(__MORPHOS__)
+char *JaStackLower(struct Task *task);
+char *JaStackUpper(struct Task *task);
+#else
+#define JaStackLower(task) ((char *)(task)->tc_SPLower)
+#define JaStackUpper(task) ((char *)(task)->tc_SPUpper)
+#endif
 
 /*
  * System.exit() from another thread than main (e.g. windowClosing in the

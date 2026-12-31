@@ -129,7 +129,11 @@ JNIEXPORT jint JNICALL Java_de_jamiga_intuition_FileRequester_nativeCreate(JNIEn
         return 0;
     }
     r->title = JamintLatin1(env, title);
+#ifdef JA_NATIVE_PPC
+    JaInitHook(&r->hook, AcceptFile);
+#else
     r->hook.h_Entry = (APTR)AcceptFile;
+#endif
     r->hook.h_Data = r;
     cDrawer = JamintLatin1(env, drawer);
     cFile = JamintLatin1(env, file);

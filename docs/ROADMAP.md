@@ -115,8 +115,9 @@ After JAmiga 1.4 the project forks. The fork is a native PPC version for
 MorphOS and AmigaOS 4.1 with a JIT compiler that produces PPC code. Today both
 systems run the 68k version through their built-in 68k emulation.
 
-- The sources do not build for AmigaOS 4 yet, see
-  [BUILDING.md](BUILDING.md).
+- A first native version with the interpreter builds for both systems and
+  passes the tests that need no windows (see [BUILDING.md](BUILDING.md)). It
+  still has to be tested on real systems.
 - The present JIT produces 68k code only, so the PPC JIT needs its own code
   generator.
 
