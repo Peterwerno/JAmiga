@@ -96,6 +96,55 @@ int ReleaseLock(JavaVM *vm, JAMIGALOCK *lock) {
 	return LOCK_OK;
 }
 
+#ifdef JAMIGA_JDK17
+/* Those who wait, in ss_WaitQueue. ss_QueueCount does not count them: -1 is free */
+struct WaitsFor {
+	struct MinNode node;
+	struct Task *task;
+};
+
+void JaObtain(struct SignalSemaphore *s) {
+	struct Task *me = FindTask(NULL);
+	struct WaitsFor w;
+
+	Forbid();
+	if(s->ss_Owner == me) {
+		s->ss_NestCount++;
+		s->ss_QueueCount++;
+		Permit();
+		return;
+	}
+	if(s->ss_Owner) {
+		w.task = me;
+		AddTail((struct List *)&s->ss_WaitQueue, (struct Node *)&w.node);
+		do {
+			// (the others run while it waits, but not between the
+			// look at the owner and Wait())
+			SetSignal(0L, SIGF_SINGLE);
+			Wait(SIGF_SINGLE);
+		} while(s->ss_Owner);
+		Remove((struct Node *)&w.node);
+	}
+	s->ss_Owner = me;
+	s->ss_NestCount = 1;
+	s->ss_QueueCount = 0;
+	Permit();
+}
+
+void JaRelease(struct SignalSemaphore *s) {
+	struct WaitsFor *first;
+
+	Forbid();
+	s->ss_QueueCount--;
+	if(--s->ss_NestCount == 0) {
+		s->ss_Owner = NULL;
+		first = (struct WaitsFor *)s->ss_WaitQueue.mlh_Head;
+		if(first->node.mln_Succ) Signal(first->task, SIGF_SINGLE);
+	}
+	Permit();
+}
+#endif
+
 #ifndef LOCK_PTHREAD
 /*
  * vamos, which runs the tests on Linux, ignores ObtainSemaphore() if another

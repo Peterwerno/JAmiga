@@ -653,7 +653,7 @@ jclass J_FindClass(JNIEnv *env, const char *name) {
 
 	SemObtain(&classLoaderSemaphore);
 	retVal = FindClassLocked(env, name);
-	ReleaseSemaphore(&classLoaderSemaphore);
+	SemFree(&classLoaderSemaphore);
 	return retVal;
 }
 
@@ -1022,7 +1022,7 @@ jclass JaFindClass(JNIEnv *env, HEAPHANDLE loader, const char *name) {
 			LockClassLoader();
 			retVal = (jclass)FindHeapClass(*vm, (char *)name, clInfo->loader);
 			if(!retVal) retVal = GenerateArrayClass(env, name, clInfo->loader);
-			ReleaseSemaphore(&classLoaderSemaphore);
+			SemFree(&classLoaderSemaphore);
 		}
 		if(retVal && clInfo->loader != loader) RegisterHeapClass(*vm, (HEAPHANDLE)retVal, loader);
 		return retVal;
@@ -1081,7 +1081,7 @@ void JaRaiseNoClass(JNIEnv *env, const char *name, unsigned long refused) {
 		strcat(msg, ".class");
 		LockClassLoader();
 		size = ReadResourceLocked(env, msg, NULL, 0);
-		ReleaseSemaphore(&classLoaderSemaphore);
+		SemFree(&classLoaderSemaphore);
 		if(size > 0) {
 			RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 			return;
@@ -1170,7 +1170,7 @@ jbyteArray JaReadResource(JNIEnv *env, const char *name) {
 
 	SemObtain(&classLoaderSemaphore);
 	size = ReadResourceLocked(env, name, NULL, 0);
-	ReleaseSemaphore(&classLoaderSemaphore);
+	SemFree(&classLoaderSemaphore);
 	if(size < 0) return NULL;
 
 	arr = (*env)->NewByteArray(env, size);
@@ -1180,7 +1180,7 @@ jbyteArray JaReadResource(JNIEnv *env, const char *name) {
 	if(!data) return NULL;
 	SemObtain(&classLoaderSemaphore);
 	got = ReadResourceLocked(env, name, (unsigned char *)data, size);
-	ReleaseSemaphore(&classLoaderSemaphore);
+	SemFree(&classLoaderSemaphore);
 	(*env)->ReleaseByteArrayElements(env, arr, data, 0);
 	return got == size ? arr : NULL;
 }

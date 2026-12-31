@@ -319,12 +319,12 @@ void JitCompile(void *env, struct MethodInfo *method) {
 
 	SemObtain(&jitSem);
 	if(method->jitState != 0 || jitPoll) {
-		ReleaseSemaphore(&jitSem);
+		SemRelease(&jitSem);
 		return;
 	}
 	method->jitState = -1;		// unless it works out below
 	if((method->flags & METHOD_FLAG_NATIVE) || !method->code || method->codeLength <= 0 || jitCacheUsed >= jitCacheMax) {
-		ReleaseSemaphore(&jitSem);
+		SemRelease(&jitSem);
 		return;
 	}
 
@@ -334,7 +334,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 	entry = OSAllocMemory(method->codeLength * sizeof(unsigned short));
 	if(!buf || !entry) {
 		if(entry) OSFreeMemory(entry);
-		ReleaseSemaphore(&jitSem);
+		SemRelease(&jitSem);
 		return;
 	}
 
@@ -387,7 +387,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 	}
 
 	if(jitBufferSize > JIT_BUFFER_KEEP) JitFreeBuffer();
-	ReleaseSemaphore(&jitSem);
+	SemRelease(&jitSem);
 }
 
 /* All loops of native code go on in the interpreter (JitTarget.pollFlag) */
@@ -395,7 +395,7 @@ void JitOpenLoops(int open) {
 	if(!jitEnabled) return;
 	SemObtain(&jitSem);
 	jitPoll = open;
-	ReleaseSemaphore(&jitSem);
+	SemRelease(&jitSem);
 }
 
 /*

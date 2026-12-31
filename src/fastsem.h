@@ -86,10 +86,30 @@ static __inline__ void SemRelease(struct SignalSemaphore *s) {
 	ReleaseSemaphore(s);
 }
 #else
+#ifdef JAMIGA_JDK17
+/*
+ * exec gives a semaphore to the task that waits for it as soon as it is free,
+ * long before that task runs. If two threads take a lock again and again (the
+ * heap's, for new objects), each of them then has to wait for the other every
+ * time, and a third one that computes gets a whole time slice in between:
+ * both hardly got on beside it. With these a free lock belongs to who comes
+ * first, see locking.c.
+ */
+void JaObtain(struct SignalSemaphore *s);
+void JaRelease(struct SignalSemaphore *s);
+#define SemObtain(s) JaObtain(s)
+#define SemRelease(s) JaRelease(s)
+#else
 #define SemObtain(s) ObtainSemaphore(s)
 #define SemRelease(s) ReleaseSemaphore(s)
+#endif
 #define FastForbid() Forbid()
 #define FastPermit() Permit()
+#endif
+#ifdef JAMIGA_JDK17
+#define SemFree(s) SemRelease(s)
+#else
+#define SemFree(s) ReleaseSemaphore(s)	/* left to exec: rare */
 #endif
 #endif
 

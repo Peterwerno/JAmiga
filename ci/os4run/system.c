@@ -54,7 +54,9 @@ struct Proc {
 	unsigned int stackSize;
 	int nest;		/* Forbid() of this task */
 	int state;
-	struct SignalSemaphore *semaphore;
+	struct SignalSemaphore *semaphore;	/* WAIT_SEMAPHORE for it since "order" */
+	unsigned int order;
+	int shared;
 	unsigned int seconds, micro;	/* SLEEP until */
 	int (*entry)(char *, int, void *);
 	char *args;
@@ -110,7 +112,10 @@ static struct Node *List_RemHead(struct List *list) {
 	return node;
 }
 
+/* As in exec only a task of a higher priority runs at once, the others at the
+   next tick or when this one waits */
 static void MakeReady(struct Proc *p) {
+	if(!current || p->pr.pr_Task.tc_Node.ln_Pri > current->pr.pr_Task.tc_Node.ln_Pri) pending = 1;
 	p->state = READY;
 	p->pr.pr_Task.tc_State = TS_READY;
 }
@@ -118,7 +123,6 @@ static void MakeReady(struct Proc *p) {
 static void DoSignal(struct Proc *p, ULONG signals) {
 	p->pr.pr_Task.tc_SigRecvd |= signals;
 	if(p->state == WAIT_SIGNAL && (p->pr.pr_Task.tc_SigRecvd & p->pr.pr_Task.tc_SigWait)) MakeReady(p);
-	pending = 1;
 }
 
 static void DoPut(struct MsgPort *port, struct Message *message, int type) {
@@ -531,6 +535,7 @@ static int Attempt(struct SignalSemaphore *s, int shared) {
 	if(s->ss_NestCount && s->ss_Owner != me && !(shared && !s->ss_Owner)) return 0;
 	if(!s->ss_NestCount) s->ss_Owner = shared ? NULL : me;
 	s->ss_NestCount++;
+	s->ss_QueueCount++;
 	return 1;
 }
 
@@ -544,10 +549,15 @@ static LONG E_AttemptSemaphore(struct ExecIFace *Self, struct SignalSemaphore *s
 }
 
 static void Obtain(struct SignalSemaphore *s, int shared) {
+	static unsigned int count;
+
 	Enter();
-	while(!Attempt(s, shared)) {
+	if(!Attempt(s, shared)) {
+		s->ss_QueueCount++;
 		current->semaphore = s;
-		Block(WAIT_SEMAPHORE);
+		current->shared = shared;
+		current->order = ++count;
+		while(current->semaphore) Block(WAIT_SEMAPHORE);
 	}
 	Leave();
 }
@@ -555,20 +565,28 @@ static void Obtain(struct SignalSemaphore *s, int shared) {
 static void E_ObtainSemaphore(struct ExecIFace *Self, struct SignalSemaphore *s) { Obtain(s, 0); }
 static void E_ObtainSemaphoreShared(struct ExecIFace *Self, struct SignalSemaphore *s) { Obtain(s, 1); }
 
+/* As in exec the one that has waited longest has the semaphore from now on, not when it runs */
 static void E_ReleaseSemaphore(struct ExecIFace *Self, struct SignalSemaphore *s) {
-	struct Proc *p;
+	struct Proc *p, *first;
 
 	Enter();
 	if(s->ss_NestCount <= 0 || (s->ss_Owner && s->ss_Owner != &current->pr.pr_Task)) {
 		Message("os4run: %s releases a semaphore that it does not have\n", current->name);
 		HostExit(20);
 	}
+	s->ss_QueueCount--;
 	if(!--s->ss_NestCount) {
 		s->ss_Owner = NULL;
-		for(p = procs; p; p = p->next) if(p->state == WAIT_SEMAPHORE && p->semaphore == s) {
-			MakeReady(p);
-			pending = 1;
-		}
+		do {
+			first = NULL;
+			for(p = procs; p; p = p->next) if(p->state == WAIT_SEMAPHORE && p->semaphore == s && (!s->ss_NestCount || p->shared) &&
+				(!first || (int)(p->order - first->order) < 0)) first = p;
+			if(!first) break;
+			if(!first->shared) s->ss_Owner = &first->pr.pr_Task;
+			s->ss_NestCount++;
+			first->semaphore = NULL;
+			MakeReady(first);
+		} while(first->shared);
 	}
 	Leave();
 }

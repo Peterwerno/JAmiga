@@ -38,6 +38,9 @@
 #include "jit.h"
 #include "jnienv.h"
 #include "locking.h"
+#ifdef JAMIGA_JDK17
+#include "fastsem.h"
+#endif
 #include "monitor.h"
 #include "threads.h"
 
@@ -159,12 +162,20 @@ void JaFreeLocks(JavaVM *vm, int mine) {
 		s = &((JAMIGALOCK *)word)->semaphore;
 		// somebody waits for it?
 		owner = s->ss_Owner;
+#ifdef JAMIGA_JDK17
+		if(!owner || !s->ss_WaitQueue.mlh_Head->mln_Succ) continue;
+#else
 		if(!owner || s->ss_QueueCount < s->ss_NestCount) continue;
+#endif
 		if(owner == me ? !mine : IsThread(heap, owner)) continue;
 		Forbid();
 		if(s->ss_Owner == owner) {
 			s->ss_Owner = me;
+#ifdef JAMIGA_JDK17
+			for(n = s->ss_NestCount; n > 0; n--) JaRelease(s);
+#else
 			for(n = s->ss_NestCount; n > 0; n--) ReleaseSemaphore(s);
+#endif
 		}
 		Permit();
 	}
