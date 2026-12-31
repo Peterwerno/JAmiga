@@ -5,6 +5,7 @@
 # and classes.zip, swing.zip, extra.zip (from ci/classpath.sh with WITH_AWT=1). Results go to gui-out/.
 # CPU=68030, 68040 or 68060: with that processor, results in gui-out-<CPU>/ (see ci/fs-uae/cpu.sh).
 # ci/NioTest runs after NetTest, ci/ImageIOTest after ImageTest.
+# PART=vm or PART=windows: only that half (see ci/fs-uae/Startup-Sequence), so that CI can run both at the same time.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
@@ -16,7 +17,7 @@ cp "$ROOT/build/BreakRun" "$WORK/dh0/"
 cp "$ROOT"/build/libs/*.library "$WORK/dh0/Libs/"
 # Classes from the stored ZIP (the VM default classpath, see src/zipfile.h)
 cp "$ROOT/classes.zip" "$ROOT/swing.zip" "$ROOT/extra.zip" "$ROOT/lines.dat" "$WORK/dh0/"
-cp "$ROOT/ci/fs-uae/Startup-Sequence" "$WORK/dh0/S/"
+awk -v part="${PART:-}" '/^; PART /{skip = part != "" && $3 != "all" && $3 != part} !skip' "$ROOT/ci/fs-uae/Startup-Sequence" > "$WORK/dh0/S/Startup-Sequence"
 # Disk libraries and fonts from AROS (see ci/fetch-aros-libs.sh)
 [ -n "${AROS_FILES:-}" ] && cp -r "$AROS_FILES"/. "$WORK/dh0/"
 chmod -R u+rwX,go+rX "$WORK/dh0"
@@ -59,7 +60,8 @@ done
 kill $UAE 2>/dev/null; sleep 1; kill $XVFB 2>/dev/null
 cp "$WORK"/dh0/out/* "$OUT/" 2>/dev/null
 for f in boot version hello threads sync objects init refs stop break net exec extra prefs serial image imageio anim robot resize keys treetable oldevents html frame avail status done; do
+  [ -n "${PART:-}" ] && [ ! -f "$OUT/$f.txt" ] && ! grep -q "out/$f.txt" "$WORK/dh0/S/Startup-Sequence" && continue
   echo "----- $f.txt"; cat "$OUT/$f.txt" 2>/dev/null || echo "(missing)"
 done
-echo "----- nio.txt (what differs from the JDK)"; diff "$OUT/nio-jdk.txt" "$OUT/nio.txt" && echo "nothing"
+[ "${PART:-vm}" = vm ] && { echo "----- nio.txt (what differs from the JDK)"; diff "$OUT/nio-jdk.txt" "$OUT/nio.txt" && echo "nothing"; }
 echo "----- fs-uae.log (tail)"; tail -15 "$OUT/fs-uae.log"

@@ -6,8 +6,13 @@ compilers and how to test it.
 
 ## 1. Cross build in GitHub Actions
 
-`.github/workflows/cross-build.yml` runs on every push and pull request. It
-uses the prebuilt toolchain images from
+`.github/workflows/cross-build.yml` runs for every pull request, on `main`
+and on tags. To test a branch without a pull request, start it by hand
+(Actions > Cross build > Run workflow). The tests are split into parts that
+run at the same time on machines of their own (`matrix.part`): a new step gets
+the `if:` of the part it belongs to, best one that is not the slowest. Within
+a step, `ci/each.sh` runs the same test for several processors or settings at
+the same time. The workflow uses the prebuilt toolchain images from
 [sacredbanana/amiga-compiler](https://hub.docker.com/r/sacredbanana/amiga-compiler):
 
 | Image tag | Compiler | Target |
@@ -143,8 +148,8 @@ without a screen and without Amiga Forever files:
   RAM in FS-UAE under Xvfb, runs `HelloWorld`, `TestThreads` and
   `TestFrame` and takes a screenshot every 5 seconds. The job checks the
   program output and reads the window title from the screenshots with
-  tesseract; screenshots and outputs are in the `gui-screenshots`
-  artifact.
+  tesseract; screenshots and outputs are in the `gui-screenshots-...`
+  artifacts. `PART=vm` or `PART=windows` runs only that half.
 
 `ci/DrawTest.java` measures how long the AWT controls take to draw (whole
 window, each control, typical input). Compile it together with

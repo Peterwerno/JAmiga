@@ -1,5 +1,6 @@
 ; Boot script for the JAmiga GUI test in FS-UAE (AROS ROM, no Workbench).
 ; Results go to DH0:out/, ci/gui-test.sh prints them.
+; The lines after "; PART vm" and "; PART windows" can run alone (PART=vm ci/gui-test.sh).
 Stack 65536
 FailAt 30
 CD DH0:
@@ -9,6 +10,7 @@ C:Assign FONTS: DH0:Fonts
 C:Assign DEVS: DH0:Devs
 C:Assign T: RAM:
 C:Version LIBS:mathieeedoubbas.library FULL >DH0:out/version.txt
+; PART vm
 java <DH0:in.txt >DH0:out/hello.txt HelloWorld
 java >DH0:out/threads.txt TestThreads
 java >DH0:out/sync.txt -cp DH0:test/ SyncTest threads
@@ -50,6 +52,7 @@ java >DH0:out/exec.txt -cp DH0:test/ ExecTest
 java >DH0:out/extra.txt -cp DH0:test/ ExtraTest
 java >DH0:out/prefs.txt -cp DH0:test/ PrefsTest
 java >>DH0:out/prefs.txt -cp DH0:test/ PrefsTest events
+; PART windows
 java >DH0:out/serial.txt -cp DH0:test/ SerialTest font
 java >DH0:out/image.txt -cp DH0:test/ ImageTest DH0:bilder/
 java >DH0:out/imageio.txt -cp DH0:test/ ImageIOTest compare
@@ -61,6 +64,7 @@ java >DH0:out/treetable.txt -cp DH0:test/ TreeTableTest
 java >DH0:out/oldevents.txt -cp DH0:test/ OldEventTest
 java >DH0:out/html.txt -cp DH0:test/ HtmlTest DH0:bilder/Haus.gif
 java >DH0:out/frame.txt TestFrame
+; PART all
 C:Avail >DH0:out/avail.txt
 C:Status FULL >DH0:out/status.txt
 Echo "all done" >DH0:out/done.txt
