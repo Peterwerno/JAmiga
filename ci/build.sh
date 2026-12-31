@@ -61,7 +61,7 @@ case "$TARGET" in
       echo "FAIL ci/tlsmath" | tee -a "$ROOT/out/summary-$TARGET.txt"
       status=1
     fi
-    # Tests the floating point routines (src/jitmath.S)
+    # Tests the floating point routines (m68k/jitmath.S)
     if gcc -O2 -Wall -noixemul -s -o "$ROOT/build/fpmath" "$ROOT/ci/fpmath.c" "$ROOT/src/jitmath.o" -lm >> "$LOG" 2>&1; then
       echo "OK   ci/fpmath" | tee -a "$ROOT/out/summary-$TARGET.txt"
     else

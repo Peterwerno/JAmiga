@@ -88,8 +88,8 @@ de_jamiga_int_Input.o: de_jamiga_int_Input.c de_jamiga_int_Input.h de_jamiga_int
 imgdecode.o: imgdecode.c imgdecode.h
 	gcc $(CFLAGS) -o $@ imgdecode.c
 
-math32.o: math32.c
-	gcc $(CFLAGS) -o $@ math32.c
+math32.o: ../../m68k/math32.c
+	gcc $(CFLAGS) -o $@ ../../m68k/math32.c
 
 clean:
 	rm *.o

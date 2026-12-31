@@ -1,5 +1,5 @@
 /*
- * File:    java-ssl/bignum68k.S
+ * File:    m68k/bignum68k.S
  * Project: JAmiga
  *
  * Copyright (C) 2026 Peter Werno

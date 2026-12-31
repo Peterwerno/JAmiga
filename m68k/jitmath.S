@@ -1,5 +1,5 @@
 /*
- * File:    src/jitmath.S
+ * File:    m68k/jitmath.S
  * Project: JAmiga
  *
  * Copyright (C) 2026 Peter Werno

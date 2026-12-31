@@ -24,6 +24,12 @@ the same time. The workflow uses the prebuilt toolchain images from
 The first one builds the 68k version (below), the other two the native
 versions for PowerPC, see [The native versions](#the-native-versions-for-powerpc).
 
+Code for one processor only has its own folder: `m68k/` has the 68k JIT
+(`jit68k.c`, `jitemit.c`, `jitmath.S`), the assembler for https and
+encryption, and arithmetic that does without `utility.library`; `ppc/` has
+the PowerPC parts. All other folders are for both. Short pieces for one
+processor stay there behind `#ifdef`.
+
 `ci/build.sh <target>` runs the original Makefiles. They call plain `gcc`,
 so the script puts a `gcc` wrapper for the cross compiler first on `PATH`.
 Each part (`src`, `java-lang`, `java-io`, `java-net`, `java-nio`,
@@ -239,8 +245,8 @@ Needs AmigaOS 3.0 (exec 39, memory pools) and about 3 MB of free memory
 
 `ci/build-ppc.sh` builds `out/ppc-amigaos/java` and `out/ppc-morphos/java`
 from the same sources as the 68k version, with `ppc/Makefile`. They run Java
-in the interpreter; a JIT for the PowerPC is the next step. So far nobody has
-tested them on a real AmigaOS 4.1 or MorphOS.
+in the interpreter; a JIT for the PowerPC is the next step. Both work on the
+real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
 
 - **One program:** all native methods are inside `java` (`JA_LINK_STATIC`,
   table at the end of `src/libs.c`). The drawer `Libs` and the
@@ -304,7 +310,7 @@ tested them on a real AmigaOS 4.1 or MorphOS.
   CPU (`IdleGC`), so an AWT program collects between two clicks.
 - **New objects:** `FastHeapObject` in `src/gc.c` makes them under one
   `Forbid()` from lists of free blocks and handles; native code calls it
-  directly (`JitNewStub` in `src/jit68k.c`). Blocks of up to 512 bytes are
+  directly (`JitNewStub` in `m68k/jit68k.c`). Blocks of up to 512 bytes are
   cut from chunks of up to 2 KB, those of up to 4 KB from chunks of up to
   8 KB. When that is not possible (GC due, list empty, another task in the
   heap) `RequestHeapMem` does it as before. `ci/ObjectTest.java` measures
@@ -314,7 +320,7 @@ tested them on a real AmigaOS 4.1 or MorphOS.
   arrays: length). The handle's lock word is 0, or the number of the owner
   and a count, or, once a thread had to wait for the object or called
   `wait()`, the address of a semaphore (`src/monitor.c`). The stubs in
-  `src/jit68k.c` handle the first two cases. `ObjectTest memory` counts the
+  `m68k/jit68k.c` handle the first two cases. `ObjectTest memory` counts the
   objects that fit into the free memory, `SyncTest threads` tests the locks
   (FS-UAE only).
 - **Ctrl-C:** a small process looks five times per second whether the Shell's
@@ -322,7 +328,7 @@ tested them on a real AmigaOS 4.1 or MorphOS.
   Instead, `JaOpenLoops` changes the running code: the interpreter calls
   `JaPoll` before every byte code, and in all native code the branches
   backwards are exchanged for exits to the interpreter (`struct JitLoop` in
-  `src/jitemit.h`), so an endless loop costs nothing until it is stopped.
+  `m68k/jitemit.h`), so an endless loop costs nothing until it is stopped.
   The same ends threads that are busy when the VM ends. Shutdown hooks run
   (a second Ctrl-C does not wait for them); the return code is 5.
   `ci/BreakTest.java`, started by `tools/BreakRun.c`, tests it in FS-UAE;
@@ -361,13 +367,13 @@ tested them on a real AmigaOS 4.1 or MorphOS.
   for all file methods (`ci/PathTest.java`).
 - **Native methods:** once a native method has got its C function,
   translated code calls it through `JitNativeStub` (JAmiga's own
-  convention) or `JitJniStub` (JNI) in `src/jit68k.c`, which build the frame
+  convention) or `JitJniStub` (JNI) in `m68k/jit68k.c`, which build the frame
   behind the arguments and pass these on as they are. First calls, the
   interpreter and synchronized native methods go through `RunMethod()`.
   With `JAMIGAPROF=methods` or `natives` all of them do, as the profiler
   counts there. `ci/NativeTest.java` measures and tests this.
 - **Short methods:** translated code does not call them, it contains them
-  ("inlining" in `src/jitemit.c`): methods without loops, up to five calls
+  ("inlining" in `m68k/jitemit.c`): methods without loops, up to five calls
   deep. Such code has no frame. Whatever would need one (an exception, a
   new object, an object of another class than so far) branches to a stub
   that makes the ordinary call from its start, so the method must not have
@@ -380,13 +386,13 @@ tested them on a real AmigaOS 4.1 or MorphOS.
   the like go through the mathieee libraries (and `%`, `long` to and from
   floating point through the C part of the VM).
   - With an FPU (68020 or better, `AttnFlags`): values stay in FP0 to FP7
-    within a basic block, see `EmitFpu` and `AllocFp` in `src/jitemit.c`. Only
+    within a basic block, see `EmitFpu` and `AllocFp` in `m68k/jitemit.c`. Only
     instructions that every FPU from 68881 to 68060 has in hardware. FPCR is
     set to double precision when native code is entered, each task has its
     own. `JitFpuTest()` compares some results at the start; an FPU (of an
     emulator) that rounds in another way is not used. Results between
     2^-1022 and 0 may be rounded twice, as Java allows without `strictfp`.
-  - Without one: `src/jitmath.S`, exact IEEE arithmetic with integer
+  - Without one: `m68k/jitmath.S`, exact IEEE arithmetic with integer
     instructions, for the 68000 and with 64 bit `mulu.l` and `divu.l` (not on
     the 68060). The interpreter uses it, too. So the errors of AROS'
     mathieee libraries on a 68000 no longer show in `+ - * /`.
@@ -588,7 +594,7 @@ tested them on a real AmigaOS 4.1 or MorphOS.
   No thread is stopped in the static initializer of a library class.
   `ci/ThreadTest.java` runs in FS-UAE.
 - **`ArrayStoreException`** (`JaCanStore()` in `src/interpreter.c`, JIT:
-  `src/jit68k.c`): an array class remembers which classes fitted last, so
+  `m68k/jit68k.c`): an array class remembers which classes fitted last, so
   most checks are two comparisons. Measured in FS-UAE, one store in a loop
   before and after: A1200 `Object[]` 6 and 8 us, `String[]` 6 and 10.5 us;
   A500 33 and 42, 33 and 57 us. Sorting 200 strings takes 7 % longer, whole
@@ -678,8 +684,8 @@ tested them on a real AmigaOS 4.1 or MorphOS.
     connections with a ticket of the server.
     `-Dhttps.protocols=TLSv1.2` or `TLSv1.3` chooses one, and
     `SSLSocket.setEnabledProtocols()` does the same.
-  - *Speed:* the arithmetic for curves and RSA (`bignum68k.S`, `curves.c`)
-    and the checksums Poly1305 and GHASH (`cipher68k.S`) are JAmiga's own,
+  - *Speed:* the arithmetic for curves and RSA (`m68k/bignum68k.S`, `curves.c`)
+    and the checksums Poly1305 and GHASH (`m68k/cipher68k.S`) are JAmiga's own,
     in assembler for the 68000 and the 68020, chosen at run time. An A1200
     (14 MHz) needs 0.9 s for X25519, 0.45 s to check a signature with RSA
     2048, 1.7 s with RSA 4096, 1.3 s with P-256 and 3.2 s with P-384; an A500

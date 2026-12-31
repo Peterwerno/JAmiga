@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #
-# Tests the 68k code generator of the JIT (src/jitemit.c) on the build host:
+# Tests the 68k code generator of the JIT (m68k/jitemit.c) on the build host:
 # the generator is built as a host shared library, its output runs in the
 # machine68k emulator (from amitools) as 68000, as 68020 and as 68040 with its
 # FPU, and the result is compared with a small reference interpreter written in
@@ -24,7 +24,7 @@ from fractions import Fraction
 from amitools.vamos.machine import Machine
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "..", "src", "jitemit.c")
+SRC = os.path.join(HERE, "..", "m68k", "jitemit.c")
 
 CODE = 0x10000
 LOCALS = 0x20000

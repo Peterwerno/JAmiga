@@ -55,12 +55,16 @@ tls13.o: tls13.c $(HEADERS) picotls/picotls.h
 	gcc $(CFLAGS) -fno-split-wide-types -o $@ $<
 
 # These choose at run time what to use, for the 68000 too
-%68k.o: %68k.S
+%68k.o: ../m68k/%68k.S
 	gcc -m68020 -c -o $@ $<
 
+# 64 bit arithmetic without utility.library
+math64.o: ../m68k/math64.c
+	gcc $(CFLAGS) -o $@ $<
+
 # 32 bit arithmetic without utility.library
-math32.o: ../jamiga/jamint/math32.c
-	gcc $(CFLAGS) -o $@ ../jamiga/jamint/math32.c
+math32.o: ../m68k/math32.c
+	gcc $(CFLAGS) -o $@ ../m68k/math32.c
 
 clean:
 	rm *.o picotls/*.o bearssl/src/*.o

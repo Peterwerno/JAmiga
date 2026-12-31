@@ -63,8 +63,8 @@ soundserver.o: soundserver.c soundserver.h
 	gcc $(CFLAGS) -o $@ soundserver.c
 
 # 32 bit arithmetic without utility.library
-math32.o: ../jamiga/jamint/math32.c
-	gcc $(CFLAGS) -o $@ ../jamiga/jamint/math32.c
+math32.o: ../m68k/math32.c
+	gcc $(CFLAGS) -o $@ ../m68k/math32.c
 
 clean:
 	rm *.o

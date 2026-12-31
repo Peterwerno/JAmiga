@@ -1,5 +1,5 @@
 /*
- * File:    src/jit68k.c
+ * File:    m68k/jit68k.c
  * Project: JAmiga
  *
  * Copyright (C) 2026 Peter Werno

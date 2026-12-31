@@ -21,7 +21,7 @@
  * Peter Werno <pwerno@gmx.de>
  *
  *
- * Tests src/jitmath.S: the same program for the Amiga, where it calls those
+ * Tests m68k/jitmath.S: the same program for the Amiga, where it calls those
  * routines, and for the build host, where the compiler's arithmetic does the
  * work. Both have to print the same.
  *
