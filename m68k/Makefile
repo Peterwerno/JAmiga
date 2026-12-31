@@ -60,7 +60,7 @@ $(OUT)/%.o: $(R)/%.c
 		$(if $(filter $(R)/java17/freetype/% $(R)/java17/font.c,$<),-I$(R)/java17/freetype/include -DFT2_BUILD_LIBRARY) \
 		$(if $(filter $(R)/java17/lcms/% $(R)/java17/cmm.c,$<),-DCMS_USE_BIG_ENDIAN=1 -DCMS_NO_PTHREADS) \
 		$(if $(filter $(R)/java-io/% $(R)/java-nio/% $(R)/jamiga/%,$<),-DThrowException=$(subst -,_,$(notdir $(patsubst %/,%,$(dir $<))))_ThrowException) \
-		$(if $(filter $(R)/java-% $(R)/jamiga/jammsg/%,$<),-D__NOLIBBASE__) \
+		$(if $(filter-out %/jamint.c,$(filter $(R)/java-% $(R)/jamiga/%,$<)),-D__NOLIBBASE__) \
 		$(if $(findstring picotls/picotls.c,$<),-Wno-unused-function -Wno-unused-variable) $(if $(filter %/tls13.c,$<),-fno-split-wide-types) -c -MMD -o $@ $<
 
 $(OUT)/m68k/%.o: %.S

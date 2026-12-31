@@ -48,6 +48,7 @@ struct ImageHeader {
 enum { AT_END, AT_MODULE, AT_PARENT, AT_BASE, AT_EXTENSION, AT_OFFSET, AT_COMPRESSED, AT_SIZE, AT_COUNT };
 
 #define PACKAGES 64	/* (a power of two) */
+#define LISTED 32768UL	/* (too) */
 
 struct ModuleImage {
 	BPTR file;
@@ -59,6 +60,9 @@ struct ModuleImage {
 	const char *strings;
 	struct { char *name; const char *module; } packages[PACKAGES];	/* those used last */
 	void *index;
+	char *listed;		/* a piece of the file with what "/packages" has */
+	unsigned long listedAt;
+	long listedLength;
 };
 
 /* The modules that a class loader written in Java loads (the platform class
@@ -69,6 +73,12 @@ static const char *const otherModules[] = {
 	"jdk.crypto.cryptoki", "jdk.crypto.ec", "jdk.dynalink", "jdk.httpserver", "jdk.jsobject", "jdk.localedata",
 	"jdk.naming.dns", "jdk.security.auth", "jdk.security.jgss", "jdk.xml.dom", "jdk.zipfs", NULL
 };
+
+/* With -DIMAGE_LIST the names of all entries that are read go into this file,
+   see java17/order.txt */
+#ifdef IMAGE_LIST
+static BPTR list;
+#endif
 
 struct ModuleImage *ImageOpen(const char *fileName) {
 	struct ImageHeader header;
@@ -92,6 +102,9 @@ struct ModuleImage *ImageOpen(const char *fileName) {
 	image->offsets = (const unsigned long *)(p + header.tableLength * 4);
 	image->locations = (const unsigned char *)p + header.tableLength * 8;
 	image->strings = p + header.tableLength * 8 + header.locationsSize;
+#ifdef IMAGE_LIST
+	list = Open((STRPTR)IMAGE_LIST, MODE_NEWFILE);
+#endif
 	if(!header.stringsSize || image->strings[header.stringsSize - 1]) goto fail;
 	return image;
 
@@ -106,7 +119,12 @@ void ImageFree(struct ModuleImage *image) {
 	if(!image) return;
 	if(image->file) Close(image->file);
 	for(i = 0; i < PACKAGES; i++) free(image->packages[i].name);
+	free(image->listed);
 	free(image->index);
+#ifdef IMAGE_LIST
+	if(list) Close(list);
+	list = 0;
+#endif
 	free(image);
 }
 
@@ -159,6 +177,24 @@ static int ReadAt(struct ModuleImage *image, unsigned long offset, void *buf, in
 	return Seek(image->file, image->contents + offset, OFFSET_BEGINNING) >= 0 && Read(image->file, buf, length) == length;
 }
 
+/* Entries of "/packages" are small and all in one place, far from the classes.
+   To go there and back takes long with the FFS, which has to follow the chain
+   of blocks of the whole file. So a piece of them is kept. */
+static int ReadListed(struct ModuleImage *image, unsigned long offset, void *buf, int length) {
+	if(!image->listed) image->listed = malloc(LISTED);
+	if(!image->listed) return ReadAt(image, offset, buf, length);
+	if(offset < image->listedAt || offset + length > image->listedAt + image->listedLength) {
+		image->listedAt = offset & ~(LISTED / 2 - 1UL);
+		image->listedLength = 0;
+		if(Seek(image->file, image->contents + image->listedAt, OFFSET_BEGINNING) < 0) return 0;
+		image->listedLength = Read(image->file, image->listed, LISTED);
+		if(image->listedLength < 0) image->listedLength = 0;
+		if(offset + length > image->listedAt + image->listedLength) return 0;
+	}
+	memcpy(buf, image->listed + (offset - image->listedAt), length);
+	return 1;
+}
+
 /* The module that a package (java/lang) is in, NULL if there is none or if
    another class loader has it */
 static const char *ModuleOf(struct ModuleImage *image, const char *package) {
@@ -176,7 +212,7 @@ static const char *ModuleOf(struct ModuleImage *image, const char *package) {
 	for(p = name + 10; *p; p++) if(*p == '/') *p = '.';
 	if(Find(image, name, at)) {
 		for(offset = 0; offset + sizeof(entry) <= at[AT_SIZE] && !module; offset += sizeof(entry)) {
-			if(!ReadAt(image, at[AT_OFFSET] + offset, entry, sizeof(entry))) return NULL;
+			if(!ReadListed(image, at[AT_OFFSET] + offset, entry, sizeof(entry))) return NULL;
 			if(!entry[0] && entry[1] < image->stringsSize) module = image->strings + entry[1];
 		}
 	}
@@ -216,5 +252,11 @@ int ImageReadEntry(struct ModuleImage *image, const char *fileName, unsigned cha
 
 	if(!FindFile(image, fileName, at) || at[AT_COMPRESSED]) return 0;
 	if(length > (int)at[AT_SIZE]) length = at[AT_SIZE];
+#ifdef IMAGE_LIST
+	if(list) {
+		FPrintf(list, "/%s/%s\n", (ULONG)(image->strings + at[AT_MODULE]), (ULONG)fileName);
+		Flush(list);
+	}
+#endif
 	return ReadAt(image, at[AT_OFFSET], buf, length) ? length : 0;
 }

@@ -315,7 +315,7 @@ the 68020 to 68060, with all native methods in it like those for PowerPC
 (`ci/build.sh` still makes the version for Java 1.4 with its libraries).
 `ci/java17-68k-test.sh` compares it with the JDK, on a 68060 in FS-UAE. It
 needs a system with real tasks, so vamos is not enough. It still calculates
-`double` without the FPU, and its windows are not tested.
+`double` without the FPU. Windows need a graphics card.
 
 - **`java17/`** has everything that OpenJDK writes in C, about 500 functions,
   written for JAmiga (nothing is copied from the C code of OpenJDK, which has another
@@ -337,6 +337,11 @@ needs a system with real tasks, so vamos is not enough. It still calculates
 - **`lib/modules`** (`java17/image.c`): the VM reads the classes of the boot
   modules itself, a class loader written in Java those of the others
   (`java.sql`, `java.compiler`, ...).
+  The FFS follows the chain of blocks of a file for every `Seek()`, which is slow
+  in a file of 68 MB. So `java17/order.txt` lists the classes that programs
+  load first, and `jlink` puts them at the front: `HelloWorld` starts in 4
+  instead of 26 seconds from an FFS partition of the emulated 68060. A VM built
+  with `-DIMAGE_LIST` writes such a list.
 - **ZIP** (`java17/zip.c`) uses zlib 1.3 in `java17/zlib/`, so compressed data
   is that of the JDK byte for byte.
 - **`java.nio`** (`java17/nio.c`): a mapped file is a copy in memory, written

@@ -52,8 +52,10 @@ for m in "$JMODS"/*.jmod; do [ -f "$WORK/jmods/$(basename "$m")" ] || ln -s "$m"
 # Amiga catalogs
 MODULES=java.base,java.desktop,java.datatransfer,java.logging,java.net.http,java.xml,java.compiler,java.sql,java.naming,jdk.naming.rmi,java.prefs,java.rmi,java.scripting,java.instrument,java.transaction.xa,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.localedata,jdk.zipfs
 LOCALES=en,de,fr,it,es,pt,nl,da,sv,no,fi,pl,cs,hu,sl,hr,tr,el,ru
+# order.txt: the classes that programs load first go to the front of the file (from a
+# VM built with -DIMAGE_LIST, see image.c)
 # (jlink also adds the forms of java.lang.invoke that most programs need)
-"$JDK17/bin/jlink" --endian big --module-path "$WORK/jmods" --add-modules "$MODULES" --include-locales="$LOCALES" --output "$WORK/jre"
+"$JDK17/bin/jlink" --endian big --order-resources="@$ROOT/java17/order.txt" --module-path "$WORK/jmods" --add-modules "$MODULES" --include-locales="$LOCALES" --output "$WORK/jre"
 rm -rf "${OUT:?}/licence" "${OUT:?}/lib" "${OUT:?}/conf"
 mkdir "$OUT/lib"
 cp -rL "$WORK/jre/lib/modules" "$WORK/jre/lib/jrt-fs.jar" "$WORK/jre/lib/tzdb.dat" "$WORK/jre/lib/security" "$OUT/lib"
