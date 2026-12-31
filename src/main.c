@@ -267,7 +267,9 @@ int main(int argc, char *argv[]) {
             goto runClass;
         }
         else if(!strcmp(argv[argp], "-version")) {
-#if defined(JAMIGA_JDK17)
+#if defined(JAMIGA_JDK17) && !defined(JA_NATIVE_PPC)
+            Printf("JAmiga - Java for Amiga - Version %s, with the classes of OpenJDK 17\n", version);
+#elif defined(JAMIGA_JDK17)
             Printf("JAmiga - Java for Amiga - Version %s, native PowerPC, with the classes of OpenJDK 17\n", version);
 #elif defined(JA_NATIVE_PPC)
             Printf("JAmiga - Java for Amiga - Version %s, native PowerPC\n", version);

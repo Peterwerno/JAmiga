@@ -60,7 +60,7 @@
 extern struct ExecBase *SysBase;
 extern struct DosLibrary *DOSBase;
 
-#ifdef JA_NATIVE_PPC
+#ifdef JA_LINK_STATIC
 #define TimerBase randomTimerBase	/* (all in one program) */
 static
 #endif

@@ -191,6 +191,9 @@
 #define JA_USE_NET
 #define JA_SEPARATE_NETWORK_PROCESS
 #define JA_USE_JIT
+#ifdef JAMIGA_JDK17
+#define JA_LINK_STATIC
+#endif
 
 #endif
 

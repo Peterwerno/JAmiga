@@ -62,7 +62,11 @@ JIT_CHECK(CacheMethod, offsetof(struct ConstPoolRefContent, cacheMethod) == JIT_
 JIT_CHECK(Special, offsetof(struct ConstPoolRefContent, specialMethod) == JIT_REF_SPECIAL);
 JIT_CHECK(CastPass, offsetof(struct ConstPoolClassContent, castPass) == JIT_CLASS_PASS);
 JIT_CHECK(CastFail, offsetof(struct ConstPoolClassContent, castFail) == JIT_CLASS_FAIL);
-#define JIT_ARRAY_MORE     120   /* struct ClassInfo: storeMore */
+#ifdef JAMIGA_JDK17
+#define JIT_ARRAY_MORE     156   /* struct ClassInfo: storeMore */
+#else
+#define JIT_ARRAY_MORE     120
+#endif
 JIT_CHECK(More, offsetof(struct ClassInfo, storeMore) == JIT_ARRAY_MORE);
 JIT_CHECK(Direct, offsetof(struct MethodInfo, jitDirect) == JIT_METHOD_DIRECT);
 /* native methods */
