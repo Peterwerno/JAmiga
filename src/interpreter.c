@@ -97,6 +97,18 @@ void RaiseNumber(JNIEnv *env, const char *clName, long number) {
 	RaiseException(env, clName, text);
 }
 
+#ifdef JAMIGA_JDK17
+#define RAISE_INDEX RaiseIndex(env, array, index)
+static void RaiseIndex(JNIEnv *env, jarray array, int index) {
+	char text[80];
+
+	sprintf(text, "Index %d out of bounds for length %d", index, (int)(*env)->GetArrayLength(env, array));
+	RaiseException(env, "java/lang/ArrayIndexOutOfBoundsException", text);
+}
+#else
+#define RAISE_INDEX RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index)
+#endif
+
 /* The name of an object's class as Java writes it, shortened if necessary */
 static char *ClassNameOf(HEAPHANDLE object, char *buf, int size) {
 	struct ClassInfo *cl = *(struct ClassInfo **)(*(struct ObjectInfo **)object)->clazz;
@@ -122,6 +134,12 @@ void RaiseCastError(JNIEnv *env, struct MethodInfo *method, int index, jobject o
 
 	// The class could not be loaded: that is the error
 	if((*env)->ExceptionOccurred(env)) return;
+#ifdef JAMIGA_JDK17
+	if(target->classHandle) {
+		Java17CastError(env, (*(struct ObjectInfo **)object)->clazz, (HEAPHANDLE)target->classHandle);
+		return;
+	}
+#endif
 	ClassNameOf((HEAPHANDLE)object, text, 140);
 	strcat(text, " cannot be cast to ");
 	for(n = strlen(text); n < (int)sizeof(text) - 1 && *name; name++) text[n++] = *name == '/' ? '.' : *name;
@@ -203,10 +221,12 @@ static void RaiseMemberError(JNIEnv *env, const char *clName, const char *cls, c
 	RaiseException(env, clName, msg);
 }
 
+#ifndef JAMIGA_JDK17
 /* Lambdas and what else needs java.lang.invoke */
 static void NoDynamicYet(JNIEnv *env) {
 	RaiseException(env, "java/lang/LinkageError", "JAmiga does not know invokedynamic yet");
 }
+#endif
 
 /*
  * The class of a constant pool entry, cached in the entry once the class
@@ -233,6 +253,13 @@ static jclass CachedClass(JNIEnv *env, struct ClassInfo *clInf, struct ConstPool
 	if(newInf && (newInf->status & CLASS_STATUS_NUMBERED)) classCP->classHandle = clazz;
 	return clazz;
 }
+
+#ifdef JAMIGA_JDK17
+/* For java17/invoke.c */
+jclass Java17PoolClass(JNIEnv *env, struct ClassInfo *cl, int index) {
+	return CachedClass(env, cl, (struct ConstPoolClassContent *)cl->constPool[index].content);
+}
+#endif
 
 /* The entity ID (name and type) of a constant pool entry, see NumberEntity() */
 static int EntityOf(JavaVM *vm, struct ClassInfo *clInf, struct ConstPoolNameAndTypeContent *nameAndTypeCP) {
@@ -703,7 +730,11 @@ void LoadDataFromConstPool(JNIEnv *env, struct MethodInfo *method, struct Method
 		case CONSTPOOL_TYPE_METHODHANDLE:
 		case CONSTPOOL_TYPE_METHODTYPE:
 		case CONSTPOOL_TYPE_DYNAMIC:
+#ifdef JAMIGA_JDK17
+			Java17LoadConstant(env, method, frame, index);
+#else
 			NoDynamicYet(env);
+#endif
 			return;
 
 		case CONSTPOOL_TYPE_INTEGER:
@@ -792,7 +823,7 @@ unsigned long Jop_ArrayLoad(JNIEnv *env, jarray array, int index) {
 	}
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         JA_DEBUGTRACE("Interpreter.exception.23\n");
-		RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index);
+		RAISE_INDEX;
 		return retVal;
 	}
 
@@ -845,7 +876,7 @@ unsigned long long Jop_ArrayLoad64(JNIEnv *env, jarray array, int index) {
 	}
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         JA_DEBUGTRACE("Interpreter.exception.25\n");
-		RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index);
+		RAISE_INDEX;
 		return retVal;
 	}
 
@@ -882,7 +913,7 @@ void Jop_ArrayStore(JNIEnv *env, jarray array, int index, unsigned long value) {
 	}
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         JA_DEBUGTRACE("Interpreter.exception.27\n");
-		RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index);
+		RAISE_INDEX;
 		return;
 	}
 
@@ -935,7 +966,7 @@ void Jop_ArrayStore64(JNIEnv *env, jarray array, int index, unsigned long long v
 	}
 	if((index < 0) || (index >= arrInf->arrayLength)) {
         JA_DEBUGTRACE("Interpreter.exception.29\n");
-		RaiseNumber(env, "java/lang/ArrayIndexOutOfBoundsException", index);
+		RAISE_INDEX;
 		return;
 	}
 
@@ -1113,6 +1144,17 @@ static void RaiseNoVirtual(JNIEnv *env, struct ClassInfo *clazz, struct MethodIn
     RaiseMemberError(env, conflict ? "java/lang/IncompatibleClassChangeError" : error, (char *)clazz->className, method->name, method->type);
 }
 
+#ifdef JAMIGA_JDK17
+/* The method that an object has for this one. NULL: exception */
+struct MethodInfo *Java17VirtualMethod(JNIEnv *env, HEAPHANDLE object, struct MethodInfo *method) {
+    struct ClassInfo *cl = *(struct ClassInfo **)(*(struct ObjectInfo **)object)->clazz;
+    struct MethodInfo *found = LookupVirtualMethod((JavaVM *)(*env)->reserved0, cl, method->entityID);
+
+    if(!found) RaiseNoVirtual(env, cl, method, "java/lang/AbstractMethodError");
+    return found;
+}
+#endif
+
 /**
  * This method obtains a method structure and creates a new frame
  * for its execution
@@ -1179,6 +1221,9 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
             return NULL;
         }
 
+#ifdef JAMIGA_JDK17
+        if(Java17Invoke(env, method, frame, cpRef, &newFrame)) return newFrame;
+#endif
         clazz = CachedClass(env, mthClass, classCP);
         if(!clazz) return NULL;
         classCP->clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
@@ -1455,6 +1500,9 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
             return NULL;
         }
 
+#ifdef JAMIGA_JDK17
+        if(Java17Invoke(env, method, frame, cpRef, &newFrame)) return newFrame;
+#endif
         clazz = CachedClass(env, mthClass, classCP);
         if(!clazz) return NULL;
         clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clazz);
@@ -4158,9 +4206,48 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 				}
 				break;
 
+#ifdef JAMIGA_JDK17
+			case JOP_INVOKEDYNAMIC:
+				addr = (((unsigned int)method->code[frame->pc + 1]) << 8) | ((unsigned int)method->code[frame->pc + 2]);
+				frame->pc += 5;
+				nextFrame = Java17InvokeDynamic(env, method, frame, addr);
+				if(!nextFrame) {
+//        JA_DEBUGTRACE("Interpreter.exception.191\n");
+//					   RaiseException(env, "java/lang/VirtualMachineError", NULL);
+					 break;
+				}
+                                frame = nextFrame;
+				method = frame->runningMethod;
+                                thrd->currentFrame = frame;
+				if(method->flags & METHOD_FLAG_NATIVE) {
+					RunMethod(env, method, frame);
+					switch(method->returnType) {
+						case 0:
+							frame = RemoveAndPrev(env, frame);
+							method = frame->runningMethod;
+							break;
+						case 1:
+							addr = frame->stack[--frame->stackPointer];
+							frame = RemoveAndPrev(env, frame);
+							method = frame->runningMethod;
+							frame->stack[frame->stackPointer++] = addr;
+							break;
+						case 2:
+							addr2 = frame->stack[--frame->stackPointer];
+							addr = frame->stack[--frame->stackPointer];
+							frame = RemoveAndPrev(env, frame);
+							method = frame->runningMethod;
+							frame->stack[frame->stackPointer++] = addr;
+							frame->stack[frame->stackPointer++] = addr2;
+							break;
+					}
+				}
+				break;
+#else
 			case JOP_INVOKEDYNAMIC:
 				NoDynamicYet(env);
 				break;
+#endif
 
 			default:	// If unknown command, raise exception
                                 printf("ClassFormatError END\n");

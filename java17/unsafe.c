@@ -174,6 +174,10 @@ static jlong InstanceOffset(struct FieldInfo *field) {
 	return field->position;
 }
 
+jlong Java17FieldOffset(struct ClassInfo *cl, struct FieldInfo *field) {
+	return field->flags & FIELD_FLAG_STATIC ? StaticOffset(cl, field) : InstanceOffset(field);
+}
+
 /* The class and the field that a java.lang.reflect.Field stands for */
 static struct FieldInfo *ReflectedField(JNIEnv *env, jobject obj, struct ClassInfo **owner) {
 	static jfieldID classID = 0, slotID;

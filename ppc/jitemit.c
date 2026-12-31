@@ -1618,6 +1618,14 @@ static int StackDelta(struct Emit *e, int pc, int *ok) {
 				return 0;
 			}
 			return c.result - c.args - (op != OP_INVOKESTATIC);
+#ifdef JAMIGA_JDK17
+		case OP_INVOKEDYNAMIC:
+			if(!e->t->resolveCall(e->t->ctx, (int)rd16u(p + 1), &c)) {
+				*ok = 0;
+				return 0;
+			}
+			return c.result - c.args;
+#endif
 		case OP_NEW: return 1;
 		case OP_NEWARRAY: case OP_ANEWARRAY: case OP_ARRAYLENGTH: return 0;
 		case OP_CHECKCAST: case OP_INSTANCEOF: return 0;
@@ -2356,6 +2364,15 @@ static int EmitOp(struct Emit *e, int pc, int op, int wide, int n) {
 			Call(e, op, &call, i ? &dir : NULL, pc);
 			break;
 		}
+#ifdef JAMIGA_JDK17
+		case OP_INVOKEDYNAMIC: {
+			struct JitCall call;
+			/* no method is known for it: the stub leaves it to JitInvoke() */
+			if(e->leaf || !t->callStub[0] || !t->resolveCall(t->ctx, (int)rd16u(p + 1), &call)) return 0;
+			Call(e, OP_INVOKESTATIC, &call, NULL, pc);
+			break;
+		}
+#endif
 
 		case OP_NEW: case OP_NEWARRAY: case OP_ANEWARRAY: {
 			unsigned long ref = op == OP_NEWARRAY ? p[1] : t->resolveClass(t->ctx, (int)rd16u(p + 1));

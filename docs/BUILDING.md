@@ -303,8 +303,8 @@ on the real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
 `out/ppc-morphos-17/java` (`make JDK17=1` in `ppc/`): the same VM with the
 class library of OpenJDK 17. `ci/java17-classes.sh OUT` makes its
 `java17.zip`, the unchanged module `java.base` of a JDK 17 on the computer
-that builds. It belongs next to `java`; `-Xbootclasspath:` names another ZIP
-file or drawer. `ci/java17-test.sh` compares with the JDK.
+that builds, with `lib/` (time zones, certificates) and `conf/`. They belong
+next to `java`; `-Xbootclasspath:` names another ZIP file or drawer. `ci/java17-test.sh` compares with the JDK.
 
 - **`java17/`** has everything that OpenJDK writes in C, about 300 functions,
   written for JAmiga (nothing is copied from the C code of OpenJDK, which has another
@@ -317,11 +317,16 @@ file or drawer. `ci/java17-test.sh` compares with the JDK.
   switching off.
 - **Paths:** Java 17 only knows `/`, so `Work:dir/x` is `/Work:dir/x` for it
   (`Java17Path()`).
-- **What works:** the language, collections, threads, files, reflection.
-- **Not yet:** lambdas, streams, `String.format()`, `+` with strings unless
-  compiled with `javac -XDstringConcat=inline`, weak references (they keep
-  their objects), JAR files as class path, `java.nio` channels, network,
-  windows.
+- **`java.lang.invoke`** (`java17/invoke.c`): lambdas and `+` with strings. The
+  first run of an `invokedynamic`, of `MethodHandle.invoke()` or of a method of
+  `VarHandle` asks `MethodHandleNatives` for the method to call and keeps it
+  in the entry of the constant pool. The JIT calls these through
+  `JitInvoke()`. Classes made at run time that have no name of their own
+  (hidden classes) are not found by name and are left out of stack traces.
+- **What works:** the language with lambdas, collections, streams,
+  `String.format()`, threads, files, reflection, date and time.
+- **Not yet:** weak references (they keep their objects), JAR files as class
+  path, `java.nio` channels, network, windows.
 
 ## Known state (December 2026)
 

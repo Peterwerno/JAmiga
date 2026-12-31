@@ -92,7 +92,8 @@ int Java17Boot(JavaVM *vm, JNIEnv *env, struct VMThread *thrd) {
 	jobject systemGroup, mainGroup, mainThread;
 	jmethodID init;
 
-	if(!(*env)->FindClass(env, "java/lang/Object") || !(*env)->FindClass(env, "java/lang/Class")) {
+	// (Class first: loading Object needs it, and would find itself twice)
+	if(!(*env)->FindClass(env, "java/lang/Class") || !(*env)->FindClass(env, "java/lang/Object")) {
 		Printf("JAmiga: java17.zip not found (the classes of OpenJDK 17)\n");
 		return 0;
 	}

@@ -85,6 +85,20 @@ void Java17ClassMade(JNIEnv *env, HEAPHANDLE clazz);
 void Java17ClassesReady(JNIEnv *env);
 char *Java17ClassName(const char *name, int dots);	/* free() it */
 
+jclass Java17TypeClass(JNIEnv *env, HEAPHANDLE loader, const char *type);
+jobjectArray Java17ParameterTypes(JNIEnv *env, struct ClassInfo *cl, const char *type);
+void Java17Keep(jobject obj);
+HEAPHANDLE Java17HandleOf(JNIEnv *env, HEAPHANDLE from, struct ClassInfo *cl);
+
+/* unsafe.c */
+jlong Java17FieldOffset(struct ClassInfo *cl, struct FieldInfo *field);
+
+/* invoke.c */
+int Java17IsPolymorphic(HEAPHANDLE clazz, const char *name);
+int Java17IsHidden(struct ClassInfo *cl);
+int Java17HiddenFrame(struct MethodInfo *m);
+jobject Java17Constant(JNIEnv *env, HEAPHANDLE caller, int index);
+
 /* thread.c */
 void Java17ClearInterrupted(JNIEnv *env);
 
@@ -96,6 +110,6 @@ NATIVE(J17_Nothing);
 NATIVE(J17_Zero);
 NATIVE(J17_ZeroLong);
 
-extern struct JNINativeLibrary java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17System;
+extern struct JNINativeLibrary java17Invoke, java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17System;
 
 #endif

@@ -159,7 +159,7 @@ still there in 17; of the 146 of 17, 143 are still there in 21.
 3. **`HelloWorld` with OpenJDK 17 on PowerPC:** done, also files, threads and
    most of the language (see [BUILDING.md](BUILDING.md), "Java 17"). Then JAR
    files, network, and start time and memory are measured.
-4. **VM, second part:** `invokedynamic` with `java.lang.invoke`, for lambdas and
-   for joining strings. It works closely with classes of OpenJDK.
+4. **VM, second part:** done: `invokedynamic` with `java.lang.invoke`, for
+   lambdas, streams and for joining strings.
 5. Windows, Swing, sound and printing.
 6. OpenJDK 21.

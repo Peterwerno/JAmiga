@@ -32,6 +32,7 @@
 #include "java_lang_VMObject.h"
 #include "java_lang_VMSystem.h"
 #include "java_lang_VMRuntime.h"
+#include "language.h"
 #include "lines.h"
 #include <math.h>
 #include <devices/timer.h>
@@ -127,7 +128,7 @@ static NATIVE(MapLibraryName) {
 static NATIVE(SameInt) { RESULT(ARG(0)); }
 static NATIVE(SameLong) { RESULT(ARG(0)); RESULT(ARG(1)); }
 
-static NATIVE(BigEndian) { RESULT(1); }
+static NATIVE(ReturnOne) { RESULT(1); }
 
 /* java.lang.StrictMath */
 
@@ -285,7 +286,7 @@ enum {
 
 static NATIVE(PlatformProperties) {
 	const char *values[PROP_count];
-	char dir[256] = "/", version[24];
+	char dir[256] = "/", version[24], language[3], country[3];
 	jobjectArray result = (*env)->NewObjectArray(env, PROP_count, (*env)->FindClass(env, "java/lang/String"), NULL);
 	struct Process *me = (struct Process *)FindTask(NULL);
 	int i, n = SysBase->LibNode.lib_Version;
@@ -293,7 +294,9 @@ static NATIVE(PlatformProperties) {
 	if(!result) return;
 	RESULT(result);
 	memset(values, 0, sizeof(values));
-	values[PROP_displayLanguage] = values[PROP_formatLanguage] = "en";
+	UserLanguage(language, country);
+	values[PROP_displayLanguage] = values[PROP_formatLanguage] = language;
+	if(*country) values[PROP_displayCountry] = values[PROP_formatCountry] = country;
 	values[PROP_fileEncoding] = values[PROP_jnuEncoding] = values[PROP_stderrEncoding] = values[PROP_stdoutEncoding] = "ISO-8859-1";
 	values[PROP_fileSeparator] = "/";
 	values[PROP_pathSeparator] = ",";
@@ -322,6 +325,9 @@ static NATIVE(PlatformProperties) {
 		if(values[i]) ((jobject *)ELEMENTS(result))[i] = (*env)->NewStringUTF(env, values[i]);
 }
 
+/* The clock of the Amiga is taken as GMT, as in the version with Java 1.4 */
+static NATIVE(SystemTimeZone) { RESULT((*env)->NewStringUTF(env, "GMT")); }
+
 static NATIVE(EmptyStrings) {
 	jobject result = (*env)->NewObjectArray(env, 0, (*env)->FindClass(env, "java/lang/String"), NULL);
 	if(result) RESULT(result);
@@ -347,6 +353,8 @@ static struct JNINativeMethod methods[] = {
 	{ "java/lang/Object", "notify", "()V", JAmiga_java_lang_VMObject_notify, SPECIAL },
 	{ "java/lang/Object", "notifyAll", "()V", JAmiga_java_lang_VMObject_notifyAll, SPECIAL },
 	{ "java/lang/Object", "wait", "(J)V", JAmiga_java_lang_VMObject_wait, SPECIAL },
+	{ "java/util/TimeZone", "getSystemTimeZoneID", "(Ljava/lang/String;)Ljava/lang/String;", SystemTimeZone, SPECIAL },
+	{ "java/util/TimeZone", "getSystemGMTOffsetID", "()Ljava/lang/String;", SystemTimeZone, SPECIAL },
 	SYSTEM("registerNatives", "()V", J17_Nothing),
 	SYSTEM("currentTimeMillis", "()J", JAmiga_java_lang_VMSystem_currentTimeMillis),
 	SYSTEM("nanoTime", "()J", SystemNanoTime),
@@ -357,7 +365,7 @@ static struct JNINativeMethod methods[] = {
 	SYSTEM("setErr0", "(Ljava/io/PrintStream;)V", SetErr),
 	SYSTEM("mapLibraryName", "(Ljava/lang/String;)Ljava/lang/String;", MapLibraryName),
 	{ "java/lang/String", "intern", "()Ljava/lang/String;", JAmiga_java_lang_VMString_intern, SPECIAL },
-	{ "java/lang/StringUTF16", "isBigEndian", "()Z", BigEndian, SPECIAL },
+	{ "java/lang/StringUTF16", "isBigEndian", "()Z", ReturnOne, SPECIAL },
 	{ "java/lang/Float", "floatToRawIntBits", "(F)I", SameInt, SPECIAL },
 	{ "java/lang/Float", "intBitsToFloat", "(I)F", SameInt, SPECIAL },
 	{ "java/lang/Double", "doubleToRawLongBits", "(D)J", SameLong, SPECIAL },
@@ -374,6 +382,7 @@ static struct JNINativeMethod methods[] = {
 	{ "java/lang/Runtime", "gc", "()V", JAmiga_java_lang_VMRuntime_gc, SPECIAL },
 	{ "java/lang/Shutdown", "beforeHalt", "()V", J17_Nothing, SPECIAL },
 	{ "java/lang/Shutdown", "halt0", "(I)V", JAmiga_java_lang_VMRuntime_exit, SPECIAL },
+	{ "java/util/concurrent/atomic/AtomicLong", "VMSupportsCS8", "()Z", ReturnOne, SPECIAL },
 	{ "java/lang/Throwable", "fillInStackTrace", "(I)Ljava/lang/Throwable;", FillInStackTrace, SPECIAL },
 	{ "java/lang/StackTraceElement", "initStackTraceElements", "([Ljava/lang/StackTraceElement;Ljava/lang/Throwable;)V", InitStackTraceElements, SPECIAL },
 	{ "java/lang/NullPointerException", "getExtendedNPEMessage", "()Ljava/lang/String;", J17_Zero, SPECIAL },

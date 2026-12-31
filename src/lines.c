@@ -331,6 +331,9 @@ jintArray StackFrames(JNIEnv *env) {
         struct ClassInfo *cl;
 
         if(!m || !m->name) continue;
+#ifdef JAMIGA_JDK17
+        if(Java17HiddenFrame(m)) continue;
+#endif
         if(!first) {
             cl = (struct ClassInfo *)GetHeapAddress(*vm, m->clazz);
             if(!cl || !cl->className) continue;
@@ -349,6 +352,9 @@ jintArray StackFrames(JNIEnv *env) {
         jint *to = p;
         for(f = first; f && count > 0; f = f->caller) {
             if(!f->runningMethod || !f->runningMethod->name) continue;
+#ifdef JAMIGA_JDK17
+            if(Java17HiddenFrame(f->runningMethod)) continue;
+#endif
             *to++ = (jint)f->runningMethod;
             *to++ = f->pc;
             count--;

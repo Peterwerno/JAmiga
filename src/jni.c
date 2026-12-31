@@ -1072,6 +1072,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 	InitializeNativeInterface(((JavaVM *)&vm->reserved1), *env);
 #ifdef JAMIGA_JDK17
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17class", &java17Class, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17invoke", &java17Invoke, NULL);
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17unsafe", &java17Unsafe, NULL);
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17system", &java17System, NULL);
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17thread", &java17Thread, NULL);

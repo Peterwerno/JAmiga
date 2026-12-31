@@ -56,8 +56,11 @@ static HEAPHANDLE baseModule = NULL, bootUnnamed = NULL;
 char *Java17ClassName(const char *name, int dots) {
 	char *copy = strdup(name), *p;
 
+	// (a hidden class has a slash in its name)
+	if(dots && copy && (p = strstr(copy, "+0x")) != NULL && strlen(p) == 11) *p = 1;
 	for(p = copy; p && *p; p++) {
 		if(dots ? *p == '/' : *p == '.') *p = dots ? '.' : '/';
+		else if(*p == 1) *p = '/';
 	}
 	return copy;
 }
@@ -74,7 +77,7 @@ static char *NameArgument(JNIEnv *env, jstring string) {
 }
 
 /* The class for one type of a descriptor */
-static jclass TypeClass(JNIEnv *env, HEAPHANDLE loader, const char *type) {
+jclass Java17TypeClass(JNIEnv *env, HEAPHANDLE loader, const char *type) {
 	switch(*type) {
 		case 'V': return primitiveVoid;
 		case 'Z': return primitiveBoolean;
@@ -119,7 +122,7 @@ void Java17ClassMade(JNIEnv *env, HEAPHANDLE clazz) {
 	FIELD(clazz, loaderID) = (unsigned long)cl->loader;
 	FIELD(clazz, moduleID) = (unsigned long)ModuleOf(cl);
 	if(cl->className[0] == '[')
-		FIELD(clazz, componentID) = (unsigned long)TypeClass(env, cl->loader, (char *)cl->className + 1);
+		FIELD(clazz, componentID) = (unsigned long)Java17TypeClass(env, cl->loader, (char *)cl->className + 1);
 }
 
 /* java.lang.Class is there: now for those that were loaded before */
@@ -136,7 +139,7 @@ void Java17ClassesReady(JNIEnv *env) {
 }
 
 /* Not garbage any more, whoever refers to it */
-static void Keep(jobject obj) {
+void Java17Keep(jobject obj) {
 	Forbid();
 	((struct JavaHeapEntry *)obj)->status |= MEM_STATUS_ALWAYSREACHED;
 	Permit();
@@ -155,7 +158,7 @@ static NATIVE(DefineModule) {
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return;
 	}
-	Keep(OBJ(0));
+	Java17Keep(OBJ(0));
 	m->module = (HEAPHANDLE)ARG(0);
 	m->loader = (HEAPHANDLE)FIELD(ARG(0), loaderField);
 	text = (*env)->GetStringUTFChars(env, (jstring)FIELD(ARG(0), nameField), NULL);
@@ -181,7 +184,7 @@ static NATIVE(DefineModule) {
 }
 
 static NATIVE(SetBootUnnamedModule) {
-	Keep(OBJ(0));
+	Java17Keep(OBJ(0));
 	bootUnnamed = (HEAPHANDLE)ARG(0);
 }
 
@@ -311,15 +314,75 @@ static NATIVE(GetNestHost) {
 
 	if(name && name[0] != '[') {
 		name[length] = 0;
-		if(cl->innerInfo) host = JaFindClass(env, cl->loader, name);
+		if(cl->innerInfo || Java17IsHidden(cl)) host = JaFindClass(env, cl->loader, name);
 		(*env)->ExceptionClear(env);
 	}
 	free(name);
 	RESULT(host ? host : (jclass)ARG(0));
 }
 
+/* " module java.base of loader 'bootstrap'", behind the name of a class */
+static void Whereabouts(JNIEnv *env, HEAPHANDLE clazz, char *to) {
+	HEAPHANDLE module = (HEAPHANDLE)FIELD(clazz, moduleID), loader = CLASS(clazz)->loader;
+	jstring name = NULL;
+	const char *text;
+	char *type;
+
+	strcpy(to, "unnamed module");
+	if(module) name = (jstring)FIELD(module, (*env)->GetFieldID(env, (*env)->GetObjectClass(env, (jobject)module), "name", "Ljava/lang/String;"));
+	if(name && (text = (*env)->GetStringUTFChars(env, name, NULL))) {
+		sprintf(to, "module %.60s", text);
+		(*env)->ReleaseStringUTFChars(env, name, text);
+	}
+	to += strlen(to);
+	if(!loader) {
+		strcpy(to, " of loader 'bootstrap'");
+		return;
+	}
+	name = (jstring)FIELD(loader, (*env)->GetFieldID(env, (*env)->FindClass(env, "java/lang/ClassLoader"), "name", "Ljava/lang/String;"));
+	if(name && (text = (*env)->GetStringUTFChars(env, name, NULL))) {
+		sprintf(to, " of loader '%.60s'", text);
+		(*env)->ReleaseStringUTFChars(env, name, text);
+	}
+	else if((type = Java17ClassName((char *)CLASS((*env)->GetObjectClass(env, (jobject)loader))->className, 1))) {
+		sprintf(to, " of loader %.80s @%lx", type, (unsigned long)loader);
+		free(type);
+	}
+}
+
+/* ClassCastException, with the words of the JDK */
+void Java17CastError(JNIEnv *env, HEAPHANDLE from, HEAPHANDLE to) {
+	char *a = Java17ClassName((char *)CLASS(from)->className, 1), *b = Java17ClassName((char *)CLASS(to)->className, 1);
+	char whereA[200], whereB[200], text[1200];
+
+	Whereabouts(env, from, whereA);
+	Whereabouts(env, to, whereB);
+	if(!strcmp(whereA, whereB))
+		sprintf(text, "class %.180s cannot be cast to class %.180s (%.180s and %.180s are in %s)", a ? a : "", b ? b : "", a ? a : "", b ? b : "", whereA);
+	else
+		sprintf(text, "class %.180s cannot be cast to class %.180s (%.180s is in %s; %.180s is in %s)", a ? a : "", b ? b : "", a ? a : "", whereA, b ? b : "", whereB);
+	free(a);
+	free(b);
+	RaiseException(env, "java/lang/ClassCastException", text);
+}
+
+/* The class cl, which is "from" or something above it */
+HEAPHANDLE Java17HandleOf(JNIEnv *env, HEAPHANDLE from, struct ClassInfo *cl) {
+	HEAPHANDLE found;
+	int i;
+
+	for(; from; from = CLASS(from)->superClass) {
+		if(CLASS(from) == cl) return from;
+		for(i = 0; i < CLASS(from)->interfaceCount; i++) {
+			found = Java17HandleOf(env, CLASS(from)->interfaces[i], cl);
+			if(found) return found;
+		}
+	}
+	return NULL;
+}
+
 /* An array with the classes of all parameters */
-static jobjectArray ParameterTypes(JNIEnv *env, struct ClassInfo *cl, const char *type) {
+jobjectArray Java17ParameterTypes(JNIEnv *env, struct ClassInfo *cl, const char *type) {
 	jclass classClass = (*env)->FindClass(env, "java/lang/Class"), clazz;
 	const char *p;
 	jobjectArray result;
@@ -334,7 +397,7 @@ static jobjectArray ParameterTypes(JNIEnv *env, struct ClassInfo *cl, const char
 	if(!result) return NULL;
 	count = 0;
 	for(p = type + 1; *p && *p != ')'; p++) {
-		clazz = TypeClass(env, cl->loader, p);
+		clazz = Java17TypeClass(env, cl->loader, p);
 		if(!clazz) return NULL;
 		((jobject *)ELEMENTS(result))[count++] = clazz;
 		while(*p == '[') p++;
@@ -366,7 +429,7 @@ static NATIVE(GetDeclaredFields) {
 		jobject field;
 
 		if(!WANTED(f->flags)) continue;
-		type = TypeClass(env, cl->loader, f->type);
+		type = Java17TypeClass(env, cl->loader, f->type);
 		if(!type) return;
 		field = (*env)->NewObject(env, fieldClass, init, clazz, InternString(env, f->name, NULL), type, (jint)f->flags,
 			(jint)((f->flags & (FIELD_FLAG_FINAL | FIELD_FLAG_STATIC)) == (FIELD_FLAG_FINAL | FIELD_FLAG_STATIC)), (jint)i, NULL, NULL);
@@ -397,13 +460,13 @@ static void DeclaredMethods(JNIEnv *env, struct MethodFrame *frame, int construc
 		struct MethodInfo *m = &cl->methods[i];
 
 		if(!THIS_KIND(m)) continue;
-		parameters = ParameterTypes(env, cl, m->type);
+		parameters = Java17ParameterTypes(env, cl, m->type);
 		exceptions = parameters ? GetExceptionTypes(env, cl, m) : NULL;
 		if(!exceptions) return;
 		if(constructors)
 			method = (*env)->NewObject(env, methodClass, init, clazz, parameters, exceptions, (jint)(m->flags & METHOD_FLAGS_JAVA), (jint)i, NULL, NULL, NULL);
 		else {
-			type = TypeClass(env, cl->loader, strchr(m->type, ')') + 1);
+			type = Java17TypeClass(env, cl->loader, strchr(m->type, ')') + 1);
 			if(!type) return;
 			method = (*env)->NewObject(env, methodClass, init, clazz, InternString(env, m->name, NULL), parameters, type, exceptions,
 				(jint)(m->flags & METHOD_FLAGS_JAVA), (jint)i, NULL, NULL, NULL, NULL);
@@ -444,6 +507,7 @@ static NATIVE(GetCallerClass) {
 		cl = CLASS(f->runningMethod->clazz);
 		if(!strcmp(f->runningMethod->name, "invoke") && !strcmp((char *)cl->className, "java/lang/reflect/Method") && n) continue;
 		if(!strncmp((char *)cl->className, "jdk/internal/reflect/", 21) && strstr((char *)cl->className, "Accessor")) continue;
+		if(Java17HiddenFrame(f->runningMethod)) continue;
 		if(n++ == 1) {
 			RESULT(f->runningMethod->clazz);
 			return;
@@ -522,7 +586,6 @@ static struct JNINativeMethod methods[] = {
 	CLASSM("isRecord0", "()Z", J17_Zero),
 	CLASSM("desiredAssertionStatus0", "(Ljava/lang/Class;)Z", J17_Zero),
 	CLASSM("getNestHost0", "()Ljava/lang/Class;", GetNestHost),
-	CLASSM("isHidden", "()Z", J17_Zero),
 	CLASSM("getPermittedSubclasses0", "()[Ljava/lang/Class;", J17_Zero),
 	LOADER("registerNatives", "()V", J17_Nothing),
 	LOADER("defineClass1", "(Ljava/lang/ClassLoader;Ljava/lang/String;[BIILjava/security/ProtectionDomain;Ljava/lang/String;)Ljava/lang/Class;", JAmiga_java_lang_VMClassLoader_defineClass),
