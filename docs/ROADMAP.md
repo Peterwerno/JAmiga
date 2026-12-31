@@ -1,6 +1,6 @@
 # Roadmap
 
-As of December 2026; the newest release is 1.4.1. The steps come one after
+As of December 2026; the newest release is 1.4.2. The steps come one after
 the other. There are no dates, and points marked **open** are not decided.
 
 | Step | Result | Runs on |
@@ -111,7 +111,9 @@ True-colour pictures on MorphOS, AmigaOS 4.1 and graphics cards are done, too
 
 ## 3. Native PPC version (done)
 
-Released as 1.4.1 on 31 December 2026.
+Released as 1.4.1 on 31 December 2026. Release 1.4.2 corrects the garbage
+collector on MorphOS, which did not see the registers and stacks of waiting
+threads. Corrections for Java 1.4 are made on the branch `1.4`.
 
 A native version for MorphOS and AmigaOS 4.1, with a JIT compiler that
 produces PPC code. Up to release 1.4.0 JAmiga ran there through the 68k
