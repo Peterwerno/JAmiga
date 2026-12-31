@@ -290,6 +290,9 @@ static char *FindLine(JavaVM *vm, struct LinesFile *lf, struct ClassInfo *cl, st
         DecodeLines(table, table + 0x7FFFFF, pc, line);
         return file;
     }
+#ifdef JAMIGA_JDK17
+    return file;	// (OpenJDK has all lines in its classes)
+#endif
     if(cl->loader || (cl->status & CLASS_STATUS_APPCLASS)) return file;
 
     Forbid();
@@ -354,6 +357,18 @@ jintArray StackFrames(JNIEnv *env) {
     (*env)->ReleaseIntArrayElements(env, result, p, 0);
     return result;
 }
+
+#ifdef JAMIGA_JDK17
+/* File name (NULL: unknown) and line (-1: unknown, -2: native) of a method */
+char *MethodLine(JNIEnv *env, struct MethodInfo *method, int pc, int *line) {
+    struct ClassInfo *cl = *(struct ClassInfo **)method->clazz;
+
+    *line = -1;
+    if(method->flags & METHOD_FLAG_NATIVE) *line = -2;
+    else if(method->flags & METHOD_FLAG_LINES) DecodeLines(method->code + method->codeLength, method->code + method->codeLength + 0x7FFFFF, pc, line);
+    return cl->sourceFile ? (char *)cl->constPool[cl->sourceFile].content : NULL;
+}
+#endif
 
 /* Appends a decimal number and a space */
 static char *PutNumber(char *p, int value) {

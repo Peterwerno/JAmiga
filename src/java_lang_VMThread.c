@@ -119,6 +119,10 @@ startThread(void) {
     // The calling thread goes on (nextThread is not valid any more then)
     ThreadStarted(jhd, 1);
 
+#ifdef JAMIGA_JDK17
+    // Thread itself is all there is
+    vmThrdCl = (*env)->GetObjectClass(env, vmThread);
+#else
     vmThrdCl = (*env)->FindClass(env, "java/lang/VMThread");
     fieldID  = (*env)->GetFieldID(env, vmThrdCl, "thread", "Ljava/lang/Thread;");
 
@@ -126,6 +130,7 @@ startThread(void) {
         thrd->javaThread = (*env)->GetObjectField(env, vmThread, fieldID);
         if(!thrd->javaThread) Delay(1);
     }
+#endif
 
     // start "run" method
     methodID = (*env)->GetMethodID(env, vmThrdCl, "run", "()V");
@@ -135,7 +140,14 @@ startThread(void) {
         jmp_buf exitJump;
         thrd->exitJump = &exitJump;
         if(!setjmp(exitJump))
+#ifdef JAMIGA_JDK17
+        {
             (*env)->CallVoidMethod(env, vmThread, methodID);
+            Java17EndThread(env, vmThread);
+        }
+#else
+            (*env)->CallVoidMethod(env, vmThread, methodID);
+#endif
         thrd->exitJump = NULL;
     }
 
@@ -172,8 +184,14 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
     jclass clazz;
     jmethodID methodID;
 #endif
+#ifdef JAMIGA_JDK17
+    // What the program asks for (a long, usually 0)
+    unsigned long *size = (unsigned long *)(*(char **)thread + (int)(*env)->GetFieldID(env, (*env)->GetObjectClass(env, thread), "stackSize", "J"));
+    unsigned long wanted = size[0] ? MAXSTACKSIZE : size[1];
+#else
     // What the program asks for (a long, usually 0)
     unsigned long wanted = frame->locals[1] ? MAXSTACKSIZE : frame->locals[2];
+#endif
     unsigned long stackSize = NATIVESTACKSIZE;
     int attempt;
     jobject javaThread = NULL;
@@ -185,9 +203,17 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
     char procName[48];
     strcpy(procName, "JAmiga thread");
     {
+#ifdef JAMIGA_JDK17
+        jobject jt = thread;
+        // (isAlive() must be true as soon as start() returns)
+        unsigned long *eetop = (unsigned long *)(*(char **)thread + (int)(*env)->GetFieldID(env, (*env)->GetObjectClass(env, thread), "eetop", "J"));
+        eetop[1] = 1;
+        *(unsigned long *)(*(char **)thread + (int)(*env)->GetFieldID(env, (*env)->GetObjectClass(env, thread), "threadStatus", "I")) = 5;
+#else
         jclass vmtCls = (*env)->GetObjectClass(env, thread);
         jfieldID tf = vmtCls ? (*env)->GetFieldID(env, vmtCls, "thread", "Ljava/lang/Thread;") : 0;
         jobject jt = tf ? (*env)->GetObjectField(env, thread, tf) : NULL;
+#endif
         javaThread = jt;
         jclass tCls = jt ? (*env)->GetObjectClass(env, jt) : NULL;
         jfieldID nf = tCls ? (*env)->GetFieldID(env, tCls, "name", "Ljava/lang/String;") : 0;
@@ -247,6 +273,9 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
 
 /* The java.lang.Thread of the VMThread whose method was called */
 static jobject ThreadOf(JNIEnv *env, struct MethodFrame *frame) {
+#ifdef JAMIGA_JDK17
+    return (jobject)frame->locals[0];
+#endif
     static jfieldID fieldID = 0;    // the event thread asks after every event
     jobject vmThread = (jobject)frame->locals[0];
 
@@ -425,7 +454,11 @@ void JAmiga_java_lang_VMThread_yield(JNIEnv *env, struct MethodFrame *frame) {
  */
 void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
     jlong ms = ((jlong *)&frame->locals[0])[0];
+#ifdef JAMIGA_JDK17
+    jint ns = 0;
+#else
     jint ns = frame->locals[2];
+#endif
 
 #if JA_TARGETOS == JA_LINUX || JA_TARGETOS == JA_MACOSX
     // COME BACK !!!!
@@ -469,6 +502,9 @@ void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
     if(sig) {
         JaCheckExitRequest();   // main: CTRL-C, System.exit() in another thread
         if(thrd) thrd->interrupted = JNI_FALSE;
+#ifdef JAMIGA_JDK17
+        Java17ClearInterrupted(env);
+#endif
         if(JaEndsHere(env, frame)) JaEndThread(env);
         excCl = (*env)->FindClass(env, "java/lang/InterruptedException");
         if(excCl) (*env)->ThrowNew(env, excCl, "sleep interrupted");

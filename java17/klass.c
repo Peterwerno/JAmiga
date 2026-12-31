@@ -1,0 +1,553 @@
+/*
+ * File:    java17/klass.c
+ * Project: JAmiga
+ *
+ * Copyright (C) 2026 Peter Werno
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, see
+ * <https://www.gnu.org/licenses/>.
+ *
+ * Peter Werno <pwerno@gmx.de>
+ *
+ */
+
+/*
+ * java.lang.Class and what belongs to it: class loaders, modules, reflection
+ */
+
+#include "java17.h"
+#include "java_lang_VMClass.h"
+#include "java_lang_VMClassLoader.h"
+#include "java_lang_VMSystem.h"
+#include "java_lang_reflect_Const.h"
+#include "java_lang_reflect_Meth.h"
+#include <proto/exec.h>
+
+jobjectArray GetExceptionTypes(JNIEnv *env, struct ClassInfo *clInfo, struct MethodInfo *method);
+extern jclass primitiveVoid, primitiveBoolean, primitiveByte, primitiveChar, primitiveShort, primitiveInt, primitiveLong, primitiveFloat, primitiveDouble;
+
+/* Where these fields are in a class, 0: java.lang.Class is not there yet */
+static jfieldID nameID, loaderID, moduleID, componentID, unnamedModuleID;
+
+/*
+ * The modules with a name. Most programs have only those of the class
+ * library; a class without one belongs to the unnamed module of its loader.
+ */
+struct Module {
+	struct Module *next;
+	HEAPHANDLE module, loader;
+	int packageCount;
+	char *packages[1];		/* with slashes */
+};
+static struct Module *modules = NULL;
+static HEAPHANDLE baseModule = NULL, bootUnnamed = NULL;
+
+char *Java17ClassName(const char *name, int dots) {
+	char *copy = strdup(name), *p;
+
+	for(p = copy; p && *p; p++) {
+		if(dots ? *p == '/' : *p == '.') *p = dots ? '.' : '/';
+	}
+	return copy;
+}
+
+/* A String with the name of a class for the VM, NULL: exception */
+static char *NameArgument(JNIEnv *env, jstring string) {
+	const char *text = string ? (*env)->GetStringUTFChars(env, string, NULL) : NULL;
+	char *name = text ? Java17ClassName(text, 0) : NULL;
+
+	if(text) (*env)->ReleaseStringUTFChars(env, string, text);
+	if(!string) RaiseException(env, "java/lang/NullPointerException", NULL);
+	else if(!name) RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+	return name;
+}
+
+/* The class for one type of a descriptor */
+static jclass TypeClass(JNIEnv *env, HEAPHANDLE loader, const char *type) {
+	switch(*type) {
+		case 'V': return primitiveVoid;
+		case 'Z': return primitiveBoolean;
+		case 'B': return primitiveByte;
+		case 'C': return primitiveChar;
+		case 'S': return primitiveShort;
+		case 'I': return primitiveInt;
+		case 'J': return primitiveLong;
+		case 'F': return primitiveFloat;
+		case 'D': return primitiveDouble;
+	}
+	return JaRequireType(env, loader, type);
+}
+
+static HEAPHANDLE ModuleOf(struct ClassInfo *cl) {
+	const char *name = (const char *)cl->className, *end;
+	struct Module *m;
+	int i, length;
+
+	while(*name == '[') name++;
+	if(name != (const char *)cl->className) {
+		if(*name != 'L') return baseModule;
+		name++;
+	}
+	if(!cl->loader && !modules) return baseModule;
+	end = strrchr(name, '/');
+	length = end ? end - name : 0;
+	for(m = modules; m && length; m = m->next) {
+		if(m->loader != cl->loader) continue;
+		for(i = 0; i < m->packageCount; i++)
+			if(!strncmp(m->packages[i], name, length) && !m->packages[i][length]) return m->module;
+	}
+	if(!cl->loader) return length || !bootUnnamed ? baseModule : bootUnnamed;
+	return (HEAPHANDLE)FIELD(cl->loader, unnamedModuleID);
+}
+
+/* Fills in the fields of java.lang.Class that the VM is responsible for */
+void Java17ClassMade(JNIEnv *env, HEAPHANDLE clazz) {
+	struct ClassInfo *cl = CLASS(clazz);
+
+	if(!loaderID || !cl->className) return;
+	FIELD(clazz, loaderID) = (unsigned long)cl->loader;
+	FIELD(clazz, moduleID) = (unsigned long)ModuleOf(cl);
+	if(cl->className[0] == '[')
+		FIELD(clazz, componentID) = (unsigned long)TypeClass(env, cl->loader, (char *)cl->className + 1);
+}
+
+/* java.lang.Class is there: now for those that were loaded before */
+void Java17ClassesReady(JNIEnv *env) {
+	jclass clazz = (*env)->FindClass(env, "java/lang/Class");
+	jclass loader = (*env)->FindClass(env, "java/lang/ClassLoader");
+
+	unnamedModuleID = (*env)->GetFieldID(env, loader, "unnamedModule", "Ljava/lang/Module;");
+	nameID = (*env)->GetFieldID(env, clazz, "name", "Ljava/lang/String;");
+	moduleID = (*env)->GetFieldID(env, clazz, "module", "Ljava/lang/Module;");
+	componentID = (*env)->GetFieldID(env, clazz, "componentType", "Ljava/lang/Class;");
+	loaderID = (*env)->GetFieldID(env, clazz, "classLoader", "Ljava/lang/ClassLoader;");
+	ForEachClass(env, Java17ClassMade);
+}
+
+/* Not garbage any more, whoever refers to it */
+static void Keep(jobject obj) {
+	Forbid();
+	((struct JavaHeapEntry *)obj)->status |= MEM_STATUS_ALWAYSREACHED;
+	Permit();
+}
+
+/* defineModule0(Module, boolean isOpen, String version, String location, Object[] packages) */
+static NATIVE(DefineModule) {
+	jclass moduleClass = (*env)->GetObjectClass(env, OBJ(0));
+	jfieldID loaderField = (*env)->GetFieldID(env, moduleClass, "loader", "Ljava/lang/ClassLoader;");
+	jfieldID nameField = (*env)->GetFieldID(env, moduleClass, "name", "Ljava/lang/String;");
+	int count = ARG(4) ? LENGTH(ARG(4)) : 0, i;
+	struct Module *m = calloc(1, sizeof(struct Module) + count * sizeof(char *));
+	const char *text;
+
+	if(!m) {
+		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return;
+	}
+	Keep(OBJ(0));
+	m->module = (HEAPHANDLE)ARG(0);
+	m->loader = (HEAPHANDLE)FIELD(ARG(0), loaderField);
+	text = (*env)->GetStringUTFChars(env, (jstring)FIELD(ARG(0), nameField), NULL);
+	if(text && !strcmp(text, "java.base")) {
+		// It has the first classes, and all that no other one has
+		baseModule = m->module;
+		(*env)->ReleaseStringUTFChars(env, (jstring)FIELD(ARG(0), nameField), text);
+		free(m);
+	}
+	else {
+		if(text) (*env)->ReleaseStringUTFChars(env, (jstring)FIELD(ARG(0), nameField), text);
+		for(i = 0; i < count; i++) {
+			char *name = NameArgument(env, ((jstring *)ELEMENTS(ARG(4)))[i]);
+			if(!name) break;
+			m->packages[m->packageCount++] = name;
+		}
+		Forbid();
+		m->next = modules;
+		modules = m;
+		Permit();
+	}
+	ForEachClass(env, Java17ClassMade);
+}
+
+static NATIVE(SetBootUnnamedModule) {
+	Keep(OBJ(0));
+	bootUnnamed = (HEAPHANDLE)ARG(0);
+}
+
+/* The name is computed once */
+static NATIVE(InitClassName) {
+	char *name = Java17ClassName((char *)CLASS(ARG(0))->className, 1);
+	jstring result = name ? InternString(env, name, NULL) : NULL;
+
+	free(name);
+	if(!result) {
+		if(!(*env)->ExceptionOccurred(env)) RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		return;
+	}
+	FIELD(ARG(0), nameID) = (unsigned long)result;
+	RESULT(result);
+}
+
+/* forName0(String, boolean initialize, ClassLoader, Class caller) */
+static NATIVE(ForName) {
+	char *name;
+	const char *text;
+	unsigned long refused = osMemRefused;
+	jclass clazz = NULL;
+
+	name = NameArgument(env, OBJ(0));
+	if(!name) return;
+	// (a name with slashes, or L...; are no names of classes)
+	text = (*env)->GetStringUTFChars(env, OBJ(0), NULL);
+	if(text && !strchr(text, '/')) clazz = JaFindClass(env, (HEAPHANDLE)ARG(2), name);
+	if(!clazz && !(*env)->ExceptionOccurred(env)) {
+		if(refused != osMemRefused) RaiseException(env, "java/lang/OutOfMemoryError", NULL);
+		else RaiseException(env, "java/lang/ClassNotFoundException", text);
+	}
+	if(text) (*env)->ReleaseStringUTFChars(env, OBJ(0), text);
+	free(name);
+	if(!clazz) return;
+	if(ARG(1) && !(CLASS(clazz)->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, (HEAPHANDLE)clazz)) return;
+	RESULT(clazz);
+}
+
+/* static, without the caller's class: null if there is none */
+static NATIVE(FindBootstrapClass) {
+	char *name = NameArgument(env, OBJ(0));
+	jclass clazz;
+
+	if(!name) return;
+	clazz = (*env)->FindClass(env, name);
+	free(name);
+	if(!(*env)->ExceptionOccurred(env)) RESULT(clazz);
+}
+
+static NATIVE(FindLoadedClass) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	char *name = NameArgument(env, OBJ(1));
+	jclass clazz;
+
+	if(!name) return;
+	clazz = (jclass)FindHeapClass(*vm, name, (void *)ARG(0));
+	free(name);
+	RESULT(clazz && (CLASS(clazz)->status & CLASS_STATUS_NUMBERED) ? clazz : NULL);
+}
+
+/* defineClass2(ClassLoader, String, ByteBuffer, int, int, ...): the buffer is outside of the heap */
+static NATIVE(DefineClass2) {
+	jfieldID address = (*env)->GetFieldID(env, (*env)->GetObjectClass(env, OBJ(2)), "address", "J");
+	char *name = ARG(1) ? NameArgument(env, OBJ(1)) : NULL;
+	jclass clazz = J_DefineClass(env, name ? name : "", OBJ(0), (jbyte *)FIELD(ARG(2), address + 4) + ARG(3), ARG(4));
+
+	if(!clazz && !(*env)->ExceptionOccurred(env)) RaiseException(env, "java/lang/ClassFormatError", name);
+	free(name);
+	RESULT(clazz);
+}
+
+/* No assertions yet: all arrays are empty */
+static NATIVE(RetrieveDirectives) {
+	jclass clazz = (*env)->FindClass(env, "java/lang/AssertionStatusDirectives");
+	jclass string = (*env)->FindClass(env, "java/lang/String");
+	jobject result = clazz ? (*env)->AllocObject(env, clazz) : NULL;
+
+	if(!result) return;
+	RESULT(result);
+	FIELD(result, (*env)->GetFieldID(env, clazz, "classes", "[Ljava/lang/String;")) = (unsigned long)(*env)->NewObjectArray(env, 0, string, NULL);
+	FIELD(result, (*env)->GetFieldID(env, clazz, "packages", "[Ljava/lang/String;")) = (unsigned long)(*env)->NewObjectArray(env, 0, string, NULL);
+	FIELD(result, (*env)->GetFieldID(env, clazz, "classEnabled", "[Z")) = (unsigned long)(*env)->NewBooleanArray(env, 0);
+	FIELD(result, (*env)->GetFieldID(env, clazz, "packageEnabled", "[Z")) = (unsigned long)(*env)->NewBooleanArray(env, 0);
+}
+
+/* The entry of the attribute InnerClasses about the class itself */
+static struct InnerEntry *InnerOf(struct ClassInfo *cl) {
+	int i, index;
+
+	for(i = 0; cl->innerInfo && i < cl->innerInfo->count; i++) {
+		index = cl->innerInfo->entries[i].inner;
+		if(index <= 0 || index >= cl->constPoolCount || cl->constPool[index].type != CONSTPOOL_TYPE_CLASS) continue;
+		index = ((struct ConstPoolClassContent *)cl->constPool[index].content)->nameIndex;
+		if(!strcmp((char *)cl->constPool[index].content, (char *)cl->className)) return &cl->innerInfo->entries[i];
+	}
+	return NULL;
+}
+
+/* null: not inside of another class */
+static NATIVE(GetSimpleBinaryName) {
+	struct ClassInfo *cl = CLASS(ARG(0));
+	struct InnerEntry *entry = InnerOf(cl);
+
+	RESULT(entry && entry->name ? InternString(env, (char *)cl->constPool[entry->name].content, NULL) : NULL);
+}
+
+static int OuterLength(const struct ClassInfo *cl) {
+	const char *name = (const char *)cl->className, *end = strchr(name, '$');
+	return end ? end - name : (int)strlen(name);
+}
+
+/* Classes with the same outermost class are the members of one nest */
+static NATIVE(AreNestMates) {
+	struct ClassInfo *a = CLASS(ARG(0)), *b = CLASS(ARG(1));
+	int length = OuterLength(a);
+
+	RESULT(a == b || (a->loader == b->loader && length == OuterLength(b) && !strncmp((char *)a->className, (char *)b->className, length)));
+}
+
+static NATIVE(GetNestHost) {
+	struct ClassInfo *cl = CLASS(ARG(0));
+	int length = OuterLength(cl);
+	char *name = strdup((char *)cl->className);
+	jclass host = NULL;
+
+	if(name && name[0] != '[') {
+		name[length] = 0;
+		if(cl->innerInfo) host = JaFindClass(env, cl->loader, name);
+		(*env)->ExceptionClear(env);
+	}
+	free(name);
+	RESULT(host ? host : (jclass)ARG(0));
+}
+
+/* An array with the classes of all parameters */
+static jobjectArray ParameterTypes(JNIEnv *env, struct ClassInfo *cl, const char *type) {
+	jclass classClass = (*env)->FindClass(env, "java/lang/Class"), clazz;
+	const char *p;
+	jobjectArray result;
+	int count = 0;
+
+	for(p = type + 1; *p && *p != ')'; p++) {
+		while(*p == '[') p++;
+		if(*p == 'L') while(*p != ';') p++;
+		count++;
+	}
+	result = (*env)->NewObjectArray(env, count, classClass, NULL);
+	if(!result) return NULL;
+	count = 0;
+	for(p = type + 1; *p && *p != ')'; p++) {
+		clazz = TypeClass(env, cl->loader, p);
+		if(!clazz) return NULL;
+		((jobject *)ELEMENTS(result))[count++] = clazz;
+		while(*p == '[') p++;
+		if(*p == 'L') while(*p != ';') p++;
+	}
+	return result;
+}
+
+#define WANTED(flags) (!publicOnly || ((flags) & FIELD_FLAG_PUBLIC))
+
+/* getDeclaredFields0(boolean publicOnly). The slot: that of an instance
+   variable, or -1 - that of a static one */
+static NATIVE(GetDeclaredFields) {
+	jclass clazz = (jclass)ARG(0), fieldClass = (*env)->FindClass(env, "java/lang/reflect/Field");
+	struct ClassInfo *cl = CLASS(clazz);
+	jmethodID init = (*env)->GetMethodID(env, fieldClass, "<init>", "(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/Class;IZILjava/lang/String;[B)V");
+	int publicOnly = ARG(1) != 0, count = 0, i;
+	jobjectArray result;
+
+	for(i = 0; i < cl->instanceVarCount; i++) if(WANTED(cl->instanceVars[i].flags)) count++;
+	for(i = 0; i < cl->classVarCount; i++) if(WANTED(cl->classVars[i].flags)) count++;
+	result = (*env)->NewObjectArray(env, count, fieldClass, NULL);
+	if(!result) return;
+	RESULT(result);
+	count = 0;
+	for(i = -cl->classVarCount; i < cl->instanceVarCount; i++) {
+		struct FieldInfo *f = i >= 0 ? &cl->instanceVars[i] : &cl->classVars[-i - 1];
+		jclass type;
+		jobject field;
+
+		if(!WANTED(f->flags)) continue;
+		type = TypeClass(env, cl->loader, f->type);
+		if(!type) return;
+		field = (*env)->NewObject(env, fieldClass, init, clazz, InternString(env, f->name, NULL), type, (jint)f->flags,
+			(jint)((f->flags & (FIELD_FLAG_FINAL | FIELD_FLAG_STATIC)) == (FIELD_FLAG_FINAL | FIELD_FLAG_STATIC)), (jint)i, NULL, NULL);
+		if((*env)->ExceptionOccurred(env)) return;
+		((jobject *)ELEMENTS(result))[count++] = field;
+	}
+}
+
+static void DeclaredMethods(JNIEnv *env, struct MethodFrame *frame, int constructors) {
+	jclass clazz = (jclass)ARG(0);
+	jclass methodClass = (*env)->FindClass(env, constructors ? "java/lang/reflect/Constructor" : "java/lang/reflect/Method");
+	struct ClassInfo *cl = CLASS(clazz);
+	jmethodID init = (*env)->GetMethodID(env, methodClass, "<init>", constructors ?
+		"(Ljava/lang/Class;[Ljava/lang/Class;[Ljava/lang/Class;IILjava/lang/String;[B[B)V" :
+		"(Ljava/lang/Class;Ljava/lang/String;[Ljava/lang/Class;Ljava/lang/Class;[Ljava/lang/Class;IILjava/lang/String;[B[B[B)V");
+	int publicOnly = ARG(1) != 0, count = 0, i;
+	jobjectArray result, parameters, exceptions;
+	jobject method;
+	jclass type;
+
+#define THIS_KIND(m) (WANTED((m)->flags) && (constructors ? !strcmp((m)->name, "<init>") : (m)->name[0] != '<'))
+	for(i = 0; i < cl->methodCount; i++) if(THIS_KIND(&cl->methods[i])) count++;
+	result = (*env)->NewObjectArray(env, count, methodClass, NULL);
+	if(!result) return;
+	RESULT(result);
+	count = 0;
+	for(i = 0; i < cl->methodCount; i++) {
+		struct MethodInfo *m = &cl->methods[i];
+
+		if(!THIS_KIND(m)) continue;
+		parameters = ParameterTypes(env, cl, m->type);
+		exceptions = parameters ? GetExceptionTypes(env, cl, m) : NULL;
+		if(!exceptions) return;
+		if(constructors)
+			method = (*env)->NewObject(env, methodClass, init, clazz, parameters, exceptions, (jint)(m->flags & METHOD_FLAGS_JAVA), (jint)i, NULL, NULL, NULL);
+		else {
+			type = TypeClass(env, cl->loader, strchr(m->type, ')') + 1);
+			if(!type) return;
+			method = (*env)->NewObject(env, methodClass, init, clazz, InternString(env, m->name, NULL), parameters, type, exceptions,
+				(jint)(m->flags & METHOD_FLAGS_JAVA), (jint)i, NULL, NULL, NULL, NULL);
+		}
+		if((*env)->ExceptionOccurred(env)) return;
+		((jobject *)ELEMENTS(result))[count++] = method;
+	}
+}
+
+static NATIVE(GetDeclaredMethods) { DeclaredMethods(env, frame, 0); }
+static NATIVE(GetDeclaredConstructors) { DeclaredMethods(env, frame, 1); }
+
+/* newInstance0(Constructor, Object[]): the one of JAmiga wants the class, too */
+static NATIVE(NewInstance) {
+	unsigned long locals[4], *old = frame->locals;
+	jfieldID field = (*env)->GetFieldID(env, (*env)->GetObjectClass(env, OBJ(0)), "clazz", "Ljava/lang/Class;");
+
+	locals[0] = ARG(0);
+	locals[1] = ARG(1);
+	locals[2] = FIELD(ARG(0), field);
+	locals[3] = 0;
+	// (the originals stay in the frame, where the garbage collector looks)
+	frame->locals = locals;
+	JAmiga_java_lang_reflect_Constructor_constructNative(env, frame);
+	frame->locals = old;
+}
+
+/*
+ * The method that called the one that asks. Reflection does not count.
+ */
+static NATIVE(GetCallerClass) {
+	struct MethodFrame *f;
+	struct ClassInfo *cl;
+	int n = 0;
+
+	for(f = frame->caller; f; f = f->caller) {
+		if(!f->runningMethod || !f->runningMethod->clazz) continue;
+		cl = CLASS(f->runningMethod->clazz);
+		if(!strcmp(f->runningMethod->name, "invoke") && !strcmp((char *)cl->className, "java/lang/reflect/Method") && n) continue;
+		if(!strncmp((char *)cl->className, "jdk/internal/reflect/", 21) && strstr((char *)cl->className, "Accessor")) continue;
+		if(n++ == 1) {
+			RESULT(f->runningMethod->clazz);
+			return;
+		}
+	}
+	RESULT(NULL);
+}
+
+static NATIVE(GetClassAccessFlags) { RESULT(CLASS(ARG(0))->accessFlags & CLASS_FLAGS_JAVA); }
+
+/* java.lang.reflect.Array */
+
+static NATIVE(ArrayGetLength) {
+	if(!ARG(0)) RaiseException(env, "java/lang/NullPointerException", NULL);
+	else if(!(CLASS((*env)->GetObjectClass(env, OBJ(0)))->accessFlags & CLASS_FLAG_ARRAY))
+		RaiseException(env, "java/lang/IllegalArgumentException", "Argument is not an array");
+	else RESULT(LENGTH(ARG(0)));
+}
+
+static jobject NewArray(JNIEnv *env, jclass element, jint length) {
+	if(length < 0) {
+		RaiseException(env, "java/lang/NegativeArraySizeException", NULL);
+		return NULL;
+	}
+	if(element == primitiveBoolean) return (*env)->NewBooleanArray(env, length);
+	if(element == primitiveByte) return (*env)->NewByteArray(env, length);
+	if(element == primitiveChar) return (*env)->NewCharArray(env, length);
+	if(element == primitiveShort) return (*env)->NewShortArray(env, length);
+	if(element == primitiveInt) return (*env)->NewIntArray(env, length);
+	if(element == primitiveLong) return (*env)->NewLongArray(env, length);
+	if(element == primitiveFloat) return (*env)->NewFloatArray(env, length);
+	if(element == primitiveDouble) return (*env)->NewDoubleArray(env, length);
+	if(!element || element == primitiveVoid) {
+		RaiseException(env, element ? "java/lang/IllegalArgumentException" : "java/lang/NullPointerException", NULL);
+		return NULL;
+	}
+	return (*env)->NewObjectArray(env, length, element, NULL);
+}
+
+static NATIVE(ArrayNew) {
+	jobject result = NewArray(env, (jclass)ARG(0), (jint)ARG(1));
+	if(!(*env)->ExceptionOccurred(env)) RESULT(result);
+}
+
+#define CLASSM(name, type, function) { "java/lang/Class", name, type, function, SPECIAL }
+#define LOADER(name, type, function) { "java/lang/ClassLoader", name, type, function, SPECIAL }
+#define MODULE(name, type, function) { "java/lang/Module", name, type, function, SPECIAL }
+
+static struct JNINativeMethod methods[] = {
+	CLASSM("registerNatives", "()V", J17_Nothing),
+	CLASSM("forName0", "(Ljava/lang/String;ZLjava/lang/ClassLoader;Ljava/lang/Class;)Ljava/lang/Class;", ForName),
+	CLASSM("isInstance", "(Ljava/lang/Object;)Z", JAmiga_java_lang_VMClass_isInstance),
+	CLASSM("isAssignableFrom", "(Ljava/lang/Class;)Z", JAmiga_java_lang_VMClass_isAssignableFrom),
+	CLASSM("isInterface", "()Z", JAmiga_java_lang_VMClass_isInterface),
+	CLASSM("isArray", "()Z", JAmiga_java_lang_VMClass_isArray),
+	CLASSM("isPrimitive", "()Z", JAmiga_java_lang_VMClass_isPrimitive),
+	CLASSM("initClassName", "()Ljava/lang/String;", InitClassName),
+	CLASSM("getSuperclass", "()Ljava/lang/Class;", JAmiga_java_lang_VMClass_getSuperclass),
+	CLASSM("getInterfaces0", "()[Ljava/lang/Class;", JAmiga_java_lang_VMClass_getInterfaces),
+	CLASSM("getModifiers", "()I", JAmiga_java_lang_VMClass_getModifiers),
+	CLASSM("getSigners", "()[Ljava/lang/Object;", J17_Zero),
+	CLASSM("setSigners", "([Ljava/lang/Object;)V", J17_Nothing),
+	CLASSM("getEnclosingMethod0", "()[Ljava/lang/Object;", J17_Zero),
+	CLASSM("getDeclaringClass0", "()Ljava/lang/Class;", JAmiga_java_lang_VMClass_getDeclaringClass),
+	CLASSM("getSimpleBinaryName0", "()Ljava/lang/String;", GetSimpleBinaryName),
+	CLASSM("getProtectionDomain0", "()Ljava/security/ProtectionDomain;", J17_Zero),
+	CLASSM("getPrimitiveClass", "(Ljava/lang/String;)Ljava/lang/Class;", JAmiga_java_lang_VMClassLoader_getPrimitiveClass),
+	CLASSM("getGenericSignature0", "()Ljava/lang/String;", J17_Zero),
+	CLASSM("getRawAnnotations", "()[B", J17_Zero),
+	CLASSM("getRawTypeAnnotations", "()[B", J17_Zero),
+	CLASSM("getConstantPool", "()Ljdk/internal/reflect/ConstantPool;", J17_Zero),
+	CLASSM("getDeclaredFields0", "(Z)[Ljava/lang/reflect/Field;", GetDeclaredFields),
+	CLASSM("getDeclaredMethods0", "(Z)[Ljava/lang/reflect/Method;", GetDeclaredMethods),
+	CLASSM("getDeclaredConstructors0", "(Z)[Ljava/lang/reflect/Constructor;", GetDeclaredConstructors),
+	CLASSM("getRecordComponents0", "()[Ljava/lang/reflect/RecordComponent;", J17_Zero),
+	CLASSM("isRecord0", "()Z", J17_Zero),
+	CLASSM("desiredAssertionStatus0", "(Ljava/lang/Class;)Z", J17_Zero),
+	CLASSM("getNestHost0", "()Ljava/lang/Class;", GetNestHost),
+	CLASSM("isHidden", "()Z", J17_Zero),
+	CLASSM("getPermittedSubclasses0", "()[Ljava/lang/Class;", J17_Zero),
+	LOADER("registerNatives", "()V", J17_Nothing),
+	LOADER("defineClass1", "(Ljava/lang/ClassLoader;Ljava/lang/String;[BIILjava/security/ProtectionDomain;Ljava/lang/String;)Ljava/lang/Class;", JAmiga_java_lang_VMClassLoader_defineClass),
+	LOADER("defineClass2", "(Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/nio/ByteBuffer;IILjava/security/ProtectionDomain;Ljava/lang/String;)Ljava/lang/Class;", DefineClass2),
+	LOADER("findBootstrapClass", "(Ljava/lang/String;)Ljava/lang/Class;", FindBootstrapClass),
+	LOADER("findLoadedClass0", "(Ljava/lang/String;)Ljava/lang/Class;", FindLoadedClass),
+	LOADER("retrieveDirectives", "()Ljava/lang/AssertionStatusDirectives;", RetrieveDirectives),
+	// (only the Java side checks what a module exports)
+	MODULE("defineModule0", "(Ljava/lang/Module;ZLjava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)V", DefineModule),
+	MODULE("addReads0", "(Ljava/lang/Module;Ljava/lang/Module;)V", J17_Nothing),
+	MODULE("addExports0", "(Ljava/lang/Module;Ljava/lang/String;Ljava/lang/Module;)V", J17_Nothing),
+	MODULE("addExportsToAll0", "(Ljava/lang/Module;Ljava/lang/String;)V", J17_Nothing),
+	MODULE("addExportsToAllUnnamed0", "(Ljava/lang/Module;Ljava/lang/String;)V", J17_Nothing),
+	{ "jdk/internal/loader/BootLoader", "setBootLoaderUnnamedModule0", "(Ljava/lang/Module;)V", SetBootUnnamedModule, SPECIAL },
+	{ "jdk/internal/loader/BootLoader", "getSystemPackageLocation", "(Ljava/lang/String;)Ljava/lang/String;", J17_Zero, SPECIAL },
+	{ "jdk/internal/reflect/Reflection", "getCallerClass", "()Ljava/lang/Class;", GetCallerClass, SPECIAL },
+	{ "jdk/internal/reflect/Reflection", "getClassAccessFlags", "(Ljava/lang/Class;)I", GetClassAccessFlags, SPECIAL },
+	{ "jdk/internal/reflect/Reflection", "areNestMates", "(Ljava/lang/Class;Ljava/lang/Class;)Z", AreNestMates, SPECIAL },
+	{ "jdk/internal/reflect/NativeMethodAccessorImpl", "invoke0", "(Ljava/lang/reflect/Method;Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;", JAmiga_java_lang_reflect_Method_invokeNative, SPECIAL },
+	{ "jdk/internal/reflect/NativeConstructorAccessorImpl", "newInstance0", "(Ljava/lang/reflect/Constructor;[Ljava/lang/Object;)Ljava/lang/Object;", NewInstance, SPECIAL },
+	{ "java/lang/reflect/Executable", "getParameters0", "()[Ljava/lang/reflect/Parameter;", J17_Zero, SPECIAL },
+	{ "java/lang/reflect/Executable", "getTypeAnnotationBytes0", "()[B", J17_Zero, SPECIAL },
+	{ "java/lang/reflect/Field", "getTypeAnnotationBytes0", "()[B", J17_Zero, SPECIAL },
+	{ "java/lang/reflect/Array", "getLength", "(Ljava/lang/Object;)I", ArrayGetLength, SPECIAL },
+	{ "java/lang/reflect/Array", "newArray", "(Ljava/lang/Class;I)Ljava/lang/Object;", ArrayNew, SPECIAL },
+};
+
+struct JNINativeLibrary java17Class = { "java17Class", 1, COUNT(methods), methods };

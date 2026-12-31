@@ -639,6 +639,18 @@ void *FindHeapClass(struct JNIInvokeInterface *vm, char *className, void *loader
 	return NULL;
 }
 
+#ifdef JAMIGA_JDK17
+/* Calls f for all classes; one that several class loaders know more than once */
+void ForEachClass(JNIEnv *env, void (*f)(JNIEnv *env, HEAPHANDLE clazz)) {
+	struct ClassRegEntry *r;
+	unsigned int i;
+
+	for(i=0; i<sizeof(classRegistry) / sizeof(classRegistry[0]); i++)
+		for(r = classRegistry[i]; r; r = r->next)
+			if((r->entry->status & MEM_STATUS_CLASS) && r->entry->address) f(env, (HEAPHANDLE)r->entry);
+}
+#endif
+
 /* Is there a class of this name, from any class loader? */
 int IsClassLoaded(const char *className) {
 	struct ClassRegEntry *r = classRegistry[classNameHash(className)];

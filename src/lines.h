@@ -54,4 +54,8 @@ jintArray StackFrames(JNIEnv *env);
    can be empty) */
 jstring DescribeFrames(JNIEnv *env, jintArray frames);
 
+#ifdef JAMIGA_JDK17
+char *MethodLine(JNIEnv *env, struct MethodInfo *method, int pc, int *line);
+#endif
+
 #endif /* JAMIGA_LINES_H */

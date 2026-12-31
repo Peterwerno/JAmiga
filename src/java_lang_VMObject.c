@@ -177,7 +177,11 @@ void JAmiga_java_lang_VMObject_wait(JNIEnv *env, struct MethodFrame *frame) {
     struct VMThread *thrd = (struct VMThread *)((*env)->reserved1);
     jobject obj = (jobject)frame->locals[0];
     signed int ms = frame->locals[2];
+#ifdef JAMIGA_JDK17
+    signed int ns = 0;		// (wait(long) here)
+#else
     signed int ns = frame->locals[3];
+#endif
     HEAPHANDLE outerLock;
     int result = LOCK_MEMERROR;
     jclass excCl;
@@ -211,6 +215,9 @@ void JAmiga_java_lang_VMObject_wait(JNIEnv *env, struct MethodFrame *frame) {
             JaEndThread(env);
         }
         thrd->interrupted = JNI_FALSE;
+#ifdef JAMIGA_JDK17
+        Java17ClearInterrupted(env);
+#endif
 JA_DEBUGTRACE("java.lang.VMObject.exception.3\n");
         excCl = (*env)->FindClass(env, "java/lang/InterruptedException");
         methodID = (*env)->GetMethodID(env, excCl, "<init>", "()V");

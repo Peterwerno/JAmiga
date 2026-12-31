@@ -85,7 +85,11 @@
 #define JIT_METHOD_DIRECT   44   /* struct MethodInfo */
 #define JIT_METHOD_CODE     48
 #define JIT_HANDLE_LOCK     12   /* struct JavaHeapEntry */
-#define JIT_ARRAY_MORE     120   /* struct ClassInfo: storeMore */
+#ifdef JAMIGA_JDK17
+#define JIT_ARRAY_MORE     156   /* struct ClassInfo: storeMore */
+#else
+#define JIT_ARRAY_MORE     120
+#endif
 
 #ifndef __ASSEMBLER__
 

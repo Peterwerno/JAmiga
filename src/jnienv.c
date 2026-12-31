@@ -367,6 +367,17 @@ void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs) {
 	vmInfo = GetHeapAddress(*vm, h);
 	if(!vmInfo) return;
 	vmInfo->userClassPath = strdup(vmArgs->classpath);
+#ifdef JAMIGA_JDK17
+	// The class library only. Its class loader has the rest (java.class.path)
+	{
+		const char *sys = java17BootPath ? java17BootPath : FileExists("PROGDIR:java17.zip") ? "PROGDIR:java17.zip" : "java17.zip";
+		h = RequestHeapMem(*vm, strlen(sys) + 1, MEM_STATUS_ALWAYSREACHED | MEM_STATUS_LOCKED);
+		if(!h) return;
+		fullPath = GetHeapAddress(*vm, h);
+		if(!fullPath) return;
+		strcpy(fullPath, sys);
+	}
+#else
 	// The class library next to the VM comes first (so java works in any
 	// directory), unless the class path names a classes.zip itself.
 	// (vamos knows no PROGDIR:, there it is classes.zip in the current dir.)
@@ -398,6 +409,7 @@ void InitializeVMArgs(JavaVM *vm, struct JDK1_1InitArgs *vmArgs) {
 			memcpy(zip + len, EXTRA_ZIP, 9);
 		}
 	}
+#endif
 	// Count the number of classpathes first:
 	buf = fullPath;
 	while(*buf) {
@@ -503,6 +515,9 @@ static jclass GenerateClass(JNIEnv *env, char *name, jclass clazz, jclass superC
         retVal->interfaces[0] = (*env)->FindClass(env, "java/lang/Cloneable");
         retVal->interfaces[1] = (*env)->FindClass(env, "java/io/Serializable");
     }
+#ifdef JAMIGA_JDK17
+    Java17ClassMade(env, h);
+#endif
 
     return h;
 }
@@ -656,6 +671,9 @@ static void MarkAppClass(JNIEnv *env, jclass cls, const char *pathEntry) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ClassInfo *clInfo;
 
+#ifdef JAMIGA_JDK17
+	return;		// (the others come from a class loader in Java)
+#endif
 	if(!cls || IsSystemZip(pathEntry)) return;
 	clInfo = (struct ClassInfo *)GetHeapAddress(*vm, (HEAPHANDLE)cls);
 	if(clInfo) clInfo->status |= CLASS_STATUS_APPCLASS;
@@ -5773,6 +5791,7 @@ JA_DEBUGTRACE("jnienv.exception.139\n");
  * @param len (jsize) the length of the string
  * @return the new string object (jstring)
  */
+#ifndef JAMIGA_JDK17	/* (java17/strings.c) */
 static jobject NewStringObject(JNIEnv *env, jsize len, jcharArray *arrOut);
 
 jstring J_NewString(JNIEnv *env, const jchar *unicodeChars, jsize len) {
@@ -5964,6 +5983,8 @@ jstring J_NewStringUTF(JNIEnv *env, const char *bytes) {
 
 	return retVal;
 }
+
+#endif
 
 /**
  * This method returns the length that will be required when encoding a

@@ -802,6 +802,9 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	return NULL;
     }
     NumberClass(env, retVal);
+#ifdef JAMIGA_JDK17
+    Java17ClassMade(env, h);
+#endif
     return (jclass)h;
 }
 
