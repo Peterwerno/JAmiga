@@ -96,6 +96,55 @@ int ReleaseLock(JavaVM *vm, JAMIGALOCK *lock) {
 	return LOCK_OK;
 }
 
+#ifdef JAMIGA_JDK17
+/* Those who wait, in ss_WaitQueue. ss_QueueCount does not count them: -1 is free */
+struct WaitsFor {
+	struct MinNode node;
+	struct Task *task;
+};
+
+void JaObtain(struct SignalSemaphore *s) {
+	struct Task *me = FindTask(NULL);
+	struct WaitsFor w;
+
+	Forbid();
+	if(s->ss_Owner == me) {
+		s->ss_NestCount++;
+		s->ss_QueueCount++;
+		Permit();
+		return;
+	}
+	if(s->ss_Owner) {
+		w.task = me;
+		AddTail((struct List *)&s->ss_WaitQueue, (struct Node *)&w.node);
+		do {
+			// (the others run while it waits, but not between the
+			// look at the owner and Wait())
+			SetSignal(0L, SIGF_SINGLE);
+			Wait(SIGF_SINGLE);
+		} while(s->ss_Owner);
+		Remove((struct Node *)&w.node);
+	}
+	s->ss_Owner = me;
+	s->ss_NestCount = 1;
+	s->ss_QueueCount = 0;
+	Permit();
+}
+
+void JaRelease(struct SignalSemaphore *s) {
+	struct WaitsFor *first;
+
+	Forbid();
+	s->ss_QueueCount--;
+	if(--s->ss_NestCount == 0) {
+		s->ss_Owner = NULL;
+		first = (struct WaitsFor *)s->ss_WaitQueue.mlh_Head;
+		if(first->node.mln_Succ) Signal(first->task, SIGF_SINGLE);
+	}
+	Permit();
+}
+#endif
+
 #ifndef LOCK_PTHREAD
 /*
  * vamos, which runs the tests on Linux, ignores ObtainSemaphore() if another
@@ -174,8 +223,12 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 	struct Task *myTask = FindTask(NULL);
 	struct Task **newArray;
 	struct Task **help;
+#ifdef JAMIGA_JDK17
+	struct Java17Timer timer;
+#else
 	struct MsgPort *timerPort = NULL;
 	struct timerequest *timerReq = NULL;
+#endif
 	int timerOpen = 0;
 
 	if(myTask != lock->semaphore.ss_Owner) return LOCK_NOLOCKERROR;
@@ -193,6 +246,7 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 	}
 
 	// Timer for timed waits (zero means: just yield to waiting tasks)
+#ifndef JAMIGA_JDK17
 	if(milliseconds >= 0) {
 		timerPort = CreateMsgPort();
 		if(timerPort) timerReq = (struct timerequest *)CreateIORequest(timerPort, sizeof(struct timerequest));
@@ -205,12 +259,22 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 			waitMask |= 1L << timerPort->mp_SigBit;
 		}
 	}
+#endif
 
 	// Register as waiting, release the lock completely and wait
 	lock->taskList[lock->waitCount++] = myTask;
 	SetSignal(0L, SIGBREAKF_CTRL_F | interrupt);
 	if(thrd && (thrd->interrupted || (thrd->requests & THREAD_STOP))) Signal(myTask, SIGBREAKF_CTRL_E);
+#ifdef JAMIGA_JDK17
+	if(milliseconds >= 0) {
+		ULONG timerSig = Java17StartTimer(&timer, thrd, milliseconds * 1000LL + nanosecs / 1000);
+
+		if(timerSig) timerOpen = 1;
+		waitMask |= timerSig;
+	}
+#else
 	if(timerOpen) SendIO((struct IORequest *)timerReq);
+#endif
 	nest = lock->semaphore.ss_NestCount;
 	for(i=0; i<nest; i++) SemRelease(&(lock->semaphore));
 
@@ -223,7 +287,13 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 		sig = Wait(waitMask);
 		// Main is also woken by a CTRL-C and by System.exit() in another
 		// thread. If the program goes on (shutdown hooks), so does the wait
+#ifdef JAMIGA_JDK17
+		if((sig & SIGBREAKF_CTRL_E) && !Java17Interrupted(thrd)) sig = sig == SIGBREAKF_CTRL_E ? sig : sig & ~SIGBREAKF_CTRL_E;
+		else break;
+		if(sig != SIGBREAKF_CTRL_E) break;
+#else
 		if(sig != SIGBREAKF_CTRL_E || JaMainInterrupted()) break;
+#endif
 		if((leave = JaExitDue()) != 0) break;
 		// The hooks' thread was started meanwhile, which waits, too, and
 		// clears CTRL-F
@@ -251,6 +321,9 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 		}
 	}
 
+#ifdef JAMIGA_JDK17
+	if(timerOpen) Java17StopTimer(&timer);
+#else
 	if(timerOpen) {
 		if(!CheckIO((struct IORequest *)timerReq)) AbortIO((struct IORequest *)timerReq);
 		WaitIO((struct IORequest *)timerReq);
@@ -258,6 +331,7 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 	}
 	if(timerReq) DeleteIORequest((struct IORequest *)timerReq);
 	if(timerPort) DeleteMsgPort(timerPort);
+#endif
 
 	SetSignal(0L, SIGBREAKF_CTRL_F);
 	// The VM ends, which main can do without the lock

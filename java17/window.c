@@ -30,6 +30,7 @@
  */
 
 #include "draw.h"
+#include "threads.h"
 #include <intuition/intuition.h>
 #include <intuition/intuitionbase.h>
 #include <intuition/pointerclass.h>
@@ -871,6 +872,8 @@ static int Moved(jint *e) {
 	return 0;
 }
 
+static NATIVE(End);
+
 /* next(int[] event) */
 static NATIVE(Next) {
 	jint *e = ELEMENTS(ARG(0));
@@ -908,7 +911,14 @@ static NATIVE(Next) {
 			awake = 0;
 			return;
 		}
-		got = Wait(1UL << port->mp_SigBit | 1UL << timerPort->mp_SigBit | wakeSignal | dirtySignal);
+		// (CTRL-E: the VM ends)
+		JaWaitBegins(env);
+		got = Wait(1UL << port->mp_SigBit | 1UL << timerPort->mp_SigBit | wakeSignal | dirtySignal | SIGBREAKF_CTRL_E);
+		if(JaWaitEnds(env)) return;
+		if(jamigaStopping) {
+			End(env, frame);
+			JaEndThread(env);
+		}
 		if(timing && CheckIO((struct IORequest *)timer)) {
 			WaitIO((struct IORequest *)timer);
 			timing = 0;

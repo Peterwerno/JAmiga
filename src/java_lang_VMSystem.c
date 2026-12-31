@@ -190,7 +190,7 @@ jstring InternString(JNIEnv *env, const char *utf, jstring str) {
         e = InternSlot(utf, hash);
         if(e->utf) found = e->str;
     }
-    ReleaseSemaphore(&internSem);
+    SemFree(&internSem);
     if(found) return found;
 
     if(!str) str = (*env)->NewStringUTF(env, utf);
@@ -198,7 +198,7 @@ jstring InternString(JNIEnv *env, const char *utf, jstring str) {
 
     InternLock();
     if((internCount + 1) * 4 >= internSize * 3 && !InternGrow()) {
-        ReleaseSemaphore(&internSem);
+        SemFree(&internSem);
         return str;
     }
     e = InternSlot(utf, hash);
@@ -214,7 +214,7 @@ jstring InternString(JNIEnv *env, const char *utf, jstring str) {
         }
         found = str;
     }
-    ReleaseSemaphore(&internSem);
+    SemFree(&internSem);
     return found;
 }
 

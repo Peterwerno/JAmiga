@@ -56,6 +56,7 @@ void SystemInit(void);
 void *SystemBase(void);	/* SysBase */
 int SystemRun(int (*entry)(char *, int, void *), const char *program, char *args);
 void SystemTasks(void);		/* prints what they do */
+void Break(void);		/* Ctrl-C in the shell */
 void SystemMissing(unsigned int slot, void *caller);
 
 

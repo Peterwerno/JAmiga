@@ -50,6 +50,7 @@ public class FileTest {
     t("copy", () -> Files.copy(f, g).getFileName() + " " + Files.readString(g).length());
     t("copy2", () -> Files.copy(f, g).getFileName());
     t("copy3", () -> Files.copy(f, g, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES).getFileName() + " " + (Files.getLastModifiedTime(f).toMillis() / 1000 == Files.getLastModifiedTime(g).toMillis() / 1000));
+    t("copy4", () -> { Thread.sleep(1100); Files.copy(f, g, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES); return Files.getLastModifiedTime(f).toMillis() / 1000 == Files.getLastModifiedTime(g).toMillis() / 1000; });
     t("move", () -> Files.move(g, dir.resolve("x/c.txt")).getFileName() + " " + Files.exists(g) + Files.notExists(g));
     t("move2", () -> { Files.writeString(g, "neu"); return Files.move(g, dir.resolve("x/c.txt"), StandardCopyOption.ATOMIC_MOVE).getFileName() + Files.readString(dir.resolve("x/c.txt")); });
     t("move3", () -> { Files.writeString(g, "neu"); return Files.move(g, dir.resolve("x/c.txt")); });

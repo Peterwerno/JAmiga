@@ -11,6 +11,7 @@
  *   type Hello           letters, digits and blanks
  *   menu 1 2             an item of a menu, from 0
  *   shot /tmp/x.ppm      a picture of the screen
+ *   break                Ctrl-C in the shell
  *   quit                 ends the program
  */
 
@@ -535,6 +536,7 @@ static int User(char *args, int length, void *base) {
 			Shot(a);
 			Leave();
 		}
+		else if(!strcmp(line, "break")) Break();
 		else if(!strcmp(line, "quit")) HostExit(0);
 	}
 	return 0;

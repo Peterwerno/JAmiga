@@ -437,6 +437,8 @@ static int Change(const char *path, struct OpenFile *f, int mode, jlong time) {
 		if(!f || !f->file) f = IoErr() == ERROR_OBJECT_IN_USE ? Java17FileInUse(path) : NULL;
 		if(!f) error = ErrorNow();
 	}
+	// (MorphOS allows it for an open file, too)
+	else if(!error && !f) f = Java17FileInUse(path);
 	// (closing a file that was written changes its date again)
 	if(!error && f && f->file) {
 		f->pending |= what;

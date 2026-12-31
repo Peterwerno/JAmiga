@@ -86,6 +86,13 @@ void SetThreadStack(struct VMThread *thrd) {
 		if(lower && lower < &here) {
 			thrd->nativeStackLimit = lower + VMTHREAD_STACK_RESERVE;
 			thrd->internalStackBottom = lower + VMTHREAD_STACK_MINIMUM;
+#if defined(JAMIGA_JDK17) && defined(__MORPHOS__)
+			// A program that has ended may have left its code here. QEMU
+			// slows down every write into a page with code that it once
+			// ran, until all of that code is overwritten (drawing took up
+			// to ten times as long). Memory with code is not separate here
+			if(JaStackUpper(task) > &here && &here - lower > 8192) memset(lower + 4096, 0, &here - lower - 4096 - 1024);
+#endif
 		}
 	}
 #endif
