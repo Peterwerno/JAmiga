@@ -145,6 +145,89 @@ void Java17Keep(jobject obj) {
 	Permit();
 }
 
+/*
+ * A class with a static initializer that has failed cannot be used any more.
+ * As in the JDK every later NoClassDefFoundError has as its cause what went
+ * wrong the first time: an ExceptionInInitializerError with a text and the
+ * stack trace (not the exception itself, it may hold on to a lot).
+ */
+static struct Failure {
+	struct Failure *next;
+	HEAPHANDLE clazz;
+	jobject error;
+} *failures = NULL;
+
+static jobject CallNamed(JNIEnv *env, jobject object, const char *clazz, const char *name, const char *type) {
+	jclass c = (*env)->FindClass(env, clazz);
+	jmethodID m = c ? (*env)->GetMethodID(env, c, name, type) : NULL;
+
+	return m ? (*env)->CallObjectMethod(env, object, m) : NULL;
+}
+
+/* The exception is pending and stays so */
+void Java17InitializerFailed(JNIEnv *env, HEAPHANDLE clazz) {
+	jthrowable first = (*env)->ExceptionOccurred(env);
+	jobject text, message, thread, trace, error = NULL;
+	jclass c;
+	jmethodID m;
+	const char *what = NULL, *why = NULL, *who = NULL;
+	char line[400];
+	struct Failure *f;
+
+	(*env)->ExceptionClear(env);
+	text = CallNamed(env, (jobject)(*env)->GetObjectClass(env, first), "java/lang/Class", "getName", "()Ljava/lang/String;");
+	message = CallNamed(env, first, "java/lang/Throwable", "getMessage", "()Ljava/lang/String;");
+	c = (*env)->FindClass(env, "java/lang/Thread");
+	m = c ? (*env)->GetStaticMethodID(env, c, "currentThread", "()Ljava/lang/Thread;") : NULL;
+	thread = m ? (*env)->CallStaticObjectMethod(env, c, m) : NULL;
+	if(thread) thread = CallNamed(env, thread, "java/lang/Thread", "getName", "()Ljava/lang/String;");
+	if(text) what = (*env)->GetStringUTFChars(env, text, NULL);
+	if(message) why = (*env)->GetStringUTFChars(env, message, NULL);
+	if(thread) who = (*env)->GetStringUTFChars(env, thread, NULL);
+	snprintf(line, sizeof(line), "Exception %s%s%.200s [in thread \"%.80s\"]", what ? what : "?", why ? ": " : "", why ? why : "", who ? who : "?");
+	if(what) (*env)->ReleaseStringUTFChars(env, text, what);
+	if(why) (*env)->ReleaseStringUTFChars(env, message, why);
+	if(who) (*env)->ReleaseStringUTFChars(env, thread, who);
+	if(!(*env)->ExceptionOccurred(env)) {
+		c = (*env)->FindClass(env, "java/lang/ExceptionInInitializerError");
+		m = c ? (*env)->GetMethodID(env, c, "<init>", "(Ljava/lang/String;)V") : NULL;
+		if(m) error = (*env)->NewObject(env, c, m, (*env)->NewStringUTF(env, line));
+		trace = error ? CallNamed(env, first, "java/lang/Throwable", "getStackTrace", "()[Ljava/lang/StackTraceElement;") : NULL;
+		m = trace ? (*env)->GetMethodID(env, c, "setStackTrace", "([Ljava/lang/StackTraceElement;)V") : NULL;
+		if(m) (*env)->CallVoidMethod(env, error, m, trace);
+	}
+	if((*env)->ExceptionOccurred(env)) (*env)->ExceptionClear(env);
+	else if(error && (f = malloc(sizeof(*f)))) {
+		Java17Keep(error);
+		f->clazz = clazz;
+		f->error = error;
+		Forbid();
+		f->next = failures;
+		failures = f;
+		Permit();
+	}
+	(*env)->Throw(env, first);
+}
+
+/* Gives the pending NoClassDefFoundError its cause */
+void Java17WhyFailed(JNIEnv *env, HEAPHANDLE clazz) {
+	jthrowable error = (*env)->ExceptionOccurred(env);
+	struct Failure *f;
+	jclass c;
+	jmethodID m;
+
+	Forbid();
+	for(f = failures; f && f->clazz != clazz; f = f->next);
+	Permit();
+	if(!f || !error) return;
+	(*env)->ExceptionClear(env);
+	c = (*env)->FindClass(env, "java/lang/Throwable");
+	m = c ? (*env)->GetMethodID(env, c, "initCause", "(Ljava/lang/Throwable;)Ljava/lang/Throwable;") : NULL;
+	if(m) (*env)->CallObjectMethod(env, error, m, f->error);
+	if((*env)->ExceptionOccurred(env)) (*env)->ExceptionClear(env);
+	(*env)->Throw(env, error);
+}
+
 /* defineModule0(Module, boolean isOpen, String version, String location, Object[] packages) */
 static NATIVE(DefineModule) {
 	jclass moduleClass = (*env)->GetObjectClass(env, OBJ(0));

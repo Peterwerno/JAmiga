@@ -37,6 +37,8 @@
 #include <math.h>
 #include <devices/timer.h>
 
+#define HEAP_STEP (16 * 1024 * 1024)
+
 NATIVE(J17_Nothing) { }
 NATIVE(J17_Zero) { RESULT(0); }
 NATIVE(J17_One) { RESULT(1); }
@@ -267,6 +269,8 @@ static NATIVE(VmProperties) {
 		// (the other way needs classes made at run time)
 		"sun.reflect.inflationThreshold", "2147483647",
 		"java.class.path", vmInfo->userClassPath,
+		"native.encoding", "ISO-8859-1",
+		"sun.font.fontmanager", "sun.awt.amiga.AmigaFontManager",
 	};
 	jobjectArray result = (*env)->NewObjectArray(env, COUNT(fixed) + 2 * java17PropertyCount + 2, (*env)->FindClass(env, "java/lang/String"), NULL);
 	int n = 0, i;
@@ -359,6 +363,29 @@ static NATIVE(FindSignal) { RESULT(-1); }
 #define CDS(name, type, function) { "jdk/internal/misc/CDS", name, type, function, SPECIAL }
 #define VMISC(name, type, function) { "jdk/internal/misc/VM", name, type, function, SPECIAL }
 
+/* The heap has no size of its own. The total goes up in steps as in the JDK,
+   so that total - free is what is in use */
+static long HeapSize(long used) {
+	static volatile long total = HEAP_STEP;
+
+	while(total < used) total += HEAP_STEP;
+	return total;
+}
+
+static NATIVE(FreeMemory) {
+	long used = Java17MemoryUsed(), left = Java17MemoryLeft(), free = HeapSize(used) - used;
+
+	RESULTLONG(free < left ? free : left);
+}
+
+static NATIVE(TotalMemory) { RESULTLONG(HeapSize(Java17MemoryUsed())); }
+
+static NATIVE(MaxMemory) {
+	long used = Java17MemoryUsed(), most = used + Java17MemoryLeft();
+
+	RESULTLONG(most > HeapSize(used) ? most : HeapSize(used));
+}
+
 static struct JNINativeMethod methods[] = {
 	{ "java/lang/Object", "getClass", "()Ljava/lang/Class;", Java_java_lang_Object_getClass, SPECIAL },
 	{ "java/lang/Object", "hashCode", "()I", ObjectHashCode, SPECIAL },
@@ -389,9 +416,9 @@ static struct JNINativeMethod methods[] = {
 	{ "java/lang/StrictMath", "atan2", "(DD)D", Atan2, SPECIAL },
 	{ "java/lang/StrictMath", "IEEEremainder", "(DD)D", Remainder, SPECIAL },
 	{ "java/lang/Runtime", "availableProcessors", "()I", JAmiga_java_lang_VMRuntime_availableProcessors, SPECIAL },
-	{ "java/lang/Runtime", "freeMemory", "()J", JAmiga_java_lang_VMRuntime_freeMemory, SPECIAL },
-	{ "java/lang/Runtime", "totalMemory", "()J", JAmiga_java_lang_VMRuntime_totalMemory, SPECIAL },
-	{ "java/lang/Runtime", "maxMemory", "()J", JAmiga_java_lang_VMRuntime_maxMemory, SPECIAL },
+	{ "java/lang/Runtime", "freeMemory", "()J", FreeMemory, SPECIAL },
+	{ "java/lang/Runtime", "totalMemory", "()J", TotalMemory, SPECIAL },
+	{ "java/lang/Runtime", "maxMemory", "()J", MaxMemory, SPECIAL },
 	{ "java/lang/Runtime", "gc", "()V", JAmiga_java_lang_VMRuntime_gc, SPECIAL },
 	{ "java/lang/Shutdown", "beforeHalt", "()V", J17_Nothing, SPECIAL },
 	{ "java/lang/Shutdown", "halt0", "(I)V", JAmiga_java_lang_VMRuntime_exit, SPECIAL },

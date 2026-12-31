@@ -83,6 +83,8 @@ extern int java17PropertyCount;
 jstring InternString(JNIEnv *env, const char *utf, jstring str);
 
 /* klass.c */
+void Java17InitializerFailed(JNIEnv *env, HEAPHANDLE clazz);
+void Java17WhyFailed(JNIEnv *env, HEAPHANDLE clazz);
 void Java17ClassMade(JNIEnv *env, HEAPHANDLE clazz);
 void Java17ClassesReady(JNIEnv *env);
 char *Java17ClassName(const char *name, int dots);	/* free() it */
@@ -100,6 +102,8 @@ void Java17FieldAttributes(JNIEnv *env, jobject field, struct ClassInfo *cl, str
 void Java17MethodAttributes(JNIEnv *env, jobject method, struct ClassInfo *cl, struct MethodInfo *m);
 
 /* gc.c */
+long Java17MemoryUsed(void);
+long Java17MemoryLeft(void);
 int Java17FindReferences(JNIEnv *env);
 void Java17CountBytes(JNIEnv *env, long size);
 int Java17HasPending(void);
@@ -134,6 +138,9 @@ long Java17MoveNet(JNIEnv *env, long number, void *data, long length, int writes
 long Java17MoveNetParts(JNIEnv *env, long number, unsigned long *parts, int count, int writes);
 
 /* files.c */
+char *Java17ClassPath(char *path);
+int Java17Replace(char *from, char *to);	/* nio.c */
+void Java17MissingPaths(const char *path);
 char *Java17Path(char *path);
 char *Java17FilePath(JNIEnv *env, jobject file);	/* of a java.io.File; free() it */
 char *Java17JavaPath(const char *path);
@@ -180,6 +187,6 @@ NATIVE(J17_Zero);
 NATIVE(J17_ZeroLong);
 NATIVE(J17_One);
 
-extern struct JNINativeLibrary java17Invoke, java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17Reflect, java17System, java17Nio, java17Net, java17Zip, java17Walk;
+extern struct JNINativeLibrary java17Invoke, java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17Reflect, java17System, java17Nio, java17Net, java17Zip, java17Walk, java17Draw, java17Shape, java17Blit, java17Font, java17Window, java17Picture, java17Jpeg, java17Cmm;
 
 #endif

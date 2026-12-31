@@ -243,7 +243,9 @@ char *JaStackUpper(struct Task *task) {
 }
 
 void *JaTaskRegisters(struct Task *task, unsigned long *registers) {
-	if(!NewGetTaskAttrsA(task, registers, 32 * sizeof(unsigned long), TASKINFOTYPE_PPC_GPR, NULL)) return NULL;
+	struct TagItem tags[] = { { TASKINFOTAG_REGSTART, 0 }, { TASKINFOTAG_REGCOUNT, 32 }, { TAG_DONE, 0 } };
+
+	if(!NewGetTaskAttrsA(task, registers, 32 * sizeof(unsigned long), TASKINFOTYPE_PPC_GPR, tags)) return NULL;
 	return (void *)registers[1];
 }
 
