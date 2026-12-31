@@ -40,6 +40,8 @@
 
 #include <string.h>
 
+#include "config.h"
+
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <exec/execbase.h>
@@ -56,8 +58,12 @@
 #include "random.h"
 
 extern struct ExecBase *SysBase;
-extern struct DOSBase *DOSBase;
+extern struct DosLibrary *DOSBase;
 
+#ifdef JA_NATIVE_PPC
+#define TimerBase randomTimerBase	/* (all in one program) */
+static
+#endif
 struct Device *TimerBase;
 
 static struct timerequest timer;
@@ -88,7 +94,12 @@ static void Stir(void) {
 
 	memset(&now, 0, sizeof(now));
 	if(TimerBase) ReadEClock(&now.clock);
+#ifdef JA_NATIVE_PPC
+	// the processor's own clock
+	__asm__ __volatile__("mftb %0" : "=r" (now.beam));
+#else
 	now.beam = *(volatile ULONG *)0xDFF004;
+#endif
 	now.count = counter++;
 	br_sha256_update(&pool, &now, sizeof(now));
 }

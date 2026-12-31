@@ -222,12 +222,8 @@ void JAmiga_java_lang_VMThread_start(JNIEnv *env, struct MethodFrame *frame) {
         nextThreadVM = vm;
         nextJavaThread = javaThread;
         nextThreadState = 0;
-#if JA_TARGETOS == JA_MORPHOS
-        proc = CreateNewProcTags(NP_Entry, startThread, NP_CodeType, CODETYPE_PPC, NP_StackSize, stackSize, TAG_END);
-        while(proc && !nextThreadState) JAmigaWaitNotify(&(jhd->lock));
-        if(nextThreadState == 2) proc = NULL;
-#elif (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_AROS)
-        proc = CreateNewProcTags(NP_Entry, startThread, NP_StackSize, stackSize, NP_Name, procName, TAG_END);
+#if defined(JA_AMIGA) || (JA_TARGETOS == JA_AROS)
+        proc = CreateNewProcTags(JA_NP_NATIVE NP_Entry, startThread, JA_NP_STACK(stackSize), NP_Name, procName, TAG_END);
         // (not interruptible: the new process still needs nextThread)
         while(proc && !nextThreadState) JAmigaWaitNotify(&(jhd->lock));
         if(nextThreadState == 2) proc = NULL;

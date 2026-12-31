@@ -46,8 +46,8 @@
 #include "de_jamiga_int_BitMap.h"
 #include "de_jamiga_int_Input.h"
 
-extern struct SysBase *SysBase;
-extern struct DOSBase *DOSBase;
+extern struct ExecBase *SysBase;
+extern struct DosLibrary *DOSBase;
 extern struct IntuitionBase *IntuitionBase;
 extern struct GfxBase *GfxBase;
 

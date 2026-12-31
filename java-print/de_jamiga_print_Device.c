@@ -509,7 +509,7 @@ static void Fill(ULONG *to, LONG count, const ULONG *from, LONG known) {
 }
 
 /* Called by printer.device */
-static ULONG SAVEDS ASM Rows(REG(a0, struct Hook *hook), REG(a2, APTR object), REG(a1, struct DRPSourceMsg *message)) {
+static SAVEDS ASM ULONG Rows(REG(a0, struct Hook *hook), REG(a2, APTR object), REG(a1, struct DRPSourceMsg *message)) {
 	struct Printer *p = (struct Printer *)hook->h_Data;
 	ULONG *to = message->buf;
 	LONG y, end = message->y + message->height;
@@ -551,7 +551,11 @@ JNIEXPORT jint JNICALL Java_de_jamiga_print_Device_begin(JNIEnv *env, jclass cla
 		if(!p->band) return ERROR_MEMORY;
 		p->room = room;
 	}
+#ifdef JA_NATIVE_PPC
+	JaInitHook(&p->hook, Rows);
+#else
 	p->hook.h_Entry = (HOOKFUNC)Rows;
+#endif
 	p->hook.h_Data = p;
 	p->list[0].ti_Tag = DRPA_SourceHook;
 	p->list[0].ti_Data = (ULONG)&p->hook;

@@ -46,6 +46,12 @@
 #include "ctrlc.h"
 #include "threads.h"
 
+#ifdef JAMIGA_JIT
+#define JIT_CACHE_USED jitCacheUsed
+#else
+#define JIT_CACHE_USED 0
+#endif
+
 /**
  * This method tries to initialize the Java Heap by requesting a certain
  * amount of memory. It will try to allocate the max amount of heap
@@ -151,6 +157,9 @@ static int threadEntryCount = 0, threadsLost = 0;
 #if (JA_TARGETOS == JA_CLASSIC)
 #define StatusOn(e, bits) __asm__ __volatile__("or.l %1,%0" : "+m" ((e)->status) : "d" (bits) : "cc")
 #define StatusOff(e, bits) __asm__ __volatile__("and.l %1,%0" : "+m" ((e)->status) : "d" (~(bits)) : "cc")
+#elif defined(JA_NATIVE_PPC)
+#define StatusOn(e, bits) __sync_fetch_and_or(&(e)->status, (bits))
+#define StatusOff(e, bits) __sync_fetch_and_and(&(e)->status, ~(bits))
 #else
 #define StatusOn(e, bits) ((e)->status |= (bits))
 #define StatusOff(e, bits) ((e)->status &= ~(bits))
@@ -183,8 +192,13 @@ static struct JavaHeapEntry *AllocSegment(void **memory) {
     char *p, *aligned = NULL;
 
     *memory = NULL;
-#if (JA_TARGETOS == JA_CLASSIC)
+#ifdef JA_AMIGA
     if((long)AvailMem(MEMF_ANY) - HEAP_SEG_BYTES < OS_RESERVE_EMERGENCY) return NULL;
+#endif
+#if defined(JA_NATIVE_PPC)
+    (void)p;
+    return JaAllocAligned(HEAP_SEG_BYTES);
+#elif defined(JA_AMIGA)
     Forbid();
     p = AllocMem(2 * HEAP_SEG_BYTES, MEMF_PUBLIC);
     if(p) {
@@ -204,7 +218,9 @@ static struct JavaHeapEntry *AllocSegment(void **memory) {
 
 static void FreeSegment(struct JavaHeapEntry *segment, void *memory) {
     if(memory) OSFreeMemory(memory);
-#if (JA_TARGETOS == JA_CLASSIC)
+#if defined(JA_NATIVE_PPC)
+    else JaFreeAligned(segment, HEAP_SEG_BYTES);
+#elif defined(JA_AMIGA)
     else FreeMem(segment, HEAP_SEG_BYTES);
 #endif
 }
@@ -263,8 +279,8 @@ void DestructHeap(struct JNIInvokeInterface *vm) {
     int i;
 
     if(!jhd) return;
-#if !(JA_TARGETOS == JA_CLASSIC)
-    // (Classic: OSFreeAllMemory() frees them all at once)
+#ifndef JA_AMIGA
+    // (Amiga: OSFreeAllMemory() frees them all at once)
     for(i=0; i<jhd->entryCount; i++) {
         if(HeapEntryAt(jhd, i)->address) {
             OSFreeMemory(HeapEntryAt(jhd, i)->address);
@@ -272,7 +288,7 @@ void DestructHeap(struct JNIInvokeInterface *vm) {
     }
 #endif
     for(i=0; i<HEAP_SEGMENTS && jhd->segments[i]; i++) FreeSegment(jhd->segments[i], jhd->segmentMemory[i]);
-#if !(JA_TARGETOS == JA_CLASSIC)
+#ifndef JA_AMIGA
     for(i=0; i<256; i++) if(jhd->segmentMap[i]) OSFreeMemory(jhd->segmentMap[i]);
 #endif
     OSFreeMemory(jhd);
@@ -813,7 +829,7 @@ int IsValidHeap(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
  * @param size (int)
  * @return a pointer to the requested memory (void *) or NULL if error
  */
-#if !((JA_TARGETOS == JA_AMIGAOS4) || (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX))
+#if !((JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX))
 /*
  * Classic AmigaOS: thousands of small AllocVec() calls make the system's
  * free list long and every allocation slow on a 68000. Small blocks come
@@ -1209,9 +1225,7 @@ void OSFreeAllMemory(void) {
 
 void *OSAllocMemory(int size) {
 	void *retVal = NULL;
-#if JA_TARGETOS == JA_AMIGAOS4
-	retVal = AllocVec(size, MEMF_PUBLIC | MEMF_CLEAR | MEMF_EXECUTABLE);
-#elif (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
+#if (JA_TARGETOS == JA_MACOSX) || (JA_TARGETOS == JA_LINUX)
 	retVal = calloc(1, size);	// cleared like MEMF_CLEAR
 #else
 	retVal = PoolAllocMemory(size);
@@ -1778,7 +1792,35 @@ static int javaFinalized = 0;	/* calls of a finalize() method in Java */
  * a task that is not running are on its stack, too.
  */
 static void MarkTaskStack(struct JavaHeapDescriptor *heap, struct VMThread *thrd) {
-#if (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AROS)
+#if defined(JA_NATIVE_PPC)
+    struct Task *task = thrd->systemTask;
+    unsigned long regs[32];
+    unsigned long *p, *end;
+    char *lower;
+    int i;
+
+    if(!task) return;
+    memset(regs, 0, sizeof(regs));
+    if(task == FindTask(NULL)) {
+        // the registers that its functions keep, r14 to r31, and the stack
+        // from here on
+        __asm__ __volatile__("stmw 14,%0" : "=m" (*(unsigned long (*)[18])&regs[14]));
+        p = regs;
+    }
+    else {
+        // Another task's registers are not on its stack. (All of them: the
+        // task may have been interrupted anywhere)
+        p = (unsigned long *)JaTaskRegisters(task, regs);
+        for(i = 0; i < 32; i++)
+            if(IsEntry(heap, regs[i])) TagAsReached(heap, (struct JavaHeapEntry *)regs[i]);
+    }
+    lower = JaStackLower(task);
+    end = (unsigned long *)JaStackUpper(task);
+    if((char *)p < lower || p > end) return;
+    // (the compiler keeps longs at a multiple of 4)
+    for(p = (unsigned long *)(((unsigned long)p + 3) & ~3UL); p < end; p++)
+        if(IsEntry(heap, *p)) TagAsReached(heap, (struct JavaHeapEntry *)*p);
+#elif (JA_TARGETOS == JA_CLASSIC) || (JA_TARGETOS == JA_AROS)
     struct Task *task = thrd->systemTask;
     unsigned long v;
     char *p, *end;
@@ -1870,7 +1912,7 @@ static void RunGCInner(JNIEnv *env) {
         return;
     }
     inGC = 1;
-#if (JA_TARGETOS == JA_CLASSIC)
+#ifdef JA_AMIGA
     // The other Java threads do not run meanwhile (they have the same
     // priority, the one of the MIDI synthesizer one more): they would only
     // make the round longer and change what is being marked. Input and
@@ -2042,11 +2084,11 @@ static void RunGCInner(JNIEnv *env) {
     }
 
     inGC = 0;
-#if (JA_TARGETOS == JA_CLASSIC)
+#ifdef JA_AMIGA
     SetTaskPri(FindTask(NULL), FindTask(NULL)->tc_Node.ln_Pri - 2);
 #endif
     JAmigaUnlock(&(heap->lock));
-    if(vmProfOn && profOut) FPrintf(profOut, "GC: %ld entries, %ld used, %ld missed (%ld by finalize()), %ld references cleared, %ld garbage so far, %ld KB garbage, %ld KB in use, %ld KB classes, %ld KB JIT, free: %ld chip %ld fast\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)missed, (LONG)javaFinalized, (LONG)cleared, (LONG)removed, (LONG)(deadBytes / 1024), (LONG)(OSMemoryInUse() / 1024), (LONG)(classMemUsed / 1024), (LONG)(jitCacheUsed / 1024), (LONG)(AvailMem(MEMF_CHIP) / 1024), (LONG)(AvailMem(MEMF_FAST) / 1024));
+    if(vmProfOn && profOut) FPrintf(profOut, "GC: %ld entries, %ld used, %ld missed (%ld by finalize()), %ld references cleared, %ld garbage so far, %ld KB garbage, %ld KB in use, %ld KB classes, %ld KB JIT, free: %ld chip %ld fast\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)missed, (LONG)javaFinalized, (LONG)cleared, (LONG)removed, (LONG)(deadBytes / 1024), (LONG)(OSMemoryInUse() / 1024), (LONG)(classMemUsed / 1024), (LONG)(JIT_CACHE_USED / 1024), (LONG)(AvailMem(MEMF_CHIP) / 1024), (LONG)(AvailMem(MEMF_FAST) / 1024));
 }
 
 /**

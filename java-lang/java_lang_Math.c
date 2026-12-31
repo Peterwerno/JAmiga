@@ -31,12 +31,26 @@
 #include "natives.h"
 #include "jdouble.h"
 
-#if (JA_TARGETOS==JA_CLASSIC) || (JA_TARGETOS==JA_AMIGAOS4)
+#ifdef JA_AMIGA
+#ifdef JA_NATIVE_PPC
+/* The PowerPC calculates itself, the rest is in the C library */
+#include <math.h>
+#define IEEEDPSin(x) sin(x)
+#define IEEEDPCos(x) cos(x)
+#define IEEEDPTan(x) tan(x)
+#define IEEEDPAsin(x) asin(x)
+#define IEEEDPAcos(x) acos(x)
+#define IEEEDPAtan(x) atan(x)
+#define IEEEDPExp(x) exp(x)
+#define IEEEDPLog(x) log(x)
+#define IEEEDPPow(y, x) pow(x, y)
+#else
 #include <proto/mathieeedoubbas.h>
 #include <proto/mathieeedoubtrans.h>
 
 extern struct MathIeeeDoubBasBase *MathIeeeDoubBasBase;
 extern struct MathIeeeDoubTransBase *MathIeeeDoubTransBase;
+#endif
 
 /*
  * Reduces x to r in [-pi/4, pi/4] with x = k * pi/2 + r and returns k mod 4.

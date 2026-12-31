@@ -37,10 +37,17 @@
 #include "jni.h"
 #include "de_jamiga_int_Screen.h"
 
-extern struct SysBase *SysBase;
+/* (JNI has a function of the same name) */
+#ifdef __amigaos4__
+#define NEW_OBJECT	IIntuition->NewObjectA
+#else
+#define NEW_OBJECT	NewObjectA
+#endif
+
+extern struct ExecBase *SysBase;
 extern struct IntuitionBase *IntuitionBase;
 extern struct GfxBase *GfxBase;
-extern struct GadToolsBase *GadToolsBase;
+extern struct Library *GadToolsBase;
 
 /**
  * This method obtains the Workbench screen data
@@ -342,7 +349,7 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_Screen_nativeGetBorders(JNIEnv *
             { SYSIA_Size, (scr->Flags & SCREENHIRES) ? SYSISIZE_MEDRES : SYSISIZE_LOWRES },
             { TAG_END, 0 }
         };
-        struct Image *image = (struct Image *)NewObjectA(NULL, (CONST_STRPTR)"sysiclass", tags);
+        struct Image *image = (struct Image *)NEW_OBJECT(NULL, (CONST_STRPTR)"sysiclass", tags);
         if(image) {
             result[4] = image->Height;
             DisposeObject(image);

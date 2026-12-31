@@ -36,11 +36,15 @@
 #include "cipher.h"
 #include "picotls.h"
 
-#if defined(__m68k__) || defined(__mc68000__)
+#if defined(__m68k__) || defined(__mc68000__) || defined(JA_NATIVE_PPC)
 
 #include <dos/dos.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
+#ifdef JA_NATIVE_PPC
+#undef Random		/* (utility.library has one, too) */
+#define Random TlsRandom
+#endif
 
 extern struct ExecBase *SysBase;
 extern struct DosLibrary *DOSBase;

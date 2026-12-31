@@ -34,7 +34,7 @@
 #include "jni.h"
 #include "de_jamiga_msg_Message.h"
 
-extern struct SysBase *SysBase;
+extern struct ExecBase *SysBase;
 
 /**
  * This method creates a new message structure with the given message
@@ -64,7 +64,7 @@ JNIEXPORT jint JNICALL Java_de_jamiga_msg_Message_nativeCreateMessage(JNIEnv *en
     msg = AllocVec(sizeof(struct Message) + length, MEMF_PUBLIC);
     if(!msg) return 0;
 
-#if (JA_TARGETOS == JA_AROS) || (JA_TARGETOS == JA_MORPHOS)
+#if (JA_TARGETOS == JA_AROS) || defined(JA_NATIVE_PPC)
     msg->mn_Length = sizeof(struct Message) + length;
 #else
     msg->mn_Lenght = length;

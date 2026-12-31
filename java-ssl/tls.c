@@ -36,7 +36,7 @@
 #include "curves.h"
 #include "cipher.h"
 
-#if defined(__m68k__) || defined(__mc68000__)
+#if defined(__m68k__) || defined(__mc68000__) || defined(JA_NATIVE_PPC)
 
 #include <exec/memory.h>
 #include <proto/exec.h>
@@ -46,6 +46,7 @@ extern struct ExecBase *SysBase;
 #define NewMemory(size)	AllocVec(size, MEMF_PUBLIC | MEMF_CLEAR)
 #define FreeMemory(p)	FreeVec(p)
 /* for the few bytes that all connections share */
+#undef Lock
 #define Lock()		Forbid()
 #define Unlock()	Permit()
 
@@ -55,6 +56,7 @@ extern struct ExecBase *SysBase;
 
 #define NewMemory(size)	calloc(1, size)
 #define FreeMemory(p)	free(p)
+#undef Lock
 #define Lock()
 #define Unlock()
 

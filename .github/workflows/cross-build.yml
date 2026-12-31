@@ -4,11 +4,6 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-    inputs:
-      os4:
-        description: Also build for AmigaOS 4 (ppc-amigaos, not ported yet)
-        type: boolean
-        default: false
 
 jobs:
   build:
@@ -17,13 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The OS4 port is not done yet (old interface style), so the OS4
-        # build runs only when started by hand with "os4" ticked (Actions >
-        # Cross build > Run workflow). Add it back here once it builds.
-        target: ${{ fromJSON((github.event_name == 'workflow_dispatch' && inputs.os4) && '["m68k-amigaos","ppc-amigaos"]' || '["m68k-amigaos"]') }}
+        target: [m68k-amigaos]
     container: sacredbanana/amiga-compiler:${{ matrix.target }}
-    # When it runs, the OS4 result is shown but does not fail the workflow.
-    continue-on-error: ${{ matrix.target == 'ppc-amigaos' }}
     steps:
       - uses: actions/checkout@v5
       - name: Build
@@ -58,6 +48,36 @@ jobs:
       - name: Fail if the build failed
         if: steps.build.outcome == 'failure'
         run: exit 1
+
+  ppc:
+    name: Native versions for AmigaOS 4 and MorphOS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "8"
+      - name: Install QEMU and the compiler for its side of the tests
+        run: sudo apt-get update -q && sudo apt-get install -y -q qemu-user-static gcc-powerpc-linux-gnu
+      - name: Build
+        run: ci/build-ppc.sh
+      - uses: actions/upload-artifact@v5
+        with:
+          name: jamiga-ppc
+          path: |
+            out/ppc-amigaos/java
+            out/ppc-amigaos/java.map
+            out/ppc-morphos/java
+            out/ppc-morphos/java.map
+            out/ppc-*/javac
+            out/ppc-*/rmi*
+      - name: Build GNU Classpath 0.12
+        run: |
+          ci/fetch-classpath.sh /tmp/classpath-0.12.tar.gz
+          ci/classpath.sh /tmp/classpath-0.12.tar.gz
+      - name: Compare the version for AmigaOS 4 with the JDK
+        run: ci/ppc-test.sh
 
   vamos:
     name: Run under vamos (m68k)

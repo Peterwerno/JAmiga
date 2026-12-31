@@ -41,8 +41,8 @@
 #define JA_DEBUGTRACE(s) ((void)0)
 #endif
 
-extern struct SysBase *SysBase;
-extern struct DOSBase *DOSBase;
+extern struct ExecBase *SysBase;
+extern struct DosLibrary *DOSBase;
 
 /**
  * This method throws an exception
@@ -325,7 +325,7 @@ JNIEXPORT jobject JNICALL Java_de_jamiga_msg_MessagePort_nativeGetMsg(JNIEnv *en
 
     // loading content
     if(expectedLength < 0) {
-#if (JA_TARGETOS == JA_AROS) || (JA_TARGETOS == JA_MORPHOS)
+#if (JA_TARGETOS == JA_AROS) || defined(JA_NATIVE_PPC)
         length = msg->mn_Length - sizeof(struct Message);
 #else
         length = msg->mn_Length;

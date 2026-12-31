@@ -5,7 +5,7 @@
 #ifndef JAMIGA_PICOTLS_PORT_H
 #define JAMIGA_PICOTLS_PORT_H
 
-#if defined(__m68k__) || defined(__mc68000__)
+#if defined(__m68k__) || defined(__mc68000__) || defined(JA_NATIVE_PPC)
 /* a shared library cannot stop the program */
 #define NDEBUG
 #endif
@@ -25,7 +25,7 @@
 #define PTLS_HAVE_SERVER 0
 #define PTLS_HAVE_ECH 0
 
-#if defined(__m68k__) || defined(__mc68000__)
+#if defined(__m68k__) || defined(__mc68000__) || defined(JA_NATIVE_PPC)
 /* tls13.c: AllocVec() */
 void *TlsAllocate(size_t size);
 void TlsRelease(void *memory);

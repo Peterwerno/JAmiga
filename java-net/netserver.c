@@ -43,11 +43,12 @@
 #include <proto/dos.h>
 #include <proto/bsdsocket.h>
 
+#include "config.h"
 #include "netserver.h"
 
 /* opened by the library */
 extern struct ExecBase *SysBase;
-extern struct DOSBase *DOSBase;
+extern struct DosLibrary *DOSBase;
 
 #define SERVER_STACK	16384
 #define MAX_SOCKETS	64	/* what every stack gives a program */
@@ -699,7 +700,7 @@ static LONG Start(void) {
 	if(!serverPort) {
 		starter = FindTask(NULL);
 		startSignal = 1L << bit;
-		if(CreateNewProcTags(NP_Entry, (ULONG)ServerProcess, NP_StackSize, SERVER_STACK,
+		if(CreateNewProcTags(JA_NP_NATIVE NP_Entry, (ULONG)ServerProcess, JA_NP_STACK(SERVER_STACK),
 		                     NP_Name, (ULONG)"JAmiga network", NP_Priority, 1, TAG_END))
 			Wait(startSignal);
 	}

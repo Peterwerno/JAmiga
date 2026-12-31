@@ -40,7 +40,7 @@
 #include "de_jamiga_int_RastPort.h"
 #include "jamint.h"
 
-extern struct SysBase *SysBase;
+extern struct ExecBase *SysBase;
 extern struct IntuitionBase *IntuitionBase;
 extern struct GfxBase *GfxBase;
 extern struct Library *LayersBase;

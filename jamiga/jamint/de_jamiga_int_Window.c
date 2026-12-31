@@ -42,10 +42,10 @@
 #include "jamint.h"
 #include "de_jamiga_int_Window.h"
 
-extern struct SysBase *SysBase;
+extern struct ExecBase *SysBase;
 extern struct IntuitionBase *IntuitionBase;
-extern struct DOSBase *DOSBase;
-extern struct GadToolsBase *GadToolsBase;
+extern struct DosLibrary *DOSBase;
+extern struct Library *GadToolsBase;
 extern struct Library *LayersBase;
 
 /* Opened when a program first wants icons, closed with this library */

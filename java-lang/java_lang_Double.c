@@ -37,7 +37,7 @@
 #include <proto/exec.h>
 
 /* used by the debug Printf() calls; defined in the library's main file */
-extern struct DOSBase *DOSBase;
+extern struct DosLibrary *DOSBase;
 
 static jmethodID isNaNID;
 static jdouble NEGATIVE_INFINITY;

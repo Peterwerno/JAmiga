@@ -135,7 +135,11 @@ const char *FindCountry(unsigned long code) {
 
 #ifndef LANGUAGE_TEST
 
+#ifdef __amigaos4__
+struct Library *LocaleBase = NULL;
+#else
 struct LocaleBase *LocaleBase = NULL;
+#endif
 
 /**
  * Finds the language and the country of the user.
@@ -148,7 +152,7 @@ void UserLanguage(char *language, char *country) {
 	const char *found;
 	strcpy(language, "en");
 	*country = 0;
-	LocaleBase = (struct LocaleBase *)OpenLibrary((STRPTR)"locale.library", 38);
+	LocaleBase = (void *)OpenLibrary((STRPTR)"locale.library", 38);
 	if(LocaleBase) {
 		struct Locale *locale = OpenLocale(NULL);
 		if(locale) {

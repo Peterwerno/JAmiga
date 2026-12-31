@@ -45,7 +45,7 @@
 
 #include <string.h>
 
-extern struct DOSBase *DOSBase;    /* opened in javaio.c */
+extern struct DosLibrary *DOSBase;    /* opened in javaio.c */
 
 /* Amiga dates count from 1978-01-01, Java from 1970-01-01 (2922 days) */
 #define AMIGA_EPOCH_DAYS 2922UL

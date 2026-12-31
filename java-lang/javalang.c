@@ -62,6 +62,9 @@
 #define VSTRING		"javalang.library 0.12 (12.12.2004)\r\n"
 #define VERSTAG		"\0$VER: javalang.library 0.10 (24.10.2004)"
 
+#ifndef JA_LINK_STATIC
+// (in a program with everything inside, src/libs.c does all this)
+
 static const char UserLibName[] = "javalang.library";
 static const char UserLibID[]   = "\0$VER: javalang.library 0.12 (12.12.04)";
 
@@ -421,6 +424,8 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 
 	return 0;
 }
+
+#endif /* JA_LINK_STATIC */
 
 static struct JNINativeMethod vmNativeMethodList[] = {
 /* Native methods of java.lang.Double */

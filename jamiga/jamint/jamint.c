@@ -72,6 +72,9 @@
 #define VSTRING		"jamint.library 1.0 (20.02.2005)\r\n"
 #define VERSTAG		"\0$VER: jamint.library 1.0 (20.02.2005)"
 
+#ifndef JA_LINK_STATIC
+// (in a program with everything inside, src/libs.c does all this)
+
 static const char UserLibName[] = "jamint.library";
 static const char UserLibID[]   = "\0$VER: jamint.library 1.0 (20.02.05)";
 
@@ -106,6 +109,8 @@ LIBPROTO(GetLibraryContent, struct JNINativeLibrary *) {
 }
 
 #endif /* JA_TARGETOS == JA_AMIGAOS4 */
+
+#endif /* JA_LINK_STATIC */
 
 /*
  * For characters that ISO 8859-1 does not have: the one that looks most like
@@ -148,6 +153,8 @@ char *JamintLatin1(JNIEnv *env, jstring str) {
 	if(chars) (*env)->ReleaseStringChars(env, str, chars);
 	return result;
 }
+
+#ifndef JA_LINK_STATIC
 
 // Finally, the REALimplementation of the library functions:
 
@@ -487,6 +494,8 @@ static BPTR LIBFUNC LibClose(REG(a6, struct LibraryHeader *base)) {
 
 	return 0;
 }
+
+#endif /* JA_LINK_STATIC */
 
 static struct JNINativeMethod vmNativeMethodList[] = {
 /* Native methods of de.jamiga.intuition.Window */

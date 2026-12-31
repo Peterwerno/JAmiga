@@ -27,6 +27,8 @@
  * The native methods of de.jamiga.sound.MidiPort, see midiport.h
  */
 
+#include "config.h"
+
 #include <exec/types.h>
 #include <exec/memory.h>
 #include <exec/execbase.h>
@@ -52,8 +54,9 @@
 
 /* opened by the library */
 extern struct ExecBase *SysBase;
-extern struct DOSBase *DOSBase;
+extern struct DosLibrary *DOSBase;
 
+#undef CUSTOM
 #define CUSTOM		((volatile struct Custom *)0xDFF000)
 #define CIAB_PRA	(*(volatile UBYTE *)0xBFD000)
 #define CIAB_DDRA	(*(volatile UBYTE *)0xBFD200)
@@ -108,14 +111,23 @@ struct Port {
 
 static struct SignalSemaphore lock;	/* for owner, between programs */
 static struct Port port;
-static struct Library *MiscBase;
+#ifdef JA_NATIVE_PPC
+#define TimerBase midiTimerBase	/* (all in one program) */
+#endif
 static struct Device *TimerBase;
+#ifndef JA_NATIVE_PPC
+static struct Library *MiscBase;
 static const char name[] = "JAmiga MIDI";
+#endif
 
 void MidiInit(void) {
 	InitSemaphore(&lock);
 	port.owner = NULL;
 }
+
+/* The port of an Amiga itself. The machines of AmigaOS 4 and MorphOS have
+   others, so there it is always a device */
+#ifndef JA_NATIVE_PPC
 
 /* --- the interrupts --- */
 
@@ -197,12 +209,6 @@ static void SendNext(void) {
 
 /* --- open and close --- */
 
-static void Clear(void *data, LONG size) {
-	UBYTE *p = data;
-
-	while(size-- > 0) *p++ = 0;
-}
-
 /* Returns who has the port, or NULL: now it is ours */
 static UBYTE *TakeMisc(ULONG unit) {
 	UBYTE *other = AllocMiscResource(unit, (STRPTR)name);
@@ -268,6 +274,14 @@ static void CloseHardware(void) {
 	Enable();
 	FreeMiscResource(MR_SERIALBITS);
 	FreeMiscResource(MR_SERIALPORT);
+}
+
+#endif /* JA_NATIVE_PPC */
+
+static void Clear(void *data, LONG size) {
+	UBYTE *p = data;
+
+	while(size-- > 0) *p++ = 0;
 }
 
 static void InitPort(struct MsgPort *p, LONG bit) {
@@ -348,8 +362,12 @@ JNIEXPORT jint JNICALL Java_de_jamiga_sound_MidiPort_open(JNIEnv *env, jclass cl
 		else {
 			TimerBase = port.timer.tr_node.io_Device;
 			if(text[0]) result = OpenSerial((STRPTR)text, unit);
+#ifdef JA_NATIVE_PPC
+			else result = OpenSerial((STRPTR)SERIALNAME, 0);
+#else
 			else if(SoundFine()) result = OpenSerial((STRPTR)SERIALNAME, 0);
 			else result = OpenHardware();
+#endif
 		}
 		if(result < 0) FreeAll();
 	}
@@ -368,10 +386,13 @@ static void WakeAll(void) {
 
 /* What was written before is still sent. With the semaphore */
 static void ClosePort(void) {
+#ifndef JA_NATIVE_PPC
 	LONG i;
+#endif
 
 	WakeAll();
 	while(port.users > 0) Delay(1);
+#ifndef JA_NATIVE_PPC
 	if(port.hardware) {
 		// (at most a third of a second)
 		for(i = 0; port.sending && i < 25; i++) Delay(1);
@@ -379,7 +400,9 @@ static void ClosePort(void) {
 		Delay(1);
 		CloseHardware();
 	}
-	else CloseDevice((struct IORequest *)&port.serial);
+	else
+#endif
+	CloseDevice((struct IORequest *)&port.serial);
 	FreeAll();
 }
 

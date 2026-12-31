@@ -25,7 +25,16 @@
 
 #define ECJ_MAIN "de.jamiga.javac.Main"     /* tools/ecj */
 #define PATHLEN 512
+#ifdef JA_NATIVE_PPC
+#define STACK 524288
+#else
 #define STACK 65536
+#endif
+#ifdef __amigaos4__
+#define FOUND_PATH ap_Buffer
+#else
+#define FOUND_PATH ap_Buf
+#endif
 
 __attribute__((used)) static const char versionTag[] =
     "$VER: javac 0.10 (" JAMIGA_VERSION_DATE ") JAmiga " JAMIGA_VERSION_NUMBER;
@@ -122,7 +131,7 @@ static void AddFiles(const char *name) {
     LONG error;
 
     if(!strpbrk(name, "*#?")) {
-        BPTR lock = Lock((CONST_STRPTR)name, ACCESS_READ);
+        BPTR lock = Lock((CONST_STRPTR)name, SHARED_LOCK);
         if(!lock) Fail("file not found: ", name);
         UnLock(lock);
         AddFile(name);
@@ -132,16 +141,25 @@ static void AddFiles(const char *name) {
         if(*p == '*') Add(&pattern, "#?");
         else AddChar(&pattern, *p);
     }
+#ifdef __amigaos4__
+    anchor = AllocDosObjectTags(DOS_ANCHORPATH, ADO_Strlen, PATHLEN, TAG_END);
+    if(!anchor) Fail("not enough memory", NULL);
+#else
     anchor = calloc(1, sizeof(struct AnchorPath) + PATHLEN);
     if(!anchor) Fail("not enough memory", NULL);
     anchor->ap_Strlen = PATHLEN;
+#endif
     for(error = MatchFirst((CONST_STRPTR)pattern.s, anchor); !error; error = MatchNext(anchor)) {
         if(anchor->ap_Info.fib_DirEntryType > 0) continue;
-        AddFile((char *)anchor->ap_Buf);
+        AddFile((char *)anchor->FOUND_PATH);
         found = 1;
     }
     MatchEnd(anchor);
+#ifdef __amigaos4__
+    FreeDosObject(DOS_ANCHORPATH, anchor);
+#else
     free(anchor);
+#endif
     free(pattern.s);
     if(!found) Fail("no files match ", name);
 }
@@ -317,7 +335,7 @@ static void ProgramDir(char *dir, const char *command) {
 }
 
 static int Exists(const char *name) {
-    BPTR lock = Lock((CONST_STRPTR)name, ACCESS_READ);
+    BPTR lock = Lock((CONST_STRPTR)name, SHARED_LOCK);
     if(lock) UnLock(lock);
     return lock != 0;
 }

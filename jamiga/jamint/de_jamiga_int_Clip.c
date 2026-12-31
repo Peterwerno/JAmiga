@@ -37,7 +37,7 @@
 #include "jamint.h"
 #include "de_jamiga_int_Clip.h"
 
-extern struct SysBase *SysBase;
+extern struct ExecBase *SysBase;
 
 #define ID_FORM	0x464F524D
 #define ID_FTXT	0x46545854
