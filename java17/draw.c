@@ -711,7 +711,7 @@ static NATIVE(DrawGlyphListAA) { DrawGlyphs(env, frame, 1); }
 
 static const char *formatNames[FORMATS] = {
 	"IntRgb", "IntArgb", "IntArgbPre", "IntBgr", "IntArgbBm", "IntRgbx", "ThreeByteBgr", "FourByteAbgr", "FourByteAbgrPre",
-	"Ushort565Rgb", "Ushort555Rgb", "ByteGray", "ByteIndexed"
+	"Ushort565Rgb", "Ushort555Rgb", "ByteGray", "UshortGray", "ByteIndexed"
 };
 
 struct Kinds {

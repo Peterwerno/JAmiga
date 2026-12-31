@@ -366,6 +366,7 @@ tests into `Testlauf17.jar` for an Amiga.
   ligatures and no right-to-left scripts yet (`sun.font.AmigaLayout`).
 - **Pictures** (`java17/picture.c`, `jpeg.c`): GIF, and JPEG with the library of
   the Independent JPEG Group (6b, as in the JDK) in `java17/jpeg/`.
+- **Colour profiles** (`java17/cmm.c`): with Little CMS 2.16 in `java17/lcms/`.
 - **Tests with windows:** with `OS4RUN_INPUT=file`, `ci/os4run` has a
   screen in memory; the file says what the user does and when to take a picture
   of the screen (`ci/os4run/windows.c`). SwingSet2 and J2Ddemo of OpenJDK run there.
@@ -375,7 +376,7 @@ tests into `Testlauf17.jar` for an Amiga.
   network with `HttpClient`, `HttpServer` and https (TLS 1.3 of OpenJDK).
   The Eclipse compiler, JUnit 5, Rhino, H2, Guava, Gson and Swing run.
 - **Not yet:** other programs (`ProcessBuilder`), stack traces of other threads,
-  sound, printing, drag and drop, colour profiles (`java2d.cmm`).
+  sound, printing, drag and drop.
 
 ## Known state (December 2026)
 

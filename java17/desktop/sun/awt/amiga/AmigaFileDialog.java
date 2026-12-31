@@ -61,9 +61,9 @@ final class AmigaFileDialog implements FileDialogPeer {
         this.target = target;
     }
 
-    /** As AmigaDOS writes it: Java has a / in front of the volume. */
+    /** As AmigaDOS writes it: Java has a / in front of the volume. With no path it is the current directory. */
     private static String amigaPath(String path) {
-        if (path == null) return "";
+        path = new File(path == null ? "" : path).getAbsolutePath();
         return path.startsWith("/") && path.indexOf(':') > 0 ? path.substring(1) : path;
     }
 
@@ -78,7 +78,7 @@ final class AmigaFileDialog implements FileDialogPeer {
             String path = new String(answer, AmigaWindow.charset());
             int i = Math.max(path.lastIndexOf('/'), path.lastIndexOf(':')) + 1;
             name = path.substring(i);
-            directory = new File((path.indexOf(':') > 0 ? "/" : "") + path.substring(0, i)).getPath();
+            directory = new File((path.indexOf(':') > 0 ? "/" : "") + path.substring(0, i)).getAbsolutePath();
             if (!directory.endsWith(File.separator) && !directory.endsWith(":")) directory += File.separator;
         }
         AWTAccessor.FileDialogAccessor accessor = AWTAccessor.getFileDialogAccessor();

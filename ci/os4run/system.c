@@ -1709,6 +1709,23 @@ static LONG U_Strnicmp(struct UtilityIFace *Self, CONST_STRPTR a, CONST_STRPTR b
 
 static LONG U_Stricmp(struct UtilityIFace *Self, CONST_STRPTR a, CONST_STRPTR b) { return U_Strnicmp(Self, a, b, 0x7fffffff); }
 
+/* Seconds since 1978 */
+static void U_Amiga2Date(struct UtilityIFace *Self, ULONG seconds, struct ClockData *date) {
+	static const UBYTE lengths[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+	ULONG days = seconds / 86400, year = 1978, month = 0, length;
+
+	date->sec = seconds % 60;
+	date->min = seconds / 60 % 60;
+	date->hour = seconds / 3600 % 24;
+	date->wday = days % 7;	/* 1978 began on a Sunday */
+#define LEAP(y) ((y) % 4 == 0 && ((y) % 100 || (y) % 400 == 0))
+	while(days >= (length = 365 + LEAP(year))) days -= length, year++;
+	while(days >= (length = lengths[month] + (month == 1 && LEAP(year)))) days -= length, month++;
+	date->year = year;
+	date->month = month + 1;
+	date->mday = days + 1;
+}
+
 /* --- bsdsocket.library --- */
 
 static LONG NetDone(struct SocketIFace *Self, int rc) {
@@ -1918,7 +1935,7 @@ void SystemInit(void) {
 	iDOS.OBSOLETEExamineFH = (void *)D_ExamineFH;
 #undef X
 #define X(name) SET(iUtility, U, name)
-	X(NextTagItem); X(FindTagItem); X(GetTagData); X(Stricmp); X(Strnicmp);
+	X(Amiga2Date); X(NextTagItem); X(FindTagItem); X(GetTagData); X(Stricmp); X(Strnicmp);
 #undef X
 #define X(name) SET(iSocket, S, name)
 	X(socket); X(CloseSocket); X(bind); X(connect); X(listen); X(accept); X(send); X(sendto); X(recv); X(recvfrom); X(shutdown);

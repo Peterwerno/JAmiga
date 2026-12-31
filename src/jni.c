@@ -1089,6 +1089,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17window", &java17Window, NULL);
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17picture", &java17Picture, NULL);
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17jpeg", &java17Jpeg, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17cmm", &java17Cmm, NULL);
 #else
 
         // Now, store the standard in & out:

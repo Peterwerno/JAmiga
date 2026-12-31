@@ -103,12 +103,13 @@ static void FetchPixels(const struct Row *row, int format, const unsigned char *
 	case Ushort565Rgb: EACH(v = *(const unsigned short *)p; *to++ = 0xff000000UL | (v & 0xf800) << 8 | (v & 0xe000) << 3 | (v & 0x7e0) << 5 | (v & 0x600) >> 1 | (v & 31) << 3 | (v & 28) >> 2);
 	case Ushort555Rgb: EACH(v = *(const unsigned short *)p; *to++ = 0xff000000UL | (v & 0x7c00) << 9 | (v & 0x7000) << 4 | (v & 0x3e0) << 6 | (v & 0x380) << 1 | (v & 31) << 3 | (v & 28) >> 2);
 	case ByteGray: EACH(*to++ = 0xff000000UL | *p * 0x10101UL);
+	case UshortGray: EACH(*to++ = 0xff000000UL | (*(const unsigned short *)p >> 8) * 0x10101UL);
 	case ByteIndexed: EACH(*to++ = *p < row->count ? row->colours[*p] : 0);
 	}
 }
 
 void FetchRow(const struct Row *row, int format, const unsigned char *from, unsigned long *to, long count) {
-	static const unsigned char sizes[FORMATS] = { 4, 4, 4, 4, 4, 4, 3, 4, 4, 2, 2, 1, 1 };
+	static const unsigned char sizes[FORMATS] = { 4, 4, 4, 4, 4, 4, 3, 4, 4, 2, 2, 1, 2, 1 };
 
 	FetchPixels(row, format, from, sizes[format], to, count);
 }
@@ -129,6 +130,7 @@ void StoreRow(int format, unsigned char *p, const unsigned long *from, long coun
 	case Ushort565Rgb: EACH(2, *(unsigned short *)p = (v >> 8 & 0xf800) | (v >> 5 & 0x7e0) | (v >> 3 & 31));
 	case Ushort555Rgb: EACH(2, *(unsigned short *)p = (v >> 9 & 0x7c00) | (v >> 6 & 0x3e0) | (v >> 3 & 31));
 	case ByteGray: EACH(1, *p = (77 * (v >> 16 & 255) + 150 * (v >> 8 & 255) + 29 * (v & 255) + 128) >> 8);
+	case UshortGray: EACH(2, *(unsigned short *)p = (19672 * (v >> 16 & 255) + 38621 * (v >> 8 & 255) + 7500 * (v & 255)) >> 8);
 	}
 }
 

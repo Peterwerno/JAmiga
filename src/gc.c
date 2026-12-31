@@ -2665,3 +2665,14 @@ void VmProfReportMethods(void *javaVM) {
     for(i = 0; i < n; i++)
         Printf("  %8ld  %s.%s%s\n", (LONG)MethodProfile(top[i])->calls, (LONG)top_cl[i]->className, (LONG)top[i]->name, (LONG)top[i]->type);
 }
+
+#ifdef JAMIGA_JDK17
+/* For java.lang.Runtime, in bytes */
+long Java17MemoryUsed(void) { return OSMemoryInUse(); }
+
+long Java17MemoryLeft(void) {
+    long left = OSFreeEstimate();
+
+    return left > 0 ? left : 0;
+}
+#endif

@@ -100,6 +100,8 @@ void Java17FieldAttributes(JNIEnv *env, jobject field, struct ClassInfo *cl, str
 void Java17MethodAttributes(JNIEnv *env, jobject method, struct ClassInfo *cl, struct MethodInfo *m);
 
 /* gc.c */
+long Java17MemoryUsed(void);
+long Java17MemoryLeft(void);
 int Java17FindReferences(JNIEnv *env);
 void Java17CountBytes(JNIEnv *env, long size);
 int Java17HasPending(void);
@@ -180,6 +182,6 @@ NATIVE(J17_Zero);
 NATIVE(J17_ZeroLong);
 NATIVE(J17_One);
 
-extern struct JNINativeLibrary java17Invoke, java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17Reflect, java17System, java17Nio, java17Net, java17Zip, java17Walk, java17Draw, java17Shape, java17Blit, java17Font, java17Window, java17Picture, java17Jpeg;
+extern struct JNINativeLibrary java17Invoke, java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17Reflect, java17System, java17Nio, java17Net, java17Zip, java17Walk, java17Draw, java17Shape, java17Blit, java17Font, java17Window, java17Picture, java17Jpeg, java17Cmm;
 
 #endif

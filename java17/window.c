@@ -74,6 +74,7 @@ struct Win {
 	struct Surface *surface;
 	char *title;
 	struct Menu *menu;
+	struct NewMenu *items;	/* with the texts, which the menu goes on using */
 	APTR visual;
 	Object *pointer;	/* a picture of the program */
 	APTR picture;		/* its pixels */
@@ -289,7 +290,9 @@ static void DropMenu(struct Win *w) {
 	if(!w->menu) return;
 	ClearMenuStrip(w->window);
 	FreeMenus(w->menu);
+	free(w->items);
 	w->menu = NULL;
+	w->items = NULL;
 }
 
 static void CloseWin(struct Win *w) {
@@ -481,7 +484,8 @@ static NATIVE(SetMenus) {
 				w->menu = NULL;
 			}
 		}
-		free(items);
+		if(w->menu) w->items = items;
+		else free(items);
 	}
 	// The right button is for the menus only if there are some
 	Forbid();

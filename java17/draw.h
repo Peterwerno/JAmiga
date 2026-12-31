@@ -34,7 +34,7 @@
 /* How a pixel looks in memory */
 enum Format {
 	IntRgb, IntArgb, IntArgbPre, IntBgr, IntArgbBm, IntRgbx, ThreeByteBgr, FourByteAbgr, FourByteAbgrPre,
-	Ushort565Rgb, Ushort555Rgb, ByteGray, ByteIndexed, FORMATS
+	Ushort565Rgb, Ushort555Rgb, ByteGray, UshortGray, ByteIndexed, FORMATS
 };
 
 struct Box {

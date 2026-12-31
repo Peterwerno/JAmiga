@@ -32,7 +32,7 @@ SSL = java-ssl
 CRYPTO_INC = -I$(R)/$(SSL) -I$(R)/$(SSL)/picotls -I$(R)/$(SSL)/bearssl/inc -I$(R)/$(SSL)/bearssl/src
 
 FREETYPE = base/ftbase.c base/ftbbox.c base/ftbitmap.c base/ftmm.c base/ftdebug.c base/ftinit.c base/ftsystem.c psnames/psnames.c raster/raster.c sfnt/sfnt.c smooth/smooth.c truetype/truetype.c
-VM = $(wildcard $(R)/src/*.c) $(if $(JDK17),$(wildcard $(R)/java17/*.c $(R)/java17/zlib/*.c $(R)/java17/jpeg/*.c) $(addprefix $(R)/java17/freetype/src/,$(FREETYPE)))
+VM = $(wildcard $(R)/src/*.c) $(if $(JDK17),$(wildcard $(R)/java17/*.c $(R)/java17/zlib/*.c $(R)/java17/jpeg/*.c $(R)/java17/lcms/*.c) $(addprefix $(R)/java17/freetype/src/,$(FREETYPE)))
 PARTS = java-lang java-io java-nio java-net java-ssl java-crypto java-print java-sound java-util jamiga/jamint jamiga/jammsg
 SOURCES = $(VM) $(foreach p,$(PARTS),$(wildcard $(R)/$(p)/*.c)) \
 	$(R)/$(SSL)/picotls/picotls.c $(wildcard $(R)/$(SSL)/bearssl/src/*.c) $(R)/ppc/native.c $(R)/ppc/jitppc.c $(R)/ppc/jitemit.c
@@ -59,9 +59,10 @@ $(OUT)/%.o: $(R)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -DvmLibrary=vmLibrary_$(libname) \
 		$(INCLUDES) -I$(dir $<) $(if $(filter $(R)/java-ssl/% $(R)/java-crypto/% $(R)/java17/random.c,$<),$(CRYPTO_INC)) \
-		$(if $(filter %/curves.c %/cipher.c %/bignum.c %/hash.c %/block.c %/power.c %/picotls.c $(R)/java-ssl/bearssl/% %/ppc/jitemit.c $(R)/java17/zlib/% $(R)/java17/freetype/% $(R)/java17/jpeg/%,$<),-DJA_PLAIN_C) \
+		$(if $(filter %/curves.c %/cipher.c %/bignum.c %/hash.c %/block.c %/power.c %/picotls.c $(R)/java-ssl/bearssl/% %/ppc/jitemit.c $(R)/java17/zlib/% $(R)/java17/freetype/% $(R)/java17/jpeg/% $(R)/java17/lcms/%,$<),-DJA_PLAIN_C) \
 		$(if $(filter $(R)/java17/%,$<),-DZ_PREFIX -DZ_SOLO) \
 		$(if $(filter $(R)/java17/freetype/% $(R)/java17/font.c,$<),-I$(R)/java17/freetype/include -DFT2_BUILD_LIBRARY) \
+		$(if $(filter $(R)/java17/lcms/% $(R)/java17/cmm.c,$<),-DCMS_USE_BIG_ENDIAN=1 -DCMS_NO_PTHREADS) \
 		$(if $(filter $(R)/java-io/% $(R)/java-nio/% $(R)/jamiga/%,$<),-DThrowException=$(subst -,_,$(notdir $(patsubst %/,%,$(dir $<))))_ThrowException) \
 		$(if $(filter $(R)/ppc/%,$<),-DJA_NATIVE_C) \
 		$(if $(findstring picotls/picotls.c,$<),-Wno-unused-function -Wno-unused-variable) -c -MMD -o $@ $<

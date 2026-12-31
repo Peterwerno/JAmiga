@@ -1,0 +1,4 @@
+Little CMS 2.16 (lcms2-2.16.tar.gz, https://www.littlecms.com), without the
+programs and the parts that Java does not use. See LICENSE for the terms (MIT).
+Changed for JAmiga: lcms2_plugin.h does not need memory.h.
+java17/cmm.c uses it.
