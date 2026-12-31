@@ -14,14 +14,14 @@ case "$1" in
 system)
   SDK=$(dirname "$(echo '#include <interfaces/exec.h>' | ppc-amigaos-gcc -E - | sed -n 's/^# 1 "\(.*\/interfaces\/exec.h\)".*/\1/p' | head -1)")
   # The names of the functions, for a message
-  for i in exec.library:exec:Exec debug:exec:Debug dos.library:dos:DOS utility.library:utility:Utility timer.device:timer:Timer; do
+  for i in exec.library:exec:Exec debug:exec:Debug dos.library:dos:DOS utility.library:utility:Utility timer.device:timer:Timer bsdsocket.library:bsdsocket:Socket; do
     file=${i#*:}
     echo "\"${i%%:*}\","
-    sed -n "/^struct ${i##*:}IFace/,/^}/p" "$SDK/${file%:*}.h" |
-      sed -n 's/.*(\*\([A-Za-z0-9_]*\) *)(struct.*/"\1",/p; s/^\tAPTR \([A-Za-z0-9_]*\);.*/"\1",/p'
+    sed -n "/^struct ${i##*:}IFace/,/^}/p" "$(ls "$SDK/${file%:*}.h" "$SDK/../../netinclude/interfaces/${file%:*}.h" 2>/dev/null | head -1)" |
+      sed -n 's/^.*(\*\([A-Za-z0-9_]*\) *)(struct.*/"\1",/p; s/^\tAPTR \([A-Za-z0-9_]*\);.*/"\1",/p'
     echo '"",'
   done > $OUT/names.h
-  ppc-amigaos-gcc -mcrt=clib2 -O2 -g -Wall -Wno-pointer-sign -Wno-deprecated-declarations -fno-strict-aliasing -D__USE_BASETYPE__ -I$OUT -c -o $OUT/system.o system.c ;;
+  ppc-amigaos-gcc -mcrt=clib2 -O2 -g -Wall -Wno-pointer-sign -Wno-deprecated-declarations -fno-strict-aliasing -D__USE_BASETYPE__ -I$OUT -idirafter "$SDK/../../netinclude" -c -o $OUT/system.o system.c ;;
 host)
   powerpc-linux-gnu-gcc -O2 -g -Wall -static -no-pie -Wl,-Ttext-segment=0x40000000 -o ../../out/os4run host.c $OUT/system.o ;;
 esac

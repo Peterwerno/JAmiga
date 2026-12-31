@@ -176,7 +176,10 @@ static NATIVE(OpenFile) {
 	else RESULT(number);
 }
 
-static NATIVE(CloseFile) { Java17CloseNumber(ARG(0)); }
+static NATIVE(CloseFile) {
+	if(Java17IsNet((long)ARG(0))) Java17CloseNet(env, ARG(0));
+	else Java17CloseNumber(ARG(0));
+}
 
 /* The entry of the number in local 0 */
 static struct OpenFile *Number(JNIEnv *env, int number) {
@@ -633,14 +636,18 @@ static NATIVE(NoAttributes) { Fail(env, NOT_SUPPORTED); }
 static NATIVE(NoLink) { Fail(env, INVALID); }
 static NATIVE(NoTable) { Fail(env, NOT_FOUND); }
 
-/* sun.nio.ch: the channels of files */
+/* sun.nio.ch: the channels of files (closing and writing are for sockets, too) */
 
-static struct OpenFile *Channel(JNIEnv *env, jobject descriptor) {
+static long NumberIn(JNIEnv *env, jobject descriptor) {
 	static jfieldID id = 0;
-	struct OpenFile *f;
 
 	if(!id) id = (*env)->GetFieldID(env, (*env)->FindClass(env, "java/io/FileDescriptor"), "fd", "I");
-	f = Java17File(FIELD(descriptor, id));
+	return FIELD(descriptor, id);
+}
+
+static struct OpenFile *Channel(JNIEnv *env, jobject descriptor) {
+	struct OpenFile *f = Java17File(NumberIn(env, descriptor));
+
 	if(!f || !f->file) {
 		RaiseException(env, "java/io/IOException", f ? "Is a directory" : "Bad file descriptor");
 		return NULL;
@@ -679,9 +686,15 @@ static long Moved(JNIEnv *env, long n, long wanted, int writes) {
 
 /* read0, write0(FileDescriptor, long address, int length), pread0, pwrite0(..., long position) */
 static void MoveData(JNIEnv *env, struct MethodFrame *frame, int writes, int at) {
-	struct OpenFile *f = Channel(env, OBJ(0));
+	struct OpenFile *f;
 	long n;
 
+	n = NumberIn(env, OBJ(0));
+	if(!at && Java17IsNet(n)) {
+		RESULT(Java17MoveNet(env, n, (void *)ARG(2), ARG(3), writes));
+		return;
+	}
+	f = Channel(env, OBJ(0));
 	if(!f) return;
 	n = at ? At(f, writes, (void *)ARG(2), ARG(3), ARG(5)) : writes ? Java17Write(f, (void *)ARG(2), ARG(3)) : Java17Read(f, (void *)ARG(2), ARG(3));
 	RESULT(Moved(env, n, ARG(3), writes));
@@ -694,10 +707,15 @@ static NATIVE(ChannelWriteAt) { MoveData(env, frame, 1, 1); }
 
 /* readv0, writev0(FileDescriptor, long address of pairs of address and length, int count) */
 static void MoveAll(JNIEnv *env, struct MethodFrame *frame, int writes) {
-	struct OpenFile *f = Channel(env, OBJ(0));
+	struct OpenFile *f;
 	unsigned long *part = (unsigned long *)ARG(2);
 	long i, n = 0, all = 0, wanted = 0;
 
+	if(Java17IsNet(NumberIn(env, OBJ(0)))) {
+		RESULTLONG(Java17MoveNetParts(env, NumberIn(env, OBJ(0)), part, ARG(3), writes));
+		return;
+	}
+	f = Channel(env, OBJ(0));
 	if(!f) return;
 	for(i = 0; i < (long)ARG(3); i++, part += 2) {
 		wanted += part[1];
@@ -741,7 +759,8 @@ static NATIVE(ChannelSize) {
 static NATIVE(ChannelClose) {
 	jfieldID id = (*env)->GetFieldID(env, (*env)->FindClass(env, "java/io/FileDescriptor"), "fd", "I");
 
-	Java17CloseNumber(FIELD(OBJ(0), id));
+	if(Java17IsNet((long)FIELD(OBJ(0), id))) Java17CloseNet(env, FIELD(OBJ(0), id));
+	else Java17CloseNumber(FIELD(OBJ(0), id));
 	FIELD(OBJ(0), id) = (unsigned long)-1;
 }
 
@@ -752,6 +771,15 @@ static NATIVE(PartLimit) { RESULT(16); }
 static NATIVE(Unsupported) { RESULT(-4); }
 static NATIVE(Largest) { RESULT(0x7FFFFFFF); }
 static NATIVE(Granularity) { RESULTLONG(4096); }
+
+/* preClose0(): threads that wait for a socket come back */
+static NATIVE(ChannelEnds) {
+	long number = NumberIn(env, OBJ(0));
+
+	if(Java17IsNet(number)) Java17EndNet(env, number);
+}
+
+static NATIVE(ThreadNow) { RESULTLONG((unsigned long)FindTask(NULL)); }
 
 /* FileKey.init(FileDescriptor) */
 static NATIVE(FileKeyNew) {
@@ -1007,7 +1035,7 @@ static struct JNINativeMethod methods[] = {
 	FILES("lock0", "ZJJZ)I", J17_Zero),
 	FILES("release0", "JJ)V", J17_Nothing),
 	FILES("close0", ")V", ChannelClose),
-	FILES("preClose0", ")V", J17_Nothing),
+	FILES("preClose0", ")V", ChannelEnds),
 	FILES("setDirect0", ")I", Unsupported),
 	{ "sun/nio/ch/FileDispatcherImpl", "closeIntFD", "(I)V", CloseFile, SPECIAL },
 	{ "sun/nio/ch/FileDispatcherImpl", "canTransferToFromOverlappedMap0", "()Z", J17_Zero, SPECIAL },
@@ -1031,7 +1059,7 @@ static struct JNINativeMethod methods[] = {
 	{ "java/io/UnixFileSystem", "setPermission", "(Ljava/io/File;IZZ)Z", FileSetPermission, SPECIAL },
 	{ "java/io/UnixFileSystem", "setReadOnly", "(Ljava/io/File;)Z", FileSetReadOnly, SPECIAL },
 	{ "java/io/UnixFileSystem", "getSpace", "(Ljava/io/File;I)J", FileSpace, SPECIAL },
-	{ "sun/nio/ch/NativeThread", "current", "()J", J17_ZeroLong, SPECIAL },
+	{ "sun/nio/ch/NativeThread", "current", "()J", ThreadNow, SPECIAL },
 	{ "sun/nio/ch/NativeThread", "signal", "(J)V", J17_Nothing, SPECIAL },
 	{ "sun/nio/ch/NativeThread", "supportPendingSignals0", "()Z", J17_Zero, SPECIAL },
 	{ "sun/nio/ch/FileKey", "initIDs", "()V", J17_Nothing, SPECIAL },
@@ -1039,9 +1067,6 @@ static struct JNINativeMethod methods[] = {
 	{ "jdk/internal/perf/Perf", "registerNatives", "()V", J17_Nothing, SPECIAL },
 	{ "jdk/internal/perf/Perf", "createLong", "(Ljava/lang/String;IIJ)Ljava/nio/ByteBuffer;", NewCounter, SPECIAL },
 	{ "jdk/internal/jimage/NativeImageBuffer", "getNativeMap", "(Ljava/lang/String;)Ljava/nio/ByteBuffer;", J17_Zero, SPECIAL },
-	// (no network yet)
-	{ "java/net/NetworkInterface", "init", "()V", J17_Nothing, SPECIAL },
-	{ "java/net/NetworkInterface", "getAll", "()[Ljava/net/NetworkInterface;", J17_Zero, SPECIAL },
 	LIBRARIES("findBuiltinLib", "(Ljava/lang/String;)Ljava/lang/String;", FindBuiltin),
 	LIBRARIES("load", "(Ljdk/internal/loader/NativeLibraries$NativeLibraryImpl;Ljava/lang/String;ZZZ)Z", LoadLibrary),
 	LIBRARIES("unload", "(Ljava/lang/String;ZZJ)V", J17_Nothing),

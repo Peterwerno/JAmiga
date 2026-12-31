@@ -58,4 +58,13 @@ int SystemRun(int (*entry)(char *, int, void *), const char *program, char *args
 void SystemTasks(void);		/* prints what they do */
 void SystemMissing(unsigned int slot, void *caller);
 
+
+struct HostAddress { unsigned int address; unsigned short port; };
+enum { HOST_BIND, HOST_CONNECT, HOST_LISTEN, HOST_ACCEPT, HOST_SEND, HOST_RECEIVE, HOST_SHUTDOWN, HOST_OWN_NAME, HOST_OTHER_NAME, HOST_NO_WAITING, HOST_AVAILABLE };
+int HostSocket(int stream);
+int HostNet(int what, int fd, void *data, int length, int flags, struct HostAddress *address);
+int HostOption(int fd, int level, int option, void *data, unsigned int *size, int set);
+int HostSelect(int count, void *read, void *write, void *except);
+unsigned int HostLookUp(const char *name);
+int HostName(char *to, int size);
 #endif

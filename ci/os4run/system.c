@@ -16,6 +16,12 @@
 #include <interfaces/dos.h>
 #include <interfaces/utility.h>
 #include <interfaces/timer.h>
+#include <libraries/bsdsocket.h>
+#include <interfaces/bsdsocket.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <netdb.h>
+#include <sys/ioctl.h>
 #include <stdarg.h>
 #include <string.h>
 #include "emu.h"
@@ -566,8 +572,9 @@ static struct DebugIFace iDebug;
 static struct DOSIFace iDOS;
 static struct UtilityIFace iUtility;
 static struct TimerIFace iTimer;
+static struct SocketIFace iSocket;
 
-static struct Library dosBase, utilityBase, timerBase;
+static struct Library dosBase, utilityBase, timerBase, socketBase;
 
 static struct Known known[] = {
 	{ (struct Library *)&execBase, "exec.library", "main", &iExec, sizeof(iExec) },
@@ -575,6 +582,7 @@ static struct Known known[] = {
 	{ &dosBase, "dos.library", "main", &iDOS, sizeof(iDOS) },
 	{ &utilityBase, "utility.library", "main", &iUtility, sizeof(iUtility) },
 	{ &timerBase, "timer.device", "main", &iTimer, sizeof(iTimer) },
+	{ &socketBase, "bsdsocket.library", "main", &iSocket, sizeof(iSocket) },
 	{ NULL }
 };
 
@@ -635,11 +643,33 @@ static void FillInterface(int number) {
 	k->base->lib_Version = 53;
 }
 
+/* Every task gets a bsdsocket.library of its own */
+struct SocketBase {
+	struct Library library;	/* first */
+	struct SocketIFace interface;
+	LONG *error, ownError;
+	ULONG breaks;
+};
+
+static struct Library *OpenSockets(void) {
+	struct SocketBase *b = HostGetenv("OS4RUN_NONET") ? NULL : Allocate(sizeof(*b), 16, 1);
+
+	if(!b) return NULL;
+	b->library = socketBase;
+	b->library.lib_OpenCnt = 1;
+	b->interface = iSocket;
+	b->interface.Data.LibBase = &b->library;
+	b->error = &b->ownError;
+	b->breaks = SIGBREAKF_CTRL_C;
+	return &b->library;
+}
+
 static struct Library *E_OpenLibrary(struct ExecIFace *Self, CONST_STRPTR name, ULONG version) {
 	struct Known *k;
 
 	for(k = known; k->base; k++) if(!strcmp(k->name, (const char *)name)) {
 		if(k->base->lib_Version < version) return NULL;
+		if(k->base == &socketBase) return OpenSockets();
 		k->base->lib_OpenCnt++;
 		return k->base;
 	}
@@ -649,11 +679,17 @@ static struct Library *E_OpenLibrary(struct ExecIFace *Self, CONST_STRPTR name, 
 
 static void E_CloseLibrary(struct ExecIFace *Self, struct Library *base) {
 	if(base) base->lib_OpenCnt--;
+	if(base && base->lib_Node.ln_Name == socketBase.lib_Node.ln_Name) Release(base);
 }
 
 static struct Interface *E_GetInterface(struct ExecIFace *Self, struct Library *base, CONST_STRPTR name, ULONG version, const struct TagItem *tags) {
 	struct Known *k;
 
+	if(base->lib_Node.ln_Name == socketBase.lib_Node.ln_Name) {
+		struct SocketBase *b = (struct SocketBase *)base;
+		b->interface.Data.RefCount++;
+		return (struct Interface *)&b->interface;
+	}
 	for(k = known; k->base; k++) if(k->base == base && !strcmp(k->interface, (const char *)name)) {
 		((struct Interface *)k->table)->Data.RefCount++;
 		return k->table;
@@ -1636,6 +1672,159 @@ static LONG U_Strnicmp(struct UtilityIFace *Self, CONST_STRPTR a, CONST_STRPTR b
 
 static LONG U_Stricmp(struct UtilityIFace *Self, CONST_STRPTR a, CONST_STRPTR b) { return U_Strnicmp(Self, a, b, 0x7fffffff); }
 
+/* --- bsdsocket.library --- */
+
+static LONG NetDone(struct SocketIFace *Self, int rc) {
+	Leave();
+	if(rc >= 0) return rc;
+	*((struct SocketBase *)Self->Data.LibBase)->error = -rc;
+	return -1;
+}
+
+static LONG NetAt(struct SocketIFace *Self, int what, LONG s, void *data, LONG length, LONG flags, struct sockaddr *name, int fill) {
+	struct sockaddr_in *in = (struct sockaddr_in *)name;
+	struct HostAddress a = { 0, 0 };
+	int rc;
+
+	if(in && !fill) {
+		a.address = in->sin_addr.s_addr;
+		a.port = in->sin_port;
+	}
+	Enter();
+	rc = HostNet(what, s, data, length, flags, in ? &a : NULL);
+	if(rc >= 0 && in && fill) {
+		memset(in, 0, sizeof(*in));
+		in->sin_len = sizeof(*in);
+		in->sin_family = AF_INET;
+		in->sin_addr.s_addr = a.address;
+		in->sin_port = a.port;
+	}
+	return NetDone(Self, rc);
+}
+
+static LONG S_socket(struct SocketIFace *Self, LONG domain, LONG type, LONG protocol) {
+	Enter();
+	return NetDone(Self, HostSocket(type == SOCK_STREAM));
+}
+static LONG S_CloseSocket(struct SocketIFace *Self, LONG s) { Enter(); HostClose(s); return NetDone(Self, 0); }
+static LONG S_bind(struct SocketIFace *Self, LONG s, struct sockaddr *name, socklen_t size) { return NetAt(Self, HOST_BIND, s, NULL, 0, 0, name, 0); }
+static LONG S_connect(struct SocketIFace *Self, LONG s, struct sockaddr *name, socklen_t size) { return NetAt(Self, HOST_CONNECT, s, NULL, 0, 0, name, 0); }
+static LONG S_listen(struct SocketIFace *Self, LONG s, LONG backlog) { return NetAt(Self, HOST_LISTEN, s, NULL, 0, backlog, NULL, 0); }
+static LONG S_accept(struct SocketIFace *Self, LONG s, struct sockaddr *name, socklen_t *size) { return NetAt(Self, HOST_ACCEPT, s, NULL, 0, 0, name, 1); }
+static LONG S_send(struct SocketIFace *Self, LONG s, APTR data, LONG length, LONG flags) { return NetAt(Self, HOST_SEND, s, data, length, flags, NULL, 0); }
+static LONG S_sendto(struct SocketIFace *Self, LONG s, APTR data, LONG length, LONG flags, struct sockaddr *name, socklen_t size) { return NetAt(Self, HOST_SEND, s, data, length, flags, name, 0); }
+static LONG S_recv(struct SocketIFace *Self, LONG s, APTR data, LONG length, LONG flags) { return NetAt(Self, HOST_RECEIVE, s, data, length, flags & MSG_PEEK, NULL, 0); }
+static LONG S_recvfrom(struct SocketIFace *Self, LONG s, APTR data, LONG length, LONG flags, struct sockaddr *name, socklen_t *size) { return NetAt(Self, HOST_RECEIVE, s, data, length, flags & MSG_PEEK, name, 1); }
+static LONG S_shutdown(struct SocketIFace *Self, LONG s, LONG how) { return NetAt(Self, HOST_SHUTDOWN, s, NULL, 0, how, NULL, 0); }
+static LONG S_getsockname(struct SocketIFace *Self, LONG s, struct sockaddr *name, socklen_t *size) { return NetAt(Self, HOST_OWN_NAME, s, NULL, 0, 0, name, 1); }
+static LONG S_getpeername(struct SocketIFace *Self, LONG s, struct sockaddr *name, socklen_t *size) { return NetAt(Self, HOST_OTHER_NAME, s, NULL, 0, 0, name, 1); }
+
+static LONG S_setsockopt(struct SocketIFace *Self, LONG s, LONG level, LONG option, APTR data, socklen_t length) {
+	unsigned int size = length;
+
+	Enter();
+	return NetDone(Self, HostOption(s, level, option, data, &size, 1));
+}
+
+static LONG S_getsockopt(struct SocketIFace *Self, LONG s, LONG level, LONG option, APTR data, socklen_t *length) {
+	unsigned int size = *length;
+	int rc;
+
+	Enter();
+	rc = HostOption(s, level, option, data, &size, 0);
+	*length = size;
+	return NetDone(Self, rc);
+}
+
+static LONG S_IoctlSocket(struct SocketIFace *Self, LONG s, ULONG what, APTR value) {
+	LONG rc = NetAt(Self, what == FIONREAD ? HOST_AVAILABLE : HOST_NO_WAITING, s, NULL, 0, 0, NULL, 0);
+
+	if(rc >= 0 && what == FIONREAD) *(LONG *)value = rc;
+	return rc < 0 ? rc : 0;
+}
+
+static LONG S_WaitSelect(struct SocketIFace *Self, LONG count, APTR read, APTR write, APTR except, struct timeval *time, ULONG *signals) {
+	APTR sets[3] = { read, write, except };
+	ULONG wanted[3][8], *w = (ULONG *)time, s, m, endS = 0, endM = 0, got = 0;
+	LONG bytes = (count + 31) / 32 * 4, rc = 0;
+	struct Task *t = &current->pr.pr_Task;
+	int i;
+
+	Enter();
+	for(i = 0; i < 3; i++) if(sets[i]) memcpy(wanted[i], sets[i], bytes);
+	if(w) {
+		HostClock((unsigned int *)&endS, (unsigned int *)&endM);
+		endM += w[1];
+		endS += w[0] + endM / 1000000;
+		endM %= 1000000;
+	}
+	for(;;) {
+		for(i = 0; i < 3; i++) if(sets[i]) memcpy(sets[i], wanted[i], bytes);
+		rc = HostSelect(count, sets[0], sets[1], sets[2]);
+		if(signals) {
+			got = t->tc_SigRecvd & *signals;
+			t->tc_SigRecvd &= ~got;
+		}
+		if(rc || got) break;
+		HostClock((unsigned int *)&s, (unsigned int *)&m);
+		if(w && !Later(endS, endM, s, m)) break;
+		Sleep(300);
+	}
+	if(signals) *signals = got;
+	if(rc <= 0) for(i = 0; i < 3; i++) if(sets[i]) memset(sets[i], 0, bytes);
+	return NetDone(Self, rc);
+}
+
+static VARARGS68K LONG S_SocketBaseTags(struct SocketIFace *Self, ...) {
+	struct SocketBase *b = (struct SocketBase *)Self->Data.LibBase;
+	int i;
+	TAGS(Self);
+
+	for(i = 0; tags[i].ti_Tag; i++) switch(tags[i].ti_Tag) {
+	case SBTM_SETVAL(SBTC_ERRNOPTR(4)): b->error = (LONG *)tags[i].ti_Data; break;
+	case SBTM_SETVAL(SBTC_BREAKMASK): b->breaks = tags[i].ti_Data; break;
+	default: Message("os4run: SocketBaseTags() ignores %08lx\n", tags[i].ti_Tag);
+	}
+	return 0;
+}
+
+static struct hostent *Entry(unsigned int address, const char *name) {
+	static struct hostent entry;
+	static unsigned int found;
+	static char *list[2], text[256];
+
+	if(!address) return NULL;
+	found = address;
+	strncpy(text, name, sizeof(text) - 1);
+	list[0] = (char *)&found;
+	entry.h_name = text;
+	entry.h_aliases = list + 1;
+	entry.h_addrtype = AF_INET;
+	entry.h_length = 4;
+	entry.h_addr_list = list;
+	return &entry;
+}
+
+static struct hostent *S_gethostbyname(struct SocketIFace *Self, STRPTR name) {
+	struct hostent *entry;
+
+	Enter();
+	entry = Entry(HostLookUp((const char *)name), (const char *)name);
+	Leave();
+	return entry;
+}
+
+static struct hostent *S_gethostbyaddr(struct SocketIFace *Self, STRPTR address, LONG length, LONG type) {
+	return *(ULONG *)address == 0x7f000001 ? Entry(0x7f000001, "localhost") : NULL;
+}
+
+static LONG S_gethostname(struct SocketIFace *Self, STRPTR to, LONG size) { return HostName((char *)to, size); }
+static in_addr_t S_gethostid(struct SocketIFace *Self) {
+	char name[256];
+
+	return HostName(name, sizeof(name)) ? 0 : HostLookUp(name);
+}
+
 /* --- the start --- */
 
 #define SET(i, prefix, name) i.name = (void *)prefix##_##name
@@ -1695,6 +1884,11 @@ void SystemInit(void) {
 #undef X
 #define X(name) SET(iUtility, U, name)
 	X(NextTagItem); X(FindTagItem); X(GetTagData); X(Stricmp); X(Strnicmp);
+#undef X
+#define X(name) SET(iSocket, S, name)
+	X(socket); X(CloseSocket); X(bind); X(connect); X(listen); X(accept); X(send); X(sendto); X(recv); X(recvfrom); X(shutdown);
+	X(getsockname); X(getpeername); X(setsockopt); X(getsockopt); X(IoctlSocket); X(WaitSelect); X(SocketBaseTags);
+	X(gethostbyname); X(gethostbyaddr); X(gethostname); X(gethostid);
 #undef X
 	SET(iTimer, T, ReadEClock);
 	SET(iTimer, T, GetSysTime);

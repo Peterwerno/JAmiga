@@ -352,10 +352,14 @@ static NATIVE(CloseDescriptor) {
 	int number = FIELD(ARG(0), id);
 
 	FIELD(ARG(0), id) = (unsigned long)-1;
-	Java17CloseNumber(number);
+	if(Java17IsNet(number)) Java17CloseNet(env, number);
+	else Java17CloseNumber(number);
 }
 
-static NATIVE(CleanupClose) { Java17CloseNumber(ARG(0)); }
+static NATIVE(CleanupClose) {
+	if(Java17IsNet((long)ARG(0))) Java17CloseNet(env, ARG(0));
+	else Java17CloseNumber(ARG(0));
+}
 static NATIVE(NoHandle) { RESULTLONG(-1); }
 
 static NATIVE(GetAppend) {

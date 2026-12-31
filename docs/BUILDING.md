@@ -267,8 +267,9 @@ on the real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
 - **`ci/os4run`** runs the version for AmigaOS 4 under Linux in
   `qemu-ppc-static`, as vamos does with 68k programs: `host.c` loads the
   program and has files, memory and task contexts, `system.c` has as much of
-  Exec, DOS and `timer.device` as JAmiga needs, with real tasks. No windows, no
-  network. `ci/os4run/bin/vamos` takes the arguments of vamos, so the test
+  Exec, DOS, `timer.device` and `bsdsocket.library` as JAmiga needs, with real
+  tasks. No windows; names of computers only from `/etc/hosts`.
+  `OS4RUN_NONET=1`: no TCP/IP stack. `ci/os4run/bin/vamos` takes the arguments of vamos, so the test
   scripts of the 68k version can run it. Ctrl-C or a time limit shows what
   every task does; the addresses are those in `java.map`.
 - **`ci/ppc-test.sh`** compares with the JDK and tests threads and the GC with
@@ -334,12 +335,27 @@ tests into `Testlauf17.jar` for an Amiga.
 - **`java.nio`** (`java17/nio.c`): a mapped file is a copy in memory, written
   back by `force()` and at the end. AmigaDOS does not delete an open file or
   change its date; that waits until it is closed.
+- **Weak references** (`src/gc.c`, parts with `JAMIGA_JDK17`): the garbage
+  collector follows `referent` of a `java.lang.ref.Reference` only when nothing
+  else has the object, and gives the reference to the thread `Reference
+  Handler` of OpenJDK through its field `discovered`. Memory outside of the
+  heap (`Unsafe`, direct buffers) counts too: enough of it starts the garbage
+  collector, whose cleaners free it.
+- **Network** (`java17/net.c`): the sockets are in the process of
+  `java-net/netserver.c`, as in the version for Java 1.4. For OpenJDK they are
+  numbers like those of files. Pipes, `eventfd` and `epoll` of Linux, which
+  selectors and asynchronous channels need, are made here, without the TCP/IP
+  stack; a thread that waits for them is woken with `CTRL_E`. No IPv6, no
+  urgent data. On BSD, `shutdown()` ends the socket of a server: it is left out,
+  as `accept()` would wait for ever on MorphOS.
+  The live CD of MorphOS has no network until `ifconfig lo0 127.0.0.1 up`; then
+  `NetworkTest` runs there.
 - **What works:** the language with lambdas, collections, streams,
   `String.format()`, threads, files and channels, JAR files, reflection with
-  annotations, serialization, `StackWalker`, logging, XML, SQL, date and time.
+  annotations, serialization, `StackWalker`, logging, XML, SQL, date and time,
+  network with `HttpClient`, `HttpServer` and https (TLS 1.3 of OpenJDK).
   The Eclipse compiler, JUnit 5, Rhino, H2, Guava and Gson run.
-- **Not yet:** weak references (they keep their objects), network, windows,
-  other programs (`ProcessBuilder`), stack traces of other threads.
+- **Not yet:** windows, other programs (`ProcessBuilder`), stack traces of other threads.
 
 ## Known state (December 2026)
 
