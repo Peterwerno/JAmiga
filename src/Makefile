@@ -28,7 +28,7 @@
 NAME=jamiga.library
 VERSION=1
 
-CFLAGS = -g -O2 -c -Wall -D__USE_INLINE__ -I. -I../ -I ../include/
+CFLAGS = -g -O2 -c -Wall -D__USE_INLINE__ -I. -I../ -I../m68k -I ../include/
 #CFLAGS = -O2 -c -Wall -D__USE_INLINE__ -D__NOLIBBASE__ -I. -I../ -I ../include/
 LFLAGS = -noixemul -s
 # libauto opens libraries automatically on OS4; on 68k libnix does that
@@ -75,8 +75,9 @@ inflate.o: inflate.c inflate.h
 jconv.o: jconv.c jconv.h
 	gcc $(CFLAGS) -o $@ jconv.c
 
-jitemit.o: jitemit.c jitemit.h
-	gcc $(CFLAGS) -o $@ jitemit.c
+# The JIT for the 68k
+jitemit.o: ../m68k/jitemit.c ../m68k/jitemit.h
+	gcc $(CFLAGS) -o $@ ../m68k/jitemit.c
 
 vmprof.o: vmprof.c vmprof.h
 	gcc $(CFLAGS) -o $@ vmprof.c
@@ -84,14 +85,14 @@ vmprof.o: vmprof.c vmprof.h
 # 32 bit multiplication and division without utility.library: the 68k emulation
 # of AmigaOS 4.1 now and then crashes at that call when java is started for the
 # first time after a boot
-math32.o: ../jamiga/jamint/math32.c
-	gcc $(CFLAGS) -o $@ ../jamiga/jamint/math32.c
+math32.o: ../m68k/math32.c
+	gcc $(CFLAGS) -o $@ ../m68k/math32.c
 
-jitmath.o: jitmath.S
-	gcc $(CFLAGS) -m68000 -o $@ jitmath.S
+jitmath.o: ../m68k/jitmath.S
+	gcc $(CFLAGS) -m68000 -o $@ ../m68k/jitmath.S
 
-jit68k.o: jit68k.c jit.h jitemit.h class.h runtime.h
-	gcc $(CFLAGS) -o $@ jit68k.c
+jit68k.o: ../m68k/jit68k.c jit.h ../m68k/jitemit.h class.h runtime.h
+	gcc $(CFLAGS) -o $@ ../m68k/jit68k.c
 
 bufread.o: bufread.c bufread.h
 	gcc $(CFLAGS) -o $@ bufread.c

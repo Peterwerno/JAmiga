@@ -1,5 +1,5 @@
 /*
- * File:    java-ssl/cipher68k.S
+ * File:    m68k/cipher68k.S
  * Project: JAmiga
  *
  * Copyright (C) 2026 Peter Werno

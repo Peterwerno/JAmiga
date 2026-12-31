@@ -30,9 +30,9 @@ INCLUDES = -I. $(INC) -I$(R) -I$(R)/src -I$(R)/include -I$(R)/include/SDI
 SSL = java-ssl
 CRYPTO_INC = -I$(R)/$(SSL) -I$(R)/$(SSL)/picotls -I$(R)/$(SSL)/bearssl/inc -I$(R)/$(SSL)/bearssl/src
 
-VM = $(filter-out $(R)/src/jit%.c,$(wildcard $(R)/src/*.c))
+VM = $(wildcard $(R)/src/*.c)
 PARTS = java-lang java-io java-nio java-net java-ssl java-crypto java-print java-sound java-util jamiga/jamint jamiga/jammsg
-SOURCES = $(VM) $(filter-out %/math32.c %/math64.c,$(foreach p,$(PARTS),$(wildcard $(R)/$(p)/*.c))) \
+SOURCES = $(VM) $(foreach p,$(PARTS),$(wildcard $(R)/$(p)/*.c)) \
 	$(R)/$(SSL)/picotls/picotls.c $(wildcard $(R)/$(SSL)/bearssl/src/*.c) $(R)/ppc/native.c
 OBJECTS = $(patsubst $(R)/%.c,$(OUT)/%.o,$(SOURCES)) $(OUT)/ppc/call.o
 

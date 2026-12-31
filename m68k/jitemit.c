@@ -1,5 +1,5 @@
 /*
- * File:    src/jitemit.c
+ * File:    m68k/jitemit.c
  * Project: JAmiga
  *
  * Copyright (C) 2026 Peter Werno

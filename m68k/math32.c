@@ -1,5 +1,5 @@
 /*
- * File:    jamiga/jamint/math32.c
+ * File:    m68k/math32.c
  * Project: JAmiga
  *
  * Copyright (C) 2026 Peter Werno

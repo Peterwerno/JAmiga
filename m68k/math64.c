@@ -1,5 +1,5 @@
 /*
- * File:    java-ssl/math64.c
+ * File:    m68k/math64.c
  * Project: JAmiga
  *
  * Copyright (C) 2026 Peter Werno
@@ -24,7 +24,7 @@
 
 /*
  * 64 bit arithmetic for the 68000, which gcc calls: the versions of libnix
- * need utility.library, see jamiga/jamint/math32.c.
+ * need utility.library, see math32.c.
  */
 
 #if defined(__m68k__) || defined(__mc68000__)

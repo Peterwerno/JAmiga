@@ -7,7 +7,7 @@ the other. There are no dates, and points marked **open** are not decided.
 | --- | --- | --- |
 | 1 | Releases 0.0.15 to 0.0.18 (done) | classic Amiga, MorphOS, AmigaOS 4.1 (68k version) |
 | 2 | **JAmiga 1.4** (done, release 1.4.0): Java 1.4 is finished | the same three (68k version) |
-| 3 | PPC fork: native version with its own JIT | MorphOS, AmigaOS 4.1 |
+| 3 | Native PPC version with its own JIT | MorphOS, AmigaOS 4.1 |
 | 4 | Newer Java, for example Java 8 | open, see below |
 
 ## 1. Releases 0.0.15 to 0.0.18 (done)
@@ -109,19 +109,23 @@ need (decided on 29 December 2026).
 True-colour pictures on MorphOS, AmigaOS 4.1 and graphics cards are done, too
 (see [BUILDING.md](BUILDING.md)).
 
-## 3. PPC fork
+## 3. Native PPC version
 
-After JAmiga 1.4 the project forks. The fork is a native PPC version for
-MorphOS and AmigaOS 4.1 with a JIT compiler that produces PPC code. Today both
-systems run the 68k version through their built-in 68k emulation.
+A native version for MorphOS and AmigaOS 4.1, with a JIT compiler that
+produces PPC code. Release 1.4.0 runs there through the 68k emulation of
+both systems.
 
-- A first native version with the interpreter builds for both systems and
-  passes the tests that need no windows (see [BUILDING.md](BUILDING.md)). It
-  still has to be tested on real systems.
-- The present JIT produces 68k code only, so the PPC JIT needs its own code
-  generator.
+- **Done:** the native version with the interpreter. Its test run and the
+  larger programs, NetBeans among them, work on both systems in QEMU.
+- **Next:** the JIT. The present one produces 68k code only, so the PPC needs
+  its own code generator.
 
-The 68k version for classic Amigas stays.
+**Decided:** no fork. Everything stays in this repository on `main`, divided
+into folders: `m68k/` for the JIT and the assembler of the 68k, `ppc/` for the
+same of the PowerPC, everything else for both. So a correction helps every
+version at once. The packages for 68k, AmigaOS 4.1 and MorphOS are separate.
+The 68k version for classic Amigas stays. When the work on Java 8 starts, 1.4
+gets a branch of its own for corrections.
 
 ## 4. Newer Java versions
 
@@ -133,5 +137,5 @@ The goal is a newer Java, for example Java 8. It needs above all:
   the library of OpenJDK 8 is the likely choice. It is much larger and needs
   more memory and speed than a classic Amiga without an accelerator has.
 
-**Open:** where Java 8 comes first. Proposal: on the PPC fork, where speed and
+**Open:** where Java 8 comes first. Proposal: in the PPC version, where speed and
 memory are most likely to be sufficient.

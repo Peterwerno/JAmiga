@@ -45,7 +45,7 @@ $(DDIR)$(LIBNAME): $(OBJECTS)
 	gcc $(CFLAGS) -o $@ $<
 
 # 32 bit arithmetic without utility.library
-math32.o: ../jamiga/jamint/math32.c
+math32.o: ../m68k/math32.c
 	gcc $(CFLAGS) -o $@ $<
 
 clean:
