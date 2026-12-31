@@ -236,7 +236,9 @@ final class AmigaWindow implements PlatformWindow {
             }
             bounds = new Rectangle(x, y, w, h);
         }
-        peer.notifyReshape(x, y, w, h);
+        // A window without a size yet: with an event its content would be laid out for nothing, in the middle of pack()
+        if (w <= 1 && h <= 1) peer.updateInsets(getInsets());
+        else peer.notifyReshape(x, y, w, h);
     }
 
     @Override

@@ -339,6 +339,8 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 void NumberClass(JNIEnv *env, struct ClassInfo *clazz);
 #ifdef JAMIGA_JDK17
 void Java17ClassMade(JNIEnv *env, HEAPHANDLE clazz);	/* java17/klass.c */
+void Java17InitializerFailed(JNIEnv *env, HEAPHANDLE clazz);
+void Java17WhyFailed(JNIEnv *env, HEAPHANDLE clazz);
 void Java17CastError(JNIEnv *env, HEAPHANDLE from, HEAPHANDLE to);
 struct MethodFrame;
 int Java17Attribute(struct ClassInfo *cl, const char *name, const char *type, int index, const unsigned char *data, long length, long room);

@@ -999,6 +999,9 @@ int InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 			msg[len++] = (clazz->className[i] == '/') ? '.' : clazz->className[i];
 		msg[len] = 0;
 		RaiseException(env, "java/lang/NoClassDefFoundError", msg);
+#ifdef JAMIGA_JDK17
+		Java17WhyFailed(env, clHdl);
+#endif
 		return 0;
 	}
         Forbid();
@@ -1014,12 +1017,18 @@ int InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 	if(clazz->superClass) {
 		superClass = (struct ClassInfo *)GetHeapAddress(*vm, clazz->superClass);
 		if(!(superClass->status & CLASS_STATUS_INITIALIZED) && !InitializeClass(env, clazz->superClass)) {
+#ifdef JAMIGA_JDK17
+			Java17InitializerFailed(env, clHdl);
+#endif
 			InitializerDone(env, clHdl, CLASS_STATUS_FAILED);
 			return 0;
 		}
 	}
 	if((clazz->status & CLASS_STATUS_DEFAULTS) && !(clazz->accessFlags & CLASS_FLAG_INTERFACE) &&
 	   !InitializeDefaults(env, clazz)) {
+#ifdef JAMIGA_JDK17
+		Java17InitializerFailed(env, clHdl);
+#endif
 		InitializerDone(env, clHdl, CLASS_STATUS_FAILED);
 		return 0;
 	}
@@ -1074,6 +1083,9 @@ int InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 			thrd->frameFloor = oldFloor;
 			if((*env)->ExceptionOccurred(env)) {
 				ok = 0;
+#ifdef JAMIGA_JDK17
+				Java17InitializerFailed(env, clHdl);
+#endif
 				WrapInitializerException(env);
 			}
 			if(safeExc) (*env)->Throw(env, safeExc);

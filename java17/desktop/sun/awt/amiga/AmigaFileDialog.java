@@ -61,25 +61,18 @@ final class AmigaFileDialog implements FileDialogPeer {
         this.target = target;
     }
 
-    /** As AmigaDOS writes it: Java has a / in front of the volume. With no path it is the current directory. */
-    private static String amigaPath(String path) {
-        path = new File(path == null ? "" : path).getAbsolutePath();
-        return path.startsWith("/") && path.indexOf(':') > 0 ? path.substring(1) : path;
-    }
-
     private void ask() {
         Window owner = target.getOwner();
         long window = 0;
-        String title = target.getTitle(), file = target.getFile();
-        byte[] answer = Intuition.requestFile(window, AmigaWindow.text(title == null ? "" : title), AmigaWindow.text(amigaPath(target.getDirectory())),
+        String title = target.getTitle(), file = target.getFile(), directory = target.getDirectory(), name = null;
+        byte[] answer = Intuition.requestFile(window, AmigaWindow.text(title == null ? "" : title), AmigaWindow.text(new File(directory == null ? "" : directory).getAbsolutePath()),
                 AmigaWindow.text(file == null ? "" : file), target.getMode() == FileDialog.SAVE);
-        String directory = null, name = null;
+        directory = null;
         if (answer != null) {
             String path = new String(answer, AmigaWindow.charset());
-            int i = Math.max(path.lastIndexOf('/'), path.lastIndexOf(':')) + 1;
+            int i = path.lastIndexOf('/') + 1;
             name = path.substring(i);
-            directory = new File((path.indexOf(':') > 0 ? "/" : "") + path.substring(0, i)).getAbsolutePath();
-            if (!directory.endsWith(File.separator) && !directory.endsWith(":")) directory += File.separator;
+            directory = path.substring(0, i);
         }
         AWTAccessor.FileDialogAccessor accessor = AWTAccessor.getFileDialogAccessor();
         accessor.setDirectory(target, directory);

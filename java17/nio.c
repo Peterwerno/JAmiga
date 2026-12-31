@@ -224,6 +224,21 @@ static void DeleteIt(JNIEnv *env, struct MethodFrame *frame, int directory) {
 static NATIVE(Unlink) { DeleteIt(env, frame, 0); }
 static NATIVE(RemoveDirectory) { DeleteIt(env, frame, 1); }
 
+/* After Rename() has failed because of a file that is there: replaces it, as Unix does */
+int Java17Replace(char *from, char *to) {
+	BPTR a, b;
+	int same;
+
+	if(KindOf(from, NULL) || KindOf(to, NULL)) return 0;
+	a = Lock((STRPTR)from, SHARED_LOCK);
+	b = Lock((STRPTR)to, SHARED_LOCK);
+	same = a && b && SameLock(a, b) == LOCK_SAME;
+	if(a) UnLock(a);
+	if(b) UnLock(b);
+	// (a file onto itself: nothing to do)
+	return same || (Java17Delete(to) && Rename((STRPTR)from, (STRPTR)to));
+}
+
 /* rename0(long from, long to): replaces a file */
 static NATIVE(RenameFile) {
 	char *from = PathAt(env, ARG(1)), *to = from ? PathAt(env, ARG(3)) : NULL;
@@ -231,8 +246,7 @@ static NATIVE(RenameFile) {
 
 	if(to && !Rename((STRPTR)from, (STRPTR)to)) {
 		error = ErrorNow();
-		if(error == EXISTS && KindOf(from, NULL) == 0 && KindOf(to, NULL) == 0)
-			error = Java17Delete(to) && Rename((STRPTR)from, (STRPTR)to) ? 0 : ErrorNow();
+		if(error == EXISTS && Java17Replace(from, to)) error = 0;
 	}
 	free(from);
 	free(to);
@@ -938,7 +952,7 @@ void Java17WriteMaps(void) {
 /* findBuiltinLib("zip.library"): the name, or null */
 static NATIVE(FindBuiltin) {
 	static const char *known[] = { "java.library", "zip.library", "nio.library", "net.library", "jimage.library", "verify.library",
-		"awt.library", "fontmanager.library", "javajpeg.library", "lcms.library", "mlib_image.library", "jsound.library", "prefs.library", "management.library" };
+		"awt.library", "fontmanager.library", "javajpeg.library", "lcms.library", "mlib_image.library", "jsound.library", "prefs.library", "management.library", "rmi.library" };
 	const char *name = OBJ(0) ? (*env)->GetStringUTFChars(env, OBJ(0), NULL) : NULL;
 	int i, found = 0;
 
@@ -1068,6 +1082,7 @@ static struct JNINativeMethod methods[] = {
 	{ "jdk/internal/perf/Perf", "registerNatives", "()V", J17_Nothing, SPECIAL },
 	{ "jdk/internal/perf/Perf", "createLong", "(Ljava/lang/String;IIJ)Ljava/nio/ByteBuffer;", NewCounter, SPECIAL },
 	{ "jdk/internal/jimage/NativeImageBuffer", "getNativeMap", "(Ljava/lang/String;)Ljava/nio/ByteBuffer;", J17_Zero, SPECIAL },
+	{ "sun/rmi/transport/GC", "maxObjectInspectionAge", "()J", J17_ZeroLong, SPECIAL },
 	LIBRARIES("findBuiltinLib", "(Ljava/lang/String;)Ljava/lang/String;", FindBuiltin),
 	LIBRARIES("load", "(Ljdk/internal/loader/NativeLibraries$NativeLibraryImpl;Ljava/lang/String;ZZZ)Z", LoadLibrary),
 	LIBRARIES("unload", "(Ljava/lang/String;ZZJ)V", J17_Nothing),

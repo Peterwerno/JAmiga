@@ -200,6 +200,48 @@ long JitStoreCheck(JNIEnv *env, struct ClassInfo *arrayClass, HEAPHANDLE clazz) 
  * NoSuchMethodError/NoSuchFieldError naming the member ("Class.name(desc)"),
  * so a failing program says what it missed
  */
+#ifdef JAMIGA_JDK17
+/* As the JDK writes a type: "java.lang.String[]"; returns the end of the descriptor */
+static const char *AddType(char *msg, int size, const char *desc) {
+	static const char names[] = "Zboolean Bbyte Cchar Sshort Iint Jlong Ffloat Ddouble Vvoid ";
+	int arrays = 0, len = strlen(msg);
+	const char *p;
+
+	while(*desc == '[') desc++, arrays++;
+	if(*desc == 'L') {
+		for(desc++; *desc && *desc != ';'; desc++) if(len < size - 1) msg[len++] = *desc == '/' ? '.' : *desc;
+	}
+	else for(p = names; *p; p++) if(*p == *desc && (p == names || p[-1] == ' ')) {
+		while(*++p != ' ') if(len < size - 1) msg[len++] = *p;
+		break;
+	}
+	while(arrays-- > 0 && len < size - 2) msg[len++] = '[', msg[len++] = ']';
+	msg[len] = 0;
+	return *desc ? desc + 1 : desc;
+}
+
+static void RaiseMemberError(JNIEnv *env, const char *clName, const char *cls, const char *name, const char *desc) {
+	char msg[400];
+	const char *p;
+	int len;
+
+	if(!cls || !name || !desc || *desc != '(' || !(p = strchr(desc, ')'))) {
+		RaiseException(env, clName, name ? name : "?");
+		return;
+	}
+	strcpy(msg, "'");
+	AddType(msg, sizeof(msg), p + 1);
+	len = strlen(msg);
+	snprintf(msg + len, sizeof(msg) - len, " %s.%s(", cls, name);
+	for(; msg[len] && msg[len] != '('; len++) if(msg[len] == '/') msg[len] = '.';
+	for(desc++; *desc && *desc != ')';) {
+		desc = AddType(msg, sizeof(msg), desc);
+		if(*desc != ')') strncat(msg, ", ", sizeof(msg) - strlen(msg) - 1);
+	}
+	strncat(msg, ")'", sizeof(msg) - strlen(msg) - 1);
+	RaiseException(env, clName, msg);
+}
+#else
 static void RaiseMemberError(JNIEnv *env, const char *clName, const char *cls, const char *name, const char *desc) {
 	char msg[200];
 	int len = 0;
@@ -220,6 +262,7 @@ static void RaiseMemberError(JNIEnv *env, const char *clName, const char *cls, c
 	msg[len] = 0;
 	RaiseException(env, clName, msg);
 }
+#endif
 
 #ifndef JAMIGA_JDK17
 /* Lambdas and what else needs java.lang.invoke */
@@ -1231,7 +1274,11 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
         newMethod = FindInstanceMethod(vm, clazz, EntityOf(vm, mthClass, nameAndTypeCP));
         if(!newMethod) {
         JA_DEBUGTRACE("Interpreter.exception.37\n");
+#ifdef JAMIGA_JDK17
+            RaiseMemberError(env, "java/lang/NoSuchMethodError", (char *)mthClass->constPool[classCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
+#else
             RaiseException(env, "java/lang/ClassFormatError", NULL);
+#endif
             return NULL;
         }
         cpRef->reference = (void *)newMethod;
@@ -1371,7 +1418,11 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
 //        Printf("Have obtained method %s.%s%s\n", (char *)mthClass->constPool[classCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
         if(!newMethod) {
         JA_DEBUGTRACE("Interpreter.exception.45\n");
+#ifdef JAMIGA_JDK17
+            RaiseMemberError(env, "java/lang/NoSuchMethodError", (char *)mthClass->constPool[classCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
+#else
             RaiseException(env, "java/lang/ClassFormatError", NULL);
+#endif
             return NULL;
         }
         cpRef->reference = (void *)newMethod;

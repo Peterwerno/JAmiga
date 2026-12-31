@@ -249,10 +249,16 @@ int main(int argc, char *argv[]) {
         }
         else if((!strcmp(argv[argp], "-cp") || !strcmp(argv[argp], "-classpath")) && argp + 1 < argc) {
             vmArgs.classpath = argv[++argp];
+#ifdef JAMIGA_JDK17
+            vmArgs.classpath = Java17ClassPath(vmArgs.classpath);
+#endif
         }
         else if(!strcmp(argv[argp], "-jar") && argp + 1 < argc) {
             // The JAR is the class path; its manifest names the main class
             jarFile = argv[++argp];
+#ifdef JAMIGA_JDK17
+            jarFile = Java17ClassPath(jarFile);
+#endif
             if(!JarMainClass(jarFile, className, sizeof(className))) {
                 Printf("Error: no Main-Class in %s\n", jarFile);
                 return 1;
@@ -289,7 +295,7 @@ int main(int argc, char *argv[]) {
 #ifdef JAMIGA_JDK17
         else if(!strncmp(argv[argp], "-Xbootclasspath:", 16)) java17BootPath = argv[argp] + 16;
         else if((i = Java17ModuleOption(argv[argp], argv[argp + 1])) > 0) argp += i - 1;
-        else if(!strcmp(argv[argp], "--class-path") && argp + 1 < argc) vmArgs.classpath = argv[++argp];
+        else if(!strcmp(argv[argp], "--class-path") && argp + 1 < argc) vmArgs.classpath = Java17ClassPath(argv[++argp]);
         else if(!strncmp(argv[argp], "-X", 2) || !strcmp(argv[argp], "-server") || !strcmp(argv[argp], "-client") || !strncmp(argv[argp], "--enable-", 9)) {
             // Memory and the like: options of the JDK that mean nothing here
         }
@@ -359,6 +365,9 @@ runClass:
             if(!clazz) {
                 (*env)->ExceptionClear(env);
                 Printf("Error: Class not found: %s\n", className);
+#ifdef JAMIGA_JDK17
+                Java17MissingPaths(vmArgs.classpath);
+#endif
                 (*vm)->DestroyJavaVM(vm);
                 return 1;
             }

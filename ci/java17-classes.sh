@@ -50,7 +50,7 @@ for m in "$JMODS"/*.jmod; do [ -f "$WORK/jmods/$(basename "$m")" ] || ln -s "$m"
 
 # Those without what looks into the VM. Languages: those of the
 # Amiga catalogs
-MODULES=java.base,java.desktop,java.datatransfer,java.logging,java.net.http,java.xml,java.compiler,java.sql,java.naming,java.prefs,java.scripting,java.instrument,java.transaction.xa,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.localedata,jdk.zipfs
+MODULES=java.base,java.desktop,java.datatransfer,java.logging,java.net.http,java.xml,java.compiler,java.sql,java.naming,jdk.naming.rmi,java.prefs,java.rmi,java.scripting,java.instrument,java.transaction.xa,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.localedata,jdk.zipfs
 LOCALES=en,de,fr,it,es,pt,nl,da,sv,no,fi,pl,cs,hu,sl,hr,tr,el,ru
 # (jlink also adds the forms of java.lang.invoke that most programs need)
 "$JDK17/bin/jlink" --endian big --module-path "$WORK/jmods" --add-modules "$MODULES" --include-locales="$LOCALES" --output "$WORK/jre"

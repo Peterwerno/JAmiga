@@ -1932,7 +1932,12 @@ static void MarkTaskStack(struct JavaHeapDescriptor *heap, struct VMThread *thrd
     }
     lower = JaStackLower(task);
     end = (unsigned long *)JaStackUpper(task);
+#ifdef JAMIGA_JDK17
+    // (the system does not tell the registers: all of the stack then)
+    if((char *)p < lower || p > end) p = (unsigned long *)lower;
+#else
     if((char *)p < lower || p > end) return;
+#endif
     // (the compiler keeps longs at a multiple of 4)
     for(p = (unsigned long *)(((unsigned long)p + 3) & ~3UL); p < end; p++)
         if(IsEntry(heap, *p)) TagAsReached(heap, (struct JavaHeapEntry *)*p);

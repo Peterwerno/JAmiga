@@ -83,6 +83,8 @@ extern int java17PropertyCount;
 jstring InternString(JNIEnv *env, const char *utf, jstring str);
 
 /* klass.c */
+void Java17InitializerFailed(JNIEnv *env, HEAPHANDLE clazz);
+void Java17WhyFailed(JNIEnv *env, HEAPHANDLE clazz);
 void Java17ClassMade(JNIEnv *env, HEAPHANDLE clazz);
 void Java17ClassesReady(JNIEnv *env);
 char *Java17ClassName(const char *name, int dots);	/* free() it */
@@ -136,6 +138,9 @@ long Java17MoveNet(JNIEnv *env, long number, void *data, long length, int writes
 long Java17MoveNetParts(JNIEnv *env, long number, unsigned long *parts, int count, int writes);
 
 /* files.c */
+char *Java17ClassPath(char *path);
+int Java17Replace(char *from, char *to);	/* nio.c */
+void Java17MissingPaths(const char *path);
 char *Java17Path(char *path);
 char *Java17FilePath(JNIEnv *env, jobject file);	/* of a java.io.File; free() it */
 char *Java17JavaPath(const char *path);

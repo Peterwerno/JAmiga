@@ -183,6 +183,11 @@ public final class AmigaToolkit extends LWToolkit {
     }
 
     @Override
+    public boolean areExtraMouseButtonsEnabled() {
+        return true;
+    }
+
+    @Override
     public boolean isAlwaysOnTopSupported() {
         return true;
     }

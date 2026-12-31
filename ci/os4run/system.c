@@ -1021,6 +1021,10 @@ static void D_UnLock(struct DOSIFace *Self, BPTR b) {
 
 static BPTR D_DupLock(struct DOSIFace *Self, BPTR b) { return b ? NewLock(((struct HostLock *)BADDR(b))->path) : 0; }
 
+static LONG D_SameLock(struct DOSIFace *Self, BPTR a, BPTR b) {
+	return a && b && !strcmp(((struct HostLock *)BADDR(a))->path, ((struct HostLock *)BADDR(b))->path) ? LOCK_SAME : LOCK_SAME_VOLUME;
+}
+
 static BPTR D_ParentDir(struct DOSIFace *Self, BPTR b) {
 	char path[1024], *slash;
 
@@ -1921,7 +1925,7 @@ void SystemInit(void) {
 	iExec.RemPort = (void *)E_Remove;
 #undef X
 #define X(name) SET(iDOS, D, name)
-	X(Lock); X(UnLock); X(DupLock); X(ParentDir); X(NameFromLock); X(Open); X(Close); X(Read); X(Write); X(FFlush); X(FWrite);
+	X(Lock); X(UnLock); X(DupLock); X(SameLock); X(ParentDir); X(NameFromLock); X(Open); X(Close); X(Read); X(Write); X(FFlush); X(FWrite);
 	X(FPutC); X(FPuts); X(FGetC); X(Printf); X(FPrintf); X(PrintFault); X(IsInteractive); X(WaitForChar); X(LockRecord); X(UnLockRecord);
 	X(Input); X(Output); X(ErrorOutput); X(IoErr); X(SetIoErr); X(Fault); X(Delete); X(CreateDir); X(Rename); X(SetDate); X(SetProtection); X(DateStamp);
 	X(Delay); X(AddPart); X(FilePart); X(GetVar); X(SetVar); X(GetProgramDir); X(GetCurrentDir); X(SetProgramDir); X(SetCurrentDir); X(Cli);

@@ -635,7 +635,7 @@ static NATIVE(CreateDirectory) {
 static NATIVE(RenameTo) {
 	char *from = Java17FilePath(env, OBJ(1)), *to = from ? Java17FilePath(env, OBJ(2)) : NULL;
 
-	if(to) RESULT(Rename((STRPTR)from, (STRPTR)to) ? 1 : 0);
+	if(to) RESULT(Rename((STRPTR)from, (STRPTR)to) || (IoErr() == ERROR_OBJECT_EXISTS && Java17Replace(from, to)) ? 1 : 0);
 	free(from);
 	free(to);
 }
@@ -694,6 +694,67 @@ static NATIVE(ListFiles) {
 
 static NATIVE(NameMax) { RESULTLONG(107); }
 
+/*
+ * The class path of the command line. There a path is one of AmigaDOS: a slash
+ * in front is the drawer above. For Java it would be the root, so that such an
+ * entry becomes a full path.
+ */
+char *Java17ClassPath(char *path) {
+	char *result = calloc(1, 1), *entry, *end, *full, *longer;
+	long length;
+
+	for(entry = path; result; entry = end + 1) {
+		for(end = entry; *end && *end != ','; end++) ;
+		if(!(full = malloc(end - entry + 1))) break;
+		memcpy(full, entry, end - entry);
+		full[end - entry] = 0;
+		if(*full == '/' && !strchr(full, ':')) {
+			char *found = Java17FullName(full);
+
+			if(found) {
+				free(full);
+				full = found;
+			}
+		}
+		length = strlen(result);
+		longer = realloc(result, length + strlen(full) + 2);
+		if(longer) {
+			strcpy(longer + length, full);
+			if(*end) strcat(longer, ",");
+		} else free(result);
+		result = longer;
+		free(full);
+		if(!*end) return result ? result : path;
+	}
+	free(result);
+	return path;
+}
+
+/* Tells what of a class path does not exist */
+void Java17MissingPaths(const char *path) {
+	const char *entry, *end;
+	char name[512], *full;
+
+	for(entry = path; *entry; entry = *end ? end + 1 : end) {
+		for(end = entry; *end && *end != ','; end++) ;
+		if(end == entry || end - entry >= sizeof(name)) continue;
+		memcpy(name, entry, end - entry);
+		name[end - entry] = 0;
+		Java17Path(name);
+		if((full = Java17FullName(name))) free(full);
+		else Printf("       (%.*s does not exist)\n", (long)(end - entry), (STRPTR)entry);
+	}
+}
+
+/* FileSystemPreferences.lockFile0(String, int permissions, boolean shared): a number and the error */
+static NATIVE(LockPreferences) {
+	jintArray result = (*env)->NewIntArray(env, 2);
+
+	// (two programs that write preferences at the same time: the last one wins)
+	if(result) ((jint *)ELEMENTS(result))[0] = 1;
+	RESULT(result);
+}
+
 #define INPUT(name, type, function) { "java/io/FileInputStream", name, type, function, SPECIAL }
 #define OUTPUT(name, type, function) { "java/io/FileOutputStream", name, type, function, SPECIAL }
 #define RANDOM(name, type, function) { "java/io/RandomAccessFile", name, type, function, SPECIAL }
@@ -741,6 +802,9 @@ static struct JNINativeMethod methods[] = {
 	UNIX("createFileExclusively", "(Ljava/lang/String;)Z", CreateFile),
 	UNIX("rename0", "(Ljava/io/File;Ljava/io/File;)Z", RenameTo),
 	UNIX("getNameMax0", "(Ljava/lang/String;)J", NameMax),
+	{ "java/util/prefs/FileSystemPreferences", "chmod", "(Ljava/lang/String;I)I", J17_Zero, SPECIAL },
+	{ "java/util/prefs/FileSystemPreferences", "lockFile0", "(Ljava/lang/String;IZ)[I", LockPreferences, SPECIAL },
+	{ "java/util/prefs/FileSystemPreferences", "unlockFile0", "(I)I", J17_Zero, SPECIAL },
 	{ "java/io/Console", "encoding", "()Ljava/lang/String;", J17_Zero, SPECIAL },
 	{ "java/io/Console", "ttyStatus", "()I", J17_Zero, SPECIAL },
 };

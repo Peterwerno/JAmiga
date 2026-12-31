@@ -941,6 +941,7 @@ static NATIVE(Beep) { DisplayBeep(NULL); }
 /* requestFile(long window, byte[] title, byte[] drawer, byte[] file, boolean saves) */
 static NATIVE(AskForFile) {
 	char *title = Copy(env, OBJ(2)), *drawer = Copy(env, OBJ(3)), *file = Copy(env, OBJ(4)), path[1024];
+	char *full;
 	struct FileRequester *r = NULL;
 	jobject result = NULL;
 	struct TagItem none[] = { { TAG_DONE, 0 } };
@@ -948,7 +949,7 @@ static NATIVE(AskForFile) {
 	if(!AslBase) AslBase = OpenLibrary("asl.library", 38);
 	if(AslBase && title && drawer && file) {
 		struct TagItem tags[] = {
-			{ ASLFR_TitleText, (ULONG)title }, { ASLFR_InitialDrawer, (ULONG)drawer }, { ASLFR_InitialFile, (ULONG)file },
+			{ ASLFR_TitleText, (ULONG)title }, { ASLFR_InitialDrawer, (ULONG)Java17Path(drawer) }, { ASLFR_InitialFile, (ULONG)file },
 			{ ASLFR_DoSaveMode, ARG(5) != 0 }, { ASLFR_RejectIcons, TRUE }, { TAG_DONE, 0 }
 		};
 
@@ -956,7 +957,9 @@ static NATIVE(AskForFile) {
 		if(r && AslRequest(r, none)) {
 			strncpy(path, (char *)r->fr_Drawer, sizeof(path) - 1);
 			path[sizeof(path) - 1] = 0;
-			if(AddPart(path, r->fr_File, sizeof(path)) && (result = (*env)->NewByteArray(env, strlen(path)))) memcpy(ELEMENTS(result), path, strlen(path));
+			full = AddPart(path, r->fr_File, sizeof(path)) ? Java17JavaPath(path) : NULL;
+			if(full && (result = (*env)->NewByteArray(env, strlen(full)))) memcpy(ELEMENTS(result), full, strlen(full));
+			free(full);
 		}
 		if(r) FreeAslRequest(r);
 	}
