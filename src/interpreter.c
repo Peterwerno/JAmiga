@@ -2132,7 +2132,10 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 				}
 			}
 			else if(method->jitState == 0) {
-				if(frame->pc == 0) method->jitCount++;
+				if(frame->pc == 0) {
+					method->jitCount++;
+					if(method->jitCalls < 255) method->jitCalls++;
+				}
 				if(method->jitCount >= jitThreshold) {
 					JitCompile(env, method);
 					if(method->jitCode) continue;

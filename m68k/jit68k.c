@@ -94,11 +94,15 @@ extern struct ExecBase *SysBase;
 
 int jitEnabled = 0;
 int jitThreshold = JIT_THRESHOLD;
+#define JIT_SHORT_METHOD 100	// bytes
+static int jitNoRegions;	// JAMIGAJIT=noreg
 static int jitVerbose = 0;
 long jitFpu = 0;			// native code may use the FPU
 
 static struct JitTarget jitTarget;
 static struct SignalSemaphore jitSem;
+static struct ArrayObjectInfo jitNoArray;		// see JitTarget.nullArray
+static void *jitNullArray = &jitNoArray;
 /* The branches backwards of a translated method, for JitOpenLoops() */
 struct JitLoops {
 	struct JitLoops *next;
@@ -827,6 +831,8 @@ void JitInit(void) {
 			noInvoke = 1;
 		else if(!strncmp(p, "noinl", 5))	// every call with a frame of its own
 			noInline = 1;
+		else if(!strncmp(p, "noreg", 5))	// no local variables in registers during a loop
+			jitNoRegions = 1;
 		else if(!strncmp(p, "nofpu", 5))	// as if there was no FPU
 			noFpu = 1;
 		else if(!strncmp(p, "noop", 4))		// no helper ops in native code
@@ -853,6 +859,7 @@ void JitInit(void) {
 	jitTarget.iremHelper = (unsigned long)&JitIRem;
 	jitTarget.arrayLengthOffset = offsetof(struct ArrayObjectInfo, arrayLength);
 	jitTarget.arrayDataOffset = sizeof(struct ArrayObjectInfo);
+	jitTarget.nullArray = (unsigned long)&jitNullArray;
 	jitTarget.storeStub = (unsigned long)JitStoreStub;
 	jitTarget.storeAnyOffset = offsetof(struct ClassInfo, storeAny);
 	jitTarget.storePassOffset = offsetof(struct ClassInfo, storePass);
@@ -960,6 +967,10 @@ void JitCompile(void *env, struct MethodInfo *method) {
 	jitTarget.maxLocals = method->maxLocals;
 	jitTarget.maxStack = method->maxStack;
 	jitTarget.isInstance = isStatic ? 0 : 1;
+	// Registers for the variables of loops: this makes translating slower and
+	// a long method longer, so not if its loops run less than four rounds per call
+	jitTarget.noRegions = jitNoRegions ||
+		(method->codeLength > JIT_SHORT_METHOD && method->jitCount < 5 * method->jitCalls);
 	size = JitEmit(method->code, method->codeLength, &jitTarget, buf, est, entry, buf + est, &stats);
 
 	// Only keep code that can be entered somewhere

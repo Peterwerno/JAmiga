@@ -30,6 +30,8 @@
  * Generated code works directly on the interpreter's frame:
  *   A2 = frame->locals, A3 = next free slot of frame->stack, A4 = frame,
  *   A5 = env, A6 = the thread (struct VMThread).
+ * In loops, D7, D6, ... D3 hold the local variables used most, A1 and A5 the
+ * addresses of arrays; A5 gets env back before anything outside needs it.
  * Inside a basic block operands are kept in D0-D7 instead of on the operand
  * stack, doubles in FP0-FP7 if there is an FPU, and A0/A1 hold object addresses. At every label, call and exit the
  * operand stack in memory is complete again.
@@ -82,7 +84,9 @@ struct JitTarget {
 	int (*resolveCall)(void *ctx, int cpIndex, struct JitCall *call);
 	void *ctx;
 
-	/* Stubs. D0.W = pc of the byte code for all of them. */
+	/* Stubs. D0.W = pc of the byte code for all of them. The
+	   called ones may change D0-D7, A0, A1; opStub, castStub and newStub
+	   have to keep D3-D7. */
 	unsigned long exitStub;   /* jumped to: leave to the interpreter at pc, operand stack in memory */
 	unsigned long opStub;     /* called: a byte code that needs the VM (see IsHelperOp
 	                             in jitemit.c), operands and result on the operand
@@ -152,6 +156,13 @@ struct JitTarget {
 	   68k code themselves, where the code of a running loop must not be
 	   changed (struct JitLoop); there are no JitLoops then. */
 	unsigned long pollFlag;
+
+	/* The address of a pointer to an array of length 0, for loops whose array
+	   is null; 0: no addresses of arrays in registers during a whole loop */
+	unsigned long nullArray;
+
+	/* nonzero: no local variables in registers during a whole loop (for tests) */
+	int noRegions;
 };
 
 /* A branch backwards: every loop has one. The word at pos in the code (a
@@ -172,6 +183,8 @@ struct JitStats {
 	int returnPc;             /* pc of a return byte code or -1 */
 	int loopCount;            /* the branches backwards, in the scratch memory */
 	struct JitLoop *loops;
+	int regions;              /* loops with local variables in registers; -1: that
+	                             did not work, translated without them */
 };
 
 /* Upper bound of the code size for a method with codeLength bytes of byte code */

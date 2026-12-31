@@ -60,6 +60,7 @@ JIT_CHECK(Size, sizeof(struct MethodFrame) == JIT_FRAME_SIZE);
 JIT_CHECK(Flag, METHODFRAME_FLAG_RETURN == 1);
 JIT_CHECK(ThrFrame, offsetof(struct VMThread, currentFrame) == JIT_THREAD_FRAME);
 JIT_CHECK(ThrJava, offsetof(struct VMThread, javaThread) == JIT_THREAD_JAVA);
+JIT_CHECK(ThrEnv, offsetof(struct VMThread, env) == JIT_THREAD_ENV);
 JIT_CHECK(ThrLimit, offsetof(struct VMThread, frameLimit) == JIT_THREAD_LIMIT);
 JIT_CHECK(Handle, offsetof(struct JavaHeapEntry, address) == 0);
 JIT_CHECK(Class, offsetof(struct ObjectInfo, clazz) == 0);

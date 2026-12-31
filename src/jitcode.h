@@ -42,6 +42,7 @@
 #define JIT_FRAME_SIZE      48
 #define JIT_THREAD_FRAME    16   /* struct VMThread: currentFrame */
 #define JIT_THREAD_JAVA     0    /* javaThread */
+#define JIT_THREAD_ENV      4    /* env */
 #define JIT_THREAD_LIMIT    20   /* frameLimit */
 
 

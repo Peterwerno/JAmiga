@@ -28,7 +28,8 @@
  * list of values that are constants, locals or data registers and are only
  * written to the operand stack (Flush) where other code needs it. Registers
  * also remember which local they hold (tag), and A0/A1 which local's object
- * they point to (atag). See jitemit.h.
+ * they point to (atag). In loops the most used local variables stay in
+ * registers all the time, see "loops" below and jitemit.h.
  *
  * Only 68000 instructions are used unless target->cpu020 is set.
  */
@@ -94,6 +95,7 @@ struct Stub {
 	unsigned short bail[JIT_FLUSHSLOTS + 1];
 	int tag[8];                /* what the registers have to hold again there */
 	int atag[2];
+	struct Region *region;     /* the loop it is in, or NULL */
 };
 
 struct Fixup {
@@ -103,6 +105,26 @@ struct Fixup {
 	                 (jump table) instead of a displacement */
 	int exit;     /* backwards: position of the exit to the interpreter at
 	                 target, else 0 */
+	int back;     /* the target is before the branch */
+	int edge;     /* position of the code that changes the registers from
+	                 those of one loop to those of another, else 0 */
+	struct Region *from;   /* what the registers hold at the branch */
+};
+
+/* A loop whose most used local variables are in registers, see "loops" */
+#define MAXPINS    5           /* D3-D7 */
+#define MAXLOOPS   24
+#define PINLOCALS  64          /* only the first ones */
+#define MAXLOOPLEN 256         /* bytes; longer loops: only those in them */
+#define MINGAIN    8           /* a loop has to save an access for so many bytes */
+
+struct Region {
+	short start, end;          /* its byte code */
+	unsigned char npins;
+	unsigned char dirty;       /* bit i: local[i] is not in memory */
+	unsigned char local[MAXPINS];   /* local[i] is in D(7-i) */
+	short array[2];            /* A1 and A5 hold the address of the array in this
+	                              local variable (or of "this"), or -1 */
 };
 
 struct Emit {
@@ -147,7 +169,16 @@ struct Emit {
 
 	struct Fixup *fix;
 	int nfix, maxfix;
+	int pc;                    /* of this byte code (the outer method's) */
 	int codeLength;
+
+	/* loops */
+	struct Region *regions;    /* in the order of the byte code */
+	int nregions;
+	struct Region *cur;        /* where the byte code is, or NULL */
+	unsigned int pinned;       /* the registers of its local variables */
+	int hint;                  /* the one that gets the result of this byte code next, or -1 */
+	int hintHigh;              /* long: hint is that of the low half, this of the high one */
 };
 
 /* A method that is being inlined */
@@ -179,8 +210,17 @@ static void w16(struct Emit *e, unsigned long v) {
 }
 
 static void w32(struct Emit *e, unsigned long v) {
+	if(e->pos + 4 > e->max) {
+		e->err = 1;
+		return;
+	}
+#ifdef __mc68000__
+	*(unsigned long *)(e->buf + e->pos) = v;
+	e->pos += 4;
+#else
 	w16(e, (v >> 16) & 0xFFFF);
 	w16(e, v & 0xFFFF);
+#endif
 }
 
 
@@ -196,7 +236,7 @@ static void w32(struct Emit *e, unsigned long v) {
 
 /* Data registers that hold values of the operand stack */
 static unsigned int UsedRegs(struct Emit *e) {
-	unsigned int m = e->busy;
+	unsigned int m = e->busy | e->pinned;
 	int i;
 	for(i = 0; i < e->nvals; i++)
 		if(e->vals[i].t == V_REG) m |= 1u << e->vals[i].r;
@@ -218,7 +258,8 @@ static int AllocReg(struct Emit *e) {
 		if(found < 0) found = r;
 	}
 	if(found < 0) {                    /* cannot happen, see BeginOp() */
-		e->err = 1;
+		if(e->inl) e->inlErr = 1;
+		else e->err = 1;
 		return 0;
 	}
 	e->nextReg = (found + 1) & 7;
@@ -230,9 +271,44 @@ static int AllocReg(struct Emit *e) {
 /* Forget what the registers hold: at labels and after calls */
 static void ForgetRegs(struct Emit *e) {
 	int i;
-	for(i = 0; i < 8; i++) e->tag[i] = e->ftag[i] = -1;
+	memset(e->tag, 0xFF, sizeof(e->tag));         /* (all -1) */
+	memset(e->ftag, 0xFF, sizeof(e->ftag));
 	e->atag[0] = e->atag[1] = -1;
 	e->guardLocal = -1;
+	if(!e->cur) return;
+	for(i = 0; i < e->cur->npins; i++) e->tag[7 - i] = e->cur->local[i];
+	e->atag[1] = e->cur->array[0];
+}
+
+/* Does A0 or A1 hold this address during the whole loop? */
+static int PinnedAddr(struct Emit *e, int k) {
+	return k == 1 && e->cur && e->cur->array[0] >= 0;
+}
+
+/* The register that local n has during the whole loop, or -1 */
+static int PinOf(struct Emit *e, int n) {
+	int i;
+	if(e->cur)
+		for(i = 0; i < e->cur->npins; i++)
+			if(e->cur->local[i] == n) return 7 - i;
+	return -1;
+}
+
+/* Does an operand use Dr? */
+static int InVals(struct Emit *e, int r) {
+	int i;
+	for(i = 0; i < e->nvals; i++)
+		if(e->vals[i].t == V_REG && e->vals[i].r == r) return 1;
+	return 0;
+}
+
+/* A register for the result of this byte code, after all its exits: that of
+   the local variable it is stored in next, if there is one */
+static int ResultReg(struct Emit *e) {
+	int r = e->hint;
+	if(r < 0 || (e->busy & (1u << r)) || InVals(e, r)) return AllocReg(e);
+	e->busy |= 1u << r;
+	return r;
 }
 
 static struct Val MkConst(long v) {
@@ -429,7 +505,11 @@ static int ToReg(struct Emit *e, struct Val v) {
 /* The value in a register the byte code may change */
 static int ToOwnReg(struct Emit *e, struct Val v) {
 	int r, i, shared;
-	if(v.t == V_REG) {
+	if(v.t == V_REG && (e->pinned & (1u << v.r))) {
+		/* a local variable that stays there, but may be about to change */
+		if(v.r == e->hint && !((e->shared >> v.r) & 1) && !InVals(e, v.r)) return v.r;
+	}
+	else if(v.t == V_REG) {
 		shared = (e->shared >> v.r) & 1;
 		for(i = 0; i < e->nvals; i++)
 			if(e->vals[i].t == V_REG && e->vals[i].r == v.r) shared = 1;
@@ -446,9 +526,71 @@ static int ToOwnReg(struct Emit *e, struct Val v) {
 			}
 		}
 	}
-	r = AllocReg(e);
+	r = ResultReg(e);
 	LoadInto(e, r, v);
 	return r;
+}
+
+/* Inside of loops there are fewer registers. How many byte codes need at
+   most: k for the operands if they come from memory, x besides them */
+static void Needs(int op, int cpu020, int constant, int *k, int *x) {
+	*k = 2;
+	*x = 3;
+	switch(op) {
+		case OP_DUP_X2: case OP_DUP2_X1:
+			*k = 3; *x = 0; break;
+		case OP_DUP2_X2:
+			*k = 4; *x = 0; break;
+		case OP_DUP: case OP_DUP_X1: case OP_DUP2: case OP_SWAP: case OP_L2I: case OP_POP: case OP_POP2:
+		case OP_NOP: case OP_GOTO:
+			*x = 0; break;
+		case OP_IADD: case OP_ISUB: case OP_IAND: case OP_IOR: case OP_IXOR:
+			*x = 1; break;
+		case OP_ISHL: case OP_ISHR: case OP_IUSHR:
+			*x = constant ? 1 : 3; break;
+		case OP_IMUL:
+			*x = constant ? 2 : cpu020 ? 1 : 3; break;
+		case OP_IDIV: case OP_IREM:
+			*x = 2; break;
+		case OP_INEG: case OP_I2B: case OP_I2C: case OP_I2S: case OP_I2L: case OP_TABLESWITCH: case OP_LOOKUPSWITCH:
+			*k = 1; *x = 1; break;
+		case OP_LADD: case OP_LSUB: case OP_LAND: case OP_LOR: case OP_LXOR: case OP_LCMP:
+			*k = 4; *x = 1; break;
+		case OP_LNEG:
+			*x = 2; break;
+		case OP_LMUL:
+			*k = 4; *x = 2; break;
+		case OP_LSTORE: case OP_DSTORE:
+			*x = 2; break;
+		case OP_IALOAD: case OP_FALOAD: case OP_AALOAD: case OP_BALOAD: case OP_CALOAD: case OP_SALOAD:
+			*x = 2; break;
+		case OP_IASTORE: case OP_FASTORE: case OP_BASTORE: case OP_CASTORE: case OP_SASTORE:
+			*k = 3; *x = 1; break;
+		case OP_AASTORE:
+			*k = 3; *x = 2; break;
+		case OP_LASTORE: case OP_DASTORE:
+			*k = 4; *x = 1; break;
+		case OP_ARRAYLENGTH: case OP_GETFIELD:
+			*k = 1; *x = 2; break;
+		case OP_IRETURN: case OP_LRETURN: case OP_FRETURN: case OP_DRETURN: case OP_ARETURN: case OP_RETURN:
+			*x = 0; break;
+		case OP_GETSTATIC:
+			*k = 0; *x = 2; break;
+		case OP_PUTFIELD:
+			*k = 3; *x = 1; break;
+		case OP_PUTSTATIC:
+			*k = 1; *x = 2; break;
+		default:
+			if(op <= OP_ALOAD_3) *k = 0, *x = 1;
+			else if(op >= OP_ISTORE && op <= OP_ASTORE_3)
+				if(op == OP_ISTORE || op == OP_FSTORE || op == OP_ASTORE || (op >= OP_ISTORE_0 && !(((op - OP_ISTORE_0) >> 2) & 1)))
+					*k = 1, *x = 1;
+				else
+					*x = 2;
+			else if(op == OP_IINC) *k = 0, *x = 1;
+			else if((op >= OP_IFEQ && op <= OP_IF_ACMPNE) || op == OP_IFNULL || op == OP_IFNONNULL) *x = 1;
+			break;
+	}
 }
 
 /* The most operands a byte code may want in registers */
@@ -491,10 +633,17 @@ static void BeginOp(struct Emit *e, int op) {
 		}
 	}
 	if(e->nvals > MAXVALS - 4) FlushLow(e, e->nvals - (MAXVALS - 4));
+	if(e->cur) {
+		Needs(op, e->t->cpu020, e->nvals && e->vals[e->nvals - 1].t == V_CONST, &n, &i);
+		if(op == OP_LMUL) i = 4;                 /* (if all operands are in registers) */
+		else if(n == 4 && i) i = 2;
+		n = 8 - e->cur->npins - i;
+		if(n < limit) limit = n > 0 ? n : 0;     /* (0: goes to a helper) */
+	}
 	if(e->nvals <= limit) return;
 	operands = Operands(op);
 	while(e->nvals > limit) {
-		for(n = 0, m = UsedRegs(e); m; m &= m - 1) n++;
+		for(n = 0, m = UsedRegs(e) & ~e->pinned; m; m &= m - 1) n++;
 		for(i = e->nvals - 1; i >= 0 && i >= e->nvals - operands; i--)
 			if(e->vals[i].t != V_REG) n++;
 		if(n <= limit) break;
@@ -512,6 +661,49 @@ static void LoadPc(struct Emit *e, int pc) {
 		w16(e, 0x303C);
 		w16(e, pc);
 	}
+}
+
+/* Writes the local variables of a loop to memory, and loads them. The
+   interpreter, called methods and the GC know only those in memory; the GC only wants
+   references, which are always there, too. */
+static void SaveLocals(struct Emit *e, struct Region *g) {
+	int i;
+	if(!g) return;
+	for(i = 0; i < g->npins; i++)
+		if(g->dirty & (1 << i)) RegToLocal(e, 7 - i, g->local[i]);
+	if(g->array[1] >= 0) {
+		w16(e, 0x2A6E); w16(e, JIT_THREAD_ENV);  /* movea.l env(a6),a5 */
+	}
+}
+
+/* Null gets the address of an array of length 0, so that every access to it is
+   out of bounds: the interpreter then finds out what is wrong */
+static void LoadArrays(struct Emit *e, struct Region *g) {
+	int i, k, n;
+	for(i = 0; g && i < 2; i++) {
+		if((n = g->array[i]) < 0) continue;
+		k = i ? 5 : 1;
+		OpVal(e, 0x2040 | (k << 9), MkLocal(n));     /* movea.l <local>,Ak */
+		if(!(n == 0 && e->thisSafe)) {
+			OpVal(e, 0x4A80, MkLocal(n));            /* tst.l <local> */
+			w16(e, 0x6606);                          /* bne.s +6 */
+			w16(e, 0x207C | (k << 9)); w32(e, e->t->nullArray);
+		}
+		w16(e, 0x2050 | (k << 9) | k);               /* movea.l (Ak),Ak */
+	}
+}
+
+static void LoadLocals(struct Emit *e, struct Region *g) {
+	int i;
+	if(!g) return;
+	for(i = 0; i < g->npins; i++) OpVal(e, MOVE_L(7 - i), MkLocal(g->local[i]));
+	LoadArrays(e, g);
+}
+
+/* After a call that changes all registers */
+static void AfterCall(struct Emit *e) {
+	LoadLocals(e, e->cur);
+	ForgetRegs(e);
 }
 
 /* Leave to the interpreter at pc; the operand stack is in memory. The
@@ -570,12 +762,14 @@ static void WriteCallStub(struct Emit *e, struct Stub *s) {
 	}
 	PatchChain(e, &s->bail[0]);
 	e->sp = 0;
+	SaveLocals(e, s->region);
 	for(i = 0; i < s->nargs; i++) PushMem(e, s->args[i]);
 	EmitCall(e, s->callOp, &s->callInfo, s->pc);
+	LoadLocals(e, s->region);
 	for(i = 0; i < 8; i++)
-		if(s->tag[i] >= 0) OpVal(e, MOVE_L(i), MkLocal(s->tag[i]));
+		if(s->tag[i] >= 0 && !(s->region && i > 7 - s->region->npins)) OpVal(e, MOVE_L(i), MkLocal(s->tag[i]));
 	for(i = 0; i < 2; i++)
-		if(s->atag[i] >= 0) {
+		if(s->atag[i] >= 0 && !(i && s->region && s->region->array[0] >= 0)) {
 			OpVal(e, 0x2040 | (i << 9), MkLocal(s->atag[i]));   /* movea.l <local>,Ai */
 			w16(e, 0x2050 | (i << 9) | i);                      /* movea.l (Ai),Ai */
 		}
@@ -602,6 +796,7 @@ static void WriteStubs(struct Emit *e) {
 			e->buf[s->pos[k]] = (unsigned char)(d >> 8);
 			e->buf[s->pos[k] + 1] = (unsigned char)d;
 		}
+		SaveLocals(e, s->region);
 		if(s->pops) {
 			w16(e, 0x47EB);            /* lea pops*4(a3),a3: the values are still there */
 			w16(e, s->pops * 4);
@@ -632,6 +827,7 @@ static struct Stub *NewStub(struct Emit *e, int pc) {
 	s = &e->stubs[e->nstubs++];
 	s->pc = pc;
 	s->call = NULL;
+	s->region = e->cur;
 	s->pops = 0;
 	s->npos = 0;
 	s->nvals = e->nvals;
@@ -675,7 +871,7 @@ static int LocalOf(struct Emit *e, struct Val v) {
 }
 
 /* Address of the object a reference points to, in A0 or A1 (returns 0 or
-   1); null -> stub */
+   1; 5 = A5 in loops); null -> stub */
 static int Deref(struct Emit *e, struct Val v, struct Stub *s) {
 	int n, k;
 
@@ -688,9 +884,11 @@ static int Deref(struct Emit *e, struct Val v, struct Stub *s) {
 				e->abusy |= 1u << k;
 				return k;
 			}
+	if(n >= 0 && e->cur && e->cur->array[1] == n) return 5;
 	k = e->nextAddr;
 	if(e->atag[k] >= 0 && e->atag[k ^ 1] < 0) k ^= 1;
 	if(e->abusy & (1u << k)) k ^= 1;
+	if(PinnedAddr(e, 1)) k = 0;
 	e->nextAddr = k ^ 1;
 	e->abusy |= 1u << k;
 
@@ -711,14 +909,25 @@ static int Deref(struct Emit *e, struct Val v, struct Stub *s) {
 
 /* Before local n changes: operands that still refer to it get its value */
 static void KillLocal(struct Emit *e, int n) {
-	int i, r = -1;
+	int i, r = -1, pin = PinOf(e, n);
+	if(pin >= 0) {
+		for(i = 0; i < e->nvals; i++)
+			if(e->vals[i].t == V_REG && e->vals[i].r == pin) {
+				if(r < 0) {
+					r = AllocReg(e);
+					MOVE_REG(e, pin, r);
+				}
+				e->vals[i] = MkReg(r);
+			}
+		r = -1;
+	}
 	for(i = 0; i < e->nvals; i++)
 		if(e->vals[i].t == V_LOCAL && e->vals[i].v == n) {
 			if(r < 0) r = ToReg(e, e->vals[i]);
 			e->vals[i] = MkReg(r);
 		}
 	for(i = 0; i < 8; i++)
-		if(e->tag[i] == n) e->tag[i] = -1;
+		if(e->tag[i] == n && i != pin) e->tag[i] = -1;
 	for(i = 0; i < 8; i++)
 		if(e->ftag[i] >= 0 && (e->ftag[i] == n || e->ftag[i] == n - 1)) e->ftag[i] = -1;
 	for(i = 0; i < 2; i++)
@@ -730,7 +939,13 @@ static void KillLocal(struct Emit *e, int n) {
 
 /* move.l <v>,n*4(a2) */
 static void StoreLocal(struct Emit *e, int n, struct Val v) {
+	int pin = PinOf(e, n);
 	KillLocal(e, n);
+	if(pin >= 0) {
+		LoadInto(e, pin, v);
+		if(!(e->cur->dirty & (1 << (7 - pin)))) RegToLocal(e, pin, n);   /* a reference */
+		return;
+	}
 	if(v.t == V_CONST && v.v == 0) {
 		OpVal(e, 0x4280, MkLocal(n));            /* clr.l */
 		return;
@@ -896,8 +1111,8 @@ static struct FpSrc PopD(struct Emit *e) {
 		}
 		return s;
 	}
-	n = LocalOf(e, s.hi);                        /* (every local is in memory, too) */
-	if(n >= 0 && LocalOf(e, s.lo) == n + 1) {
+	n = LocalOf(e, s.hi);                        /* (every local but those of loops is in memory, too) */
+	if(n >= 0 && LocalOf(e, s.lo) == n + 1 && PinOf(e, n) < 0 && PinOf(e, n + 1) < 0) {
 		s.kind = S_LOCAL;
 		s.n = n;
 	}
@@ -971,18 +1186,21 @@ static void FpOpVal(struct Emit *e, int op, int format, struct Val v, int d) {
 
 /* FPf as a float into a data register, on the operand stack */
 static void PushFloat(struct Emit *e, int f) {
-	int r = AllocReg(e);
+	int r = ResultReg(e);
 	w16(e, 0xF200 | r); w16(e, 0x6400 | (f << 7));   /* fmove.s FPf,Dr */
 	PushReg(e, r);
 }
 
 /* fmove.d FPf,<local n> */
 static void StoreFp(struct Emit *e, int n, int f) {
+	int i, pin;
 	KillLocal(e, n);
 	KillLocal(e, n + 1);
 	w16(e, 0xF200 | LocalEA(n)); w16(e, 0x7400 | (f << 7));
 	LocalDisp(e, n);
 	e->ftag[f] = n;
+	for(i = n; i <= n + 1; i++)
+		if((pin = PinOf(e, i)) >= 0) OpVal(e, MOVE_L(pin), MkLocal(i));
 }
 
 /* The conditions of fbcc for iflt, ... behind fcmpg/dcmpg; NaN: the result is 1 */
@@ -1207,7 +1425,7 @@ static struct Val EmitMul(struct Emit *e, struct Val a, struct Val b) {
 		/* m = 2^k + 1 or 2^k - 1: a shift and an add or sub */
 		if((k = Log2(c - 1)) > 0 || (k = Log2(c + 1)) > 0) {
 			t = ToReg(e, a);
-			ra = AllocReg(e);
+			ra = ResultReg(e);
 			MOVE_REG(e, t, ra);
 			ShiftConst(e, 0, ra, k);
 			w16(e, ((c - 1) == (1u << k) ? 0xD080 : 0x9080) | (ra << 9) | t);
@@ -1257,12 +1475,22 @@ static struct Val EmitBinary(struct Emit *e, int op, struct Val a, struct Val b)
 		case OP_IOR:  opcode = 0x8080; break;
 		default:                                 /* eor.l only takes a register */
 			b = MkReg(ToReg(e, b));
+			if(b.r == e->hint) {
+				struct Val x = a;
+				a = b;
+				b = MkReg(ToReg(e, x));
+			}
 			ra = ToOwnReg(e, a);
 			w16(e, 0xB180 | (b.r << 9) | ra);
 			return MkReg(ra);
 	}
 	/* the other operand order may save a copy */
-	if(op != OP_ISUB && b.t == V_REG && e->tag[b.r] < 0 && (a.t != V_REG || e->tag[a.r] >= 0)) {
+	if(op != OP_ISUB && b.t == V_REG && b.r == e->hint) {
+		struct Val x = a;
+		a = b;
+		b = x;
+	}
+	else if(op != OP_ISUB && b.t == V_REG && e->tag[b.r] < 0 && !(a.t == V_REG && a.r == e->hint) && (a.t != V_REG || e->tag[a.r] >= 0)) {
 		struct Val x = a;
 		a = b;
 		b = x;
@@ -1405,10 +1633,10 @@ static void SkipTo(struct Emit *e, int from) {
 /* aastore: may the object in Dr be stored in the array at Ak? If not, the
    interpreter makes the exception. Needs the other address register. */
 static void StoreCheck(struct Emit *e, int k, int r, struct Stub *s) {
-	int m = k ^ 1, t = AllocReg(e), any, null, same;
+	int m = k == 5 ? 0 : k ^ 1, t = AllocReg(e), any, null, same, a5 = (e->cur && e->cur->array[1] >= 0);
 
 	e->abusy |= 1u << m;
-	e->atag[m] = -1;
+	e->atag[m] = -1;                             /* (loops with aastore do not use A1) */
 	w16(e, 0x2050 | (m << 9) | k);               /* movea.l (Ak),Am */
 	w16(e, 0x2050 | (m << 9) | m);               /* movea.l (Am),Am: the class of the array */
 	w16(e, 0x4AA8 | m);                          /* tst.l storeAny(Am) */
@@ -1424,10 +1652,15 @@ static void StoreCheck(struct Emit *e, int k, int r, struct Stub *s) {
 	w16(e, 0xB0A8 | (t << 9) | m);               /* cmp.l storePass(Am),Dt */
 	w16(e, e->t->storePassOffset);
 	same = Skip(e, CC_EQ);
+	if(a5) {
+		w16(e, 0x2F0D);                          /* move.l a5,-(sp) */
+		w16(e, 0x2A6E); w16(e, JIT_THREAD_ENV);  /* movea.l env(a6),a5 */
+	}
 	w16(e, 0x2F00 | t);                          /* move.l Dt,-(sp) */
 	w16(e, 0x4850 | m);                          /* pea (Am) */
 	w16(e, 0x4EB9); w32(e, e->t->storeStub);     /* jsr storeStub */
 	w16(e, 0x504F);                              /* addq.w #8,sp (keeps the flags) */
+	if(a5) w16(e, 0x2A5F);                       /* movea.l (sp)+,a5 */
 	StubBranch(e, s, CC_EQ);
 	SkipTo(e, any);
 	SkipTo(e, null);
@@ -1453,7 +1686,9 @@ static void AddFixup(struct Emit *e, int target, int abs) {
 	e->fix[e->nfix].pos = e->pos;
 	e->fix[e->nfix].target = target;
 	e->fix[e->nfix].abs = abs;
-	e->fix[e->nfix].exit = 0;
+	e->fix[e->nfix].exit = e->fix[e->nfix].edge = 0;
+	e->fix[e->nfix].from = e->cur;
+	e->fix[e->nfix].back = target <= e->pc;
 	e->nfix++;
 	w16(e, 0);
 }
@@ -1530,8 +1765,9 @@ static int MathResult(int op) {
 
 static void CallMath(struct Emit *e, unsigned long stub, int result) {
 	Flush(e);
+	SaveLocals(e, e->cur);
 	w16(e, 0x4EB9); w32(e, stub);                /* jsr stub */
-	ForgetRegs(e);
+	AfterCall(e);
 	PushReg(e, 1);
 	if(result == 2) PushReg(e, 2);
 }
@@ -1615,10 +1851,17 @@ int JitCodeEstimate(int codeLength) {
 	return (int)n;
 }
 
+/* Branches of the byte code, and those behind the code for "edge" */
+#define MAXFIX(codeLength) ((codeLength) / 3 * 2 + 2)
+
 int JitScratchSize(int codeLength) {
 	return MAXSTUBS * (int)sizeof(struct Stub) +
-	       (codeLength / 3 + 1) * (int)sizeof(struct Fixup) + 3 * codeLength;
+	       MAXFIX(codeLength) * (int)sizeof(struct Fixup) + MAXLOOPS * (int)sizeof(struct Region) + 3 * codeLength;
 }
+
+#define LABEL       1          /* flags of label[]: a branch goes here */
+#define LABEL_ENTRY 2          /* in a loop: the interpreter may come in here */
+#define LABEL_TURN  4          /* a goto to the start of the loop, see TurnLoop() */
 
 /* Marks the targets of all branches; also finds out whether "this" is
    ever overwritten. Returns 0 if the byte code is not valid. */
@@ -1633,7 +1876,7 @@ static int FindLabels(struct Emit *e, const unsigned char *code, unsigned char *
 		if((op >= OP_IFEQ && op <= OP_GOTO) || op == 0xA8 || op == OP_IFNULL || op == OP_IFNONNULL) {
 			t = pc + rd16s(p + 1);
 			if(t < 0 || t >= codeLength) return 0;
-			label[t] = 1;
+			label[t] = LABEL;
 		}
 		else if(op == OP_TABLESWITCH || op == OP_LOOKUPSWITCH) {
 			const unsigned char *b = p + 1 + (3 - (pc & 3));
@@ -1643,7 +1886,7 @@ static int FindLabels(struct Emit *e, const unsigned char *code, unsigned char *
 				else if(op == OP_TABLESWITCH) t = pc + (int)rd32s(b + 12 + 4 * k);
 				else t = pc + (int)rd32s(b + 12 + 8 * k);
 				if(t < 0 || t >= codeLength) return 0;
-				label[t] = 1;
+				label[t] = LABEL;
 			}
 		}
 		else if((op >= OP_ISTORE && op <= OP_ASTORE && p[1] == 0) || op == OP_ISTORE_0 ||
@@ -1652,6 +1895,357 @@ static int FindLabels(struct Emit *e, const unsigned char *code, unsigned char *
 			e->thisSafe = 0;
 	}
 	return 1;
+}
+
+/* --------------------------------------------------------------- loops */
+
+/*
+ * Registers forget their local variables at every label, so a loop would load
+ * them in each round. Therefore those it uses most stay in D7, D6, ... from its
+ * start to its end (struct Region, Emit.cur); ints, floats and halves of longs are
+ * only written to memory where somebody else needs them: at exits to the
+ * interpreter, before calls, behind the loop (SaveLocals). References are always
+ * in memory as well, for the GC. A1 and A5 hold the addresses of the two arrays (or
+ * "this") that are used most, if the loop does not change these variables;
+ * objects never move.
+ *
+ * FindRegions() looks for the loops and chooses: the outer one of two if its
+ * variables find room, too, otherwise the inner one, whose rounds count more. The
+ * unit of its numbers is one access to memory.
+ */
+struct Loop {
+	short start, end;
+	short parent;              /* number of the loop around it, or -1 */
+	int value;                 /* what it saves in each round */
+	int own;                   /* its region is used, not those of the loops in it */
+	struct Region region;
+};
+
+struct LocalUse {
+	int gain;
+	int address;               /* gain if the address of the object is in a register */
+	int loads;                 /* what gain has only for that */
+	unsigned short seen;       /* in a register already since the last label */
+	unsigned short derefs;     /* the same for the address */
+	unsigned char ints, refs;  /* what is stored in it */
+	unsigned char bad;
+};
+
+static struct Region *RegionOf(struct Emit *e, int pc) {
+	int i;
+	for(i = 0; i < e->nregions; i++)
+		if(pc >= e->regions[i].start && pc < e->regions[i].end) return &e->regions[i];
+	return NULL;
+}
+
+/* The local variable of a load or store: its number, else -1. kind: 0 int,
+   1 long, 2 float, 3 double, 4 reference */
+static int LocalOp(const unsigned char *p, int *kind, int *store) {
+	int op = *p;
+	*store = (op >= OP_ISTORE);
+	if(op == OP_WIDE) {
+		op = p[1];
+		*store = (op >= OP_ISTORE);
+		*kind = op - (*store ? OP_ISTORE : OP_ILOAD);
+		return *kind >= 0 && *kind <= 4 ? (int)rd16u(p + 2) : -1;
+	}
+	if((op >= OP_ILOAD && op <= OP_ALOAD) || (op >= OP_ISTORE && op <= OP_ASTORE)) {
+		*kind = op - (*store ? OP_ISTORE : OP_ILOAD);
+		return p[1];
+	}
+	if((op >= OP_ILOAD_0 && op <= OP_ALOAD_3) || (op >= OP_ISTORE_0 && op <= OP_ASTORE_3)) {
+		op -= *store ? OP_ISTORE_0 : OP_ILOAD_0;
+		*kind = op >> 2;
+		return op & 3;
+	}
+	return -1;
+}
+
+/* How many values the byte codes up to dcmpg add to the operand stack; 9: not
+   needed below */
+static const signed char stackEffect[0x99] = {
+	0, 1,1,1,1,1,1,1,1, 2,2, 1,1,1, 2,2, 1,1, 1,1, 2,      /* constants */
+	1,2,1,2,1, 1,1,1,1, 2,2,2,2, 1,1,1,1, 2,2,2,2, 1,1,1,1,  /* loads */
+	-1,0,-1,0,-1,-1,-1,-1,                                 /* iaload ... */
+	-1,-2,-1,-2,-1, -1,-1,-1,-1, -2,-2,-2,-2, -1,-1,-1,-1, -2,-2,-2,-2, -1,-1,-1,-1,  /* stores */
+	-3,-4,-3,-4,-3,-3,-3,-3,                               /* iastore ... */
+	-1,-2, 1,1,1, 2,2,2, 0,                                /* pop ... swap */
+	-1,-2,-1,-2, -1,-2,-1,-2, -1,-2,-1,-2, -1,-2,-1,-2, -1,-2,-1,-2,  /* add ... rem */
+	0,0,0,0, -1,-1,-1,-1,-1,-1, -1,-2,-1,-2,-1,-2, 0,      /* neg, shifts, and, or, xor, iinc */
+	1,0,1, -1,-1,0, 0,1,1, -1,0,-1, 0,0,0,                 /* conversions */
+	-3, -1,-1, -3,-3                                       /* comparisons */
+};
+
+/* Is the reference that the byte code before pc has loaded there for an element or the
+   length of an array (1), for a field (2) or for something else (0)? */
+static int UsedFor(struct Emit *e, const unsigned char *code, int pc, const unsigned char *label) {
+	int depth = 1, op, i, use;
+
+	for(i = 0; i < 24 && pc < e->codeLength && !(label[pc] & LABEL); i++) {
+		op = code[pc];
+		use = 1;
+		if(op == OP_ARRAYLENGTH) {
+			if(depth == 1) return 1;
+		}
+		else if(op == OP_GETFIELD || op == OP_PUTFIELD || op == OP_GETSTATIC) {
+			struct JitField f;
+			if(!e->t->resolveField || !e->t->resolveField(e->ctx, (int)rd16u(code + pc + 1), op == OP_GETSTATIC, &f)) return 0;
+			use = (f.type == 'J' || f.type == 'D') ? 2 : 1;
+			if(op == OP_GETFIELD ? depth == 1 : op == OP_PUTFIELD ? depth == 1 + use : 0) return 2;
+			depth += op == OP_GETFIELD ? use - 1 : op == OP_PUTFIELD ? -1 - use : use;
+		}
+		else if(op <= 0x98) {
+			if(op >= OP_IALOAD && op <= OP_SALOAD) {
+				if(depth == 2) return 1;
+			}
+			else if(op >= OP_IASTORE && op <= OP_SASTORE) {
+				if(depth == -stackEffect[op]) return 1;
+			}
+			else if(op >= OP_DUP_X1 && op <= OP_SWAP && op != OP_DUP2) return 0;
+			depth += stackEffect[op];
+		}
+		else return 0;
+		if(depth < 1) return 0;
+		pc += InsnLength(code, e->codeLength, pc);
+	}
+	return 0;
+}
+
+/* What a byte code does to the registers: 0 nothing, 1 only the local variables have
+   to be in memory (C functions keep D3-D7), 2 it changes all of them */
+static int CallKind(struct Emit *e, const unsigned char *p) {
+	const struct JitTarget *t = e->t;
+	struct JitInline in;
+	int op = *p;
+
+	if(op >= OP_INVOKEVIRTUAL && op <= OP_INVOKEINTERFACE)
+		return t->resolveInline && t->resolveInline(t->ctx, op, (int)rd16u(p + 1), &in) ? 0 : 2;
+	if(op == OP_LMUL) return t->mul64 ? 0 : 1;
+	if(op == OP_LSHL || op == OP_LSHR || op == OP_LUSHR)
+		return (p[-1] >= OP_ICONST_M1 && p[-1] <= OP_ICONST_5) || p[-2] == OP_BIPUSH ? 0 : 1;
+	if(op == OP_IDIV || op == OP_IREM) return t->cpu020 || p[-2] == OP_BIPUSH || p[-1] <= OP_ICONST_5 ? 0 : 2;
+	if((op >= OP_LDC && op <= OP_LDC2_W) || (op >= OP_GETSTATIC && op <= OP_PUTFIELD)) return 0;
+	if(op == OP_MONITORENTER || op == OP_MONITOREXIT) return 2;
+	if(op >= JIT_MATH_FIRST && op <= JIT_MATH_LAST && t->mathStub[op - JIT_MATH_FIRST]) return 2;
+	return IsHelperOp(op);
+}
+
+/* Which local variables would get a register in this loop? Its value is 0 if none */
+static void RateLoop(struct Emit *e, struct Loop *l, const unsigned char *code, const unsigned char *label,
+                     const unsigned char *depth) {
+	struct LocalUse use[PINLOCALS];
+	struct Region *g = &l->region;
+	int pc, len, op, n, i, k, x, two, kind, store, room = MAXPINS, constant = 0;
+	int calls[3], block[3], weight, best, stores = 0, locals = 0, last;
+	unsigned short seen = 1;
+	unsigned char known[256];                       /* room has this byte code already */
+
+	memset(known, 0, sizeof(known));
+	/* (use[] is only cleared as far as the loop needs it) */
+	calls[1] = calls[2] = block[0] = block[1] = block[2] = 0;
+	weight = 1;
+	last = depth[l->start];
+	for(pc = l->start; pc < l->end; pc += len) {
+		const unsigned char *p = code + pc;
+		len = InsnLength(code, e->codeLength, pc);
+		op = *p;
+		if(depth[pc] != last) {
+			last = depth[pc];
+			i = last - depth[l->start];
+			weight = 1 << (3 * (i > 4 ? 4 : i));
+		}
+		if(label[pc]) {
+			seen++;
+			calls[1] += block[1]; calls[2] += block[2];
+			block[1] = block[2] = 0;
+		}
+		n = (op >= OP_ILOAD && op <= OP_ASTORE_3) || op == OP_WIDE ? LocalOp(p, &kind, &store) : -1;
+		x = n >= 0 ? n + 2 : op == OP_IINC ? p[1] + 1 : op == OP_WIDE ? PINLOCALS : 0;
+		if(x > locals) {
+			if(x > PINLOCALS) x = PINLOCALS;
+			if(x > locals) memset(use + locals, 0, (x - locals) * sizeof(use[0]));
+			locals = x;
+		}
+		k = 0;
+		if(n >= 0) {
+			two = kind & 1;
+			if(kind == 4 && !store && n < PINLOCALS && e->t->nullArray &&
+			   (i = UsedFor(e, code, pc + len, label)) != 0 && (i == 1 || (n == 0 && e->thisSafe))) {
+				struct LocalUse *u = &use[n];
+				if(u->derefs != seen) u->address += 2 * weight;
+				if(u->seen != seen && u->derefs != seen) {
+					u->gain += weight;
+					u->loads += weight;
+				}
+				u->derefs = seen;
+			}
+			else for(i = n; i <= n + two && i < PINLOCALS; i++) {
+				struct LocalUse *u = &use[i];
+				if(store || u->seen != seen) u->gain += weight;
+				u->seen = seen;
+				if(kind == 3 && e->t->fpu) u->bad = 1;       /* stays in the FPU */
+				if(store) {
+					if(kind == 4) u->refs = 1;
+					else u->ints = 1;
+				}
+			}
+		}
+		else if(op == OP_IINC || (op == OP_WIDE && p[1] == OP_IINC)) {
+			n = op == OP_IINC ? p[1] : (int)rd16u(p + 2);
+			if(n < PINLOCALS) {
+				use[n].gain += use[n].seen == seen ? weight : 2 * weight;
+				use[n].seen = seen;
+				use[n].ints = 1;
+			}
+		}
+		else if(op >= OP_POP && !(op >= OP_IFEQ && op < OP_IRETURN) && (k = CallKind(e, p)) != 0) {
+			/* what only happens before an exception does not count */
+			block[k] += weight;
+			if(op == OP_ATHROW) block[1] = block[2] = 0;
+			seen++;
+		}
+		if(op == OP_AASTORE) stores = 1;
+		/* (at a call the operands are in memory) */
+		if(!k && !(known[op] & (1 << constant)) && op != OP_WIDE) {
+			known[op] |= 1 << constant;
+			Needs(op, e->t->cpu020, constant, &k, &x);
+			if(op == OP_LMUL) k = 2, x = 4;
+			if(8 - k - x < room) room = 8 - k - x;
+		}
+		constant = (op >= OP_ICONST_M1 && op <= OP_ICONST_5) || op == OP_BIPUSH || op == OP_SIPUSH || op == OP_LDC;
+	}
+	calls[1] += block[1]; calls[2] += block[2];
+
+	l->value = 0;
+	g->start = l->start;
+	g->end = l->end;
+	g->npins = g->dirty = 0;
+	g->array[0] = g->array[1] = -1;
+	for(x = stores; x < 2; x++) {
+		best = -1;
+		for(i = 0; i < locals; i++) {
+			struct LocalUse *u = &use[i];
+			if(u->ints || u->refs || !u->address) continue;
+			n = u->address - 5 * (calls[1] + calls[2]);
+			if(n >= 1 && (best < 0 || n > k)) {
+				best = i;
+				k = n;
+			}
+		}
+		if(best < 0) break;
+		g->array[x] = (short)best;
+		use[best].address = 0;
+		use[best].gain -= use[best].loads;
+		l->value += k;
+	}
+	while(g->npins < room) {
+		best = -1;
+		for(i = 0; i < locals; i++) {
+			struct LocalUse *u = &use[i];
+			if(u->bad || (u->ints && u->refs)) continue;
+			n = u->gain - calls[2] - (u->ints ? calls[1] + calls[2] : 0);
+			if(n >= 1 && (best < 0 || n > k)) {
+				best = i;
+				k = n;
+			}
+		}
+		if(best < 0) break;
+		if(use[best].ints) g->dirty |= 1 << g->npins;
+		g->local[g->npins++] = (unsigned char)best;
+		use[best].bad = 1;
+		l->value += k;
+	}
+}
+
+/* Only simple byte codes between start and a conditional branch: returns the pc
+   behind the branch, else 0. See TurnLoop() */
+static int LoopTest(struct Emit *e, const unsigned char *code, int start, int end) {
+	int pc = start, len, op, i;
+	for(i = 0; i < 5; i++) {
+		if(pc >= end) return 0;
+		len = InsnLength(code, e->codeLength, pc);
+		op = code[pc];
+		if((op >= OP_IFEQ && op <= OP_IF_ACMPNE) || op == OP_IFNULL || op == OP_IFNONNULL)
+			return pc + rd16s(code + pc + 1) >= end && pc + len < end ? pc + len : 0;
+		if(!((op >= OP_ICONST_M1 && op <= OP_ICONST_5) || op == OP_BIPUSH || op == OP_SIPUSH ||
+		     op == OP_ILOAD || op == OP_ALOAD || (op >= OP_ILOAD_0 && op < OP_LLOAD_0) ||
+		     (op >= OP_ALOAD_0 && op <= OP_ALOAD_3) || op == OP_ARRAYLENGTH)) return 0;
+		pc += len;
+	}
+	return 0;
+}
+
+/* Fills in e->regions. depth, loops: scratch memory */
+static void FindRegions(struct Emit *e, const unsigned char *code, unsigned char *label,
+                        unsigned char *depth, struct Loop *loops) {
+	int pc, len, op, i, k, t, nloops = 0, codeLength = e->codeLength;
+	struct Loop x;
+
+	for(pc = 0; pc < codeLength; pc += len) {
+		len = InsnLength(code, codeLength, pc);
+		op = code[pc];
+		if(!((op >= OP_IFEQ && op <= OP_GOTO) || op == OP_IFNULL || op == OP_IFNONNULL)) continue;
+		t = pc + rd16s(code + pc + 1);
+		if(t > pc) continue;
+		for(i = 0; i < nloops && loops[i].start != t; i++);
+		if(i == nloops) {
+			if(nloops == MAXLOOPS) return;
+			loops[nloops++].start = (short)t;
+		}
+		loops[i].end = (short)(pc + len);
+	}
+	if(!nloops) return;
+	/* the outer ones first */
+	for(i = 1; i < nloops; i++) {
+		x = loops[i];
+		for(k = i; k > 0 && loops[k - 1].start > x.start; k--) loops[k] = loops[k - 1];
+		loops[k] = x;
+	}
+	memset(depth, 0, codeLength);
+	for(i = 0; i < nloops; i++) {
+		struct Loop *l = &loops[i];
+		for(k = i - 1; k >= 0 && loops[k].end <= l->start; k = loops[k].parent);
+		l->parent = (short)k;
+		l->value = 0;
+		if(k >= 0 && loops[k].end < l->end) return;     /* no loops of Java */
+	}
+	for(i = 0; i < nloops; i++)
+		for(pc = loops[i].start; pc < loops[i].end; pc++) depth[pc]++;
+	for(i = nloops; i-- > 0; ) {
+		struct Loop *l = &loops[i];
+		int inner = l->value;
+		/* translating has to pay, too: not for long loops that hardly gain anything */
+		l->value = 0;
+		if(l->end - l->start <= MAXLOOPLEN) {
+			RateLoop(e, l, code, label, depth);
+			if(l->value * MINGAIN < l->end - l->start) l->value = 0;
+		}
+		l->own = l->value > 0 && l->value >= inner;
+		if(!l->own) l->value = inner;
+		if(l->parent >= 0) {
+			k = 8 * l->value;
+			if(l->own) {
+				for(t = 0; t < l->region.npins; t++) k -= (l->region.dirty & (1 << t)) ? 2 : 1;
+				for(t = 0; t < 2; t++) if(l->region.array[t] >= 0) k -= 4;
+			}
+			loops[l->parent].value += k;
+		}
+	}
+	for(i = 0; i < nloops; i++) {
+		struct Loop *l = &loops[i];
+		if(l->own && !(e->nregions && l->start < e->regions[e->nregions - 1].end))
+			e->regions[e->nregions++] = l->region;
+		if(RegionOf(e, l->start)) label[l->start] |= LABEL_ENTRY;
+	}
+	/* loops that begin with their condition and end with a goto */
+	for(i = 0; i < e->nregions; i++)
+		for(pc = e->regions[i].start; pc < e->regions[i].end; pc += InsnLength(code, codeLength, pc)) {
+			if(code[pc] != OP_GOTO || (t = pc + rd16s(code + pc + 1)) > pc) continue;
+			if((k = LoopTest(e, code, t, pc)) != 0) {
+				label[pc] |= LABEL_TURN;
+				label[k] |= LABEL;
+			}
+		}
 }
 
 /*
@@ -1754,6 +2348,11 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 			a = Pop(e);
 			/* a may be the local that b overwrites (lload n; lstore n+1) */
 			if(a.t == V_LOCAL) a = MkReg(ToReg(e, a));
+			if(a.t == V_REG && a.r == PinOf(e, LocalNum(e, n + 1))) {
+				i = AllocReg(e);
+				MOVE_REG(e, a.r, i);
+				a = MkReg(i);
+			}
 			StoreLocal(e, LocalNum(e, n + 1), b);
 			StoreLocal(e, LocalNum(e, n), a);
 			break;
@@ -1841,7 +2440,10 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 			}
 			else {
 				static const unsigned int byReg[3] = { 0xE1A8, 0xE0A0, 0xE0A8 };
-				int c = ToOwnReg(e, b), m;
+				int hint = e->hint, c, m;
+				e->hint = -1;
+				c = ToOwnReg(e, b);
+				e->hint = hint;
 				i = ToOwnReg(e, a);
 				m = AllocReg(e);
 				MOVEQ(e, m, 31);
@@ -1879,12 +2481,13 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 				w16(e, 0x2223);                  /* move.l -(a3),d1 */
 				e->pops = 1;
 				if(!c) StubBranch(e, s, CC_EQ);
+				SaveLocals(e, e->cur);
 				w16(e, 0x2F01);                  /* move.l d1,-(sp) */
 				w16(e, 0x2F23);                  /* move.l -(a3),-(sp) */
 				w16(e, 0x4EB9);                  /* jsr helper */
 				w32(e, isRem ? target->iremHelper : target->idivHelper);
 				w16(e, 0x508F);                  /* addq.l #8,sp */
-				ForgetRegs(e);
+				AfterCall(e);
 				PushReg(e, 0);
 				break;
 			}
@@ -1914,16 +2517,17 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 
 		case OP_IINC: {
 			long d = wide ? (long)rd16s(p + 4) : (long)(signed char)p[2];
-			int r = -1, q;
+			int r, q;
 			if(d == 0) break;
 			n = LocalNum(e, n);
+			r = PinOf(e, n);
 			/* operands that hold the old value */
 			for(i = 0; i < e->nvals; i++)
 				if(e->vals[i].t == V_LOCAL && e->vals[i].v == n) {
 					KillLocal(e, n);
 					break;
 				}
-			for(i = 0; i < 8; i++)
+			for(i = 0; i < 8 && r < 0; i++)
 				if(e->tag[i] == n && !(UsedRegs(e) & (1u << i))) r = i;
 			KillLocal(e, n);
 			q = (d >= -8 && d <= 8) ? (d > 0 ? 0x5080 | (((int)d & 7) << 9) : 0x5180 | (((int)-d & 7) << 9)) : 0x0680;
@@ -1931,7 +2535,7 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 				/* in a register and in memory */
 				w16(e, q | r);
 				if(q == 0x0680) w32(e, (unsigned long)d);
-				RegToLocal(e, r, n);
+				if(!(e->pinned & (1u << r))) RegToLocal(e, r, n);
 				e->tag[r] = n;
 			}
 			else {
@@ -2009,7 +2613,7 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 				PushFp(e, i);
 				break;
 			}
-			i = AllocReg(e);
+			i = ResultReg(e);
 			switch(op) {
 				case OP_BALOAD:
 					w16(e, 0x1030 | (i << 9) | k); w16(e, ext);     /* move.b d(Ak,Di.l),Dr */
@@ -2078,8 +2682,21 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 
 		case OP_ARRAYLENGTH: {
 			struct Stub *s = NewStub(e, pc);
-			int k = Deref(e, Pop(e), s);
-			i = AllocReg(e);
+			int k;
+			a = Pop(e);
+			n = LocalOf(e, a);
+			k = Deref(e, a, s);
+			if(n >= 0 && e->cur && (n == e->cur->array[0] || n == e->cur->array[1])) {
+				/* 0: null? */
+				i = AllocReg(e);
+				w16(e, MOVE_L(i) | 0x28 | k); w16(e, target->arrayLengthOffset);
+				w16(e, n ? 0x6608 : 0x6606);     /* bne.s */
+				OpVal(e, 0x4A80, MkLocal(n));    /* tst.l <local> */
+				StubBranch(e, s, CC_EQ);
+				PushReg(e, i);
+				break;
+			}
+			i = ResultReg(e);
 			w16(e, MOVE_L(i) | 0x28 | k); w16(e, target->arrayLengthOffset);
 			PushReg(e, i);
 			break;
@@ -2101,7 +2718,7 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 				PushFp(e, i);
 				break;
 			}
-			i = AllocReg(e);
+			i = ResultReg(e);
 			switch(f.type) {
 				case 'Z':                        /* 1 = true, as the interpreter does it */
 					MOVEQ(e, i, 1);
@@ -2170,7 +2787,7 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 				PushFp(e, i);
 				break;
 			}
-			i = AllocReg(e);
+			i = ResultReg(e);
 			switch(f.type) {
 				case 'Z':
 					MOVEQ(e, i, 0);
@@ -2246,7 +2863,10 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 			int h, l;
 			bl = Pop(e); bh = Pop(e); al = Pop(e); ah = Pop(e);
 			i = ToReg(e, bh);
+			n = e->hint;                 /* lstore: that of the low half */
 			l = ToOwnReg(e, al);
+			e->hint = -1;
+			if(n >= 0 && e->hintHigh >= 0) e->hint = e->hintHigh;
 			h = ToOwnReg(e, ah);
 			if(op == OP_LADD) {
 				OpVal(e, 0xD080 | (l << 9), Simplify(e, bl));    /* add.l */
@@ -2266,6 +2886,7 @@ static int EmitOp(struct Emit *e, const unsigned char *code, int pc, int op, int
 			int iop = (op == OP_LAND) ? OP_IAND : (op == OP_LOR) ? OP_IOR : OP_IXOR;
 			bl = Pop(e); bh = Pop(e); al = Pop(e); ah = Pop(e);
 			al = EmitBinary(e, iop, al, bl);
+			e->hint = e->hintHigh;
 			if(al.t == V_REG) e->busy |= 1u << al.r;
 			ah = EmitBinary(e, iop, Simplify(e, ah), Simplify(e, bh));
 			Push(e, ah);
@@ -2807,7 +3428,7 @@ static int InlineCall(struct Emit *e, int op, int cpIndex, const struct JitCall 
 		e->ftag[i] = -1;                         /* (the call changes the FPU registers) */
 	}
 	for(i = 0; i < 2; i++)
-		if(e->atag[i] >= 0 && (INLINED(e->atag[i]) || !KnownNonNull(e, e->atag[i]))) e->atag[i] = -1;
+		if(e->atag[i] >= 0 && !PinnedAddr(e, i) && (INLINED(e->atag[i]) || !KnownNonNull(e, e->atag[i]))) e->atag[i] = -1;
 	e->usedSlots = 1;
 	for(i = k = 0; i <= JIT_FLUSHSLOTS; i++) k |= e->bail[i];
 	if(k) {
@@ -2830,12 +3451,82 @@ fail:
 	return 0;
 }
 
-int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *target,
-            unsigned char *out, int outMax, unsigned short *entry, void *scratch,
-            struct JitStats *stats) {
+/* A goto; the registers change to those of the target before */
+static void EmitGoto(struct Emit *e, int target) {
+	struct Region *to = RegionOf(e, target);
+	if(to != e->cur) {
+		SaveLocals(e, e->cur);
+		LoadLocals(e, to);
+	}
+	w16(e, 0x6000);                              /* bra.w */
+	AddFixup(e, target, 0);
+	if(e->nfix) e->fix[e->nfix - 1].from = to;
+}
+
+/*
+ * The goto at the end of a loop to its condition at the start: a copy of the condition
+ * instead, with a branch to the code behind it. Saves one branch in each round.
+ * Returns 0 if it cannot be done, 2 if the end of the loop follows.
+ */
+static int TurnLoop(struct Emit *e, const unsigned char *code, int from, int start) {
+	struct Emit saved = *e;
+	struct Val a, b;
+	int pc = start, len, op, cc;
+
+	for(;;) {
+		len = InsnLength(code, e->codeLength, pc);
+		op = code[pc];
+		BeginOp(e, op);
+		if((op >= OP_IFEQ && op <= OP_IF_ACMPNE) || op == OP_IFNULL || op == OP_IFNONNULL) break;
+		if(!EmitOp(e, code, pc, op, 0, code[pc + 1])) {
+			*e = saved;
+			return 0;
+		}
+		pc += len;
+	}
+	if(op == OP_IFNULL || op == OP_IFNONNULL) cc = op == OP_IFNULL ? CC_EQ : CC_NE;
+	else cc = condition[(op - OP_IFEQ) % 6];
+	b = (op >= OP_IF_ICMPEQ && op <= OP_IF_ACMPNE) ? Pop(e) : MkConst(0);
+	a = Pop(e);
+	EmitCompare(e, cc ^ 1, a, b, pc + len);
+	pc += rd16s(code + pc + 1);
+	if(pc == from + 3) return 2;
+	EmitGoto(e, pc);
+	return 1;
+}
+
+/* Will the result be stored in a local variable that is in a register? Then the
+   byte code can put it there itself */
+static void FindHint(struct Emit *e, const unsigned char *code, int pc, int len, const unsigned char *label) {
+	int op = code[pc], kind, store, n;
+
+	pc += len;
+	if(pc >= e->cur->end || (label[pc] & LABEL)) return;
+	n = LocalOp(code + pc, &kind, &store);
+	if(n < 0 || !store || kind == 3) return;
+	if(kind == 1) {
+		if(op != OP_LADD && op != OP_LSUB && op != OP_LAND && op != OP_LOR && op != OP_LXOR) return;
+		e->hint = PinOf(e, n + 1);
+		e->hintHigh = PinOf(e, n);
+		return;
+	}
+	switch(op) {
+		case OP_IADD: case OP_ISUB: case OP_IMUL: case OP_IDIV: case OP_IREM: case OP_INEG:
+		case OP_ISHL: case OP_ISHR: case OP_IUSHR: case OP_IAND: case OP_IOR: case OP_IXOR:
+		case OP_I2B: case OP_I2C: case OP_I2S:
+		case OP_IALOAD: case OP_FALOAD: case OP_AALOAD: case OP_BALOAD: case OP_CALOAD: case OP_SALOAD:
+		case OP_ARRAYLENGTH: case OP_GETFIELD: case OP_GETSTATIC:
+		case 0x62: case 0x66: case 0x6A: case 0x6E: case 0x86: case 0x90:    /* float */
+			e->hint = PinOf(e, n);
+	}
+}
+
+static int Translate(const unsigned char *code, int codeLength, const struct JitTarget *target,
+                     unsigned char *out, int outMax, unsigned short *entry, void *scratch,
+                     struct JitStats *stats, int useRegions) {
 	struct Emit em, *e = &em;
-	int pc, len, op, n, i, wide, clean;
-	int nativeCount = 0, exitCount = 0, direct = -1, returnPc = -1;
+	int pc, len, op, n, i, wide, clean, exited = 0;
+	int nativeCount = 0, exitCount = 0, direct = -1, returnPc = -1, next = 0;
 	unsigned char *native;     /* per pc: 0 = no byte code, 1 = exit or return, 2 = native, 3 = branch */
 	unsigned char *run, *label;
 	int result = -1;
@@ -2845,6 +3536,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 		stats->directEntry = stats->returnPc = -1;
 		stats->loopCount = 0;
 		stats->loops = NULL;
+		stats->regions = 0;
 	}
 	if(codeLength <= 0 || codeLength > 0x7FFF) return -1;
 	if(outMax > JIT_MAXCODE) outMax = JIT_MAXCODE;
@@ -2869,23 +3561,32 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 	e->guardClass = 0;
 	e->usedSlots = 0;
 	e->frameSize = 0;
+	e->regions = NULL;
+	e->nregions = 0;
+	e->cur = NULL;
+	e->pinned = 0;
+	e->hint = e->hintHigh = -1;
 	ForgetRegs(e);
 	e->nstubs = 0;
 	e->nfix = 0;
-	e->maxfix = codeLength / 3 + 1;
+	e->maxfix = MAXFIX(codeLength);
 	e->codeLength = codeLength;
 
-	for(i = 0; i < codeLength; i++) entry[i] = JIT_NOENTRY;
+	memset(entry, 0xFF, codeLength * sizeof(entry[0]));      /* JIT_NOENTRY */
 
 	/* scratch: stubs, fixup table, then three bytes per pc */
 	e->stubs = (struct Stub *)scratch;
 	e->fix = (struct Fixup *)(e->stubs + MAXSTUBS);
-	native = (unsigned char *)(e->fix + e->maxfix);
+	e->regions = (struct Region *)(e->fix + e->maxfix);
+	native = (unsigned char *)(e->regions + MAXLOOPS);
 	run = native + codeLength;
 	label = run + codeLength;
 	memset(native, 0, 3 * codeLength);
 
 	if(!FindLabels(e, code, label)) return -1;
+	/* (the memory of the stubs is still free) */
+	if(useRegions) FindRegions(e, code, label, run, (struct Loop *)scratch);
+	if(stats) stats->regions = e->nregions;
 
 	w16(e, 0x4EF9); w32(e, target->exitStub);    /* jmp exitStub, see EmitExit() */
 	direct = EmitDirectEntry(e);
@@ -2902,14 +3603,38 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 			break;
 		}
 		op = *p;
+		e->pc = pc;
 		wide = 0;
 		if(op == OP_WIDE) {
 			wide = 1;
 			op = p[1];
 		}
 
+		if(e->cur && pc >= e->cur->end) {
+			if(!clean) {
+				Flush(e);
+				SaveLocals(e, e->cur);
+			}
+			e->cur = NULL;
+			e->pinned = 0;
+		}
+		if(!e->cur && next < e->nregions && pc >= e->regions[next].start) {
+			e->cur = &e->regions[next++];
+			e->atag[0] = e->atag[1] = -1;
+			if(!clean || !pc) {
+				Flush(e);
+				for(i = 0; i < e->cur->npins; i++) {
+					n = e->cur->local[i];
+					if(e->tag[7 - i] == n) continue;
+					LoadInto(e, 7 - i, Simplify(e, MkLocal(n)));
+					e->tag[7 - i] = n;
+				}
+				LoadArrays(e, e->cur);
+			}
+			e->pinned = 0xFF & ~(0xFF >> e->cur->npins);
+		}
 		BeginOp(e, op);
-		if(clean || label[pc]) {
+		if(clean || (label[pc] & LABEL)) {
 			Flush(e);
 			ForgetRegs(e);
 			e->nonNull = 0;
@@ -2919,8 +3644,9 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 			break;
 		}
 		/* The interpreter can come in where no register is in use */
-		i = (e->nvals == 0 && e->atag[0] < 0 && e->atag[1] < 0);
-		for(n = 0; i && n < 8; n++) if(e->tag[n] >= 0 || e->ftag[n] >= 0) i = 0;
+		i = (e->nvals == 0 && e->atag[0] < 0 && (e->atag[1] < 0 || PinnedAddr(e, 1)));
+		for(n = 0; i && n < 8; n++) if((e->tag[n] >= 0 && !(e->pinned & (1u << n))) || e->ftag[n] >= 0) i = 0;
+		if(exited && e->cur) label[pc] |= LABEL_ENTRY;
 		entry[pc] = i ? (unsigned short)e->pos : JIT_NOENTRY;
 		native[pc] = 2;
 
@@ -2931,7 +3657,11 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 			goto done_op;
 		}
 
-		if(target->fpu && op >= 0x95 && op <= 0x98 && pc + 3 < codeLength && !label[pc + 1] &&
+		e->hint = e->hintHigh = -1;
+		if(e->cur && pc + len < codeLength &&
+		   ((p[len] >= OP_ISTORE && p[len] <= OP_ASTORE_3) || p[len] == OP_WIDE)) FindHint(e, code, pc, len, label);
+
+		if(target->fpu && op >= 0x95 && op <= 0x98 && pc + 3 < codeLength && !(label[pc + 1] & LABEL) &&
 		   p[1] >= OP_IFEQ && p[1] <= OP_IFLE) {
 			/* a comparison followed by its branch */
 			i = ((op & 1) ? fpConditionL : fpConditionG)[p[1] - OP_IFEQ];
@@ -2965,10 +3695,11 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 
 			case OP_GOTO:
 				Flush(e);
-				w16(e, 0x6000);                      /* bra.w */
-				AddFixup(e, pc + rd16s(p + 1), 0);
 				native[pc] = 3;
 				ends = 1;
+				i = (label[pc] & LABEL_TURN) ? TurnLoop(e, code, pc, pc + rd16s(p + 1)) : 0;
+				if(!i) EmitGoto(e, pc + rd16s(p + 1));
+				else if(i == 2) ends = 0;
 				break;
 
 			case OP_TABLESWITCH: {
@@ -3032,6 +3763,9 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 			case OP_RETURN:
 				MOVEQ(e, 0, 0);
 			do_return:
+				if(e->cur && e->cur->array[1] >= 0) {
+					w16(e, 0x2A6E); w16(e, JIT_THREAD_ENV);      /* movea.l env(a6),a5 */
+				}
 				w16(e, 0x4E75);                      /* rts */
 				e->nvals = 0;
 				returnPc = pc;
@@ -3047,7 +3781,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 				struct Val ah, al, bh, bl;
 				int h, l, nop = (pc + 1 < codeLength) ? p[1] : 0, cc;
 				bl = Pop(e); bh = Pop(e); al = Pop(e); ah = Pop(e);
-				if(nop >= OP_IFEQ && nop <= OP_IFLE && !label[pc + 1] && pc + 3 < codeLength) {
+				if(nop >= OP_IFEQ && nop <= OP_IFLE && !(label[pc + 1] & LABEL) && pc + 3 < codeLength) {
 					/* followed by a branch: the flags of a - b are all it needs */
 					cc = condition[nop - OP_IFEQ];
 					if(cc == CC_EQ || cc == CC_NE) {
@@ -3126,8 +3860,9 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 				}
 				if(!InlineCall(e, op, (int)rd16u(p + 1), &c, pc)) {
 					Flush(e);
+					SaveLocals(e, e->cur);
 					EmitCall(e, op, &c, pc);
-					ForgetRegs(e);
+					AfterCall(e);
 				}
 				if(c.result) PushReg(e, 1);
 				if(c.result == 2) PushReg(e, 2);
@@ -3150,6 +3885,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 					else if((op == OP_NEW || op == OP_ANEWARRAY) && target->newStub[0] && target->resolveClass)
 						ref = target->resolveClass(target->ctx, (code[pc + 1] << 8) | code[pc + 2]);
 					Flush(e);
+					SaveLocals(e, e->cur);                   /* for exceptions */
 					if(ref) {
 						w16(e, 0x227C); w32(e, ref);             /* movea.l #ref,a1 */
 						stub = op >= OP_CHECKCAST ? target->castStub[op - OP_CHECKCAST] : target->newStub[op - OP_NEW];
@@ -3158,7 +3894,11 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 						stub = target->monitorStub[op - OP_MONITORENTER];
 					LoadPc(e, pc);
 					w16(e, 0x4EB9); w32(e, stub);                    /* jsr stub */
-					ForgetRegs(e);
+					if(op == OP_MONITORENTER || op == OP_MONITOREXIT) AfterCall(e);
+					else {
+						LoadArrays(e, e->cur);               /* (D3-D7 are still the same) */
+						ForgetRegs(e);
+					}
 					if(op == OP_ATHROW) ends = 1;
 					break;
 				}
@@ -3170,6 +3910,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 		if(!handled) {
 			/* templates decide before they pop anything */
 			Flush(e);
+			SaveLocals(e, e->cur);
 			EmitExit(e, pc);
 			native[pc] = 1;
 			exitCount++;
@@ -3179,6 +3920,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 			nativeCount++;
 		if(ends) WriteStubs(e);
 		clean = ends;
+		exited = !handled;
 	}
 	if(!e->err) WriteStubs(e);
 
@@ -3186,9 +3928,24 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 	   memory at the target of a branch. */
 	for(i = 0; i < e->nfix && !e->err; i++) {
 		unsigned short t = entry[e->fix[i].target];
-		if(t == JIT_NOENTRY || t > e->fix[i].pos) continue;
+		struct Region *from = e->fix[i].from, *to = RegionOf(e, e->fix[i].target);
+		if(from != to && ((from && (from->dirty || from->array[1] >= 0)) || to)) {
+			/* a conditional branch out of a loop or into one */
+			for(n = 0; n < i; n++)
+				if(e->fix[n].edge && e->fix[n].target == e->fix[i].target && e->fix[n].from == from) break;
+			if(n < i)
+				e->fix[i].edge = e->fix[n].edge;
+			else {
+				e->fix[i].edge = e->pos;
+				e->cur = from;
+				e->pc = e->fix[i].back ? codeLength : -1;
+				EmitGoto(e, e->fix[i].target);   /* (one more fixup, this loop gets there) */
+			}
+			continue;
+		}
+		if(t == JIT_NOENTRY || !e->fix[i].back) continue;
 		for(n = 0; n < i; n++)
-			if(e->fix[n].exit && e->fix[n].target == e->fix[i].target) break;
+			if(e->fix[n].exit && !e->fix[n].edge && e->fix[n].target == e->fix[i].target) break;
 		if(n < i)
 			e->fix[i].exit = e->fix[n].exit;
 		else {
@@ -3199,6 +3956,7 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 				w16(e, 0x6700);                      /* beq.w target */
 				w16(e, (t - e->pos) & 0xFFFF);
 			}
+			SaveLocals(e, to);
 			EmitExit(e, e->fix[i].target);
 		}
 	}
@@ -3210,12 +3968,29 @@ int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *t
 		unsigned short t = entry[e->fix[i].target];
 		long d;
 		if(t == JIT_NOENTRY) goto done;
-		if(e->fix[i].exit && target->pollFlag) t = (unsigned short)e->fix[i].exit;
+		if(e->fix[i].edge) t = (unsigned short)e->fix[i].edge;
+		else if(e->fix[i].exit && target->pollFlag) t = (unsigned short)e->fix[i].exit;
 		d = e->fix[i].abs ? (long)t : (long)t - (long)e->fix[i].pos;
 		if(d < -32768 || d > 32767) goto done;
 		out[e->fix[i].pos] = (unsigned char)((d >> 8) & 0xFF);
 		out[e->fix[i].pos + 1] = (unsigned char)(d & 0xFF);
 	}
+	/* In loops the interpreter comes in through code that loads the registers */
+	for(i = 0; i < e->nregions; i++) {
+		struct Region *g = &e->regions[i];
+		for(pc = g->start; pc < g->end; pc++) {
+			if(entry[pc] == JIT_NOENTRY) continue;
+			if(label[pc] & LABEL_ENTRY) {
+				n = e->pos;
+				LoadLocals(e, g);
+				w16(e, 0x6000);                      /* bra.w */
+				w16(e, (entry[pc] - e->pos) & 0xFFFF);
+				entry[pc] = (unsigned short)n;
+			}
+			else entry[pc] = JIT_NOENTRY;
+		}
+	}
+	if(e->err || e->pos > 0x7FFF) goto done;
 	if(e->usedSlots && e->frameSize)
 		Patch16(e, e->frameSize, rd16u(out + e->frameSize) + 4 * JIT_INLINE_SLOTS);
 	if(stats) {
@@ -3266,4 +4041,20 @@ done:
 		stats->returnPc = returnPc;
 	}
 	return result;
+}
+
+int JitEmit(const unsigned char *code, int codeLength, const struct JitTarget *target,
+            unsigned char *out, int outMax, unsigned short *entry, void *scratch,
+            struct JitStats *stats) {
+	struct JitStats mine;
+	int size;
+
+	if(!stats) stats = &mine;
+	size = Translate(code, codeLength, target, out, outMax, entry, scratch, stats, !target->noRegions);
+	if(size < 0 && stats->regions) {
+		/* too long, or too few registers were left */
+		size = Translate(code, codeLength, target, out, outMax, entry, scratch, stats, 0);
+		stats->regions = -1;
+	}
+	return size;
 }

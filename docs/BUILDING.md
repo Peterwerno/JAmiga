@@ -411,6 +411,23 @@ on the real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
   switches inlining off. `ci/jit-test.py` tests it with random methods,
   `ci/InlineTest.java` must print the same as with the JDK, and
   `InlineTest time` measures some calls.
+- **Local variables in loops** (68k; on PowerPC they are in registers during the
+  whole method): up to five stay in D7 to D3 from the start to the end of a loop,
+  the most used ones first, and the addresses of up to two arrays (or of
+  `this`) in A1 and A5. See the comment above `struct Loop` in `m68k/jitemit.c`.
+  - `int`, `float` and `long` are only written back to the frame where somebody
+    else needs them: at exits to the interpreter, before calls, behind the
+    loop. References are always in the frame as well, because of the GC.
+  - Of nested loops the outer one gets the registers if its variables find room,
+    too, otherwise the inner one.
+  - Translating takes time as well, about a quarter of the run time of short
+    programs. So long loops that gain little are left out (`MINGAIN`,
+    `MAXLOOPLEN`), and long methods whose loops ran less than four rounds
+    per call (`JitCompile()`). `ci/vamos-prof.py` with `Bibliothek` shows
+    the total cycles, look at them after every change.
+  - `JAMIGAJIT=noreg` switches it off. `ci/jit-test.py` tests it with random loops
+    that are also entered in the middle; `ci/LoopTest.java` must print the
+    same as with the JDK, and `LoopTest time` measures some loops.
 - **Floating point:** native code calculates itself, only `sin`, `log` and
   the like go through the mathieee libraries (and `%`, `long` to and from
   floating point through the C part of the VM).

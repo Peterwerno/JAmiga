@@ -291,6 +291,7 @@ struct MethodInfo {
 		unsigned short nativeResult;	// native method: NATIVE_RESULT_...
 	};
 	unsigned char jitNeverInline;		// failed attempts to inline it (JIT_INLINE_NEVER: enough)
+	unsigned char jitCalls;			// the calls in jitCount
 };
 
 // Counted with JAMIGAPROF only, see MethodProfile()
