@@ -179,6 +179,7 @@ JNIEXPORT void JNICALL Java_de_jamiga_intuition_Window_closeWindow(JNIEnv *env, 
     if(win) CloseWindow(win);
 
     title = (char *)((*env)->GetIntField(env, obj, ttlPtr));
+    (*env)->SetIntField(env, obj, ttlPtr, 0);
     if(title) FreeVec(title);
 
     // Free Gadgets (!!!!)
@@ -518,7 +519,10 @@ JNIEXPORT jint JNICALL Java_de_jamiga_intuition_Window_nativeSetTitle(JNIEnv *en
     // Change window title
     SetWindowTitles(win, newTitle, (char *)~0);
 
-    // Remove old title
+    // Remove old title. The field gets the new one first: Ctrl-C can end the
+    // thread before setTitle() stores it, and closeWindow() freed the old one
+    // once more
+    (*env)->SetIntField(env, obj, (*env)->GetFieldID(env, (*env)->GetObjectClass(env, obj), "titlePtr", "I"), (jint)newTitle);
     if(oldTitle) FreeVec(oldTitle);
 
     // Done :)
