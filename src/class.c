@@ -123,6 +123,11 @@ static void SortByEntityID(void *base, int count, int size, int idOffset) {
     if(keys != keyBuf) OSFreeMemory(keys);
 }
 
+/* Does this method of an interface have code that a class can inherit? */
+static int IsDefaultMethod(struct MethodInfo *m) {
+	return !(m->flags & (METHOD_FLAG_ABSTRACT | METHOD_FLAG_STATIC | METHOD_FLAG_PRIVATE));
+}
+
 /**
  * This method calculates the position of the various variables in the
  * final object. This is done by "chaining" the classes by inheritance,
@@ -419,6 +424,18 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			scan += 4;
 			structBytes += (sizeof(struct ConstPoolNameAndTypeContent) + 3) & ~3;
 			break;
+		    case CONSTPOOL_TYPE_METHODHANDLE:
+			scan += 3;
+			break;
+		    case CONSTPOOL_TYPE_METHODTYPE:
+		    case CONSTPOOL_TYPE_MODULE:
+		    case CONSTPOOL_TYPE_PACKAGE:
+			scan += 2;
+			break;
+		    case CONSTPOOL_TYPE_DYNAMIC:
+		    case CONSTPOOL_TYPE_INVOKEDYNAMIC:
+			scan += 4;
+			break;
 		    default:
 			i = count + 1;	// unknown tag: broken class file
 			break;
@@ -499,13 +516,27 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 			((struct ConstPoolNameAndTypeContent *)cp[i].content)->descriptorIndex = readWordFromClass(&bufReader);
                         ((struct ConstPoolNameAndTypeContent *)cp[i].content)->entityID = -1;
 			break;
+
+		    // Only the byte codes that use them fail (NoDynamicYet())
+		    case CONSTPOOL_TYPE_METHODHANDLE:
+			bufReader += 3;
+			break;
+		    case CONSTPOOL_TYPE_METHODTYPE:
+		    case CONSTPOOL_TYPE_MODULE:
+		    case CONSTPOOL_TYPE_PACKAGE:
+			bufReader += 2;
+			break;
+		    case CONSTPOOL_TYPE_DYNAMIC:
+		    case CONSTPOOL_TYPE_INVOKEDYNAMIC:
+			bufReader += 4;
+			break;
 		}
 	    }
 	    if(noMemory) break;
         }
 
 	// Access Flags
-	retVal->accessFlags = readWordFromClass(&bufReader);
+	retVal->accessFlags = readWordFromClass(&bufReader) & CLASS_FLAGS_JAVA;
 
 	// Class name index:
 	i = readWordFromClass(&bufReader);
@@ -524,6 +555,7 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 	    retVal->superClass = JaFindClass(env, retVal->loader, (char *)retVal->constPool[i].content);
 	    // (nothing works without it; a missing interface does no harm)
 	    if(!retVal->superClass) break;
+	    retVal->status |= ((struct ClassInfo *)GetHeapAddress(*vm, retVal->superClass))->status & CLASS_STATUS_DEFAULTS;
 	}
 	else
 	    retVal->superClass = NULL;
@@ -541,6 +573,8 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		if(retVal->constPool[j].type != CONSTPOOL_TYPE_UTF8) break;
 		retVal->interfaces[i] = JaFindClass(env, retVal->loader, (char *)retVal->constPool[j].content);
 		if((*env)->ExceptionOccurred(env)) break;
+		if(retVal->interfaces[i])
+		    retVal->status |= ((struct ClassInfo *)GetHeapAddress(*vm, retVal->interfaces[i]))->status & CLASS_STATUS_DEFAULTS;
 	    }
 	    if(i < retVal->interfaceCount) break;
 	}
@@ -726,6 +760,8 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 		    }
 		}
 		if(j < len) break;
+		if((retVal->accessFlags & CLASS_FLAG_INTERFACE) && IsDefaultMethod(&(retVal->methods[i])))
+		    retVal->status |= CLASS_STATUS_DEFAULTS;
 	    }
 	    if(i < retVal->methodCount) break;
         }
@@ -767,6 +803,30 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
     }
     NumberClass(env, retVal);
     return (jclass)h;
+}
+
+/*
+ * Initializes the interfaces of a class that have default methods, those
+ * above them first. All others wait until one of their fields is used.
+ */
+static int InitializeDefaults(JNIEnv *env, struct ClassInfo *clInfo) {
+	JavaVM *vm = (JavaVM *)(*env)->reserved0;
+	struct ClassInfo *inter;
+	int i, j;
+
+	for(i=0; i<clInfo->interfaceCount; i++) {
+		if(!clInfo->interfaces[i]) continue;
+		inter = (struct ClassInfo *)GetHeapAddress(*vm, clInfo->interfaces[i]);
+		if(!(inter->status & CLASS_STATUS_DEFAULTS)) continue;
+		if(!InitializeDefaults(env, inter)) return 0;
+		if(inter->status & CLASS_STATUS_INITIALIZED) continue;
+		for(j=0; j<inter->methodCount; j++) {
+			if(!IsDefaultMethod(&(inter->methods[j]))) continue;
+			if(!InitializeClass(env, clInfo->interfaces[i])) return 0;
+			break;
+		}
+	}
+	return 1;
 }
 
 /*
@@ -878,6 +938,11 @@ int InitializeClass(JNIEnv *env, HEAPHANDLE clHdl) {
 			InitializerDone(env, clHdl, CLASS_STATUS_FAILED);
 			return 0;
 		}
+	}
+	if((clazz->status & CLASS_STATUS_DEFAULTS) && !(clazz->accessFlags & CLASS_FLAG_INTERFACE) &&
+	   !InitializeDefaults(env, clazz)) {
+		InitializerDone(env, clHdl, CLASS_STATUS_FAILED);
+		return 0;
 	}
 
 	// Initialize class variables

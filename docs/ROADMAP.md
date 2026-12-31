@@ -8,7 +8,7 @@ the other. There are no dates, and points marked **open** are not decided.
 | 1 | Releases 0.0.15 to 0.0.18 (done) | classic Amiga, MorphOS, AmigaOS 4.1 (68k version) |
 | 2 | **JAmiga 1.4** (done, release 1.4.0): Java 1.4 is finished | the same three (68k version) |
 | 3 | Native PPC version with its own JIT (done, release 1.4.1) | MorphOS, AmigaOS 4.1 |
-| 4 | Newer Java, for example Java 8 | open, see below |
+| 4 | Java 17, later 21, with the class library of OpenJDK | PowerPC first, then fast 68k Amigas |
 
 ## 1. Releases 0.0.15 to 0.0.18 (done)
 
@@ -126,18 +126,40 @@ emulation of both systems.
 into folders: `m68k/` for the JIT and the assembler of the 68k, `ppc/` for the
 same of the PowerPC, everything else for both. So a correction helps every
 version at once. The packages for 68k, AmigaOS 4.1 and MorphOS are separate.
-The 68k version for classic Amigas stays. When the work on Java 8 starts, 1.4
-gets a branch of its own for corrections.
+The 68k version for classic Amigas stays. When the work on newer Java
+versions starts, 1.4 gets a branch of its own for corrections.
 
 ## 4. Newer Java versions
 
-The goal is a newer Java, for example Java 8. It needs above all:
+The goal is Java 17 and later 21 (Peter, 31 December 2026). JAmiga takes the
+class library of OpenJDK for it. GNU Classpath ends at about Java 5.
 
-- **In the VM:** the newer class file format, `invokedynamic` for lambdas, and
-  default methods in interfaces.
-- **A newer class library:** GNU Classpath ends at about Java 5/6. For Java 8
-  the library of OpenJDK 8 is the likely choice. It is much larger and needs
-  more memory and speed than a classic Amiga without an accelerator has.
+**Decided** on 31 December 2026:
 
-**Open:** where Java 8 comes first. Proposal: in the PPC version, where speed and
-memory are most likely to be sufficient.
+- The normal A1200 and other classic Amigas stay at Java 1.4, with the class
+  library JAmiga has now. That version still gets corrections.
+- OpenJDK starts on MorphOS and AmigaOS 4.1. After that it is tried on fast 68k
+  Amigas (68060 with much memory, PiStorm).
+- Straight to 17, without a stop at 8.
+
+Measured with OpenJDK on Linux, without its archive of prepared classes:
+
+| `HelloWorld` | JAmiga 1.4.1 | OpenJDK 8 | OpenJDK 17 | OpenJDK 21 |
+| --- | --- | --- | --- | --- |
+| Classes loaded | about 95 | 432 | 430 | 489 |
+| Size of these classes | 372 KB | 1711 KB | 2627 KB | 2907 KB |
+| Native methods bound | | 76 | 58 | 61 |
+
+Of the 146 functions of the VM that the libraries of OpenJDK 8 call, 100 are
+still there in 17; of the 146 of 17, 143 are still there in 21.
+
+1. Java 1.4 gets its own branch.
+2. **VM, first part:** done: constants that are classes, methods with code in
+   interfaces and the new entries of class files (see [BUILDING.md](BUILDING.md)).
+3. **`HelloWorld` with OpenJDK 17 on PowerPC,** then files, network and threads
+   in the Shell. Then start time and memory are measured. The VM needs
+   `RegisterNatives` and atomic access to memory for it.
+4. **VM, second part:** `invokedynamic` with `java.lang.invoke`, for lambdas and
+   for joining strings. It works closely with classes of OpenJDK.
+5. Windows, Swing, sound and printing.
+6. OpenJDK 21.

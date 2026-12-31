@@ -203,6 +203,11 @@ static void RaiseMemberError(JNIEnv *env, const char *clName, const char *cls, c
 	RaiseException(env, clName, msg);
 }
 
+/* Lambdas and what else needs java.lang.invoke */
+static void NoDynamicYet(JNIEnv *env) {
+	RaiseException(env, "java/lang/LinkageError", "JAmiga does not know invokedynamic yet");
+}
+
 /*
  * The class of a constant pool entry, cached in the entry once the class
  * is completely loaded: FindClass by name (loader semaphore, hash, string
@@ -684,6 +689,23 @@ void LoadDataFromConstPool(JNIEnv *env, struct MethodInfo *method, struct Method
 	}
 
 	switch(clazz->constPool[index].type) {
+		case CONSTPOOL_TYPE_CLASS: {	// (since Java 5; it does not initialize the class)
+			jclass value = CachedClass(env, clazz, (struct ConstPoolClassContent *)clazz->constPool[index].content);
+
+			if(!value) return;
+			if(frame->stackPointer >= frame->stackSize)
+				RaiseException(env, "java/lang/StackOverflowError", NULL);
+			else
+				frame->stack[frame->stackPointer++] = (unsigned long)value;
+			return;
+		}
+
+		case CONSTPOOL_TYPE_METHODHANDLE:
+		case CONSTPOOL_TYPE_METHODTYPE:
+		case CONSTPOOL_TYPE_DYNAMIC:
+			NoDynamicYet(env);
+			return;
+
 		case CONSTPOOL_TYPE_INTEGER:
 		case CONSTPOOL_TYPE_FLOAT:
 			if(type != 1) {
@@ -1042,7 +1064,8 @@ static struct MethodInfo *MethodByEntity(struct ClassInfo *clInfo, int entityID)
 }
 
 /**
- * Looks for a method in a class and its superclasses.
+ * Looks for a method in a class and its superclasses, then for a default
+ * method in their interfaces.
  *
  * @param vm (JavaVM *) the VM
  * @param clazz (struct ClassInfo *) the class of the object
@@ -1052,13 +1075,23 @@ static struct MethodInfo *MethodByEntity(struct ClassInfo *clInfo, int entityID)
 static struct MethodInfo *LookupVirtualMethod(JavaVM *vm, struct ClassInfo *clazz, int entityID) {
     int slot = (((unsigned long)clazz >> 3) ^ entityID) & (METHOD_CACHE_SLOTS - 1);
     struct ClassInfo *search = clazz;
-    struct MethodInfo *found = methodCache[slot].method;
+    struct MethodInfo *found = methodCache[slot].method, *hidden = NULL;
 
     if(methodCache[slot].clazz == clazz && methodCache[slot].entityID == entityID && methodCache[slot].method == found && found)
         return found;
 
     for(;;) {
         found = MethodByEntity(search, entityID);
+        // private and static ones do not count if there is a default method
+        if(found && (clazz->status & CLASS_STATUS_DEFAULTS) && (found->flags & (METHOD_FLAG_PRIVATE | METHOD_FLAG_STATIC))) {
+            if(!hidden) hidden = found;
+            found = NULL;
+        }
+        if(!found && !search->superClass) {
+            found = FindDefaultMethod(vm, clazz, entityID, NULL);
+            if(!found) found = hidden;
+            if(!found) return NULL;
+        }
         if(found) {
             Forbid();
             methodCache[slot].clazz = clazz;
@@ -1067,9 +1100,17 @@ static struct MethodInfo *LookupVirtualMethod(JavaVM *vm, struct ClassInfo *claz
             Permit();
             return found;
         }
-        if(!search->superClass) return NULL;
         search = GetHeapAddress(*vm, search->superClass);
     }
+}
+
+/* The object's class has no method to call: throws the error of the caller,
+   or the one for two default methods that are equally good */
+static void RaiseNoVirtual(JNIEnv *env, struct ClassInfo *clazz, struct MethodInfo *method, const char *error) {
+    int conflict;
+
+    FindDefaultMethod((JavaVM *)(*env)->reserved0, clazz, method->entityID, &conflict);
+    RaiseMemberError(env, conflict ? "java/lang/IncompatibleClassChangeError" : error, (char *)clazz->className, method->name, method->type);
 }
 
 /**
@@ -1170,9 +1211,10 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
     if(cpRef->cacheClass == (void *)objInf->clazz) newMethod = (struct MethodInfo *)cpRef->cacheMethod;
 
     // Find Virtual Method
-    if(!newMethod) newMethod = LookupVirtualMethod(vm, objClInfo, searchMethod->entityID);
+    // (since Java 11 private methods are called like this, too)
+    if(!newMethod) newMethod = (searchMethod->flags & METHOD_FLAG_PRIVATE) ? searchMethod : LookupVirtualMethod(vm, objClInfo, searchMethod->entityID);
     if(!newMethod) {
-        RaiseException(env, "java/lang/NoSuchMethodError", NULL);
+        RaiseNoVirtual(env, objClInfo, searchMethod, "java/lang/NoSuchMethodError");
         return NULL;
     }
 
@@ -1251,7 +1293,7 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
     jobject obj;
     struct ClassInfo *objClInfo;
 
-    if(!mthClass || (index <= 0) || (index >= mthClass->constPoolCount) || (mthClass->constPool[index].type != CONSTPOOL_TYPE_METHODREF) || !mthClass->constPool[index].content) {
+    if(!mthClass || (index <= 0) || (index >= mthClass->constPoolCount) || (mthClass->constPool[index].type != CONSTPOOL_TYPE_METHODREF && mthClass->constPool[index].type != CONSTPOOL_TYPE_INTERFACEMETHODREF) || !mthClass->constPool[index].content) {
         JA_DEBUGTRACE("Interpreter.exception.41\n");
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return NULL;
@@ -1306,6 +1348,19 @@ struct MethodFrame *Jop_InvokeSpecial(JNIEnv *env, struct MethodInfo *method, st
     // The method only depends on this constant pool entry: look it up once
     if(cpRef->specialMethod)
         newMethod = (struct MethodInfo *)cpRef->specialMethod;
+    else if(((struct ClassInfo *)GetHeapAddress(*vm, clazz))->accessFlags & CLASS_FLAG_INTERFACE) {
+        // Interface.super.method(), super.method() with a default method, or
+        // a private method of an interface
+        classCP = (struct ConstPoolClassContent *)mthClass->constPool[cpRef->classIndex].content;
+        objClInfo = (struct ClassInfo *)GetHeapAddress(*vm, CachedClass(env, mthClass, classCP));
+        newMethod = searchMethod;
+        if(!(searchMethod->flags & METHOD_FLAG_PRIVATE) && GetHeapAddress(*vm, clazz) != objClInfo)
+            newMethod = FindDefaultMethod(vm, objClInfo, searchMethod->entityID, NULL);
+        if(!newMethod || (newMethod->flags & METHOD_FLAG_ABSTRACT)) {
+            RaiseNoVirtual(env, objClInfo, searchMethod, "java/lang/AbstractMethodError");
+            return NULL;
+        }
+    }
     else if((mthClass->accessFlags & CLASS_FLAG_SUPER) && IsSuperclass(env, method->clazz, clazz) && (strcmp((char *)searchMethod->name, "<init>") !=0)) {
         newMethod = NULL;
         // Find Virtual Method
@@ -1376,7 +1431,7 @@ struct MethodFrame *Jop_InvokeStatic(JNIEnv *env, struct MethodInfo *method, str
     struct MethodFrame *newFrame;
     int min, findID;
 
-    if(!mthClass || (index <= 0) || (index >= mthClass->constPoolCount) || (mthClass->constPool[index].type != CONSTPOOL_TYPE_METHODREF) || !mthClass->constPool[index].content) {
+    if(!mthClass || (index <= 0) || (index >= mthClass->constPoolCount) || (mthClass->constPool[index].type != CONSTPOOL_TYPE_METHODREF && mthClass->constPool[index].type != CONSTPOOL_TYPE_INTERFACEMETHODREF) || !mthClass->constPool[index].content) {
         JA_DEBUGTRACE("Interpreter.exception.49\n");
         RaiseException(env, "java/lang/ClassFormatError", NULL);
         return NULL;
@@ -1547,6 +1602,8 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
 
         nameAndTypeCP->entityID = NumberEntity(vm, (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content);
         newMethod = GetSuperInterfaceMethod(vm, classCP->clInfo, nameAndTypeCP->entityID);
+        // (a method of Object, as javac of Java 18 and later calls it)
+        if(!newMethod) newMethod = FindInstanceMethod(vm, clazz, nameAndTypeCP->entityID);
 
         if(!newMethod) {
             Printf("Method %s%s not found in class %s\n", (char *)mthClass->constPool[nameAndTypeCP->nameIndex].content, (char *)mthClass->constPool[nameAndTypeCP->descriptorIndex].content, classCP->clInfo->className);
@@ -1571,9 +1628,9 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
     newMethod = NULL;
 
     // Find Virtual Method
-    newMethod = LookupVirtualMethod(vm, objClInfo, searchMethod->entityID);
+    newMethod = (searchMethod->flags & METHOD_FLAG_PRIVATE) ? searchMethod : LookupVirtualMethod(vm, objClInfo, searchMethod->entityID);
     if(!newMethod) {
-        RaiseException(env, "java/lang/AbstractMethodError", NULL);
+        RaiseNoVirtual(env, objClInfo, searchMethod, "java/lang/AbstractMethodError");
         return NULL;
     }
 
@@ -4099,6 +4156,10 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 					frame->stack[frame->stackPointer++] = frame->pc+3;
 					frame->pc += addr;
 				}
+				break;
+
+			case JOP_INVOKEDYNAMIC:
+				NoDynamicYet(env);
 				break;
 
 			default:	// If unknown command, raise exception
