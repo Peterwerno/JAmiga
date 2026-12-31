@@ -19,7 +19,7 @@
 #include "monitor.h"
 #include "java_lang_VMClassLoader.h"
 
-char *version = "JAMIGA V" JAMIGA_VERSION_NUMBER " (C) 2003-2026 P.Werno";
+char *version = "JAMIGA V" JAMIGA_VERSION_NUMBER " (C) 2003-2027 P.Werno";
 
 // For the AmigaOS Version command (major.revision only: 1.4.0 -> 1.4)
 __attribute__((used)) static const char versionTag[] =

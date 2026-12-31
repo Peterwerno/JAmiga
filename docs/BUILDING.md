@@ -298,7 +298,7 @@ on the real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
   - `fmod()` of clib2 returns x for `x % 0.0`, `JA_FMOD` in
     `src/interpreter.c` corrects it.
 
-## Java 17 (PowerPC only, not finished)
+## Java 17 (PowerPC and fast 68k Amigas, not finished)
 
 `ci/build-ppc.sh` also builds `out/ppc-amigaos-17/java` and
 `out/ppc-morphos-17/java` (`make JDK17=1` in `ppc/`): the same VM with the
@@ -309,6 +309,13 @@ of `lib/` time zones, certificates and fonts, `conf/` settings. They belong next
 `release`; `-Xbootclasspath:` names another file or drawer.
 `ci/java17-test.sh` compares with the JDK. `ci/java17-report.sh` puts the same
 tests into `Testlauf17.jar` for an Amiga.
+
+For the 68k, `make -C m68k ../out/m68k-amigaos-17/java` builds one program for
+the 68020 to 68060, with all native methods in it like those for PowerPC
+(`ci/build.sh` still makes the version for Java 1.4 with its libraries).
+`ci/java17-68k-test.sh` compares it with the JDK, on a 68060 in FS-UAE. It
+needs a system with real tasks, so vamos is not enough. It still calculates
+`double` without the FPU, and its windows are not tested.
 
 - **`java17/`** has everything that OpenJDK writes in C, about 500 functions,
   written for JAmiga (nothing is copied from the C code of OpenJDK, which has another

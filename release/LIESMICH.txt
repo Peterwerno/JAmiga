@@ -11,6 +11,18 @@ Testbericht von dort hilft sehr, siehe "Testlauf".
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 
+Neu seit 1.4.1
+--------------
+  - MorphOS: JAmiga konnte Objekte wegräumen, die ein Thread noch benutzte.
+    Programme mit mehreren Threads, also auch solche mit Fenstern, konnten
+    dadurch falsch rechnen, Exceptions melden oder abstürzen. Das ist behoben.
+  - Klassische Amigas: Schleifen laufen schneller, denn der JIT-Compiler hält
+    ihre lokalen Variablen jetzt in Registern. Einfache Schleifen mit ganzen
+    Zahlen brauchen auf einem A1200 oft nur noch ein Drittel bis die Hälfte
+    der Zeit.
+  - AmigaOS 4.1: keine Änderungen, die man bemerkt.
+
+
 Neu seit 1.4.0
 --------------
   - AmigaOS 4.1 und MorphOS haben jetzt ein eigenes JAmiga für den PowerPC,
