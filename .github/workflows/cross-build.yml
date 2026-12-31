@@ -51,7 +51,8 @@ jobs:
 
   ppc:
     name: Native versions for AmigaOS 4 and MorphOS
-    runs-on: ubuntu-latest
+    # (newer ones have no package qemu-user-static)
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
