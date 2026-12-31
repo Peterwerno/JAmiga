@@ -34,7 +34,7 @@ LFLAGS = -noixemul -s
 # libauto opens libraries automatically on OS4; on 68k libnix does that
 LIBS = -lauto -lm
 
-java: main.o jni.o gc.o locking.o monitor.o ctrlc.o threads.o language.o jnienv.o bufread.o class.o fileio.o zipfile.o inflate.o lines.o jconv.o runtime.o interpreter.o jitemit.o jit68k.o jitmath.o vmprof.o mnemonics.o libs.o math32.o reflectlib
+java: main.o jni.o gc.o locking.o monitor.o ctrlc.o threads.o language.o jnienv.o bufread.o class.o fileio.o zipfile.o inflate.o lines.o jconv.o runtime.o interpreter.o jitvm.o jitemit.o jit68k.o jitmath.o vmprof.o mnemonics.o libs.o math32.o reflectlib
 	gcc -g -o $@ $(LFLAGS) *.o $(LIBS)
 
 main.o: main.c
@@ -76,7 +76,7 @@ jconv.o: jconv.c jconv.h
 	gcc $(CFLAGS) -o $@ jconv.c
 
 # The JIT for the 68k
-jitemit.o: ../m68k/jitemit.c ../m68k/jitemit.h
+jitemit.o: ../m68k/jitemit.c ../m68k/jitemit.h jitcode.h
 	gcc $(CFLAGS) -o $@ ../m68k/jitemit.c
 
 vmprof.o: vmprof.c vmprof.h
@@ -91,7 +91,10 @@ math32.o: ../m68k/math32.c
 jitmath.o: ../m68k/jitmath.S
 	gcc $(CFLAGS) -m68000 -o $@ ../m68k/jitmath.S
 
-jit68k.o: ../m68k/jit68k.c jit.h ../m68k/jitemit.h class.h runtime.h
+jitvm.o: jitvm.c jitvm.h jitcode.h jit.h class.h runtime.h
+	gcc $(CFLAGS) -o $@ jitvm.c
+
+jit68k.o: ../m68k/jit68k.c jitvm.h jitcode.h jit.h ../m68k/jitemit.h class.h runtime.h
 	gcc $(CFLAGS) -o $@ ../m68k/jit68k.c
 
 bufread.o: bufread.c bufread.h

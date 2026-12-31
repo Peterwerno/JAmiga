@@ -389,7 +389,7 @@ void InitFrameArea(JavaVM *vm, struct VMThread *thrd) {
     thrd->heapFrames = 0;
     thrd->frameAreaHandle = h;
     thrd->frameFloor = area;
-    thrd->frameLimit = area ? area + VMTHREAD_FRAME_AREA : NULL;
+    thrd->frameLimit = area ? area + VMTHREAD_FRAME_AREA - VMTHREAD_FRAME_ROOM : NULL;
     thrd->frameArea = area;                 // last: the GC scans from here
 }
 

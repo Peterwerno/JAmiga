@@ -79,7 +79,7 @@ static void OpenCalls(struct VMThread *thrd) {
 }
 
 static void CloseCalls(struct VMThread *thrd) {
-	if(thrd->frameArea) thrd->frameLimit = thrd->frameArea + VMTHREAD_FRAME_AREA;
+	if(thrd->frameArea) thrd->frameLimit = thrd->frameArea + VMTHREAD_FRAME_AREA - VMTHREAD_FRAME_ROOM;
 }
 
 static void WakeThread(struct VMThread *thrd) {

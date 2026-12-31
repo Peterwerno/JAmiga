@@ -958,6 +958,13 @@ float fintof(float value) {
 	else return val;
 }
 
+#ifdef JA_NATIVE_PPC
+/* (fmod() of clib2 gives x instead of NaN for a zero y) */
+#define JA_FMOD(x, y) ((y) == 0 ? (y) / (y) : fmod(x, y))
+#else
+#define JA_FMOD(x, y) fmod(x, y)
+#endif
+
 /**
  * This method calculates the result of the "frem" opcode
  *
@@ -968,7 +975,7 @@ float fintof(float value) {
  */
 float Jop_Frem(JNIEnv *env, float value1, float value2) {
 	// Java % on floats: remainder of the truncated division, like fmod()
-	return (float)fmod((double)value1, (double)value2);
+	return (float)JA_FMOD((double)value1, (double)value2);
 }
 
 /**
@@ -1000,7 +1007,7 @@ double dintof(double value) {
  */
 double Jop_Drem(JNIEnv *env, double value1, double value2) {
 	// Java % on doubles: remainder of the truncated division, like fmod()
-	return fmod(value1, value2);
+	return JA_FMOD(value1, value2);
 }
 
 /* The methods found last by LookupVirtualMethod(). An entry is written under
@@ -2077,7 +2084,6 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 #ifdef JAMIGA_JIT
 	int jitSkip = skipJit;
 #endif
-	struct ClassInfo *clInfo;
         struct MethodFrame *nextFrame;
 
 	while(1) {
@@ -2119,7 +2125,7 @@ void InterpretMethodAt(JNIEnv *env, struct MethodInfo *method, struct MethodFram
 			if(jitSkip)
 				jitSkip = 0;
 			else if(method->jitCode) {
-				if(!wide && !(method->jitEntry[frame->pc] & JIT_NOENTER)) {
+				if(!wide && !(method->jitEntry[frame->pc] & JIT_NOENTER) && JIT_CAN_RUN(frame)) {
 					JitRun(env, method, frame);
 					jitSkip = 1;
 					continue;

@@ -152,6 +152,7 @@
 #define JA_USE_PROCESSES
 #define JA_USE_NET
 #define JA_LINK_STATIC
+#define JA_USE_JIT
 
 #elif defined(__MORPHOS__)
 
@@ -162,6 +163,7 @@
 #define JA_USE_NET
 #define JA_SEPARATE_NETWORK_PROCESS
 #define JA_LINK_STATIC
+#define JA_USE_JIT
 
 #elif defined(__AROS__)
 

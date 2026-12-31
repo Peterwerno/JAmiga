@@ -115,10 +115,9 @@ A native version for MorphOS and AmigaOS 4.1, with a JIT compiler that
 produces PPC code. Release 1.4.0 runs there through the 68k emulation of
 both systems.
 
-- **Done:** the native version with the interpreter. Its test run and the
-  larger programs, NetBeans among them, work on both systems in QEMU.
-- **Next:** the JIT. The present one produces 68k code only, so the PPC needs
-  its own code generator.
+- **Done:** the native version and its JIT compiler. The test run and larger
+  programs, NetBeans among them, work on both systems in QEMU.
+- **Next:** the packages for AmigaOS 4.1 and MorphOS.
 
 **Decided:** no fork. Everything stays in this repository on `main`, divided
 into folders: `m68k/` for the JIT and the assembler of the 68k, `ppc/` for the

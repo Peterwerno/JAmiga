@@ -25,9 +25,21 @@ for t in "FloatTest check" "InlineTest check" InitTest FieldTest PathTest RegexT
   diff "$WORK/jdk.txt" "$WORK/ppc.txt" | head -20
   [ -s "$WORK/ppc.txt" ] && cmp -s "$WORK/jdk.txt" "$WORK/ppc.txt"; result $? "$t"
 done
-# These know themselves what is right. The second time with little memory and a
-# change of tasks every 0.3 ms
-for small in "" "OS4RUN_MEM=14 OS4RUN_TICK=300"; do
+# Random programs, each method translated at once, after three calls or never
+RANDOM_FROM=${RANDOM_FROM:-1} RANDOM_TO=${RANDOM_TO:-20}
+for i in $(seq $RANDOM_FROM $RANDOM_TO); do python3 ci/random-java.py $i > "$WORK/F$i.java"; done
+(cd "$WORK" && javac -nowarn -source 1.4 -target 1.4 -bootclasspath classes.zip:extra.zip F*.java 2>&1 | grep -A2 error)
+wrong=0
+for i in $(seq $RANDOM_FROM $RANDOM_TO); do
+  java -Xint -cp "$WORK" F$i > "$WORK/jdk.txt" 2>&1
+  case $((i % 4)) in 0) jit=off;; 1) jit=t3;; *) jit=t1;; esac
+  (export JAMIGAJIT=$jit; java_ppc F$i) > "$WORK/ppc.txt"
+  cmp -s "$WORK/jdk.txt" "$WORK/ppc.txt" || { echo "random-java.py $i, JAMIGAJIT=$jit: another result"; wrong=1; }
+done
+result $wrong "random programs $RANDOM_FROM to $RANDOM_TO"
+# These know themselves what is right. The second time with little memory, a
+# change of tasks every 0.3 ms and all methods translated at once
+for small in "" "OS4RUN_MEM=14 OS4RUN_TICK=300 JAMIGAJIT=t1"; do
   for t in JitTest "ObjectTest check" "NativeTest check" RefTest ThreadTest; do
     env $small true && (export $small x=; java_ppc $t) > "$WORK/ppc.txt"
     grep -qE '^(ALL OK|0 errors)' "$WORK/ppc.txt"; rc=$?

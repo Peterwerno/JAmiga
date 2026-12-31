@@ -37,8 +37,9 @@
  *
  * The lock becomes a semaphore when a second thread wants it, by wait(), and
  * for threads without a number. It stays one until the object is freed.
- * The lock word is only changed under Forbid(). The JIT's stubs (jit68k.c)
- * do the usual cases themselves.
+ * The lock word is only changed under Forbid(). The JIT's stubs (jit68k.c,
+ * jitstub.S) do the usual cases themselves, on the PowerPC with lwarx and
+ * stwcx.; this fits together as long as Amigas use one processor.
  */
 
 #ifndef JAMIGA_MONITOR_H

@@ -263,14 +263,16 @@ static void E_FreeVec(struct ExecIFace *Self, APTR memory) { Release(memory); }
 
 static APTR AllocVecList(uint32 size, const struct TagItem *tags) {
 	uint32 align = 16;
-	int clear = 0, value = 0;
+	int clear = 0, value = 0, code = 0;
 	void *memory;
 
 	for(; tags && tags->ti_Tag; tags++) switch(tags->ti_Tag) {
+	case AVT_Type: code = tags->ti_Data & MEMF_EXECUTABLE; break;
 	case AVT_Alignment: align = tags->ti_Data; break;
 	case AVT_ClearWithValue: clear = 1; value = tags->ti_Data; break;
 	}
 	memory = Allocate(size, align, 0);
+	if(memory && code) HostExecutable(memory, size);
 	return memory && clear ? memset(memory, value, size) : memory;
 }
 

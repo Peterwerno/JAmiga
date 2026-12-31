@@ -16,6 +16,7 @@ struct HostStat {
 void *HostAlloc(unsigned int size, unsigned int align);
 void HostFree(void *memory);
 void *HostAllocCode(unsigned int size);
+void HostExecutable(void *memory, unsigned int size);
 unsigned int HostUsed(void);		/* bytes allocated now */
 int HostOpen(const char *path, int mode);	/* 0 read, 1 new, 2 read and write, 3 the same and created */
 int HostRead(int fd, void *to, int length);

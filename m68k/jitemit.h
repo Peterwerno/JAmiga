@@ -49,6 +49,8 @@
 #ifndef JAMIGA_JITEMIT_H
 #define JAMIGA_JITEMIT_H
 
+#include "jitcode.h"
+
 /* Entry table: one unsigned short per byte code pc, the offset of the native
    code for that pc in the code block. JIT_NOENTER marks pcs where entering
    the native code does not pay off (it would exit again at once).
@@ -59,53 +61,6 @@
 
 /* Largest code block (16 bit branches, 15 bit entry offsets) */
 #define JIT_MAXCODE 0x7FF0
-
-/* Offsets used by the generated code and the stubs. jit68k.c checks them
-   at compile time and pastes them into its assembler source, so plain
-   decimal numbers only. */
-#define JIT_FRAME_PREV       4   /* struct MethodFrame */
-#define JIT_FRAME_HANDLE     8
-#define JIT_FRAME_PC        16
-#define JIT_FRAME_STACKPTR  28
-#define JIT_FRAME_LOCALS    32
-#define JIT_FRAME_STACK     36
-#define JIT_FRAME_SIZE      48
-#define JIT_THREAD_FRAME    16   /* struct VMThread: currentFrame */
-#define JIT_THREAD_JAVA     0    /* javaThread */
-#define JIT_THREAD_LIMIT    20   /* frameLimit */
-
-/* A resolved field (getfield/putfield/getstatic/putstatic) */
-struct JitField {
-	int type;                 /* first char of the descriptor: Z B C S I F L [ J D */
-	unsigned long addr;       /* static: address of the value (a jvalue),
-	                             instance: offset in the object */
-};
-
-/* A method call */
-struct JitCall {
-	unsigned long ref;        /* passed to the call stub in A1 (constant pool entry) */
-	int args;                 /* slots of the arguments, without the object */
-	int result;               /* slots of the result: 0, 1, 2 */
-	int intrinsic;            /* a method that native code does itself, or 0 */
-};
-#define JIT_SQRT 1                /* Math.sqrt() */
-
-/* A method that can be inlined, see resolveInline */
-struct JitInline {
-	const unsigned char *code;
-	int codeLength;
-	int maxLocals;
-	int args;                 /* slots of the arguments, with the object */
-	int result;               /* slots of the result: 0, 1, 2 */
-	unsigned long guard;      /* only for objects of this class (what the first long of the
-	                             object must be), 0 = for every object */
-	void *ctx;                /* for resolveField, ... in its byte code */
-	unsigned char *never;     /* counts the failed attempts. JIT_INLINE_NEVER: do not try again */
-};
-#define JIT_INLINE_NEVER 2
-
-/* Longs behind the operand stack of every frame, for inlined methods */
-#define JIT_INLINE_SLOTS 16
 
 struct JitTarget {
 	int cpu020;               /* nonzero: 68020+ instructions allowed */
