@@ -1638,12 +1638,103 @@ static int waiting = 0;		/* there are objects for RunFinalizers() */
 static int cleared = 0;		/* for JAMIGAPROF */
 
 #define REF_PHANTOM		-2	/* as in Reference.java */
+#ifdef JAMIGA_JDK17
+#define REF_WEAK		-1
+#endif
 /* With this much free memory SoftReferences keep everything. With less, it
    is one round of the GC for every 64 KB */
 #define SOFT_ALL_FREE		(2048L * 1024L)
 #define SOFT_ROUND_SHIFT	16
 
 #define REF_FIELD(e, field) (((unsigned long *)(e)->address)[field])
+
+#ifdef JAMIGA_JDK17
+/*
+ * The same with the Reference of OpenJDK, which knows nothing of us: its class
+ * says what it is, and its field "discovered" is the one for our lists. Those
+ * that have lost their object form such a list, too, which the thread
+ * "Reference Handler" takes (waitForReferencePendingList()); without an
+ * object, a Reference is scanned like any other object, so this list stays.
+ * The clock of SoftReference counts the rounds of the GC.
+ */
+enum { KIND_UNKNOWN, KIND_NONE, KIND_SOFT, KIND_WEAK, KIND_PHANTOM };
+static struct JavaHeapEntry *pending = NULL;
+static struct Task *pendingTask = NULL;		/* waits for them */
+static jlong *softClock = NULL;
+
+int Java17FindReferences(JNIEnv *env) {
+    jclass clazz = (*env)->FindClass(env, "java/lang/ref/Reference"), soft = (*env)->FindClass(env, "java/lang/ref/SoftReference");
+    struct ClassInfo *cl;
+    int i;
+
+    if(!clazz || !soft) return 0;
+    cl = *(struct ClassInfo **)soft;
+    for(i = 0; i < cl->classVarCount; i++) if(!strcmp(cl->classVars[i].name, "clock")) softClock = &cl->classVars[i].value.j;
+    refAge = (int)(*env)->GetFieldID(env, soft, "timestamp", "J") / 4 + 1;
+    refNext = (int)(*env)->GetFieldID(env, clazz, "discovered", "Ljava/lang/ref/Reference;") / 4;
+    refReferent = (int)(*env)->GetFieldID(env, clazz, "referent", "Ljava/lang/Object;") / 4;
+    return softClock != NULL;
+}
+
+static int ReferenceKind(struct JavaHeapEntry *e) {
+    struct ObjectInfo *object = (struct ObjectInfo *)e->address;
+    struct ClassInfo *cl, *c;
+    int kind = KIND_NONE;
+
+    if(!object || !object->clazz || !refReferent) return KIND_NONE;
+    cl = *(struct ClassInfo **)object->clazz;
+    if(cl->referenceKind) return cl->referenceKind;
+    for(c = cl; c && c->className; c = c->superClass ? *(struct ClassInfo **)c->superClass : NULL) {
+        if(c->loader || strncmp((char *)c->className, "java/lang/ref/", 14)) continue;
+        if(!strcmp((char *)c->className + 14, "SoftReference")) kind = KIND_SOFT;
+        else if(!strcmp((char *)c->className + 14, "WeakReference")) kind = KIND_WEAK;
+        else if(!strcmp((char *)c->className + 14, "PhantomReference")) kind = KIND_PHANTOM;
+    }
+    return cl->referenceKind = kind;
+}
+
+/* (without an object it is one like all others) */
+#define IS_REFERENCE(e) (((e)->status & (MEM_STATUS_OBJECT | MEM_STATUS_CLASS | MEM_STATUS_ARRAY)) == MEM_STATUS_OBJECT && \
+                        ReferenceKind(e) > KIND_NONE && REF_FIELD(e, refReferent))
+
+static int AgeOf(struct JavaHeapEntry *ref) {
+    int kind = ReferenceKind(ref);
+    if(kind != KIND_SOFT) return kind == KIND_WEAK ? REF_WEAK : REF_PHANTOM;
+    return ((int)*softClock - (int)REF_FIELD(ref, refAge)) & 0x7fffffff;
+}
+
+/* Memory outside of the heap, which a Cleaner frees one day: counts, too */
+void Java17CountBytes(JNIEnv *env, long size) {
+    struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)((*(JavaVM *)(*env)->reserved0)->reserved0);
+
+    Forbid();
+    gcBytes += size;
+    Permit();
+    if(NeedGC(heap, 0)) RunGC(env);
+}
+
+int Java17HasPending(void) { return pending != NULL; }
+
+HEAPHANDLE Java17TakePending(void) {
+    struct JavaHeapEntry *list;
+    Forbid();
+    list = pending;
+    pending = NULL;
+    Permit();
+    return (HEAPHANDLE)list;
+}
+
+/* Waits for a signal (the caller looks whether there are any) */
+void Java17WaitForPending(void) {
+    Forbid();
+    pendingTask = FindTask(NULL);
+    // (Wait() ends the Forbid() while it waits)
+    if(!pending) Wait(SIGBREAKF_CTRL_E);
+    Permit();
+}
+#else
+#define IS_REFERENCE(e) ((e)->status & MEM_STATUS_REFERENCE)
+#endif
 
 /**
  * The GC knows this Reference from now on
@@ -1681,7 +1772,11 @@ static void ScanEntry(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *ent
         if(entry->status & MEM_STATUS_CLASS) n = CLASS_JAVA_FIELDS;
         else if(entry->status & MEM_STATUS_ARRAY) n = 0;
         else n = (entry->size - sizeof(struct ObjectInfo)) / 4;
+#ifdef JAMIGA_JDK17
+        if(IS_REFERENCE(entry)) {
+#else
         if((entry->status & MEM_STATUS_REFERENCE) && !(entry->status & MEM_STATUS_CLASS)) {
+#endif
             // The first fields are those of Reference: only the queue and
             // the next one there are followed
             REF_FIELD(entry, refNext) = (unsigned long)foundRefs;
@@ -1745,6 +1840,11 @@ static int HasFinalizer(JNIEnv *env, jclass clazz) {
 static void ReferentGone(struct JavaHeapEntry *ref) {
     REF_FIELD(ref, refReferent) = 0;
     cleared++;
+#ifdef JAMIGA_JDK17
+    REF_FIELD(ref, refNext) = (unsigned long)pending;
+    pending = ref;
+    return;
+#endif
     if(REF_FIELD(ref, refQueue)) {
         ref->status |= MEM_STATUS_ENQUEUE;
         waiting = 1;
@@ -1765,8 +1865,12 @@ static void LookAtReferences(struct JavaHeapDescriptor *heap, struct JavaHeapEnt
         foundRefs = (struct JavaHeapEntry *)REF_FIELD(ref, refNext);
         REF_FIELD(ref, refNext) = 0;
         obj = (struct JavaHeapEntry *)REF_FIELD(ref, refReferent);
+#ifdef JAMIGA_JDK17
+        age = AgeOf(ref);
+#else
         age = (int)REF_FIELD(ref, refAge);
         if(age >= 0 && age < 0x7fffffff) REF_FIELD(ref, refAge) = age + 1;
+#endif
         if(!obj || (obj->status & (MEM_STATUS_REACHED | MEM_STATUS_ALWAYSREACHED | MEM_STATUS_CLASS))) continue;
         if(age == REF_PHANTOM) {
             REF_FIELD(ref, refNext) = (unsigned long)*phantoms;
@@ -1947,6 +2051,11 @@ static void RunGCInner(JNIEnv *env) {
     // Class object were only followed in the first GC)
     FOR_ALL_ENTRIES(heap, seg, e, end) e->status &= ~MEM_STATUS_REACHED;
 
+#ifdef JAMIGA_JDK17
+    if(softClock) ++*softClock;
+    if(pending) TagAsReached(heap, pending);
+#endif
+
     // Search through all frames
     FOR_ALL_ENTRIES(heap, seg, e, end) {
         status = e->status;
@@ -2057,7 +2166,11 @@ static void RunGCInner(JNIEnv *env) {
         if(!(status & MEM_STATUS_UNREACHED)) {
             e->status = status | MEM_STATUS_UNREACHED;
             missed++;
+#ifdef JAMIGA_JDK17
+            if(IS_REFERENCE(e)) {
+#else
             if((status & MEM_STATUS_REFERENCE) && REF_FIELD(e, refReferent)) {
+#endif
                 REF_FIELD(e, refNext) = (unsigned long)missedRefs;
                 missedRefs = e;
             }
@@ -2100,6 +2213,9 @@ static void RunGCInner(JNIEnv *env) {
     SetTaskPri(FindTask(NULL), FindTask(NULL)->tc_Node.ln_Pri - 2);
 #endif
     JAmigaUnlock(&(heap->lock));
+#ifdef JAMIGA_JDK17
+    if(pending && pendingTask) Signal(pendingTask, SIGBREAKF_CTRL_E);
+#endif
     if(vmProfOn && profOut) FPrintf(profOut, "GC: %ld entries, %ld used, %ld missed (%ld by finalize()), %ld references cleared, %ld garbage so far, %ld KB garbage, %ld KB in use, %ld KB classes, %ld KB JIT, free: %ld chip %ld fast\n", (LONG)heap->entryCount, (LONG)heap->usedEntries, (LONG)missed, (LONG)javaFinalized, (LONG)cleared, (LONG)removed, (LONG)(deadBytes / 1024), (LONG)(OSMemoryInUse() / 1024), (LONG)(classMemUsed / 1024), (LONG)(JIT_CACHE_USED / 1024), (LONG)(AvailMem(MEMF_CHIP) / 1024), (LONG)(AvailMem(MEMF_FAST) / 1024));
 }
 

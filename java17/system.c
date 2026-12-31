@@ -228,8 +228,7 @@ static NATIVE(InitStackTraceElement) {
 	if(m) Describe(env, OBJ(0), m, FIELD(ARG(1), (*env)->GetFieldID(env, info, "bci", "I")));
 }
 
-/* java.lang.ref.Reference: the garbage collector leaves the referents alone
-   for now, so none is ever pending */
+/* java.lang.ref.Reference (see gc.c) */
 
 static jfieldID ReferentID(JNIEnv *env) {
 	static jfieldID id = 0;
@@ -240,9 +239,12 @@ static jfieldID ReferentID(JNIEnv *env) {
 static NATIVE(RefersTo) { RESULT(FIELD(ARG(0), ReferentID(env)) == ARG(1)); }
 static NATIVE(ClearReference) { FIELD(ARG(0), ReferentID(env)) = 0; }
 
+static NATIVE(HasPending) { RESULT(Java17HasPending()); }
+static NATIVE(TakePending) { RESULT(Java17TakePending()); }
+
 static NATIVE(WaitForPending) {
-	for(;;) {
-		Wait(SIGBREAKF_CTRL_E);
+	while(!Java17HasPending()) {
+		Java17WaitForPending();
 		if(JaEndsHere(env, frame) || jamigaEnding) JaEndThread(env);
 	}
 }
@@ -399,8 +401,8 @@ static struct JNINativeMethod methods[] = {
 	{ "java/lang/StackTraceElement", "initStackTraceElement", "(Ljava/lang/StackTraceElement;Ljava/lang/StackFrameInfo;)V", InitStackTraceElement, SPECIAL },
 	{ "java/lang/NullPointerException", "getExtendedNPEMessage", "()Ljava/lang/String;", J17_Zero, SPECIAL },
 	{ "java/lang/ProcessEnvironment", "environ", "()[[B", EmptyEnvironment, SPECIAL },
-	{ "java/lang/ref/Reference", "getAndClearReferencePendingList", "()Ljava/lang/ref/Reference;", J17_Zero, SPECIAL },
-	{ "java/lang/ref/Reference", "hasReferencePendingList", "()Z", J17_Zero, SPECIAL },
+	{ "java/lang/ref/Reference", "getAndClearReferencePendingList", "()Ljava/lang/ref/Reference;", TakePending, SPECIAL },
+	{ "java/lang/ref/Reference", "hasReferencePendingList", "()Z", HasPending, SPECIAL },
 	{ "java/lang/ref/Reference", "waitForReferencePendingList", "()V", WaitForPending, SPECIAL },
 	{ "java/lang/ref/Reference", "refersTo0", "(Ljava/lang/Object;)Z", RefersTo, SPECIAL },
 	{ "java/lang/ref/Reference", "clear0", "()V", ClearReference, SPECIAL },

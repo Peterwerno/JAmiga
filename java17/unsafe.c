@@ -140,8 +140,22 @@ static NATIVE(CompareAndSetLong) { RESULT(SwapLong(frame) == ARGLONG(4)); }
 static NATIVE(CompareAndExchangeLong) { RESULTLONG(SwapLong(frame)); }
 
 /* allocateMemory0(long), reallocateMemory0(long, long), freeMemory0(long) */
-static NATIVE(AllocateMemory) { RESULTLONG(ARG(1) ? 0 : (unsigned long)malloc(ARG(2))); }
-static NATIVE(ReallocateMemory) { RESULTLONG(ARG(3) ? 0 : (unsigned long)realloc((void *)ARG(2), ARG(4))); }
+static void *MoreMemory(JNIEnv *env, void *old, unsigned long size) {
+	void *memory;
+	int i;
+
+	Java17CountBytes(env, size);
+	// Without enough memory: gives the cleaners up to half a second to free some
+	for(i = 0; !(memory = realloc(old, size)) && i < 5; i++) {
+		RunGC(env);
+		RunGC(env);
+		Delay(5);
+	}
+	return memory;
+}
+
+static NATIVE(AllocateMemory) { RESULTLONG(ARG(1) ? 0 : (unsigned long)MoreMemory(env, NULL, ARG(2))); }
+static NATIVE(ReallocateMemory) { RESULTLONG(ARG(3) ? 0 : (unsigned long)MoreMemory(env, (void *)ARG(2), ARG(4))); }
 static NATIVE(FreeMemory) { free((void *)ARG(2)); }
 
 /* setMemory0(Object, long offset, long bytes, byte value) */

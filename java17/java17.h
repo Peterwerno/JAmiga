@@ -99,6 +99,13 @@ void Java17SetDomain(jclass clazz, jobject domain);
 void Java17FieldAttributes(JNIEnv *env, jobject field, struct ClassInfo *cl, struct FieldInfo *f);
 void Java17MethodAttributes(JNIEnv *env, jobject method, struct ClassInfo *cl, struct MethodInfo *m);
 
+/* gc.c */
+int Java17FindReferences(JNIEnv *env);
+void Java17CountBytes(JNIEnv *env, long size);
+int Java17HasPending(void);
+HEAPHANDLE Java17TakePending(void);
+void Java17WaitForPending(void);
+
 /* unsafe.c */
 jlong Java17FieldOffset(struct ClassInfo *cl, struct FieldInfo *field);
 
