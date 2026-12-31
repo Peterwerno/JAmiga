@@ -436,6 +436,13 @@ static void E_Signal(struct ExecIFace *Self, struct Task *task, ULONG signals) {
 	Leave();
 }
 
+/* Ctrl-C in the shell */
+void Break(void) {
+	Enter();
+	DoSignal((struct Proc *)E_FindTask(NULL, (CONST_STRPTR)"main"), SIGBREAKF_CTRL_C);
+	Leave();
+}
+
 static BYTE E_AllocSignal(struct ExecIFace *Self, BYTE number) {
 	struct Task *t = &current->pr.pr_Task;
 

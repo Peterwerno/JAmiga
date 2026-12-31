@@ -95,8 +95,54 @@ void JitNewCode(void *start, unsigned long size);
 struct JitBlock {
 	struct JitBlock *next;
 	long size, used;
+#ifdef JAMIGA_JDK17
+	unsigned char *code;
+#endif
 };
 static struct JitBlock *jitBlocks = NULL;
+
+#ifdef JAMIGA_JDK17
+/*
+ * Whole pages for the code and nothing else: emulators like QEMU throw their
+ * translation of a page away when somebody writes into it, so a method was up
+ * to 30 times slower when a stack or an object happened to lie beside it.
+ */
+#define JIT_PAGE 4096
+
+static struct JitBlock *JitNewBlock(long size) {
+	struct JitBlock *b = OSAllocMemory(sizeof(struct JitBlock));
+
+	if(!b) return NULL;
+	size = (size + JIT_PAGE - 1) & -JIT_PAGE;
+#ifdef __amigaos4__
+	b->code = AllocVecTags(size, AVT_Type, MEMF_EXECUTABLE, AVT_Alignment, JIT_PAGE, TAG_DONE);
+#else
+	b->code = AllocMemAligned(size, MEMF_ANY, JIT_PAGE, 0);
+#endif
+	if(!b->code) {
+		OSFreeMemory(b);
+		return NULL;
+	}
+	b->size = size;
+	b->used = 0;
+	return b;
+}
+
+static void JitFreeBlock(struct JitBlock *b) {
+#ifdef __amigaos4__
+	FreeVec(b->code);
+#else
+	// (else QEMU treats the memory as code for whoever gets it next)
+	memset(b->code, 0, b->size);
+	FreeMem(b->code, b->size);
+#endif
+	OSFreeMemory(b);
+}
+#define JIT_BLOCK_CODE(b) ((b)->code)
+#else
+#define JitFreeBlock(b) FreeVec(b)
+#define JIT_BLOCK_CODE(b) ((unsigned char *)(b))
+#endif
 
 /* Room for size bytes. It only counts as used after JitUseCode() */
 static unsigned char *JitCodeRoom(long size) {
@@ -105,6 +151,10 @@ static unsigned char *JitCodeRoom(long size) {
 
 	if(!b || b->size - b->used < size) {
 		n = size + 64 > JIT_BLOCK ? size + 64 : JIT_BLOCK;
+#ifdef JAMIGA_JDK17
+		b = JitNewBlock(n);
+		if(!b) return NULL;
+#else
 #ifdef __amigaos4__
 		b = AllocVecTags(n, AVT_Type, MEMF_EXECUTABLE, AVT_Alignment, 32, TAG_DONE);
 #else
@@ -113,10 +163,11 @@ static unsigned char *JitCodeRoom(long size) {
 		if(!b) return NULL;
 		b->size = n;
 		b->used = (sizeof(struct JitBlock) + 31) & ~31;
+#endif
 		b->next = jitBlocks;
 		jitBlocks = b;
 	}
-	return (unsigned char *)b + b->used;
+	return JIT_BLOCK_CODE(b) + b->used;
 }
 
 static void JitUseCode(long size) {
@@ -130,7 +181,7 @@ void JitFreeCode(void) {
 	JitFreeBuffer();
 	while((b = jitBlocks) != NULL) {
 		jitBlocks = b->next;
-		FreeVec(b);
+		JitFreeBlock(b);
 	}
 }
 
@@ -264,6 +315,10 @@ void JitInit(void) {
 		if(*p == ',') p++;
 	}
 
+#ifdef JAMIGA_JDK17
+	if(jitVerbose) printf("JIT: program at %lx, stubs at %lx, data at %lx, %lx, %lx\n", (unsigned long)JitInit,
+	                      (unsigned long)JitLeaveStub, (unsigned long)&jitThreshold, (unsigned long)&jitPoll, (unsigned long)&jitSem);
+#endif
 	InitSemaphore(&jitSem);
 	jitTarget.arrayLengthOffset = offsetof(struct ArrayObjectInfo, arrayLength);
 	jitTarget.arrayDataOffset = sizeof(struct ArrayObjectInfo);
@@ -357,7 +412,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 		if(!code) break;
 		jitTarget.base = (unsigned long)code;
 		size = JitEmit(method->code, method->codeLength, &jitTarget, (unsigned long *)buf, est, entry, buf + est, &stats);
-		if(size < 0 || code + size <= (unsigned char *)jitBlocks + jitBlocks->size) break;
+		if(size < 0 || code + size <= JIT_BLOCK_CODE(jitBlocks) + jitBlocks->size) break;
 	}
 
 	// Only keep code that can be entered somewhere
