@@ -32,12 +32,14 @@
 #include "java_lang_VMObject.h"
 #include "java_lang_VMSystem.h"
 #include "java_lang_VMRuntime.h"
+#include "language.h"
 #include "lines.h"
 #include <math.h>
 #include <devices/timer.h>
 
 NATIVE(J17_Nothing) { }
 NATIVE(J17_Zero) { RESULT(0); }
+NATIVE(J17_One) { RESULT(1); }
 NATIVE(J17_ZeroLong) { RESULT(0); RESULT(0); }
 
 /* java.lang.Object */
@@ -127,7 +129,7 @@ static NATIVE(MapLibraryName) {
 static NATIVE(SameInt) { RESULT(ARG(0)); }
 static NATIVE(SameLong) { RESULT(ARG(0)); RESULT(ARG(1)); }
 
-static NATIVE(BigEndian) { RESULT(1); }
+static NATIVE(ReturnOne) { RESULT(1); }
 
 /* java.lang.StrictMath */
 
@@ -163,6 +165,8 @@ MATH(Log1p, log1p)
 static NATIVE(Atan2) { DoubleResult(frame, atan2(DoubleArg(frame, 0), DoubleArg(frame, 2))); }
 static NATIVE(Remainder) { DoubleResult(frame, remainder(DoubleArg(frame, 0), DoubleArg(frame, 2))); }
 
+#define SET(object, clazz, name, type, value) (FIELD(object, (*env)->GetFieldID(env, clazz, name, type)) = (unsigned long)(value))
+
 /* java.lang.Throwable: the methods and program counters as for Java 1.4 */
 
 static NATIVE(FillInStackTrace) {
@@ -179,43 +183,49 @@ static NATIVE(FillInStackTrace) {
 	RESULT(ARG(0));
 }
 
-/* initStackTraceElements(StackTraceElement[], Throwable) */
-static NATIVE(InitStackTraceElements) {
+/* Fills in a StackTraceElement */
+static void Describe(JNIEnv *env, jobject to, struct MethodInfo *m, int pc) {
 	jclass element = (*env)->FindClass(env, "java/lang/StackTraceElement");
 	jclass moduleClass = (*env)->FindClass(env, "java/lang/Module"), classClass = (*env)->FindClass(env, "java/lang/Class");
+	jobject module;
+	char *name, *file;
+	int line;
+
+	file = MethodLine(env, m, pc, &line);
+	name = Java17ClassName((char *)CLASS(m->clazz)->className, 1);
+	module = (jobject)FIELD(m->clazz, (*env)->GetFieldID(env, classClass, "module", "Ljava/lang/Module;"));
+	SET(to, element, "declaringClassObject", "Ljava/lang/Class;", m->clazz);
+	SET(to, element, "declaringClass", "Ljava/lang/String;", name ? InternString(env, name, NULL) : NULL);
+	SET(to, element, "methodName", "Ljava/lang/String;", InternString(env, m->name, NULL));
+	SET(to, element, "fileName", "Ljava/lang/String;", file ? InternString(env, file, NULL) : NULL);
+	SET(to, element, "lineNumber", "I", line);
+	if(module) SET(to, element, "moduleName", "Ljava/lang/String;", FIELD(module, (*env)->GetFieldID(env, moduleClass, "name", "Ljava/lang/String;")));
+	free(name);
+}
+
+/* initStackTraceElements(StackTraceElement[], Throwable) */
+static NATIVE(InitStackTraceElements) {
 	jclass throwable = (*env)->FindClass(env, "java/lang/Throwable");
 	jobject backtrace = (jobject)FIELD(ARG(1), (*env)->GetFieldID(env, throwable, "backtrace", "Ljava/lang/Object;"));
-	jfieldID classID = (*env)->GetFieldID(env, element, "declaringClassObject", "Ljava/lang/Class;");
-	jfieldID moduleNameID = (*env)->GetFieldID(env, element, "moduleName", "Ljava/lang/String;");
-	jfieldID nameID = (*env)->GetFieldID(env, element, "declaringClass", "Ljava/lang/String;");
-	jfieldID methodID = (*env)->GetFieldID(env, element, "methodName", "Ljava/lang/String;");
-	jfieldID fileID = (*env)->GetFieldID(env, element, "fileName", "Ljava/lang/String;");
-	jfieldID lineID = (*env)->GetFieldID(env, element, "lineNumber", "I");
-	jfieldID moduleID = (*env)->GetFieldID(env, classClass, "module", "Ljava/lang/Module;");
-	jfieldID moduleOwnNameID = (*env)->GetFieldID(env, moduleClass, "name", "Ljava/lang/String;");
-	int count, i, line;
-	jobject to, module;
-	char *name, *file;
+	int count, i;
 
 	if(!backtrace || !ARG(0)) return;
 	count = LENGTH(backtrace) / 2;
 	if(count > LENGTH(ARG(0))) count = LENGTH(ARG(0));
 	for(i = 0; i < count; i++) {
-		struct MethodInfo *m = ((struct MethodInfo **)ELEMENTS(backtrace))[2 * i];
 		int pc = ((int *)ELEMENTS(backtrace))[2 * i + 1];
 
-		to = ((jobject *)ELEMENTS(ARG(0)))[i];
-		file = MethodLine(env, m, pc > 0 ? pc - 1 : pc, &line);
-		name = Java17ClassName((char *)CLASS(m->clazz)->className, 1);
-		module = (jobject)FIELD(m->clazz, moduleID);
-		FIELD(to, classID) = (unsigned long)m->clazz;
-		FIELD(to, nameID) = (unsigned long)(name ? InternString(env, name, NULL) : NULL);
-		FIELD(to, methodID) = (unsigned long)InternString(env, m->name, NULL);
-		FIELD(to, fileID) = (unsigned long)(file ? InternString(env, file, NULL) : NULL);
-		FIELD(to, lineID) = line;
-		if(module) FIELD(to, moduleNameID) = FIELD(module, moduleOwnNameID);
-		free(name);
+		Describe(env, ((jobject *)ELEMENTS(ARG(0)))[i], ((struct MethodInfo **)ELEMENTS(backtrace))[2 * i], pc > 0 ? pc - 1 : pc);
 	}
+}
+
+/* initStackTraceElement(StackTraceElement, StackFrameInfo) */
+static NATIVE(InitStackTraceElement) {
+	jclass info = (*env)->FindClass(env, "java/lang/StackFrameInfo");
+	jobject member = (jobject)FIELD(ARG(1), (*env)->GetFieldID(env, info, "memberName", "Ljava/lang/Object;"));
+	struct MethodInfo *m = member ? (struct MethodInfo *)Java17Target(env, member) : NULL;
+
+	if(m) Describe(env, OBJ(0), m, FIELD(ARG(1), (*env)->GetFieldID(env, info, "bci", "I")));
 }
 
 /* java.lang.ref.Reference: the garbage collector leaves the referents alone
@@ -285,7 +295,7 @@ enum {
 
 static NATIVE(PlatformProperties) {
 	const char *values[PROP_count];
-	char dir[256] = "/", version[24];
+	char dir[256], *path, version[24], language[3], country[3];
 	jobjectArray result = (*env)->NewObjectArray(env, PROP_count, (*env)->FindClass(env, "java/lang/String"), NULL);
 	struct Process *me = (struct Process *)FindTask(NULL);
 	int i, n = SysBase->LibNode.lib_Version;
@@ -293,7 +303,9 @@ static NATIVE(PlatformProperties) {
 	if(!result) return;
 	RESULT(result);
 	memset(values, 0, sizeof(values));
-	values[PROP_displayLanguage] = values[PROP_formatLanguage] = "en";
+	UserLanguage(language, country);
+	values[PROP_displayLanguage] = values[PROP_formatLanguage] = language;
+	if(*country) values[PROP_displayCountry] = values[PROP_formatCountry] = country;
 	values[PROP_fileEncoding] = values[PROP_jnuEncoding] = values[PROP_stderrEncoding] = values[PROP_stdoutEncoding] = "ISO-8859-1";
 	values[PROP_fileSeparator] = "/";
 	values[PROP_pathSeparator] = ",";
@@ -314,13 +326,18 @@ static NATIVE(PlatformProperties) {
 	values[PROP_dataModel] = "32";
 	values[PROP_endian] = "big";
 	values[PROP_unicode] = "UnicodeBig";
-	if(!NameFromLock(me->pr_CurrentDir, (STRPTR)dir + 1, sizeof(dir) - 1)) strcpy(dir + 1, "SYS:");
-	values[PROP_userDir] = dir;
+	if(!NameFromLock(me->pr_CurrentDir, (STRPTR)dir, sizeof(dir))) strcpy(dir, "SYS:");
+	path = Java17JavaPath(dir);
+	values[PROP_userDir] = path ? path : "/SYS:";
 	values[PROP_userHome] = "/SYS:";
 	values[PROP_userName] = "amiga";
 	for(i = 0; i < PROP_count; i++)
 		if(values[i]) ((jobject *)ELEMENTS(result))[i] = (*env)->NewStringUTF(env, values[i]);
+	free(path);
 }
+
+/* The clock of the Amiga is taken as GMT, as in the version with Java 1.4 */
+static NATIVE(SystemTimeZone) { RESULT((*env)->NewStringUTF(env, "GMT")); }
 
 static NATIVE(EmptyStrings) {
 	jobject result = (*env)->NewObjectArray(env, 0, (*env)->FindClass(env, "java/lang/String"), NULL);
@@ -347,6 +364,8 @@ static struct JNINativeMethod methods[] = {
 	{ "java/lang/Object", "notify", "()V", JAmiga_java_lang_VMObject_notify, SPECIAL },
 	{ "java/lang/Object", "notifyAll", "()V", JAmiga_java_lang_VMObject_notifyAll, SPECIAL },
 	{ "java/lang/Object", "wait", "(J)V", JAmiga_java_lang_VMObject_wait, SPECIAL },
+	{ "java/util/TimeZone", "getSystemTimeZoneID", "(Ljava/lang/String;)Ljava/lang/String;", SystemTimeZone, SPECIAL },
+	{ "java/util/TimeZone", "getSystemGMTOffsetID", "()Ljava/lang/String;", SystemTimeZone, SPECIAL },
 	SYSTEM("registerNatives", "()V", J17_Nothing),
 	SYSTEM("currentTimeMillis", "()J", JAmiga_java_lang_VMSystem_currentTimeMillis),
 	SYSTEM("nanoTime", "()J", SystemNanoTime),
@@ -357,7 +376,7 @@ static struct JNINativeMethod methods[] = {
 	SYSTEM("setErr0", "(Ljava/io/PrintStream;)V", SetErr),
 	SYSTEM("mapLibraryName", "(Ljava/lang/String;)Ljava/lang/String;", MapLibraryName),
 	{ "java/lang/String", "intern", "()Ljava/lang/String;", JAmiga_java_lang_VMString_intern, SPECIAL },
-	{ "java/lang/StringUTF16", "isBigEndian", "()Z", BigEndian, SPECIAL },
+	{ "java/lang/StringUTF16", "isBigEndian", "()Z", ReturnOne, SPECIAL },
 	{ "java/lang/Float", "floatToRawIntBits", "(F)I", SameInt, SPECIAL },
 	{ "java/lang/Float", "intBitsToFloat", "(I)F", SameInt, SPECIAL },
 	{ "java/lang/Double", "doubleToRawLongBits", "(D)J", SameLong, SPECIAL },
@@ -374,8 +393,10 @@ static struct JNINativeMethod methods[] = {
 	{ "java/lang/Runtime", "gc", "()V", JAmiga_java_lang_VMRuntime_gc, SPECIAL },
 	{ "java/lang/Shutdown", "beforeHalt", "()V", J17_Nothing, SPECIAL },
 	{ "java/lang/Shutdown", "halt0", "(I)V", JAmiga_java_lang_VMRuntime_exit, SPECIAL },
+	{ "java/util/concurrent/atomic/AtomicLong", "VMSupportsCS8", "()Z", ReturnOne, SPECIAL },
 	{ "java/lang/Throwable", "fillInStackTrace", "(I)Ljava/lang/Throwable;", FillInStackTrace, SPECIAL },
 	{ "java/lang/StackTraceElement", "initStackTraceElements", "([Ljava/lang/StackTraceElement;Ljava/lang/Throwable;)V", InitStackTraceElements, SPECIAL },
+	{ "java/lang/StackTraceElement", "initStackTraceElement", "(Ljava/lang/StackTraceElement;Ljava/lang/StackFrameInfo;)V", InitStackTraceElement, SPECIAL },
 	{ "java/lang/NullPointerException", "getExtendedNPEMessage", "()Ljava/lang/String;", J17_Zero, SPECIAL },
 	{ "java/lang/ProcessEnvironment", "environ", "()[[B", EmptyEnvironment, SPECIAL },
 	{ "java/lang/ref/Reference", "getAndClearReferencePendingList", "()Ljava/lang/ref/Reference;", J17_Zero, SPECIAL },
@@ -397,7 +418,6 @@ static struct JNINativeMethod methods[] = {
 	CDS("defineArchivedModules", "(Ljava/lang/ClassLoader;Ljava/lang/ClassLoader;)V", J17_Nothing),
 	CDS("getRandomSeedForDumping", "()J", J17_ZeroLong),
 	VMISC("initialize", "()V", J17_Nothing),
-	VMISC("latestUserDefinedLoader0", "()Ljava/lang/ClassLoader;", J17_Zero),
 	VMISC("getuid", "()J", J17_ZeroLong),
 	VMISC("geteuid", "()J", J17_ZeroLong),
 	VMISC("getgid", "()J", J17_ZeroLong),

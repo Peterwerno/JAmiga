@@ -174,6 +174,10 @@ static jlong InstanceOffset(struct FieldInfo *field) {
 	return field->position;
 }
 
+jlong Java17FieldOffset(struct ClassInfo *cl, struct FieldInfo *field) {
+	return field->flags & FIELD_FLAG_STATIC ? StaticOffset(cl, field) : InstanceOffset(field);
+}
+
 /* The class and the field that a java.lang.reflect.Field stands for */
 static struct FieldInfo *ReflectedField(JNIEnv *env, jobject obj, struct ClassInfo **owner) {
 	static jfieldID classID = 0, slotID;
@@ -269,6 +273,7 @@ static NATIVE(DefineClass) {
 	clazz = J_DefineClass(env, name ? name : "", OBJ(5), (jbyte *)ELEMENTS(ARG(2)) + ARG(3), ARG(4));
 	if(!clazz && !(*env)->ExceptionOccurred(env)) RaiseException(env, "java/lang/ClassFormatError", name);
 	free(name);
+	Java17SetDomain(clazz, OBJ(6));
 	RESULT(clazz);
 }
 

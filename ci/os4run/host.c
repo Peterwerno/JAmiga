@@ -131,6 +131,21 @@ const char *HostNextDir(void *dir) {
 
 void HostCloseDir(void *dir) { closedir(dir); }
 int HostMakeDir(const char *path) { return mkdir(path, 0755); }
+
+/* Does this program have the file open? AmigaDOS does not delete it then */
+int HostIsOpen(const char *path) {
+	struct stat wanted, s;
+	char name[40];
+	int fd, found = 0;
+
+	if(stat(path, &wanted) || !S_ISREG(wanted.st_mode)) return 0;
+	for(fd = 0; fd < 1024 && !found; fd++) {
+		sprintf(name, "/proc/self/fd/%d", fd);
+		found = !stat(name, &s) && s.st_dev == wanted.st_dev && s.st_ino == wanted.st_ino;
+	}
+	return found;
+}
+
 int HostRemove(const char *path) { return remove(path); }
 int HostRename(const char *from, const char *to) { return rename(from, to); }
 

@@ -33,6 +33,7 @@ const char *HostNextDir(void *dir);
 void HostCloseDir(void *dir);
 int HostMakeDir(const char *path);
 int HostRemove(const char *path);
+int HostIsOpen(const char *path);
 int HostRename(const char *from, const char *to);
 int HostTouch(const char *path, unsigned int seconds);
 int HostFormat(char *to, int size, const char *format, void *args);

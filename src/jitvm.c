@@ -174,6 +174,9 @@ static void JitCacheMethod(struct MethodInfo *method, int index, struct MethodFr
 	struct ObjectInfo *obj = (struct ObjectInfo *)GetHeapAddress(NULL, (HEAPHANDLE)newFrame->locals[0]);
 	struct JitCacheEntry *e, **slot;
 
+#ifdef JAMIGA_JDK17
+	if(!ref->reference) return;	// (java17/invoke.c)
+#endif
 	if(!obj || ref->cacheClass == (void *)obj->clazz) return;
 	if(!ref->cacheClass) {
 		Forbid();
@@ -286,6 +289,12 @@ long JitInvoke(JNIEnv *env, struct MethodFrame *frame, long pc) {
 			frame->pc = pc + 3;
 			newFrame = Jop_InvokeStatic(env, method, frame, index);
 			break;
+#ifdef JAMIGA_JDK17
+		case 0xBA:
+			frame->pc = pc + 5;
+			newFrame = Java17InvokeDynamic(env, method, frame, index);
+			break;
+#endif
 		default:
 			frame->pc = pc + 5;
 			newFrame = Jop_InvokeInterface(env, method, frame, index);
@@ -645,6 +654,9 @@ int JitResolveCall(void *ctx, int cpIndex, struct JitCall *call) {
 	char *p;
 
 	if(!ref) ref = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_INTERFACEMETHODREF);
+#ifdef JAMIGA_JDK17
+	if(!ref) ref = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_INVOKEDYNAMIC);
+#endif
 	if(!ref) return 0;
 	nt = JitConstPool(ctx, ref->nameAndTypeIndex, CONSTPOOL_TYPE_NAMEANDTYPE);
 	p = nt ? JitConstPool(ctx, nt->descriptorIndex, CONSTPOOL_TYPE_UTF8) : NULL;
@@ -700,6 +712,9 @@ int JitResolveInline(void *ctx, int op, int cpIndex, struct JitInline *in) {
 	if(!ref) ref = JitConstPool(ctx, cpIndex, CONSTPOOL_TYPE_INTERFACEMETHODREF);
 	if(!ref) return 0;
 	in->guard = 0;
+#ifdef JAMIGA_JDK17
+	if(op != 0xB7 && !ref->reference && ref->specialMethod) return 0;	// (java17/invoke.c)
+#endif
 	if(op == 0xB8) m = (struct MethodInfo *)ref->reference;
 	else if(op == 0xB7) m = (struct MethodInfo *)ref->specialMethod;
 	else {

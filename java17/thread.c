@@ -152,6 +152,22 @@ static NATIVE(GetThreads) {
 	RESULT(result);
 }
 
+/* dumpThreads(Thread[]): nobody may look at the stack of a thread that runs,
+   so all of them are empty */
+static NATIVE(DumpThreads) {
+	jclass element = (*env)->FindClass(env, "java/lang/StackTraceElement"), array = (*env)->FindClass(env, "[Ljava/lang/StackTraceElement;");
+	int count = LENGTH(ARG(0)), i;
+	jobjectArray result, stack;
+
+	result = array ? (*env)->NewObjectArray(env, count, array, NULL) : NULL;
+	for(i = 0; result && i < count; i++) {
+		stack = (*env)->NewObjectArray(env, 0, element, NULL);
+		if(!stack) return;
+		((jobject *)ELEMENTS(result))[i] = stack;
+	}
+	if(result) RESULT(result);
+}
+
 #define THREAD(name, type, function) { "java/lang/Thread", name, type, function, SPECIAL }
 
 static struct JNINativeMethod methods[] = {
@@ -161,6 +177,7 @@ static struct JNINativeMethod methods[] = {
 	THREAD("sleep", "(J)V", JAmiga_java_lang_VMThread_sleep),
 	THREAD("start0", "()V", JAmiga_java_lang_VMThread_start),
 	THREAD("holdsLock", "(Ljava/lang/Object;)Z", JAmiga_java_lang_VMThread_holdsLock),
+	THREAD("dumpThreads", "([Ljava/lang/Thread;)[[Ljava/lang/StackTraceElement;", DumpThreads),
 	THREAD("getThreads", "()[Ljava/lang/Thread;", GetThreads),
 	THREAD("setPriority0", "(I)V", J17_Nothing),
 	THREAD("suspend0", "()V", JAmiga_java_lang_VMThread_suspend),

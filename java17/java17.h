@@ -45,6 +45,7 @@
 #include "natives.h"
 #include <proto/exec.h>
 #include <proto/dos.h>
+#include <dos/dosextens.h>
 
 /* A native method in the convention of JAmiga: arguments in frame->locals
    (longs and doubles take two), the result goes onto frame->stack */
@@ -70,6 +71,7 @@
 int Java17Boot(JavaVM *vm, JNIEnv *env, struct VMThread *thrd);
 jclass Java17MainClass(JNIEnv *env, const char *name);
 void Java17Shutdown(JNIEnv *env);
+int Java17ModuleOption(const char *option, const char *next);
 void Java17EndThread(JNIEnv *env, jobject thread);
 extern char *java17Properties[];	/* -Dname=value */
 extern int java17PropertyCount;
@@ -85,17 +87,79 @@ void Java17ClassMade(JNIEnv *env, HEAPHANDLE clazz);
 void Java17ClassesReady(JNIEnv *env);
 char *Java17ClassName(const char *name, int dots);	/* free() it */
 
+jclass Java17TypeClass(JNIEnv *env, HEAPHANDLE loader, const char *type);
+jobjectArray Java17ParameterTypes(JNIEnv *env, struct ClassInfo *cl, const char *type);
+void Java17Keep(jobject obj);
+HEAPHANDLE Java17HandleOf(JNIEnv *env, HEAPHANDLE from, struct ClassInfo *cl);
+
+jclass Java17NestHost(JNIEnv *env, jclass clazz);
+void Java17SetDomain(jclass clazz, jobject domain);
+
+/* reflect.c */
+void Java17FieldAttributes(JNIEnv *env, jobject field, struct ClassInfo *cl, struct FieldInfo *f);
+void Java17MethodAttributes(JNIEnv *env, jobject method, struct ClassInfo *cl, struct MethodInfo *m);
+
+/* unsafe.c */
+jlong Java17FieldOffset(struct ClassInfo *cl, struct FieldInfo *field);
+
+/* invoke.c */
+int Java17IsPolymorphic(HEAPHANDLE clazz, const char *name);
+int Java17IsHidden(struct ClassInfo *cl);
+int Java17HiddenFrame(struct MethodInfo *m);
+unsigned long Java17Target(JNIEnv *env, jobject member);	/* the method in it */
+int Java17SetMember(JNIEnv *env, jobject member, struct MethodInfo *m);	/* fills in a MemberName */
+jobject Java17Constant(JNIEnv *env, HEAPHANDLE caller, int index);
+
 /* thread.c */
 void Java17ClearInterrupted(JNIEnv *env);
 
 /* files.c */
 char *Java17Path(char *path);
+char *Java17FilePath(JNIEnv *env, jobject file);	/* of a java.io.File; free() it */
+char *Java17JavaPath(const char *path);
+#define AMIGA_EPOCH	252460800	/* 1978 instead of 1970, in seconds */
+#define PENDING_DATE 1
+#define PENDING_PROTECTION 2
+#define PENDING_DELETE 4
+struct OpenFile {
+	BPTR file;		/* 0: a directory */
+	char *name;		/* as it was opened */
+	long beyond;		/* the position, if it is behind the end; or 0 */
+	short users;		/* the number and the parts of the file in memory */
+	char appends, closed;
+	char random;	/* /dev/random */
+	char pending;		/* what AmigaDOS only does when it is closed */
+	struct DateStamp date;
+	long protection;
+};
+int Java17NewNumber(BPTR file, const char *path, int appends);
+struct OpenFile *Java17File(int number);
+struct OpenFile *Java17FileInUse(const char *path);
+void Java17Release(struct OpenFile *f);
+void Java17CloseNumber(int number);
+char *Java17FullName(const char *path);
+int Java17Examine(const char *path, struct FileInfoBlock *fib);
+long Java17Position(struct OpenFile *f);
+long Java17Size(struct OpenFile *f);
+int Java17Seek(struct OpenFile *f, long to);
+long Java17Read(struct OpenFile *f, void *data, long length);
+long Java17Write(struct OpenFile *f, const void *data, long length);
+int Java17SetSize(struct OpenFile *f, long size);
+
+/* random.c */
+void Java17Random(void *data, long length);
+int Java17IsRandom(const char *path);	/* files.c */
+
+/* nio.c */
+void Java17WriteMaps(void);
+int Java17Delete(const char *path);	/* also what is open */
 
 /* Does nothing, or gives 0 (thirty-two or sixty-four bits) */
 NATIVE(J17_Nothing);
 NATIVE(J17_Zero);
 NATIVE(J17_ZeroLong);
+NATIVE(J17_One);
 
-extern struct JNINativeLibrary java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17System;
+extern struct JNINativeLibrary java17Invoke, java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17Reflect, java17System, java17Nio, java17Zip, java17Walk;
 
 #endif

@@ -1272,6 +1272,25 @@ static BPTR D_Output(struct DOSIFace *Self) { return current->pr.pr_COS; }
 static BPTR D_ErrorOutput(struct DOSIFace *Self) { return current->pr.pr_CES ? current->pr.pr_CES : current->pr.pr_COS; }
 static LONG D_IoErr(struct DOSIFace *Self) { return current->pr.pr_Result2; }
 
+static LONG D_Fault(struct DOSIFace *Self, LONG code, STRPTR header, STRPTR buffer, LONG size) {
+	const char *text = code == 205 ? "object not found" : code == 103 ? "not enough memory available" : code == 212 ? "object is not of required type" : code == 203 ? "object already exists" : NULL;
+	char all[300], number[12];
+	int n = 0, i;
+
+	all[0] = 0;
+	if(header) { strcpy(all, (char *)header); strcat(all, ": "); }
+	if(text) strcat(all, text);
+	else {
+		strcat(all, "Error ");
+		for(i = code; i > 0 && n < 11; i /= 10) number[n++] = '0' + i % 10;
+		i = strlen(all);
+		while(n > 0) all[i++] = number[--n];
+		all[i] = 0;
+	}
+	for(n = 0; all[n] && n < size - 1; n++) buffer[n] = all[n];
+	buffer[n] = 0;
+	return n;
+}
 static LONG D_SetIoErr(struct DOSIFace *Self, LONG code) {
 	LONG old = current->pr.pr_Result2;
 
@@ -1287,8 +1306,9 @@ static LONG D_Delete(struct DOSIFace *Self, CONST_STRPTR name) {
 	LINUX(name, 0);
 
 	Enter();
-	rc = HostStat(path, &s) ? 1 : HostRemove(path) ? 2 : 0;
+	rc = HostStat(path, &s) ? 1 : HostIsOpen(path) ? 3 : HostRemove(path) ? 2 : 0;
 	Leave();
+	if(rc == 3) return Error(ERROR_OBJECT_IN_USE);
 	return rc == 2 ? Error(s.directory ? ERROR_DIRECTORY_NOT_EMPTY : ERROR_DELETE_PROTECTED) : Finish(rc);
 }
 
@@ -1662,7 +1682,7 @@ void SystemInit(void) {
 #define X(name) SET(iDOS, D, name)
 	X(Lock); X(UnLock); X(DupLock); X(ParentDir); X(NameFromLock); X(Open); X(Close); X(Read); X(Write); X(FFlush); X(FWrite);
 	X(FPutC); X(FPuts); X(FGetC); X(Printf); X(FPrintf); X(PrintFault); X(IsInteractive); X(WaitForChar); X(LockRecord); X(UnLockRecord);
-	X(Input); X(Output); X(ErrorOutput); X(IoErr); X(SetIoErr); X(Delete); X(CreateDir); X(Rename); X(SetDate); X(SetProtection); X(DateStamp);
+	X(Input); X(Output); X(ErrorOutput); X(IoErr); X(SetIoErr); X(Fault); X(Delete); X(CreateDir); X(Rename); X(SetDate); X(SetProtection); X(DateStamp);
 	X(Delay); X(AddPart); X(FilePart); X(GetVar); X(SetVar); X(GetProgramDir); X(GetCurrentDir); X(SetProgramDir); X(SetCurrentDir); X(Cli);
 	X(GetCliProgramName); X(SetCliProgramName); X(GetArgStr); X(SetProcWindow); X(MaxCli); X(FindCliProc); X(Info); X(LockDosList); X(NextDosEntry); X(UnLockDosList);
 	X(LoadSeg); X(UnLoadSeg); X(FindSegment); X(SystemTags); X(AllocDosObject); X(FreeDosObject); X(CreateNewProc); X(CreateNewProcTags);

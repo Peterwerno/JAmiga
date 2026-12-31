@@ -26,6 +26,9 @@
 #include <string.h>
 #include "config.h"
 #include "zipfile.h"
+#ifdef JAMIGA_JDK17
+#include "../java17/image.h"
+#endif
 #include "inflate.h"
 
 #if (JA_TARGETOS == JA_LINUX) || (JA_TARGETOS == JA_MACOSX)
@@ -111,6 +114,9 @@ struct ZipIndex {
 	unsigned long clock;	/* for used */
 	struct ZipStream *s;	/* the one that fillBuffer() took */
 	int moreLen;		/* see moreInput() */
+#ifdef JAMIGA_JDK17
+	struct ModuleImage *image;	/* it is lib/modules, not a ZIP file */
+#endif
 };
 
 /* ZIP numbers are little endian, the 68k is big endian */
@@ -138,6 +144,9 @@ void ZipFreeIndex(struct ZipIndex *zip) {
 		zClose(zip->streams[i].file);
 		free(zip->streams[i].buf);
 	}
+#ifdef JAMIGA_JDK17
+	ImageFree(zip->image);
+#endif
 	free(zip->fileName);
 	free(zip->entries);
 	free(zip);
@@ -324,6 +333,10 @@ struct ZipIndex *ZipOpenIndex(const char *zipName) {
 	zip->fileName = malloc(strlen(zipName) + 1);
 	if(!zip->fileName) goto fail;
 	strcpy(zip->fileName, zipName);
+#ifdef JAMIGA_JDK17
+	zip->image = ImageOpen(zipName);
+	if(zip->image) return zip;
+#endif
 	if(!addStream(zip)) goto fail;
 	if(!openFrontIndex(zip) && !openCentralDirectory(zip)) goto fail;
 	return zip;
@@ -458,7 +471,11 @@ static struct ZipEntry *findEntry(struct ZipIndex *zip, const char *name, long *
 
 int ZipEntrySize(struct ZipIndex *zip, const char *entryName) {
 	long data;
-	struct ZipEntry *e = findEntry(zip, entryName, &data);
+	struct ZipEntry *e;
+#ifdef JAMIGA_JDK17
+	if(zip->image) return ImageEntrySize(zip->image, entryName);
+#endif
+	e = findEntry(zip, entryName, &data);
 	if(!e) return -1;
 	if(e->size == ZIP_UNSUPPORTED) return -2;
 	return (int)(e->size & ~ZIP_DEFLATED);
@@ -500,8 +517,13 @@ static int readDeflated(struct ZipIndex *zip, struct ZipEntry *e, long data, uns
 
 int ZipReadEntry(struct ZipIndex *zip, const char *entryName, unsigned char *buf, int bufLen) {
 	long data, have;
-	struct ZipEntry *e = findEntry(zip, entryName, &data);
+	struct ZipEntry *e;
 	struct ZipStream *s;
+
+#ifdef JAMIGA_JDK17
+	if(zip->image) return ImageReadEntry(zip->image, entryName, buf, bufLen);
+#endif
+	e = findEntry(zip, entryName, &data);
 
 	if(!e || e->size == ZIP_UNSUPPORTED) return 0;
 	if(bufLen > (int)(e->size & ~ZIP_DEFLATED)) bufLen = (int)(e->size & ~ZIP_DEFLATED);

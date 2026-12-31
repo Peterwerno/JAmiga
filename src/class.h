@@ -128,6 +128,15 @@ struct ConstPoolRefContent {		// Structure for constPool Reference entries
         void * volatile specialMethod;
 };
 
+#ifdef JAMIGA_JDK17
+/* A method handle or type. (Dynamic constants and calls have the structure
+   for references, with the number of the bootstrap method as classIndex) */
+struct ConstPoolHandleContent {
+	unsigned short kind, index;
+	void * volatile object;
+};
+#endif
+
 #define CONSTPOOL_FIELDREF_SIZE offsetof(struct ConstPoolRefContent, cacheClass)
 
 struct ConstPoolStringContent {
@@ -223,6 +232,11 @@ struct ClassInfo {
 
 	struct ThrowsInfo *throwsInfo;	// one for each method with a throws clause
 	struct InnerInfo *innerInfo;	// the InnerClasses attribute, NULL: none
+#ifdef JAMIGA_JDK17
+	unsigned char *bootstrapMethods;	// the attribute as it is in the file
+	struct Attribute *attributes;		// others that only reflection needs (java17/reflect.c)
+	HEAPHANDLE protectionDomain;
+#endif
 };
 
 // The InnerClasses attribute: the classes inside of this one, this class
@@ -245,6 +259,9 @@ struct FieldInfo {
 	int position;
 	jvalue value;		// only used by static
 	unsigned short initValue;
+#ifdef JAMIGA_JDK17
+	unsigned short order;	// in the class file (the fields get sorted)
+#endif
 };
 
 // Structure(s) that store information about methods
@@ -319,6 +336,14 @@ struct ClassInfo *loadClass(JNIEnv *env, const char *name, jobject loader, const
 void NumberClass(JNIEnv *env, struct ClassInfo *clazz);
 #ifdef JAMIGA_JDK17
 void Java17ClassMade(JNIEnv *env, HEAPHANDLE clazz);	/* java17/klass.c */
+void Java17CastError(JNIEnv *env, HEAPHANDLE from, HEAPHANDLE to);
+struct MethodFrame;
+int Java17Attribute(struct ClassInfo *cl, const char *name, const char *type, int index, const unsigned char *data, long length, long room);
+/* java17/invoke.c */
+int Java17HiddenFrame(struct MethodInfo *m);
+int Java17Invoke(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, struct ConstPoolRefContent *ref, struct MethodFrame **result);
+struct MethodFrame *Java17InvokeDynamic(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int index);
+void Java17LoadConstant(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame, int index);
 #endif
 int InitializeClass(JNIEnv *env, HEAPHANDLE clHdl);
 // (jnienv.c; for classes that have been numbered)
