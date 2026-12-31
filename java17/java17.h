@@ -123,12 +123,6 @@ jobject Java17Constant(JNIEnv *env, HEAPHANDLE caller, int index);
 
 /* thread.c */
 void Java17ClearInterrupted(JNIEnv *env);
-struct Java17Timer {
-	struct MsgPort *port;
-	struct IORequest *request;
-};
-ULONG Java17StartTimer(struct Java17Timer *t, jlong micros);
-void Java17StopTimer(struct Java17Timer *t);
 
 /* net.c: sockets and pipes have numbers, too, but none of a file */
 int Java17IsNet(long number);

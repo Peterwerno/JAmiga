@@ -162,6 +162,11 @@ struct VMThread {
         // LockSupport.park() and unpark(), see java17/thread.c
         int volatile parkPermit;
         int volatile parked;
+
+        // The timer of its waits stays open (not that of main)
+        struct MsgPort *timerPort;
+        struct IORequest *timer;
+        int timerUsed;
 #endif
 };
 

@@ -153,6 +153,9 @@ startThread(void) {
 
     // Finally, thread has finished, so remove thread from list
     JaEndRequests(vm, thrd);
+#ifdef JAMIGA_JDK17
+    Java17CloseTimer(thrd);
+#endif
     FreeFrameCache(env);
     RemoveLockOwner(thrd);
     thrd->env = NULL;
@@ -466,14 +469,32 @@ void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
     // Interruptible (Thread.interrupt() and the VM's exit send CTRL-E):
     // a program whose thread sleeps in a loop could not be ended before
     struct VMThread *thrd = (struct VMThread *)(*env)->reserved1;
+#ifndef JAMIGA_JDK17
     struct MsgPort *port;
     struct timerequest *req = NULL;
+#endif
     ULONG sig = 0;
     jclass excCl;
 
     JaWaitBegins(env);
     if(thrd && (thrd->interrupted || (thrd->requests & THREAD_STOP))) sig = SIGBREAKF_CTRL_E;
     else if(ms > 0 || ns > 0) {
+#ifdef JAMIGA_JDK17
+        struct Java17Timer timer;
+        ULONG timerSig = Java17StartTimer(&timer, thrd, ms * 1000);
+
+        // (without a timer it has slept for a moment)
+        while(timerSig) {
+            sig = Wait(timerSig | SIGBREAKF_CTRL_E);
+            // Main is also woken by a CTRL-C and by System.exit() in
+            // another thread; with shutdown hooks it goes on sleeping
+            if((sig & SIGBREAKF_CTRL_E) && !Java17Interrupted(thrd) && !JaExitDue()) sig &= ~SIGBREAKF_CTRL_E;
+            if(sig) break;
+        }
+        if(timerSig) Java17StopTimer(&timer);
+        else Delay((int)(ms / 20L));
+        sig &= SIGBREAKF_CTRL_E;
+#else
         port = CreateMsgPort();
         if(port) req = (struct timerequest *)CreateIORequest(port, sizeof(struct timerequest));
         if(req && !OpenDevice(TIMERNAME, UNIT_MICROHZ, (struct IORequest *)req, 0)) {
@@ -486,12 +507,7 @@ void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
                 sig = Wait((1L << port->mp_SigBit) | SIGBREAKF_CTRL_E);
                 // Main is also woken by a CTRL-C and by System.exit() in
                 // another thread; with shutdown hooks it goes on sleeping
-#ifdef JAMIGA_JDK17
-                if((sig & SIGBREAKF_CTRL_E) && !Java17Interrupted(thrd) && !JaExitDue()) sig &= ~SIGBREAKF_CTRL_E;
-                if(sig) break;
-#else
                 if(sig != SIGBREAKF_CTRL_E || JaMainInterrupted() || JaExitDue()) break;
-#endif
             }
             sig &= SIGBREAKF_CTRL_E;
             if(!CheckIO((struct IORequest *)req)) AbortIO((struct IORequest *)req);
@@ -501,6 +517,7 @@ void JAmiga_java_lang_VMThread_sleep(JNIEnv *env, struct MethodFrame *frame) {
         else Delay((int)(ms / 20L) + 1);     // no timer: at least sleep
         if(req) DeleteIORequest((struct IORequest *)req);
         if(port) DeleteMsgPort(port);
+#endif
     }
     if(sig) SetSignal(0L, SIGBREAKF_CTRL_E);
     if(JaWaitEnds(env)) return;     // stop()

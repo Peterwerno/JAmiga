@@ -81,6 +81,15 @@ void JaYield(void);
 /* java17/ */
 void Java17ClearInterrupted(JNIEnv *env);
 void Java17EndThread(JNIEnv *env, jobject thread);
+/* A timer for Wait(). thrd is the calling thread or NULL */
+struct Java17Timer {
+	struct MsgPort *port;
+	struct IORequest *request;
+	struct VMThread *thrd;
+};
+unsigned long Java17StartTimer(struct Java17Timer *t, struct VMThread *thrd, long long micros);
+void Java17StopTimer(struct Java17Timer *t);
+void Java17CloseTimer(struct VMThread *thrd);
 /* CTRL-E has come: is it an interrupt()? It may also be left over from an
    unpark(), which must not end a sleep() or wait() */
 int Java17Interrupted(struct VMThread *thrd);

@@ -29,6 +29,7 @@
  */
 
 #include "java17.h"
+#include "threads.h"
 #include <stdio.h>
 #include <strings.h>
 #include "java-net/netserver.h"
@@ -445,7 +446,7 @@ static long WaitFor(JNIEnv *env, struct Wish *wishes, int count, struct Poll *se
 		if(n) continue;
 
 		// Only pipes: a signal or the time
-		signal = timeout > 0 ? Java17StartTimer(&timer, left * 1000) : 0;
+		signal = timeout > 0 ? Java17StartTimer(&timer, (struct VMThread *)(*env)->reserved1, left * 1000) : 0;
 		if(signal || timeout < 0) Wait(SIGBREAKF_CTRL_E | signal);
 		if(signal) Java17StopTimer(&timer);
 		Poll(env);

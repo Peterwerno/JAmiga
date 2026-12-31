@@ -174,8 +174,12 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 	struct Task *myTask = FindTask(NULL);
 	struct Task **newArray;
 	struct Task **help;
+#ifdef JAMIGA_JDK17
+	struct Java17Timer timer;
+#else
 	struct MsgPort *timerPort = NULL;
 	struct timerequest *timerReq = NULL;
+#endif
 	int timerOpen = 0;
 
 	if(myTask != lock->semaphore.ss_Owner) return LOCK_NOLOCKERROR;
@@ -193,6 +197,7 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 	}
 
 	// Timer for timed waits (zero means: just yield to waiting tasks)
+#ifndef JAMIGA_JDK17
 	if(milliseconds >= 0) {
 		timerPort = CreateMsgPort();
 		if(timerPort) timerReq = (struct timerequest *)CreateIORequest(timerPort, sizeof(struct timerequest));
@@ -205,12 +210,22 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 			waitMask |= 1L << timerPort->mp_SigBit;
 		}
 	}
+#endif
 
 	// Register as waiting, release the lock completely and wait
 	lock->taskList[lock->waitCount++] = myTask;
 	SetSignal(0L, SIGBREAKF_CTRL_F | interrupt);
 	if(thrd && (thrd->interrupted || (thrd->requests & THREAD_STOP))) Signal(myTask, SIGBREAKF_CTRL_E);
+#ifdef JAMIGA_JDK17
+	if(milliseconds >= 0) {
+		ULONG timerSig = Java17StartTimer(&timer, thrd, milliseconds * 1000LL + nanosecs / 1000);
+
+		if(timerSig) timerOpen = 1;
+		waitMask |= timerSig;
+	}
+#else
 	if(timerOpen) SendIO((struct IORequest *)timerReq);
+#endif
 	nest = lock->semaphore.ss_NestCount;
 	for(i=0; i<nest; i++) SemRelease(&(lock->semaphore));
 
@@ -257,6 +272,9 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 		}
 	}
 
+#ifdef JAMIGA_JDK17
+	if(timerOpen) Java17StopTimer(&timer);
+#else
 	if(timerOpen) {
 		if(!CheckIO((struct IORequest *)timerReq)) AbortIO((struct IORequest *)timerReq);
 		WaitIO((struct IORequest *)timerReq);
@@ -264,6 +282,7 @@ static int WaitOnLock(JAMIGALOCK *lock, int milliseconds, int nanosecs, int inte
 	}
 	if(timerReq) DeleteIORequest((struct IORequest *)timerReq);
 	if(timerPort) DeleteMsgPort(timerPort);
+#endif
 
 	SetSignal(0L, SIGBREAKF_CTRL_F);
 	// The VM ends, which main can do without the lock

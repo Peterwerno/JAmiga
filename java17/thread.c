@@ -48,23 +48,42 @@ static NATIVE(ClearInterruptEvent) {
 	((struct VMThread *)(*env)->reserved1)->interrupted = JNI_FALSE;
 }
 
-/* Starts a timer. Returns its signal for Wait(); without one a moment has
-   passed and the result is 0 */
-ULONG Java17StartTimer(struct Java17Timer *t, jlong micros) {
+/*
+ * Starts a timer. Returns its signal for Wait(); without one a moment has
+ * passed and the result is 0. The timer of a thread stays open for the next
+ * time: that is much faster than to open timer.device for every wait.
+ */
+unsigned long Java17StartTimer(struct Java17Timer *t, struct VMThread *thrd, long long micros) {
 	struct timerequest *req = NULL;
 
-	t->port = CreateMsgPort();
-	if(t->port) req = (struct timerequest *)CreateIORequest(t->port, sizeof(struct timerequest));
-	if(req && OpenDevice((STRPTR)TIMERNAME, UNIT_MICROHZ, (struct IORequest *)req, 0)) {
-		DeleteIORequest((struct IORequest *)req);
-		req = NULL;
+	// (at the end of main nothing would close it)
+	if(thrd && (thrd->systemTask == jamigaMainTask || thrd->timerUsed)) thrd = NULL;
+	t->thrd = thrd;
+	if(thrd && thrd->timer) {
+		t->port = thrd->timerPort;
+		t->request = thrd->timer;
+		req = (struct timerequest *)t->request;
+		SetSignal(0, 1UL << t->port->mp_SigBit);
 	}
-	t->request = (struct IORequest *)req;
-	if(!req) {
-		if(t->port) DeleteMsgPort(t->port);
-		Delay(1);
-		return 0;
+	else {
+		t->port = CreateMsgPort();
+		if(t->port) req = (struct timerequest *)CreateIORequest(t->port, sizeof(struct timerequest));
+		if(req && OpenDevice((STRPTR)TIMERNAME, UNIT_MICROHZ, (struct IORequest *)req, 0)) {
+			DeleteIORequest((struct IORequest *)req);
+			req = NULL;
+		}
+		t->request = (struct IORequest *)req;
+		if(!req) {
+			if(t->port) DeleteMsgPort(t->port);
+			Delay(1);
+			return 0;
+		}
+		if(thrd) {
+			thrd->timerPort = t->port;
+			thrd->timer = t->request;
+		}
 	}
+	if(thrd) thrd->timerUsed = 1;
 	req->tr_node.io_Command = TR_ADDREQUEST;
 	req->tr_time.tv_secs = micros / 1000000 > 100000000 ? 100000000 : (ULONG)(micros / 1000000);
 	req->tr_time.tv_micro = (ULONG)(micros % 1000000);
@@ -77,9 +96,26 @@ ULONG Java17StartTimer(struct Java17Timer *t, jlong micros) {
 void Java17StopTimer(struct Java17Timer *t) {
 	if(!CheckIO(t->request)) AbortIO(t->request);
 	WaitIO(t->request);
+	if(t->thrd) {
+		t->thrd->timerUsed = 0;
+		return;
+	}
 	CloseDevice(t->request);
 	DeleteIORequest(t->request);
 	DeleteMsgPort(t->port);
+}
+
+/* The calling thread ends */
+void Java17CloseTimer(struct VMThread *thrd) {
+	if(!thrd->timer) return;
+	if(thrd->timerUsed) {
+		if(!CheckIO(thrd->timer)) AbortIO(thrd->timer);
+		WaitIO(thrd->timer);
+	}
+	CloseDevice(thrd->timer);
+	DeleteIORequest(thrd->timer);
+	DeleteMsgPort(thrd->timerPort);
+	thrd->timer = NULL;
 }
 
 /*
@@ -110,7 +146,7 @@ static NATIVE(Park) {
 			thrd->parkPermit = 0;
 			return;
 		}
-		timerSig = Java17StartTimer(&timer, micros);
+		timerSig = Java17StartTimer(&timer, thrd, micros);
 	}
 
 	JaWaitBegins(env);
