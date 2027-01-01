@@ -172,7 +172,7 @@ void JaFreeLocks(JavaVM *vm, int mine) {
 		if(s->ss_Owner == owner) {
 			s->ss_Owner = me;
 #ifdef JAMIGA_JDK17
-			for(n = s->ss_NestCount; n > 0; n--) JaRelease(s);
+			for(n = s->ss_NestCount; n > 0; n--) SemRelease(s);
 #else
 			for(n = s->ss_NestCount; n > 0; n--) ReleaseSemaphore(s);
 #endif

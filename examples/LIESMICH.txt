@@ -14,6 +14,8 @@ Spiele und Grafik (Fenster schliessen = Programm beenden):
                 Umschalt + links); Klick auf eine Zahl öffnet den Rest
                 drumherum; Tasten 1 2 3 = Stufe, N = neues Spiel
   Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
+  MandelbrotFPU dasselbe mit Kommazahlen: größer, genauer und mit viel mehr
+                Zoom, für Amigas mit FPU und PowerPC
   Schlange      Cursortasten oder W A S D, Leertaste = neues Spiel
 
 Fehlersuche (in der Shell):

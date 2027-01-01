@@ -237,7 +237,7 @@ static NATIVE(OpenIt) {
 	if(look & ON_TOP) {
 #ifdef __amigaos4__
 		TAG(WA_StayTop, TRUE);
-#else
+#elif defined(__MORPHOS__)
 		TAG(WA_FrontWindow, TRUE);
 #endif
 	}
@@ -517,7 +517,7 @@ static const UBYTE types[] = {
 	POINTERTYPE_LINK, POINTERTYPE_SCROLLALL
 };
 #define NO_POINTER POINTERTYPE_NONE
-#else
+#elif defined(__MORPHOS__)
 static const UBYTE types[] = {
 	POINTERTYPE_NORMAL, POINTERTYPE_AIMING, POINTERTYPE_SELECTTEXT, POINTERTYPE_BUSY,
 	POINTERTYPE_DIAGONALRESIZE2, POINTERTYPE_DIAGONALRESIZE1, POINTERTYPE_DIAGONALRESIZE1, POINTERTYPE_DIAGONALRESIZE2,
@@ -526,6 +526,8 @@ static const UBYTE types[] = {
 };
 #define NO_POINTER POINTERTYPE_INVISIBLE
 #endif
+
+#ifdef JA_NATIVE_PPC
 
 static NATIVE(SetPointerType) {
 	struct Win *w = WINDOW;
@@ -536,6 +538,20 @@ static NATIVE(SetPointerType) {
 	UsePointer(w, WA_PointerType, types[type]);
 	DONE;
 }
+#else
+/* AmigaOS 3 only has the usual pointer and the one that waits */
+#define WA_PointerType TAG_IGNORE
+#define NO_POINTER 0
+#define POINTERTYPE_AIMING 0
+
+static NATIVE(SetPointerType) {
+	struct Win *w = WINDOW;
+
+	if(!w) return;
+	UsePointer(w, WA_BusyPointer, ARG(2) == 3);
+	DONE;
+}
+#endif
 
 /* setPicture(long window, int[] argb, int width, int height, int hotX, int hotY) */
 static NATIVE(SetPicture) {

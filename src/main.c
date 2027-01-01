@@ -19,7 +19,7 @@
 #include "monitor.h"
 #include "java_lang_VMClassLoader.h"
 
-char *version = "JAMIGA V" JAMIGA_VERSION_NUMBER " (C) 2003-2026 P.Werno";
+char *version = "JAMIGA V" JAMIGA_VERSION_NUMBER " (C) 2003-2027 P.Werno";
 
 // For the AmigaOS Version command (major.revision only: 1.4.0 -> 1.4)
 __attribute__((used)) static const char versionTag[] =
@@ -93,6 +93,12 @@ static int CheckSystem(void) {
         Write(Output(), (APTR)msg, sizeof(msg) - 1);
         return 0;
     }
+#ifdef __HAVE_68881__
+    if(!(SysBase->AttnFlags & 0x70)) {
+        Printf("This java needs an FPU, use java.nofpu\n");
+        return 0;
+    }
+#endif
     for(i = 0; i < 2; i++) {
         lib = OpenLibrary((STRPTR)mathLibs[i], 0);
         if(!lib) {
@@ -267,7 +273,9 @@ int main(int argc, char *argv[]) {
             goto runClass;
         }
         else if(!strcmp(argv[argp], "-version")) {
-#if defined(JAMIGA_JDK17)
+#if defined(JAMIGA_JDK17) && !defined(JA_NATIVE_PPC)
+            Printf("JAmiga - Java for Amiga - Version %s, with the classes of OpenJDK 17\n", version);
+#elif defined(JAMIGA_JDK17)
             Printf("JAmiga - Java for Amiga - Version %s, native PowerPC, with the classes of OpenJDK 17\n", version);
 #elif defined(JA_NATIVE_PPC)
             Printf("JAmiga - Java for Amiga - Version %s, native PowerPC\n", version);

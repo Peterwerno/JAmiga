@@ -1297,6 +1297,15 @@ dsqrt:
 	bmi	dnan
 9:	rts
 
+/* C code for an FPU wants results in FP0 */
+#ifdef __HAVE_68881__
+#define RETURND	move.l	d1,-(sp); move.l d0,-(sp); fmove.d (sp)+,fp0; rts
+#define RETURNF	fmove.s	d0,fp0; rts
+#else
+#define RETURND	rts
+#define RETURNF	rts
+#endif
+
 /* ------------------------------------------- entries for the native code */
 
 	.globl	_JitSqrt, _JaSqrt
@@ -1312,7 +1321,7 @@ _JaSqrt:
 	movem.l	28(sp),d0-d1
 	bsr	dsqrt
 	movem.l	(sp)+,d2-d7
-	rts
+	RETURND
 
 	.macro	DD name, function
 	.globl	_Jit\name
@@ -1329,7 +1338,7 @@ _Ja\name:
 	movem.l	28(sp),d0-d3
 	bsr	\function
 	movem.l	(sp)+,d2-d7
-	rts
+	RETURND
 	.endm
 
 	.macro	FF name, function
@@ -1346,7 +1355,7 @@ _Ja\name:
 	movem.l	28(sp),d0-d1
 	bsr	\function
 	movem.l	(sp)+,d2-d7
-	rts
+	RETURNF
 	.endm
 
 	/* through a pointer, see JaMathInit() */
@@ -1449,15 +1458,20 @@ _Ja\name:
 	movem.l	20(sp),d0-d1
 	bsr	\function
 	movem.l	(sp)+,d2-d5
-	rts
 	.endm
 
 	CONV	I2D, i2d
+	RETURND
 	CONV	I2F, i2f
+	RETURNF
 	CONV	F2D, f2d
+	RETURND
 	CONV	D2F, d2f
+	RETURNF
 	CONV	D2I, d2i
+	rts
 	CONV	F2I, f2i
+	rts
 
 /* void JaMathInit(long mul64): nonzero = the processor has mulu.l and divu.l
    with 64 bits */

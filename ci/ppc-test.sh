@@ -10,7 +10,7 @@ cd "$ROOT"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 cp classes.zip extra.zip lines.dat "$WORK/"
-javac -nowarn -encoding ISO-8859-1 -source 1.4 -target 1.4 -bootclasspath classes.zip:extra.zip -d "$WORK" ci/{StartTest,JitTest,FloatTest,ObjectTest,NativeTest,InlineTest,InitTest,FieldTest,PathTest,RefTest,GarbageTest,ThreadTest,RegexTest,BigDecimalTest,XmlTest}.java 2>&1 | grep error
+javac -nowarn -encoding ISO-8859-1 -source 1.4 -target 1.4 -bootclasspath classes.zip:extra.zip -d "$WORK" ci/{StartTest,JitTest,FloatTest,ObjectTest,NativeTest,InlineTest,InitTest,FieldTest,PathTest,RefTest,GarbageTest,ThreadTest,RegexTest,BigDecimalTest,XmlTest,HoldTest}.java 2>&1 | grep error
 errors=0
 java_ppc() { (cd "$WORK" && PATH="$ROOT/ci/os4run/bin:$PATH" timeout 120 vamos -V "jam:$ROOT" -- java -cp "" "$@" 2>&1); }
 result() {
@@ -48,7 +48,7 @@ result $wrong "random programs $RANDOM_FROM to $RANDOM_TO"
 # These know themselves what is right. The second time with little memory, a
 # change of tasks every 0.3 ms and all methods translated at once
 for small in "" "OS4RUN_MEM=14 OS4RUN_TICK=300 JAMIGAJIT=t1"; do
-  for t in JitTest "ObjectTest check" "NativeTest check" RefTest ThreadTest; do
+  for t in JitTest "ObjectTest check" "NativeTest check" RefTest ThreadTest "HoldTest 5"; do
     env $small true && (export $small x=; java_ppc $t) > "$WORK/ppc.txt"
     grep -qE '^(ALL OK|0 errors)' "$WORK/ppc.txt"; rc=$?
     [ $rc = 0 ] || tail -20 "$WORK/ppc.txt"

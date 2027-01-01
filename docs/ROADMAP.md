@@ -1,6 +1,6 @@
 # Roadmap
 
-As of December 2026; the newest release is 1.4.1. The steps come one after
+As of December 2026; the newest release is 1.4.2. The steps come one after
 the other. There are no dates, and points marked **open** are not decided.
 
 | Step | Result | Runs on |
@@ -111,7 +111,9 @@ True-colour pictures on MorphOS, AmigaOS 4.1 and graphics cards are done, too
 
 ## 3. Native PPC version (done)
 
-Released as 1.4.1 on 31 December 2026.
+Released as 1.4.1 on 31 December 2026. Release 1.4.2 corrects the garbage
+collector on MorphOS, which did not see the registers and stacks of waiting
+threads. Corrections for Java 1.4 are made on the branch `1.4`.
 
 A native version for MorphOS and AmigaOS 4.1, with a JIT compiler that
 produces PPC code. Up to release 1.4.0 JAmiga ran there through the 68k
@@ -142,6 +144,11 @@ class library of OpenJDK for it. GNU Classpath ends at about Java 5.
   Amigas (68060 with much memory, PiStorm).
 - Straight to 17, without a stop at 8.
 
+**Version numbers** (decided on 1 January 2027): `main` is 0.17.x as long as
+the version with Java 17 is not finished, and 17.0.x after that. Releases with
+0.17.x are marked as "Pre-release" on GitHub, so that the newest 1.4.x stays
+the latest finished one. The branch `1.4` stays at 1.4.x.
+
 Measured with OpenJDK on Linux, without its archive of prepared classes:
 
 | `HelloWorld` | JAmiga 1.4.1 | OpenJDK 8 | OpenJDK 17 | OpenJDK 21 |
@@ -164,4 +171,7 @@ still there in 17; of the 146 of 17, 143 are still there in 21.
    lambdas, streams and for joining strings.
 5. **Windows and Swing:** done for PowerPC. Sound, printing and drag and drop
    are still missing.
-6. OpenJDK 21.
+6. **Fast 68k Amigas:** started. The tests of `ci/java17` run on an emulated
+   68060. `HelloWorld` needs about 4 seconds there and starts with 8 MB of
+   fast memory. Swing windows open. Next are speed and a test on real hardware.
+7. OpenJDK 21.

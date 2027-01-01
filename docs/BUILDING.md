@@ -298,7 +298,7 @@ on the real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
   - `fmod()` of clib2 returns x for `x % 0.0`, `JA_FMOD` in
     `src/interpreter.c` corrects it.
 
-## Java 17 (PowerPC only, not finished)
+## Java 17 (PowerPC and fast 68k Amigas, not finished)
 
 `ci/build-ppc.sh` also builds `out/ppc-amigaos-17/java` and
 `out/ppc-morphos-17/java` (`make JDK17=1` in `ppc/`): the same VM with the
@@ -309,6 +309,18 @@ of `lib/` time zones, certificates and fonts, `conf/` settings. They belong next
 `release`; `-Xbootclasspath:` names another file or drawer.
 `ci/java17-test.sh` compares with the JDK. `ci/java17-report.sh` puts the same
 tests into `Testlauf17.jar` for an Amiga.
+
+For the 68k, `make -C m68k FPU=1 ../out/m68k-amigaos-17-fpu/java` builds one
+program for the 68020 to 68060 with an FPU, with all native methods in it like
+those for PowerPC. Without `FPU=1` it is `out/m68k-amigaos-17/java`, which needs
+none (`ci/build.sh` still makes the version for Java 1.4 with its libraries).
+The JIT uses an FPU in both, but C code without `FPU=1` calls the math libraries
+of AmigaOS: converting colours takes three times as long. In the program for the
+FPU, `JitEnterStub` keeps FP2 to FP7 for the C code, the entries of
+`jitmath.S` for C give their results in FP0, and every thread sets the FPU to
+double precision. `ci/java17-68k-test.sh` compares with the JDK, on a 68060 in
+FS-UAE. It needs a system with real tasks, so vamos is not enough. Windows need
+a graphics card.
 
 - **`java17/`** has everything that OpenJDK writes in C, about 500 functions,
   written for JAmiga (nothing is copied from the C code of OpenJDK, which has another
@@ -330,6 +342,11 @@ tests into `Testlauf17.jar` for an Amiga.
 - **`lib/modules`** (`java17/image.c`): the VM reads the classes of the boot
   modules itself, a class loader written in Java those of the others
   (`java.sql`, `java.compiler`, ...).
+  The FFS follows the chain of blocks of a file for every `Seek()`, which is slow
+  in a file of 68 MB. So `java17/order.txt` lists the classes that programs
+  load first, and `jlink` puts them at the front: `HelloWorld` starts in 4
+  instead of 26 seconds from an FFS partition of the emulated 68060. A VM built
+  with `-DIMAGE_LIST` writes such a list.
 - **ZIP** (`java17/zip.c`) uses zlib 1.3 in `java17/zlib/`, so compressed data
   is that of the JDK byte for byte.
 - **`java.nio`** (`java17/nio.c`): a mapped file is a copy in memory, written

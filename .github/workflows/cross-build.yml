@@ -24,6 +24,10 @@ jobs:
         id: build
         continue-on-error: true
         run: ci/build.sh ${{ matrix.target }}
+      - name: Build the version with Java 17 for fast Amigas
+        run: |
+          make -j4 -C m68k ../out/m68k-amigaos-17/java
+          make -j4 -C m68k FPU=1 ../out/m68k-amigaos-17-fpu/java
       - name: Report compiler errors
         if: always()
         shell: bash
@@ -777,6 +781,29 @@ jobs:
           path: |
             gui-out/
             dnd-out/
+
+  java17-68k:
+    name: Java 17 on a 68060 in FS-UAE
+    needs: build
+    # Informational, like the job above
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: jamiga-m68k-amigaos
+      - name: Install FS-UAE and Xvfb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fs-uae xvfb libarchive-tools fonts-dejavu-core fonts-dejavu-mono >/dev/null
+      - name: Fetch AROS kickstart and disk libraries
+        run: ci/fetch-aros-libs.sh /tmp/aros-files
+      - name: Compare with the JDK
+        run: AROS_FILES=/tmp/aros-files ci/java17-68k-test.sh
+      - name: The same without an FPU, what calculates most
+        run: JAVA17=$PWD/out/m68k-amigaos-17/java AROS_FILES=/tmp/aros-files ci/java17-68k-test.sh ColourTest DrawTest LanguageTest
 
   bench:
     name: Bench in FS-UAE (${{ matrix.machine }}, real speed)
