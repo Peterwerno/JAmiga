@@ -957,7 +957,7 @@ void Java17WriteMaps(void) {
 /* findBuiltinLib("zip.library"): the name, or null */
 static NATIVE(FindBuiltin) {
 	static const char *known[] = { "java.library", "zip.library", "nio.library", "net.library", "jimage.library", "verify.library",
-		"awt.library", "fontmanager.library", "javajpeg.library", "lcms.library", "mlib_image.library", "jsound.library", "prefs.library", "management.library", "rmi.library" };
+		"awt.library", "fontmanager.library", "javajpeg.library", "lcms.library", "mlib_image.library", "jsound.library", "prefs.library", "management.library", "management_ext.library", "rmi.library" };
 	const char *name = OBJ(0) ? (*env)->GetStringUTFChars(env, OBJ(0), NULL) : NULL;
 	int i, found = 0;
 

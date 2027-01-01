@@ -127,6 +127,23 @@ void Java17CloseNumber(int number) {
 	Java17Release(f);
 }
 
+/*
+ * At the end of the VM, when its other threads have gone: closes what the
+ * program has left open. AmigaDOS does not do that, and the files would be
+ * "in use" until the next start of the machine.
+ */
+void Java17CloseFiles(void) {
+	int i;
+
+	for(i = 3; files && i < FILE_COUNT; i++) {
+		if(!files[i].users) continue;
+		files[i].users = 1;
+		Java17Release(files + i);
+	}
+	free(files);
+	files = NULL;
+}
+
 /* The full path of something that exists, free() it; NULL: there is none */
 char *Java17FullName(const char *path) {
 	char *name = malloc(512);
@@ -893,16 +910,17 @@ char *Java17ClassPath(char *path) {
 /* Tells what of a class path does not exist */
 void Java17MissingPaths(const char *path) {
 	const char *entry, *end;
-	char name[512], *full;
+	char name[512], given[512], *full;
 
 	for(entry = path; *entry; entry = *end ? end + 1 : end) {
 		for(end = entry; *end && *end != ','; end++) ;
 		if(end == entry || end - entry >= sizeof(name)) continue;
 		memcpy(name, entry, end - entry);
 		name[end - entry] = 0;
+		strcpy(given, name);
 		Java17Path(name);
 		if((full = Java17FullName(name))) free(full);
-		else Printf("       (%.*s does not exist)\n", (long)(end - entry), (STRPTR)entry);
+		else Printf("       (%s does not exist)\n", (STRPTR)given);	// (no %.*s there)
 	}
 }
 

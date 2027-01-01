@@ -1,0 +1,162 @@
+JAmiga @VERSION@ mit den Klassen von OpenJDK 17 - Vorabversion
+===============================================================
+
+Dies ist eine Vorabversion zum Ausprobieren. Für den Alltag, und für Amigas
+ohne schnellen Prozessor, gibt es weiter JAmiga 1.4 (Java 1.4):
+https://github.com/Peterwerno/JAmiga/releases
+
+Was man braucht
+---------------
+
+  AmigaOS 4.1 oder MorphOS 3      JAmiga-@VERSION@-AmigaOS4.lha, -MorphOS.lha
+  Amiga mit 68020 oder besser     JAmiga-@VERSION@-68k.lha
+  Festplatte                      etwa 100 MB frei
+
+Die Version für 68k ist für schnelle Amigas gedacht: 68060, PiStorm oder ein
+Emulator. Kleine Programme kommen mit 8 MB Fast-RAM aus, Programme mit
+Fenstern brauchen 64 MB oder mehr. "java" braucht eine FPU (68881, 68882,
+68040, 68060). Wer keine hat: java löschen und java.nofpu in java umbenennen.
+
+Fenster brauchen einen Bildschirm mit mindestens 15 Bit Farbtiefe, auf einem
+klassischen Amiga also eine Grafikkarte. Das Netzwerk braucht einen laufenden
+TCP/IP-Stapel (bsdsocket.library).
+
+Auspacken und starten
+---------------------
+
+  lha x JAmiga-@VERSION@-68k.lha Work:
+
+Unter AmigaOS 4.1 geht das mit  xadUnFile JAmiga-@VERSION@-AmigaOS4.lha Work:
+Es entsteht die Schublade @DRAWER@. Eine Installation ist nicht nötig, und
+JAmiga 1.4 kann daneben liegen bleiben.
+
+  CD Work:@DRAWER@
+  java -version
+  java -cp Programs HelloWorld
+  java -cp Programs Fenster17
+
+Mit  Path Work:@DRAWER@ ADD  findet die Shell java und javac überall.
+
+Übersetzen
+----------
+
+  javac -d RAM: Programs/Selbst17.java
+  java -cp RAM: Selbst17
+
+javac ist der Compiler von Eclipse (ecj.jar), er läuft selbst mit JAmiga. Er
+sucht keine Annotation-Prozessoren, weil das auf einem 68060 Minuten dauert.
+Wer welche braucht, schreibt -processor oder -processorpath dazu.
+Die Dateien liest er als ISO-8859-1, anders geht es mit -encoding UTF-8.
+
+Mehrere Teile des Klassenpfads trennt ein Komma: java -cp a.jar,b.jar Klasse
+Pfade schreibt man wie in AmigaDOS: ein / am Anfang ist die Schublade darüber.
+
+Programme
+---------
+
+In Programs liegen Beispiele mit Quelltext, in Demos die Programme von OpenJDK:
+
+  java -cp Programs Neues17                   (was Java seit 1.4 gelernt hat)
+  java -cp Programs Lambdas17
+  java -cp Programs Holen17 https://jamiga.de/
+  java -cp Programs Webserver17               (Ende mit Ctrl-C)
+  java -cp Programs Mandelbrot                (misst, wie schnell er rechnet)
+  java -jar Demos/SwingSet2.jar               (alles, was Swing kann)
+  java -jar Demos/J2Ddemo.jar                 (Zeichnen)
+  java -jar Demos/Notepad.jar
+  java -jar Demos/Metalworks.jar
+
+Diese Demos startet man mit -jar. Hinter -cp gehört immer noch der Name einer
+Klasse, sonst meldet java: the name of the class is missing.
+
+Dazu kommen die Beispiele von JAmiga 1.4, jetzt mit Java 17 übersetzt. Die
+mit einem Fenster haben ein Icon, in der Shell starten alle mit Execute:
+
+  CD Work:@DRAWER@/Programs
+  Execute MineSweeper
+
+  Spiele:     TicTacToe, MineSweeper, Schlange
+  Fenster:    Uhr, Baelle, Mandelbrot, MandelbrotFPU, Bedienelemente
+  Bilder:     Bilder (mit Galerie), Zeichenbrett, Geisterhand, Bildwandler
+  Daten:      Adressen, Umwandeln (XML), Tresor (verschlüsselt Dateien)
+  Netzwerk:   Browser, Holen, WebServer, Plauderei, AdressServer, LdapSuche
+  Shell:      Rechner, Fehlersuche
+
+Die Beispiele mit Ton (Abspielen, Klavier, MidiSpieler, MidiAufnahme,
+Tonaufnahme), Drucken und Ziehen fehlen, weil Java 17 das noch nicht kann.
+Ihr Quelltext liegt bei JAmiga auf GitHub in examples.
+
+Größere Programme anderer Autoren sind im Archiv JAmiga-Apps-@VERSION@.lha,
+zum Beispiel jEdit, ImageJ, FreeMind, GanttProject und Zork. Man packt es in
+dieser Schublade aus, es legt hier die Schublade Apps an:
+
+  lha x JAmiga-Apps-@VERSION@.lha Work:@DRAWER@/
+
+Der Web-Server Tomcat 11 ist im Archiv JAmiga-Tomcat-@VERSION@.lha. Er kommt
+neben diese Schublade, also nach Work:
+
+Wie schnell ist die FPU?
+------------------------
+
+Das wissen wir nur aus Emulatoren, und die messen es falsch. Auf einem echten
+Rechner geht es so:
+
+  java -cp Programs Mandelbrot
+  java -cp Programs MandelbrotFPU
+
+Beide rechnen dasselbe Bild, das erste mit ganzen Zahlen, das zweite mit
+Kommazahlen (double). Bitte nacheinander starten, das Fenster in Ruhe lassen
+und warten, bis in der Shell eine Zeile wie diese steht:
+
+  Mandelbrot 160x120, max 32: 217188 steps, 142 ms, 657 ns per step
+
+Vergleichen kann man die letzte Zahl, die Milliardstel Sekunden für einen
+Rechenschritt. Über beide Zeilen freuen wir uns, mit der Angabe, welcher
+Prozessor und welche FPU mit wie viel MHz im Rechner stecken.
+
+Was geht, was nicht
+-------------------
+
+Das geht:   die Sprache und die Klassen von Java 17: Lambdas, Streams,
+            Records, Threads, Dateien (auch java.nio), JAR- und ZIP-Dateien,
+            Annotationen, Serialisierung, XML, Logging, SQL (mit einer
+            Datenbank in Java), Verschlüsselung, Netzwerk (Sockets, http,
+            https, Webserver, RMI), Fenster mit AWT und Swing, Zeichnen,
+            Bilder (GIF, PNG, JPEG, IFF ILBM auch mit HAM), Schriften
+            (TrueType).
+Geht nicht: andere Programme starten (ProcessBuilder), IPv6, Ton, Drucken,
+            Ziehen und Ablegen, Texte von rechts nach links.
+
+Bekanntes Problem: In zwei Emulatoren (A4000 in FS-UAE, AmigaOS 4.1 in QEMU)
+ist einmal der ganze Rechner stehen geblieben, nachdem viele Java-Programme
+nacheinander gelaufen waren. Wir konnten es seitdem nicht wiederholen und
+kennen die Ursache noch nicht. Bitte vorher offene Arbeit in anderen
+Programmen speichern. Wer es auch erlebt: Was lief zuletzt, auf welchem
+Rechner? Das hilft uns bei der Suche.
+
+Helfen
+------
+
+JAmiga @VERSION@ lief bisher nur in Emulatoren. Berichte von echten Rechnern
+sind sehr willkommen:
+
+  java -jar Testlauf17.jar -o Testbericht.txt
+
+vergleicht über 500 Ergebnisse mit denen des JDK. Das dauert je nach Rechner
+eine halbe bis zehn Minuten. Bitte Testbericht.txt mit einer Zeile dazu,
+welcher Rechner es ist, an pwerno@gmx.de schicken. In FS-UAE und WinUAE
+meldet NetworkTest einen Fehler (options: true 0), der liegt am Emulator.
+
+Was gehört wem
+--------------
+
+Das Programm java ist JAmiga (LGPL), https://github.com/Peterwerno/JAmiga.
+lib/modules enthält Module von OpenJDK @JAVA@ (GPL Version 2 mit
+Classpath Exception). Nur java.desktop ist verändert: java17/desktop und
+ci/java17-classes.sh im Quelltext von JAmiga. Die Quellen von OpenJDK liegen
+beim Release: JAmiga-@VERSION@-openjdk-src.zip. Die Demos sind aus OpenJDK
+(Lizenz in jeder JAR-Datei), die Schriften in lib/fonts DejaVu. ecj.jar ist
+der Compiler von Eclipse 3.32 (Eclipse Public License 2.0, Quellen:
+https://github.com/eclipse-jdt). Alle Lizenzen liegen in Licenses.
+
+lib, conf und release gehören zu Java und müssen neben java liegen.

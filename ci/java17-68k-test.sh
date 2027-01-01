@@ -21,14 +21,38 @@ mkdir -p "$OUT"
 one() {
   t=$1 screen=$2 w=$WORK/$1
   mkdir -p "$w/dh0/S" "$w/out" "$w/dh0/Java17"
-  (cd "$WORK/java17" && "$JDK17/bin/java" -cp test "$t") > "$w/jdk.txt"
+  (cd "$WORK/java17" && "$JDK17/bin/java" -cp test "$t"; rm -f left?.txt) > "$w/jdk.txt"
   cp -r "$AROS_FILES"/. "$w/dh0/"
   cp -rs "$WORK/java17/." "$w/dh0/Java17/"
+  # The VM must not leave files open: nobody could use them until the next start
+  after=
+  if [ "$t" = OpenTest ]; then
+    after="$(for a in "" exit; do for i in 1 2 3; do
+      [ $i = 1 ] && [ -n "$a" ] && echo "java -cp test $t $a >>OUT:result.txt"
+      echo "Type left$i.txt >>OUT:result.txt"; echo "Delete left$i.txt QUIET >>OUT:result.txt"
+      echo "If EXISTS left$i.txt"; echo "Echo left$i.txt is still there >>OUT:result.txt"; echo EndIf
+    done; done)
+java -cp test.jar >>OUT:result.txt"
+    for a in 1 2; do
+      [ $a = 2 ] && echo "open: 3"
+      printf 'written by a %s\n' stream RandomAccessFile channel
+    done >> "$w/jdk.txt"
+    # (options without the name of a class: a message, not silence)
+    cat >> "$w/jdk.txt" <<T
+Error: the name of the class is missing
+Usage: java -cp test.jar ClassName
+    or java -jar test.jar
+(java -help shows all options)
+T
+  fi
   cat > "$w/dh0/S/Startup-Sequence" <<S
 Stack 100000
 FailAt 30
+C:MakeDir RAM:T
+C:Assign T: RAM:T
 CD SYS:Java17
 java -cp test $t >OUT:result.txt
+$after
 Echo done >OUT:done.txt
 S
   cat > "$w/a.fs-uae" <<C

@@ -165,6 +165,7 @@ struct OpenFile *Java17File(int number);
 struct OpenFile *Java17FileInUse(const char *path);
 void Java17Release(struct OpenFile *f);
 void Java17CloseNumber(int number);
+void Java17CloseFiles(void);
 char *Java17FullName(const char *path);
 int Java17Examine(const char *path, struct FileInfoBlock *fib);
 long Java17Position(struct OpenFile *f);
@@ -188,6 +189,6 @@ NATIVE(J17_Zero);
 NATIVE(J17_ZeroLong);
 NATIVE(J17_One);
 
-extern struct JNINativeLibrary java17Invoke, java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17Reflect, java17System, java17Nio, java17Net, java17Zip, java17Fast, java17Walk, java17Draw, java17Shape, java17Blit, java17Font, java17Window, java17Picture, java17Jpeg, java17Cmm;
+extern struct JNINativeLibrary java17Invoke, java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17Reflect, java17System, java17Nio, java17Net, java17Zip, java17Fast, java17Walk, java17Draw, java17Shape, java17Blit, java17Font, java17Window, java17Picture, java17Jpeg, java17Cmm, java17Manage;
 
 #endif

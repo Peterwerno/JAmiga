@@ -46,7 +46,13 @@ SOURCES = $(VM) $(foreach p,$(PARTS),$(wildcard $(R)/$(p)/*.c)) \
 	$(R)/$(SSL)/picotls/picotls.c $(wildcard $(R)/$(SSL)/bearssl/src/*.c) $(R)/m68k/native.c $(R)/m68k/jit68k.c $(R)/m68k/jitemit.c
 OBJECTS = $(patsubst $(R)/%.c,$(OUT)/%.o,$(SOURCES)) $(OUT)/m68k/jitmath.o $(OUT)/m68k/bignum68k.o $(OUT)/m68k/cipher68k.o
 
-all: $(OUT)/java
+all: $(OUT)/java $(OUT)/javac
+
+# The compiler: starts java with ecj.jar
+$(OUT)/javac: $(R)/tools/javac17.c $(R)/config.h
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -Wall -Wno-pointer-sign -m68020 -noixemul -D__USE_INLINE__ -o $@ $<
+	$(CC:gcc=strip) $@
 
 $(OUT)/java: $(OBJECTS)
 	$(CC) $(CPU) -noixemul -o $@.debug $(OBJECTS) -lm -Wl,-Map,$@.map

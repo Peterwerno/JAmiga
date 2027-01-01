@@ -23,7 +23,11 @@ char *version = "JAMIGA V" JAMIGA_VERSION_NUMBER " (C) 2003-2027 P.Werno";
 
 // For the AmigaOS Version command (major.revision only: 1.4.0 -> 1.4)
 __attribute__((used)) static const char versionTag[] =
+#ifdef JAMIGA_JDK17
+    "$VER: java 17.0 (" JAMIGA_VERSION_DATE ") JAmiga " JAMIGA_VERSION_NUMBER;
+#else
     "$VER: java 1.4 (" JAMIGA_VERSION_DATE ") JAmiga " JAMIGA_VERSION_NUMBER;
+#endif
 
 #if JA_TARGETOS == JA_CLASSIC
 // The Shell gives programs 4 KB of stack, the interpreter needs 64 KB:
@@ -442,6 +446,21 @@ ended:
 
         argp++;
     }
+
+#ifdef JAMIGA_JDK17
+    if(argp >= argc) {
+        // Options, but nothing to run ("java -cp my.jar")
+        const char *path = vmArgs.classpath;
+        int length = (argc > 2 && path) ? strlen(path) : 0;
+        int isJar = length > 4 && !strcmp(path + length - 4, ".jar") && !strchr(path, ',');
+
+        Printf("Error: the name of the class is missing\n");
+        Printf("Usage: java -cp %s ClassName\n", isJar ? path : "<class search path>");
+        Printf("    or java -jar %s\n", isJar ? path : "<jar file>");
+        Printf("(java -help shows all options)\n");
+        return 1;
+    }
+#endif
 
     return 0;
 }

@@ -14,7 +14,7 @@ in_image() {
 mkdir -p "$ROOT/out"
 for out in ppc-amigaos ppc-morphos ppc-amigaos-17 ppc-morphos-17; do
   target=${out%-17}
-  case $out in *-17) more="JDK17=1 ../out/$out/java";; *) more=;; esac
+  case $out in *-17) more="JDK17=1 ../out/$out/java ../out/$out/javac";; *) more=;; esac
   echo "== $out"
   LOG="$ROOT/out/build-$out.log"
   if ! in_image $target "make -k -j4 -C ppc CC=$target-gcc $more" > "$LOG" 2>&1; then

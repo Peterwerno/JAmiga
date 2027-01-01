@@ -112,6 +112,9 @@ public final class Intuition {
      */
     static native void setMenus(long window, byte[][] texts, int[] values);
 
+    /** Does the window get the right button, or is it for its menus? setMenus() sets it, too. */
+    static native void rightButton(long window, boolean ours);
+
     /** Pictures of the pointer: numbers of java.awt.Cursor. */
     static native void setPointer(long window, int type);
 

@@ -1,0 +1,34 @@
+Licenses of what is in this Tomcat
+==================================
+
+Tomcat @TOMCAT@ itself and all parts not named below: Apache License 2.0
+(../LICENSE, ../NOTICE), copyright by The Apache Software Foundation.
+
+Part                            License and where its text is
+------------------------------  ----------------------------------------
+lib/ecj-@ECJ@.jar (compiler of   Eclipse Public License 2.0: ../LICENSE.
+  Eclipse for Java)             Source: https://github.com/eclipse-jdt/
+                                eclipse.jdt.core and Maven Central
+                                (org.eclipse.jdt:ecj:@ECJMAVEN@)
+Descriptions of file formats    CDDL 1.0: ../LICENSE
+  for Java EE (XSD) in
+  lib/servlet-api.jar
+webapps/examples/WEB-INF/lib/   Apache 2.0: META-INF in each JAR
+  taglibs-standard-*.jar
+
+What JAmiga changed
+-------------------
+Original: apache-tomcat-@TOMCAT@.tar.gz from archive.apache.org.
+- lib/ecj-@ECJ@.jar: its signature (META-INF/ECLIPSE_.*) is left out,
+  because checking it takes a 68060 a minute
+- Names of more than 30 characters do not fit into old file systems:
+  the classes of the examples and their source are now in
+  WEB-INF/lib/examples.jar, the two taglibs-standard JARs beside it and
+  docs/jndi-datasource-examples-howto.html have shorter names, and the links
+  to that page are changed
+- Added: webapps/amiga, this drawer, the files "empty" in logs, temp and
+  work, and the files Start and Tomcat.txt
+- Left out: the scripts and programs for Windows and Unix in bin, the
+  converter for old programs (jakartaee-migration), the messages in
+  languages other than English and German, and two drawings (.plantuml)
+All other files are the unchanged originals.

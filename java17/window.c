@@ -496,6 +496,18 @@ static NATIVE(SetMenus) {
 	DONE;
 }
 
+/* rightButton(long window, boolean ours) */
+static NATIVE(RightButton) {
+	struct Win *w = WINDOW;
+
+	if(!w) return;
+	Forbid();
+	if(ARG(2)) w->window->Flags |= WFLG_RMBTRAP;
+	else if(w->menu) w->window->Flags &= ~WFLG_RMBTRAP;
+	Permit();
+	DONE;
+}
+
 /*
  * The pointer
  */
@@ -1218,6 +1230,7 @@ static struct JNINativeMethod methods[] = {
 	METHOD("activate", "(J)V", Activate),
 	METHOD("at", "(II)J", At),
 	METHOD("setMenus", "(J[[B[I)V", SetMenus),
+	METHOD("rightButton", "(JZ)V", RightButton),
 	METHOD("setPointer", "(JI)V", SetPointerType),
 	METHOD("setPicture", "(J[IIIII)V", SetPicture),
 	METHOD("show", "(JLsun/java2d/SurfaceData;)V", Show),

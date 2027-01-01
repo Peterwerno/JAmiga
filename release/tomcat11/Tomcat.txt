@@ -1,0 +1,86 @@
+Tomcat @TOMCAT@ mit Java 17 von JAmiga  (English text below)
+=======================================================
+
+Tomcat ist der Web-Server für Servlets und JSP der Apache Software
+Foundation. Was an ihm geändert ist, steht in Licenses/README.
+
+Auspacken
+  Du brauchst zuerst JAmiga @VERSION@ mit Java 17. Eine ältere Version und
+  JAmiga 1.4 reichen nicht. Beide Archive an derselben Stelle auspacken,
+  dann liegen die Schubladen nebeneinander:
+    lha x JAmiga-@VERSION@-68k.lha Work:
+    lha x @ARCHIVE@ Work:
+  Nimm statt 68k das Archiv AmigaOS4 oder MorphOS, wenn du eines davon hast.
+  Unter AmigaOS 4.1 heißt der Befehl  xadUnFile  statt  lha x .
+
+Was man braucht
+  - AmigaOS 4.1, MorphOS oder einen sehr schnellen Amiga (68060, PiStorm,
+    FS-UAE/WinUAE) mit 128 MB freiem Speicher
+  - 20 MB auf der Festplatte
+  - einen TCP/IP-Stack mit bsdsocket.library, er muss laufen
+
+Starten, in der Shell
+    CD Work:Tomcat-11
+    Execute Start
+  Wenn "Server startup in ..." erscheint, ist er bereit. Dann in einem
+  Browser öffnen:
+    http://localhost:8080/          Startseite von Tomcat
+    http://localhost:8080/amiga/    kleine Testseite (JSP)
+
+Beenden, in einer zweiten Shell
+    CD Work:Tomcat-11
+    Execute Start stop
+
+Gut zu wissen
+  - Eine JSP-Seite braucht beim ersten Aufruf länger: Sie wird dann auf dem
+    Amiga in Java übersetzt und kompiliert. Danach geht es schnell.
+  - Eigene Seiten kommen in eine Schublade in webapps, zum Beispiel
+    webapps/amiga.
+  - Programme für Tomcat bis 9 nennen ihre Klassen javax.servlet, ab Tomcat 10
+    heißen sie jakarta.servlet. Sie laufen hier erst, wenn das geändert ist.
+  - Die Verwaltung (http://localhost:8080/manager/html) braucht einen Benutzer
+    in conf/tomcat-users.xml.
+
+
+Tomcat @TOMCAT@ with Java 17 of JAmiga
+=================================
+
+Tomcat is the web server for servlets and JSP by the Apache Software
+Foundation. Licenses/README tells what is changed in it.
+
+Unpacking
+  You need JAmiga @VERSION@ with Java 17 first. An older version or JAmiga 1.4
+  is not enough. Unpack both archives in the same place, so that the drawers
+  are beside each other:
+    lha x JAmiga-@VERSION@-68k.lha Work:
+    lha x @ARCHIVE@ Work:
+  Take the archive AmigaOS4 or MorphOS instead of 68k if you have one of these.
+  Under AmigaOS 4.1 the command is  xadUnFile  instead of  lha x .
+
+Requirements
+  - AmigaOS 4.1, MorphOS or a very fast Amiga (68060, PiStorm, FS-UAE/WinUAE)
+    with 128 MB of free memory
+  - 20 MB on the hard disk
+  - a TCP/IP stack with bsdsocket.library, and it must be running
+
+Starting, in the Shell
+    CD Work:Tomcat-11
+    Execute Start
+  Tomcat is ready when it prints "Server startup in ...". Then open in a
+  browser:
+    http://localhost:8080/          start page of Tomcat
+    http://localhost:8080/amiga/    small test page (JSP, in German)
+
+Stopping, in a second Shell
+    CD Work:Tomcat-11
+    Execute Start stop
+
+Good to know
+  - A JSP page takes longer when it is opened for the first time: the Amiga
+    then translates it into Java and compiles it. After that it is fast.
+  - Your own pages go into a drawer in webapps, for example webapps/amiga.
+  - Programs for Tomcat up to 9 call their classes javax.servlet, since
+    Tomcat 10 the name is jakarta.servlet. They run here only when that is
+    changed.
+  - The manager (http://localhost:8080/manager/html) needs a user in
+    conf/tomcat-users.xml.

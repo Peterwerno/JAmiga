@@ -324,6 +324,15 @@ double precision. `ci/java17-68k-test.sh` compares with the JDK, on a 68060 in
 FS-UAE. It needs a system with real tasks, so vamos is not enough. Windows need
 a graphics card.
 
+`ci/make-release17.sh OUT` packs the release: one `.lha` for each system with
+the drawer `JAmiga-17-68k` or `JAmiga-17-ppc`, and a ZIP file with the source of
+the modules of OpenJDK, which the GPL asks for. `tools/javac17.c` is its `javac`,
+which starts `java` with `ecj.jar` (ecj 3.32, without its signature). The guides
+are in `release/java17/`, the examples in `examples/java17/`.
+`ci/programs17.sh` puts the examples of Java 1.4 into it, and
+`ci/make-apps17.sh OUT` packs the programs by other authors of release 1.4.2
+with new guides.
+
 - **`java17/`** has everything that OpenJDK writes in C, about 500 functions,
   written for JAmiga (nothing is copied from the C code of OpenJDK, which has another
   licence). In `src/` there are only small parts with `#ifdef JAMIGA_JDK17`. The
@@ -384,6 +393,14 @@ a graphics card.
   as `accept()` would wait for ever on MorphOS.
   The live CD of MorphOS has no network until `ifconfig lo0 127.0.0.1 up`; then
   `NetworkTest` runs there.
+- **Management** (`java17/manage.c`): `java.lang.management` and JMX, which
+  Tomcat and NetBeans need. The lists of memory pools and garbage collectors are
+  empty, and the stacks of threads in a `ThreadInfo`, too.
+- **Tomcat 11** (`ci/make-tomcat11.sh`, `release/tomcat11/`): an archive of its
+  own. It unpacks to `Tomcat-11` beside the drawer of JAmiga.
+- **IFF ILBM** (`java17/desktop/sun/awt/amiga/Ilbm*.java`): OpenJDK does not
+  know the pictures of the Amiga. `ci/java17-classes.sh` adds a line for them to
+  two classes, for `Toolkit.getImage()` and for `ImageIO`. Test: `PictureTest`.
 - **Windows** (`java17/window.c`, `java17/desktop/sun/awt/amiga`): the toolkit
   is that of OpenJDK for the Mac without its lower half (`sun.lwawt`: AWT with
   components of Swing); `ci/java17-classes.sh` gets it from GitHub. Below it

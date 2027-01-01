@@ -1,0 +1,22 @@
+.KEY args/F
+.BRA {
+.KET }
+; Web server Tomcat 11:  Execute Start   ends it with  Execute Start stop
+; CD into the drawer Tomcat-11 first, see Tomcat.txt. It looks for Java 17 in
+; the drawers of JAmiga beside it.
+FailAt 21
+Stack 100000
+If EXISTS /JAmiga-17-ppc/java
+  Assign JAVA17: /JAmiga-17-ppc
+Else
+  If EXISTS /JAmiga-17-68k/java
+    Assign JAVA17: /JAmiga-17-68k
+  EndIf
+EndIf
+Assign >NIL: EXISTS JAVA17:
+If WARN
+  Echo "Java 17 fehlt: JAmiga-17-ppc oder JAmiga-17-68k muss neben Tomcat-11 liegen."
+  Echo "Java 17 is missing: put JAmiga-17-ppc or JAmiga-17-68k beside Tomcat-11."
+  Quit 10
+EndIf
+JAVA17:java -Djava.awt.headless=true -Djava.io.tmpdir=temp -cp bin/bootstrap.jar,bin/tomcat-juli.jar org.apache.catalina.startup.Bootstrap {args$start}
