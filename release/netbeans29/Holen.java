@@ -93,9 +93,10 @@ public class Holen {
             had += p.length;
         }
         Files.writeString(state.toPath(), done + "\n");
+        System.out.println("\rAnt und NetBeans lernen die Pfade des Amiga ... / learn the paths of the Amiga ...");
         Paths.change(new File(home, "netbeans"));
         state.delete();
-        System.out.println("\rFertig. Zum Starten: Execute Start");
+        System.out.println("Fertig. Zum Starten: Execute Start");
         System.out.println("Done. To start it: Execute Start");
     }
 

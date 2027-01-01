@@ -395,6 +395,23 @@ are in `release/java17/`, the examples in `examples/java17/`.
   empty, and the stacks of threads in a `ThreadInfo`, too.
 - **Tomcat 11** (`ci/make-tomcat11.sh`, `release/tomcat11/`): an archive of its
   own. It unpacks to `Tomcat-11` beside the drawer of JAmiga.
+- **NetBeans 29** (`ci/make-netbeans29.sh`, `release/netbeans29/`): a small
+  archive that fetches NetBeans, which is never in a release itself.
+  `tools/netbeans29.py` chooses the modules for Java projects from the ZIP file of
+  Apache (182 of about 1000) and writes `parts.txt`: which pieces to load
+  (54 of 492 MB, each with its SHA-256) and the files in them. `Holen.java`
+  loads them with HTTP ranges and goes on after a break. Then `Paths.java`
+  changes two classes of Ant and NetBeans: they cut class paths at every colon,
+  but `/Work:/x.jar` has one. `Start.java` sets the properties of NetBeans,
+  gives Ant `ecj.jar` as its compiler and makes `bin/java` and `bin/javac`,
+  because NetBeans looks for them (`ProcessImpl` starts the real ones).
+  The options `--add-opens` are in the manifest of `start.jar`.
+  The first project takes longer, as NetBeans reads all classes of Java once.
+- **Other programs** (`java17/base/java/lang/ProcessImpl.java`): `ProcessBuilder`
+  starts commands of AmigaDOS with the natives of Java 1.4
+  (`src/java_lang_VMProcess.c`). There is one output only, so the error stream is
+  always empty. `ci/os4run` starts a second `os4run` for them.
+- **Modules of a program:** `--module-path` and `-m` only add to the class path.
 - **Windows** (`java17/window.c`, `java17/desktop/sun/awt/amiga`): the toolkit
   is that of OpenJDK for the Mac without its lower half (`sun.lwawt`: AWT with
   components of Swing); `ci/java17-classes.sh` gets it from GitHub. Below it
