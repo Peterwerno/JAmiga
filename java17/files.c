@@ -110,8 +110,9 @@ void Java17Release(struct OpenFile *f) {
 	Permit();
 	if(!last) return;
 	if(old.file) Close(old.file);
-	if(old.pending & PENDING_DATE) SetFileDate((STRPTR)old.name, &old.date);
 	if(old.pending & PENDING_PROTECTION) SetProtection((STRPTR)old.name, old.protection);
+	// (after that: in AROS, SetProtection() changes the date)
+	if(old.pending & PENDING_DATE) SetFileDate((STRPTR)old.name, &old.date);
 	if(old.pending & PENDING_DELETE) DeleteFile((STRPTR)old.name);
 	free(old.name);
 	f->users = 0;
@@ -316,6 +317,13 @@ static int IsDirectory(const char *path) {
 	return is;
 }
 
+/* MODE_READWRITE should make a new file, too, but that of AROS only opens */
+static BPTR OpenOrCreate(const char *path) {
+	BPTR file = Open((STRPTR)path, MODE_READWRITE);
+	if(!file && IoErr() == ERROR_OBJECT_NOT_FOUND) file = Open((STRPTR)path, MODE_NEWFILE);
+	return file;
+}
+
 static void OpenIt(JNIEnv *env, struct MethodFrame *frame, int write, int appends, int create) {
 	char *path = PathArgument(env, OBJ(1));
 	unsigned long *number = NumberOf(env, OBJ(0));
@@ -328,7 +336,8 @@ static void OpenIt(JNIEnv *env, struct MethodFrame *frame, int write, int append
 		file = 0;
 	}
 	else if(Java17IsRandom(path)) file = Open((STRPTR)"NIL:", MODE_NEWFILE);
-	else file = Open((STRPTR)path, !write ? MODE_OLDFILE : create ? MODE_NEWFILE : MODE_READWRITE);
+	else if(write && !create) file = OpenOrCreate(path);
+	else file = Open((STRPTR)path, write ? MODE_NEWFILE : MODE_OLDFILE);
 	if(!file) Error(env, path, 1);
 	else {
 		if(appends) Seek(file, 0, OFFSET_END);
