@@ -26,6 +26,18 @@
 #define JAMIGA_FASTSEM_H
 
 #ifndef LOCK_PTHREAD
+#ifdef JAMIGA_JDK17
+/*
+ * exec gives a semaphore to the task that waits for it as soon as it is free,
+ * long before that task runs. If two threads take a lock again and again (the
+ * heap's, for new objects), each of them then has to wait for the other every
+ * time, and a third one that computes gets a whole time slice in between:
+ * both hardly got on beside it. With these a free lock belongs to who comes
+ * first, see locking.c.
+ */
+void JaObtain(struct SignalSemaphore *s);
+void JaRelease(struct SignalSemaphore *s);
+#endif
 #if (JA_TARGETOS == JA_CLASSIC)
 #include <exec/execbase.h>
 /*
@@ -64,7 +76,11 @@ static __inline__ void SemObtain(struct SignalSemaphore *s) {
 		return;
 	}
 	FastPermit();
+#ifdef JAMIGA_JDK17
+	JaObtain(s);
+#else
 	ObtainSemaphore(s);
+#endif
 }
 
 static __inline__ void SemRelease(struct SignalSemaphore *s) {
@@ -75,7 +91,11 @@ static __inline__ void SemRelease(struct SignalSemaphore *s) {
 		FastPermit();
 		return;
 	}
+#ifdef JAMIGA_JDK17
+	if(s->ss_NestCount == 1 && !s->ss_WaitQueue.mlh_Head->mln_Succ) {	/* nobody waits */
+#else
 	if(s->ss_NestCount == 1 && s->ss_QueueCount == 0) {	/* nobody waits */
+#endif
 		s->ss_NestCount = 0;
 		s->ss_QueueCount = -1;
 		s->ss_Owner = NULL;
@@ -83,20 +103,14 @@ static __inline__ void SemRelease(struct SignalSemaphore *s) {
 		return;
 	}
 	FastPermit();
+#ifdef JAMIGA_JDK17
+	JaRelease(s);
+#else
 	ReleaseSemaphore(s);
+#endif
 }
 #else
 #ifdef JAMIGA_JDK17
-/*
- * exec gives a semaphore to the task that waits for it as soon as it is free,
- * long before that task runs. If two threads take a lock again and again (the
- * heap's, for new objects), each of them then has to wait for the other every
- * time, and a third one that computes gets a whole time slice in between:
- * both hardly got on beside it. With these a free lock belongs to who comes
- * first, see locking.c.
- */
-void JaObtain(struct SignalSemaphore *s);
-void JaRelease(struct SignalSemaphore *s);
 #define SemObtain(s) JaObtain(s)
 #define SemRelease(s) JaRelease(s)
 #else

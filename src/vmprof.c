@@ -251,6 +251,9 @@ static void TaskSampler(void) {
 		while(!samplerStop) {
 			req->tr_node.io_Command = TR_ADDREQUEST;
 			req->tr_time.tv_secs = 0;
+#ifdef JAMIGA_JDK17
+			if(vmProfSamples && !samplesOn && samplesDelay) req->tr_time.tv_secs = 1;
+#endif
 			req->tr_time.tv_micro = chains ? CHAINS_MICROS : vmProfSamples ? SAMPLES_MICROS : 10000;
 			DoIO((struct IORequest *)req);
 #ifdef JAMIGA_JDK17
