@@ -400,6 +400,7 @@ with new guides.
   own. It unpacks to `Tomcat-11` beside the drawer of JAmiga.
 - **NetBeans 29** (`ci/make-netbeans29.sh`, `release/netbeans29/`): a small
   archive that fetches NetBeans, which is never in a release itself.
+  `release/apps/NetBeans-29` starts it from the drawer Apps of JAmiga.
   `tools/netbeans29.py` chooses the modules for Java projects from the ZIP file of
   Apache (182 of about 1000) and writes `parts.txt`: which pieces to load
   (54 of 492 MB, each with its SHA-256) and the files in them. `Holen.java`

@@ -22,6 +22,7 @@ cp "$SRC/parts.txt" "$WORK/classes"
 cp "$SRC/Start" "$SRC/NetBeansHolen" "$D"
 sed "s/@VERSION@/$VERSION/g" "$SRC/NetBeans.txt" | iconv -f UTF-8 -t ISO-8859-1 > "$D/NetBeans.txt"
 cp "$ROOT/release/icons/NetBeans29.info" "$D/Start.info"
+cp "$ROOT/release/icons/NetBeans29.info" "$D/NetBeansHolen.info"
 cp "$ROOT/release/icons/Text.info" "$D/NetBeans.txt.info"
 chmod -R u+rwX,go+rX "$D"
 (cd "$WORK" && jlha a level2.lha NetBeans-29) >/dev/null

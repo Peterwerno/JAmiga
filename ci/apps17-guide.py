@@ -17,7 +17,7 @@ und für den 68k:
 
 Unter AmigaOS 4.1 heißt der Befehl  xadUnFile  statt  lha x .
 Danach gibt es dort die Schublade Apps. Die Programme sind dieselben wie bei
-JAmiga 1.4.2. NetBeans ist noch nicht dabei.
+JAmiga 1.4.2, nur NetBeans ist neu.
 
 
 """, "Starten\n-------\n"), "README": ("""Unpacking
@@ -33,7 +33,7 @@ and for the 68k:
 
 Under AmigaOS 4.1 the command is  xadUnFile  instead of  lha x .
 After that the drawer Apps is there. The programs are those of JAmiga 1.4.2.
-NetBeans is not among them yet.
+Only NetBeans is new.
 
 
 """, "Starting\n--------\n")}
@@ -42,12 +42,24 @@ CHANGES = {"LIESMICH": [
     (r"CD Work:JAmiga/Apps", "CD Work:JAmiga-17-ppc/Apps"),
     (r"Mit Fenster \(6 MB freier Speicher und etwas Geduld\):", "Mit Fenster (auf dem 68k mit 64 MB Speicher oder mehr und einer Grafikkarte):"),
     (r"Große Programme \(Swing\)\. .*?:\n", "Große Programme (Swing). Auf einem 68060 brauchen sie beim Start ein bis vier\nMinuten:\n"),
-    (r"\n  NetBeans  .*?\n\n", "\n"),
+    (r"\n  NetBeans  .*?\n\n", """
+  NetBeans-29   Entwicklungsumgebung für Java (2026). Dafür muss die Schublade
+                NetBeans-29 aus JAmiga-NetBeans-@VERSION@.lha neben der von
+                JAmiga liegen. Dort steht in NetBeans.txt, wie JAmiga
+                NetBeans einmal aus dem Internet holt
+
+"""),
 ], "README": [
     (r"CD Work:JAmiga/Apps", "CD Work:JAmiga-17-ppc/Apps"),
     (r"With a window \(6 MB of free memory and some patience\):", "With a window (on a 68k with 64 MB of memory or more and a graphics card):"),
     (r"Large programs \(Swing\)\. .*?:\n", "Large programs (Swing). On a 68060 they take one to four minutes to start:\n"),
-    (r"\n  NetBeans  .*?\n\n", "\n"),
+    (r"\n  NetBeans  .*?\n\n", """
+  NetBeans-29   development environment for Java (2026). The drawer
+                NetBeans-29 of JAmiga-NetBeans-@VERSION@.lha must lie beside
+                the one of JAmiga. NetBeans.txt in it tells how JAmiga
+                fetches NetBeans from the Internet once
+
+"""),
 ]}
 for name, (new, start) in UNPACK.items():
     text = open(f"{texts}/{name}.txt", encoding="utf-8").read()

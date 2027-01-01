@@ -1,0 +1,17 @@
+.KEY args/F
+.BRA {
+.KET }
+; NetBeans 29 (Java 17), from the drawer NetBeans-29 beside the one of JAmiga
+FailAt 21
+Stack 100000
+If NOT EXISTS //NetBeans-29/start.jar
+  Echo "Die Schublade NetBeans-29 fehlt. Sie muss neben der von JAmiga liegen."
+  Echo "Sie ist in JAmiga-NetBeans-@VERSION@.lha."
+  Echo "The drawer NetBeans-29 is missing. It must lie beside the one of JAmiga."
+  Echo "It is in JAmiga-NetBeans-@VERSION@.lha."
+  Quit 10
+EndIf
+Assign JAVA17: /
+CD //NetBeans-29
+JAVA17:java -jar start.jar {args}
+CD JAVA17:Apps

@@ -23,8 +23,8 @@ public class Start {
         StringBuilder clusters = new StringBuilder();
 
         if(!new File(netbeans, "platform").exists() || new File(home, Holen.STATE).exists()) {
-            System.out.println("NetBeans fehlt noch. Execute NetBeansHolen holt es, siehe NetBeans.txt");
-            System.out.println("NetBeans is still missing. Execute NetBeansHolen fetches it, see NetBeans.txt");
+            System.out.println("NetBeans fehlt noch. NetBeansHolen in der Schublade NetBeans-29 holt es, siehe NetBeans.txt");
+            System.out.println("NetBeans is still missing. NetBeansHolen in the drawer NetBeans-29 fetches it, see NetBeans.txt");
             System.exit(10);
         }
         for(String c : new String[] { "nb", "ide", "extide", "java" }) clusters.append(clusters.length() > 0 ? File.pathSeparator : "").append(new File(netbeans, c));
