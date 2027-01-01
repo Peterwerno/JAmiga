@@ -2255,7 +2255,11 @@ static void RunGCInner(JNIEnv *env) {
     gcLimit = (OSFreeEstimate() + deadBytes) / 4;
     if(gcLimit < GC_BYTES_MIN) gcLimit = GC_BYTES_MIN;
     if(gcLimit > GC_BYTES_MAX) {
+#ifdef JAMIGA_JDK17
         big = gcLimit / 2;
+#else
+        big = gcLimit / 4;
+#endif
         gcLimit = OSMemoryInUse() - deadBytes;
         if(gcLimit > big) gcLimit = big;
         if(gcLimit > GC_BYTES_BIG) gcLimit = GC_BYTES_BIG;
