@@ -1168,8 +1168,9 @@ on the real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
   `ci/AnimTest.java` (animated GIFs, in FS-UAE);
   `ci/KeyTest.java` types into text fields of Swing and opens windows larger
   than the screen;
-  `ci/TreeTableTest.java` has a tree in a table (as the options of NetBeans)
-  and cell editors of the program, same output as with the JDK;
+  `ci/TreeTableTest.java` has a tree in a table (as the options of NetBeans),
+  cell editors of the program and the directions of the scroll bars, same
+  output as with the JDK;
   `examples/Bilder.java` to try them.
 - **AmigaOS 4 and MorphOS:** a first native version builds, see
   [The native versions](#the-native-versions-for-powerpc). `ci/build.sh
