@@ -101,6 +101,7 @@ int ReleaseLock(JavaVM *vm, JAMIGALOCK *lock) {
 struct WaitsFor {
 	struct MinNode node;
 	struct Task *task;
+	int missed;	/* it was woken, but another one had been faster */
 };
 
 void JaObtain(struct SignalSemaphore *s) {
@@ -116,13 +117,15 @@ void JaObtain(struct SignalSemaphore *s) {
 	}
 	if(s->ss_Owner) {
 		w.task = me;
+		w.missed = 0;
 		AddTail((struct List *)&s->ss_WaitQueue, (struct Node *)&w.node);
 		do {
 			// (the others run while it waits, but not between the
 			// look at the owner and Wait())
 			SetSignal(0L, SIGF_SINGLE);
 			Wait(SIGF_SINGLE);
-		} while(s->ss_Owner);
+			w.missed++;
+		} while(s->ss_Owner && s->ss_Owner != me);
 		Remove((struct Node *)&w.node);
 	}
 	s->ss_Owner = me;
@@ -139,7 +142,18 @@ void JaRelease(struct SignalSemaphore *s) {
 	if(--s->ss_NestCount == 0) {
 		s->ss_Owner = NULL;
 		first = (struct WaitsFor *)s->ss_WaitQueue.mlh_Head;
-		if(first->node.mln_Succ) Signal(first->task, SIGF_SINGLE);
+		if(first->node.mln_Succ) {
+			// Who came too late three times gets it now. Else a thread can
+			// wait for minutes, while others that compute take the
+			// heap's lock again and again (a task switch often comes
+			// just when the lock has been taken, in Permit())
+			if(first->missed > 2) {
+				s->ss_Owner = first->task;
+				s->ss_NestCount = 1;
+				s->ss_QueueCount = 0;
+			}
+			Signal(first->task, SIGF_SINGLE);
+		}
 	}
 	Permit();
 }

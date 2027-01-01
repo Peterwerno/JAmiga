@@ -33,14 +33,79 @@ static char *self;
 static unsigned int used;
 static struct timespec started;
 
+/* OS4RUN_LEAKS=1: what the program has not freed at its end, added up by the
+   functions that called for it (addresses: see java.debug) */
+#define LEAK_CALLS 9
+struct Leak { struct Leak *next; void *memory; unsigned int size, calls[LEAK_CALLS]; };
+static struct Leak *leaks[65536];
+static int leaksOn = -1;
+#define LEAK_SLOT(memory) (((unsigned int)(memory) >> 4) & 65535)
+
+static void LeakNew(void *memory, unsigned int size) {
+	struct Leak *l = calloc(1, sizeof(*l)), **slot = &leaks[LEAK_SLOT(memory)];
+	unsigned int *sp = __builtin_frame_address(0), *next;
+	int i;
+
+	l->memory = memory;
+	l->size = size;
+	for(i = -2; i < LEAK_CALLS; i++) {
+		next = (unsigned int *)sp[0];
+		if(next <= sp || next > sp + 0x40000 || !next[0]) break;
+		sp = next;
+		if(i >= 0) l->calls[i] = sp[1];
+	}
+	l->next = *slot;
+	*slot = l;
+}
+
+static void LeakGone(void *memory) {
+	struct Leak **l = &leaks[LEAK_SLOT(memory)], *old;
+
+	while(*l && (*l)->memory != memory) l = &(*l)->next;
+	if(!(old = *l)) return;
+	*l = old->next;
+	free(old);
+}
+
+static void LeakReport(void) {
+	struct Leak *l, *m, *sum = NULL, *best;
+	unsigned int all = 0;
+	int i, n;
+
+	for(i = 0; i < 65536; i++) for(l = leaks[i]; l; l = l->next) {
+		all += l->size;
+		for(m = sum; m && memcmp(m->calls, l->calls, sizeof(l->calls)); m = m->next) ;
+		if(!m) {
+			m = calloc(1, sizeof(*m));
+			memcpy(m->calls, l->calls, sizeof(l->calls));
+			m->next = sum;
+			sum = m;
+		}
+		m->size += l->size;
+		m->memory = (char *)m->memory + 1;	/* how many */
+	}
+	fprintf(stderr, "os4run: %u bytes not freed\n", all);
+	for(n = 0; n < 30; n++) {
+		for(best = NULL, m = sum; m; m = m->next) if(m->size && (!best || m->size > best->size)) best = m;
+		if(!best) break;
+		fprintf(stderr, "%9u in %6u:", best->size, (unsigned int)best->memory);
+		for(i = 0; i < LEAK_CALLS; i++) fprintf(stderr, " %x", best->calls[i]);
+		fprintf(stderr, "\n");
+		best->size = 0;
+	}
+}
+
 void *HostAlloc(unsigned int size, unsigned int align) {
 	void *memory = memalign(align < 16 ? 16 : align, size ? size : 1);
 
 	if(memory) used += malloc_usable_size(memory);
+	if(leaksOn < 0) leaksOn = getenv("OS4RUN_LEAKS") != NULL;
+	if(leaksOn && memory) LeakNew(memory, size);
 	return memory;
 }
 
 void HostFree(void *memory) {
+	if(leaksOn > 0) LeakGone(memory);
 	used -= malloc_usable_size(memory);
 	// (finds memory that is used after that)
 	memset(memory, 0xdb, malloc_usable_size(memory));
@@ -214,6 +279,7 @@ void HostIdle(unsigned int micro) {
 }
 
 void HostExit(int code) {
+	if(leaksOn > 0) LeakReport();
 	fflush(NULL);
 	_exit(code);
 }

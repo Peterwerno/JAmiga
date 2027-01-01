@@ -239,6 +239,10 @@ struct ClassInfo {
 	unsigned char *bootstrapMethods;	// the attribute as it is in the file
 	struct Attribute *attributes;		// others that only reflection needs (java17/reflect.c)
 	HEAPHANDLE protectionDomain;
+	// The words of an object that are references, one bit for each: those
+	// from 32 on are in refMore. refKnown: 0 = not known, all may be
+	unsigned long refWords, *refMore;
+	int refKnown;
 #endif
 };
 

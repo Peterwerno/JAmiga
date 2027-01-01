@@ -49,6 +49,7 @@ void *JaCalloc(size_t count, size_t size);
 void *JaRealloc(void *old, size_t size);
 void JaFree(void *memory);
 char *JaStrdup(const char *text);
+void JaFreeBlocks(void);
 #define malloc(size) JaMalloc(size)
 #define calloc(count, size) JaCalloc(count, size)
 #define realloc(old, size) JaRealloc(old, size)

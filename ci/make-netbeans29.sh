@@ -24,7 +24,8 @@ sed "s/@VERSION@/$VERSION/g" "$SRC/NetBeans.txt" | iconv -f UTF-8 -t ISO-8859-1 
 cp "$ROOT/release/icons/NetBeans29.info" "$D/Start.info"
 cp "$ROOT/release/icons/NetBeans29.info" "$D/NetBeansHolen.info"
 cp "$ROOT/release/icons/Text.info" "$D/NetBeans.txt.info"
+cp "$ROOT/release/icons/JAmiga.info" "$D.info"
 chmod -R u+rwX,go+rX "$D"
-(cd "$WORK" && jlha a level2.lha NetBeans-29) >/dev/null
+(cd "$WORK" && jlha a level2.lha NetBeans-29 NetBeans-29.info) >/dev/null
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/JAmiga-NetBeans-$VERSION.lha" NetBeans-29/Start NetBeans-29/NetBeansHolen
 ls -l "$OUT/JAmiga-NetBeans-$VERSION.lha"

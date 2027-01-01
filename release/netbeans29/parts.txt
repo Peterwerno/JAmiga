@@ -633,6 +633,7 @@
 40208 243 477 8 platform/config/Modules/org-netbeans-modules-options-api.xml
 40573 247 483 8 platform/config/Modules/org-netbeans-modules-options-keymap.xml
 40933 236 465 8 platform/config/Modules/org-netbeans-modules-print.xml
+41288 237 437 8 platform/config/Modules/org-netbeans-modules-progress-ui.xml
 41640 234 429 8 platform/config/Modules/org-netbeans-modules-queries.xml
 41989 232 429 8 platform/config/Modules/org-netbeans-modules-sampler.xml
 42337 235 431 8 platform/config/Modules/org-netbeans-modules-sendopts.xml
@@ -721,15 +722,15 @@
 0 25770 219552 8 platform/modules/org-netbeans-modules-masterfs-ui.jar
 =472477798 161008 f3dcc1ae065806b7aed1ee583dc200315ba4c4860c2ca4d3f3a25111b10dd8a9
 0 161008 642707 8 platform/modules/org-netbeans-modules-masterfs.jar
-=472681292 446725 a40ad50451c40e770f2fb0aaa0d95e0c2bc5c5308ef85498a8bccdf3c3da2984
+=472681292 723499 4e77d039408c31edb0235510f5795d771dc42ccf11f9319ef0760f2319717268
 0 182266 719383 8 platform/modules/org-netbeans-modules-options-api.jar
 182381 156200 612772 8 platform/modules/org-netbeans-modules-options-keymap.jar
 338687 108038 458463 8 platform/modules/org-netbeans-modules-print.jar
-=473190414 214377 10d861787c518b63f09a692d81706df29c825e1051b34ee7aa48cdd156ba1c70
-0 31850 247014 8 platform/modules/org-netbeans-modules-queries.jar
-31958 31516 235042 8 platform/modules/org-netbeans-modules-sampler.jar
-63583 48630 300325 8 platform/modules/org-netbeans-modules-sendopts.jar
-112322 102055 454083 8 platform/modules/org-netbeans-modules-settings.jar
+446837 62177 345161 8 platform/modules/org-netbeans-modules-progress-ui.jar
+509122 31850 247014 8 platform/modules/org-netbeans-modules-queries.jar
+541080 31516 235042 8 platform/modules/org-netbeans-modules-sampler.jar
+572705 48630 300325 8 platform/modules/org-netbeans-modules-sendopts.jar
+621444 102055 454083 8 platform/modules/org-netbeans-modules-settings.jar
 =473437953 58695 d7f5dd3adb1c5a04375ad60dff8c60faa05943fe441d282f5050016e1a499a5e
 0 58695 346941 8 platform/modules/org-netbeans-modules-templates.jar
 =473681476 73726 ce9dbe79d88c3076739956eaad5cbfea774058ca0c0c9a0a86da733f41dbb205
@@ -789,6 +790,7 @@
 101489 247 511 8 platform/update_tracking/org-netbeans-modules-options-api.xml
 101859 231 419 8 platform/update_tracking/org-netbeans-modules-options-keymap.xml
 102204 223 392 8 platform/update_tracking/org-netbeans-modules-print.xml
+102547 228 409 8 platform/update_tracking/org-netbeans-modules-progress-ui.xml
 102891 246 495 8 platform/update_tracking/org-netbeans-modules-queries.xml
 103253 221 396 8 platform/update_tracking/org-netbeans-modules-sampler.xml
 103591 227 403 8 platform/update_tracking/org-netbeans-modules-sendopts.xml

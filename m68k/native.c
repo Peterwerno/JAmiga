@@ -32,56 +32,10 @@
 #include <utility/hooks.h>
 #include <proto/exec.h>
 
-#undef malloc
-#undef calloc
-#undef realloc
-#undef free
-#undef strdup
+#include "../src/blocks.h"
 
 /* The headers have functions that ask for it; every thread has its own */
 struct Library *SocketBase = NULL;
-
-/* --- memory --- */
-
-/* The size is in front of the block, for realloc() */
-#define BLOCK_HEAD	16
-
-void *JaMalloc(size_t size) {
-	char *block = size < 0x7fffff00 ? AllocVec(size + BLOCK_HEAD, MEMF_ANY) : NULL;
-
-	if(!block) return NULL;
-	*(size_t *)block = size;
-	return block + BLOCK_HEAD;
-}
-
-void *JaCalloc(size_t count, size_t size) {
-	void *memory = size && count > 0x7fffff00 / size ? NULL : JaMalloc(count * size);
-
-	return memory ? memset(memory, 0, count * size) : NULL;
-}
-
-void JaFree(void *memory) {
-	if(memory) FreeVec((char *)memory - BLOCK_HEAD);
-}
-
-void *JaRealloc(void *old, size_t size) {
-	void *memory;
-	size_t before;
-
-	if(!old) return JaMalloc(size);
-	memory = JaMalloc(size);
-	if(!memory) return NULL;
-	before = *(size_t *)((char *)old - BLOCK_HEAD);
-	memcpy(memory, old, before < size ? before : size);
-	JaFree(old);
-	return memory;
-}
-
-char *JaStrdup(const char *text) {
-	char *copy = JaMalloc(strlen(text) + 1);
-
-	return copy ? strcpy(copy, text) : NULL;
-}
 
 /* --- hooks --- */
 

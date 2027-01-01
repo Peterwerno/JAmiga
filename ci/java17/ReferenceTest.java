@@ -53,6 +53,38 @@ public class ReferenceTest {
         @Override @SuppressWarnings({"deprecation", "removal"}) protected void finalize() { finalized.addAndGet(data.length); }
     }
 
+    /* Numbers that look like the object, in every kind of field */
+    static class Numbers {
+        int a, b; long c; Object none; int[] d = new int[1]; float e; int f;
+        static int still;
+    }
+    static class More extends Numbers {
+        Object x1, x2, x3; int i01, i02, i03, i04, i05, i06, i07, i08, i09, i10, i11, i12, i13, i14, i15, i16, i17, i18, i19, i20, i21, i22, i23, i24, last;
+        Object behind;
+    }
+    static class NumberedReference extends WeakReference<Object> {
+        int number;
+        NumberedReference(Object o) { super(o); number = System.identityHashCode(o); }
+    }
+
+    static List<Reference<Object>> numbers(List<Object> all) {
+        var list = new ArrayList<Reference<Object>>();
+        for (int i = 0; i < 20; i++) {
+            Object o = new StringBuilder("x" + i);
+            int h = System.identityHashCode(o);
+            var n = new More();
+            n.a = n.b = n.d[0] = n.f = n.i10 = n.i24 = n.last = h;
+            n.c = (long) h << 32 | h & 0xffffffffL;
+            n.e = Float.intBitsToFloat(h);
+            n.behind = new WeakReference<>("behind " + i);
+            n.x3 = "x3 " + i;
+            Numbers.still = h;
+            all.add(n);
+            list.add(new NumberedReference(o));
+        }
+        return list;
+    }
+
     static void old() { for (int i = 0; i < 10; i++) new Old(); }
 
     public static void main(String[] args) throws Exception {
@@ -74,6 +106,11 @@ public class ReferenceTest {
         System.out.println("strong: " + strong.get() + " " + strong.refersTo(keep) + ", soft: " + soft.get());
         keep = null;
         System.out.println("then: " + until(() -> strong.refersTo(null)));
+
+        var all = new ArrayList<Object>();
+        var numbered = numbers(all);
+        System.out.println("numbers: " + until(() -> numbered.stream().allMatch(r -> r.get() == null))
+            + " " + all.stream().allMatch(o -> ((More) o).x3.toString().startsWith("x3 ") && ((More) o).behind instanceof WeakReference));
 
         var phantoms = new ReferenceQueue<Object>();
         var phantom = new PhantomReference<Object>(new Object(), phantoms);
