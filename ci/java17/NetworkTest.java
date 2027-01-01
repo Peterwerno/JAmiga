@@ -317,6 +317,8 @@ public class NetworkTest {
             StringBuilder all = new StringBuilder();
             for (Future<String> answer : answers) all.append(answer.get()).append(' ');
             clients.shutdown();
+            // (the keys of closed channels go with the next select(): 1 to 3 of them are still there)
+            selector.selectNow();
             return all.append(selector.keys().size());
         }
     }
