@@ -390,6 +390,9 @@ are in `release/java17/`, the examples in `examples/java17/`.
   as `accept()` would wait for ever on MorphOS.
   The live CD of MorphOS has no network until `ifconfig lo0 127.0.0.1 up`; then
   `NetworkTest` runs there.
+- **Management** (`java17/manage.c`): `java.lang.management` and JMX, which
+  Tomcat and NetBeans need. The lists of memory pools and garbage collectors are
+  empty, and the stacks of threads in a `ThreadInfo`, too.
 - **Windows** (`java17/window.c`, `java17/desktop/sun/awt/amiga`): the toolkit
   is that of OpenJDK for the Mac without its lower half (`sun.lwawt`: AWT with
   components of Swing); `ci/java17-classes.sh` gets it from GitHub. Below it
