@@ -42,6 +42,10 @@ grep -nE "^ *[A-Za-z]+ [A-Za-z_]+ *=" "$CFG"
 # java.lang.reflect.Array: its natives are in the VM, there is no
 # javalangreflect.library (loading it printed "Cannot open Library")
 sed -i '/System.loadLibrary("javalangreflect");/d' "$CP/java/lang/reflect/Array.java"
+# LinkedHashMap removed the entry as if it were a key, so that maps with
+# removeEldestEntry() (caches) never lost one
+sed -i "s/^\( *\)remove(root);/\1remove(root.key);/" "$CP/java/util/LinkedHashMap.java"
+grep -q "remove(root.key)" "$CP/java/util/LinkedHashMap.java"
 
 # java.io.PrintWriter: checkError() after close() reported an error
 python3 - "$CP/java/io/PrintWriter.java" <<'PY'

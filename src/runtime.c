@@ -210,6 +210,76 @@ JA_DEBUGTRACE("runtime.exception.1\n");
 	if(syncHdl) ObjectUnlock(env, syncHdl);
 }
 
+/* The method with this name and type that the class itself has, or NULL */
+static struct MethodInfo *OwnMethod(struct ClassInfo *clInfo, struct MethodInfo *nameAndType, int id) {
+	int i, lo = 0, hi = clInfo->methodCount - 1, mid;
+
+	if((id >= 0) && (clInfo->status & CLASS_STATUS_NUMBERED)) {
+		// numbered classes keep their methods sorted by entity ID
+		while(lo <= hi) {
+			mid = (lo + hi) >> 1;
+			if(clInfo->methods[mid].entityID == id) return &(clInfo->methods[mid]);
+			if(clInfo->methods[mid].entityID < id) lo = mid + 1;
+			else hi = mid - 1;
+		}
+		return NULL;
+	}
+	for(i=0; i<clInfo->methodCount; i++) {
+		if(!strcmp(clInfo->methods[i].name, nameAndType->name) && !strcmp(clInfo->methods[i].type, nameAndType->type))
+			return &(clInfo->methods[i]);
+	}
+	return NULL;
+}
+
+static int SamePackage(struct ClassInfo *a, struct ClassInfo *b) {
+	char *nameA = (char *)a->className, *nameB = (char *)b->className;
+	char *endA = strrchr(nameA, '/'), *endB = strrchr(nameB, '/');
+	int lengthA = endA ? endA - nameA : 0, lengthB = endB ? endB - nameB : 0;
+
+	return a->loader == b->loader && lengthA == lengthB && !memcmp(nameA, nameB, lengthA);
+}
+
+/**
+ * A method without "public", "protected" or "private" is overridden only by
+ * methods of its own package. In another package a method with the same
+ * name and type is a different one, and a private one always is.
+ *
+ * @param vm (JavaVM *) the VM
+ * @param clazz (struct ClassInfo *) the class of the object
+ * @param method (struct MethodInfo *) the method named in the call
+ * @param found (struct MethodInfo *) what the object has under this name and
+ *        type, or NULL
+ * @return the method to execute (struct MethodInfo *)
+ */
+struct MethodInfo *PackageMethod(JavaVM *vm, struct ClassInfo *clazz, struct MethodInfo *method, struct MethodInfo *found) {
+	struct ClassInfo *top, *below, *super;
+	struct MethodInfo *own;
+	int id;
+
+	if(!found || found == method || (method->flags & (METHOD_FLAG_PUBLIC | METHOD_FLAG_PROTECTED | METHOD_FLAG_PRIVATE | METHOD_FLAG_STATIC))) return found;
+	top = (struct ClassInfo *)GetHeapAddress(*vm, method->clazz);
+	if(!(found->flags & (METHOD_FLAG_PRIVATE | METHOD_FLAG_STATIC)) &&
+			SamePackage(top, (struct ClassInfo *)GetHeapAddress(*vm, found->clazz))) return found;
+
+	// From the class of the method down to the one of the object: a class
+	// of the same package may have made the method public
+	id = (top->status & CLASS_STATUS_NUMBERED) ? method->entityID : -1;
+	found = method;
+	while(top != clazz) {
+		for(below = clazz; ; below = super) {
+			super = below->superClass ? (struct ClassInfo *)GetHeapAddress(*vm, below->superClass) : NULL;
+			if(!super) return found;
+			if(super == top) break;
+		}
+		top = below;
+		own = OwnMethod(top, method, id);
+		if(own && !(own->flags & (METHOD_FLAG_PRIVATE | METHOD_FLAG_STATIC)) &&
+				((found->flags & (METHOD_FLAG_PUBLIC | METHOD_FLAG_PROTECTED)) ||
+				SamePackage(top, (struct ClassInfo *)GetHeapAddress(*vm, found->clazz)))) found = own;
+	}
+	return found;
+}
+
 /**
  * This method finds a virtual method's actual representation in an
  * object.
@@ -222,35 +292,21 @@ JA_DEBUGTRACE("runtime.exception.1\n");
 struct MethodInfo *FindVirtualMethod(JNIEnv *env, struct MethodInfo *nameAndType, HEAPHANDLE obj) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	struct ObjectInfo *objInf = (struct ObjectInfo *)GetHeapAddress(*vm, obj);
-	struct ClassInfo *clInfo;
+	struct ClassInfo *clInfo, *objClass;
 	struct ClassInfo *ntClass = (struct ClassInfo *)GetHeapAddress(*vm, nameAndType->clazz);
-	int i, id = -1;
+	struct MethodInfo *found;
+	int id = -1;
 
 	if(!objInf) return NULL;
+	if(nameAndType->flags & METHOD_FLAG_PRIVATE) return nameAndType;	// nothing overrides it
 	// Same entity ID = same name and type (see NumberEntity). Only classes
 	// that are completely loaded have their methods numbered; for the
 	// others compare the strings.
 	if(ntClass && (ntClass->status & CLASS_STATUS_NUMBERED)) id = nameAndType->entityID;
-	clInfo = (struct ClassInfo *)GetHeapAddress(*vm, objInf->clazz);
+	objClass = clInfo = (struct ClassInfo *)GetHeapAddress(*vm, objInf->clazz);
 	while(clInfo) {
-		if((id >= 0) && (clInfo->status & CLASS_STATUS_NUMBERED)) {
-			// numbered classes keep their methods sorted by entity ID
-			int lo = 0, hi = clInfo->methodCount - 1;
-			while(lo <= hi) {
-				int mid = (lo + hi) >> 1;
-				int mid_id = clInfo->methods[mid].entityID;
-				if(mid_id == id) return &(clInfo->methods[mid]);
-				if(mid_id < id) lo = mid + 1;
-				else hi = mid - 1;
-			}
-		}
-		else {
-			for(i=0; i<clInfo->methodCount; i++) {
-				if(!strcmp(clInfo->methods[i].name, nameAndType->name) && !strcmp(clInfo->methods[i].type, nameAndType->type)) {
-					return &(clInfo->methods[i]);
-				}
-			}
-		}
+		found = OwnMethod(clInfo, nameAndType, id);
+		if(found) return PackageMethod(vm, objClass, nameAndType, found);
 		if(clInfo->superClass)
 			clInfo = (struct ClassInfo *)GetHeapAddress(*vm, clInfo->superClass);
 		else

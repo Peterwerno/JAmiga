@@ -1170,7 +1170,7 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
     if(cpRef->cacheClass == (void *)objInf->clazz) newMethod = (struct MethodInfo *)cpRef->cacheMethod;
 
     // Find Virtual Method
-    if(!newMethod) newMethod = LookupVirtualMethod(vm, objClInfo, searchMethod->entityID);
+    if(!newMethod) newMethod = PackageMethod(vm, objClInfo, searchMethod, LookupVirtualMethod(vm, objClInfo, searchMethod->entityID));
     if(!newMethod) {
         RaiseException(env, "java/lang/NoSuchMethodError", NULL);
         return NULL;
@@ -1571,7 +1571,7 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
     newMethod = NULL;
 
     // Find Virtual Method
-    newMethod = LookupVirtualMethod(vm, objClInfo, searchMethod->entityID);
+    newMethod = PackageMethod(vm, objClInfo, searchMethod, LookupVirtualMethod(vm, objClInfo, searchMethod->entityID));
     if(!newMethod) {
         RaiseException(env, "java/lang/AbstractMethodError", NULL);
         return NULL;

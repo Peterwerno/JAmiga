@@ -381,12 +381,12 @@ jobs:
               --set-var JAMIGAJIT=$2 -- src/java -cp jittest/ InitTest 2>&1 | grep -v 'mem_alloc\|WARNING' > inittest.txt
             echo "== $run"; diff jdk-init.txt inittest.txt
           done
-      - name: Reflection and paths (ci/FieldTest.java, ci/PathTest.java)
+      - name: Reflection and paths and overridden methods (ci/FieldTest.java, ci/PathTest.java, ci/OverrideTest.java)
         if: matrix.part == 'vm'
         run: |
           # The same output as with the JDK
-          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/FieldTest.java ci/PathTest.java
-          for t in FieldTest PathTest; do
+          javac -nowarn -source 1.4 -target 1.4 -bootclasspath classpath -d jittest ci/FieldTest.java ci/PathTest.java ci/OverrideTest.java
+          for t in FieldTest PathTest OverrideTest; do
             java -cp jittest $t > jdk-$t.txt
             for run in "68020 on" "68020 off" "68000 on"; do
               set -- $run

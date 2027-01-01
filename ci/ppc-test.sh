@@ -10,7 +10,7 @@ cd "$ROOT"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 cp classes.zip extra.zip lines.dat "$WORK/"
-javac -nowarn -encoding ISO-8859-1 -source 1.4 -target 1.4 -bootclasspath classes.zip:extra.zip -d "$WORK" ci/{StartTest,JitTest,FloatTest,ObjectTest,NativeTest,InlineTest,InitTest,FieldTest,PathTest,RefTest,GarbageTest,ThreadTest,RegexTest,BigDecimalTest,XmlTest,HoldTest}.java 2>&1 | grep error
+javac -nowarn -encoding ISO-8859-1 -source 1.4 -target 1.4 -bootclasspath classes.zip:extra.zip -d "$WORK" ci/{StartTest,JitTest,FloatTest,ObjectTest,NativeTest,InlineTest,InitTest,FieldTest,PathTest,RefTest,GarbageTest,ThreadTest,RegexTest,BigDecimalTest,XmlTest,HoldTest,OverrideTest}.java 2>&1 | grep error
 errors=0
 java_ppc() { (cd "$WORK" && PATH="$ROOT/ci/os4run/bin:$PATH" timeout 120 vamos -V "jam:$ROOT" -- java -cp "" "$@" 2>&1); }
 result() {
@@ -19,7 +19,7 @@ result() {
 java_ppc -version | tee "$WORK/version.txt"
 grep -q 'native PowerPC' "$WORK/version.txt"; result $? "java -version"
 # The same as with the JDK (which needs a large stack for the long text of RegexTest)
-for t in "FloatTest check" "InlineTest check" InitTest FieldTest PathTest RegexTest BigDecimalTest XmlTest; do
+for t in "FloatTest check" "InlineTest check" InitTest FieldTest OverrideTest PathTest RegexTest BigDecimalTest XmlTest; do
   java -Xss16m -cp "$WORK" $t > "$WORK/jdk.txt" 2>/dev/null
   java_ppc $t > "$WORK/ppc.txt"
   diff "$WORK/jdk.txt" "$WORK/ppc.txt" | head -20
