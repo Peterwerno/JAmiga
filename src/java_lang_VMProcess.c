@@ -541,7 +541,16 @@ void JAmiga_java_lang_VMProcess_nativeFind(JNIEnv *env, struct MethodFrame *fram
 	}
 	if(text && *text && (!dir || lock)) {
 		if(lock) oldDir = CurrentDir(lock);
-		if(IsFile(text)) result = name;
+		if(IsFile(text)) {
+			BPTR file;
+
+			result = name;
+			// (the drawer of this program, the command has another one)
+			if(!strncmp(text, "PROGDIR:", 8) && (file = Lock((CONST_STRPTR)text, ACCESS_READ)) != 0) {
+				if(NameFromLock(file, (STRPTR)full, sizeof(full))) result = (*env)->NewStringUTF(env, full);
+				UnLock(file);
+			}
+		}
 		else if(!strpbrk(text, ":/")) {
 			struct Segment *segment;
 

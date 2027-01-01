@@ -68,6 +68,7 @@ struct Proc {
 static struct Proc *procs, *current, *dead;
 static volatile int nest, pending;
 static struct ExecBase execBase;
+static struct Proc *firstProc;	/* the first process */
 static struct List timers;	/* struct TimeRequest */
 static struct List ports;
 static unsigned int memoryLimit = 128 << 20;
@@ -439,7 +440,7 @@ static void E_Signal(struct ExecIFace *Self, struct Task *task, ULONG signals) {
 /* Ctrl-C in the shell */
 void Break(void) {
 	Enter();
-	DoSignal((struct Proc *)E_FindTask(NULL, (CONST_STRPTR)"main"), SIGBREAKF_CTRL_C);
+	DoSignal(firstProc, SIGBREAKF_CTRL_C);
 	Leave();
 }
 
@@ -1600,7 +1601,8 @@ static void Begin(void) {
 	if(current->closeOutput) D_Close(&iDOS, current->pr.pr_COS);
 	else if(current->pr.pr_COS) D_FFlush(&iDOS, current->pr.pr_COS);
 	Enter();
-	if(!strcmp(current->name, "main")) HostExit(code);
+	// (a thread of Java can have the name "main" as well)
+	if(current == firstProc) HostExit(code);
 	D_UnLock(&iDOS, current->pr.pr_CurrentDir);
 	Release(BADDR(current->pr.pr_CLI));
 	for(p = &procs; *p != current; p = &(*p)->next) ;
@@ -2032,7 +2034,7 @@ int SystemRun(int (*entry)(char *, int, void *), const char *program, char *args
 	HostTicks(OnTick);
 	start.state = WAIT_SIGNAL;
 	current = NULL;
-	current = p;
+	current = firstProc = p;
 	nest = p->nest;
 	HostSwitch(NULL, p->context);
 	return 0;

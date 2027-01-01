@@ -47,6 +47,24 @@ unsigned long __stack = 524288;
 #define MIN_FREE_MEMORY (8192L * 1024L)
 #endif
 
+#ifdef JAMIGA_JDK17
+/* Add-Opens and Add-Exports in the manifest: module/package, with blanks between */
+static void JarModules(struct ZipIndex *zip, const char *name, const char *option) {
+    char *value = ZipManifestValue(zip, name), *p, *end;
+    char text[300];
+
+    for(p = value; p && *p; p = end) {
+        for(end = p; *end && *end != ' '; end++) ;
+        if(end > p && end - p < 200) {
+            sprintf(text, "%s=%.*s=ALL-UNNAMED", option, (int)(end - p), p);
+            Java17ModuleOption(text, NULL);
+        }
+        while(*end == ' ') end++;
+    }
+    free(value);
+}
+#endif
+
 /*
  * java -jar: the Main-Class of the JAR's manifest, with '/' instead of '.'.
  * Returns 1 and the name in mainClass, or 0.
@@ -62,6 +80,10 @@ static int JarMainClass(const char *jarName, char *mainClass, int size) {
         free(value);
     }
     *q = 0;
+#ifdef JAMIGA_JDK17
+    JarModules(zip, "Add-Opens", "--add-opens");
+    JarModules(zip, "Add-Exports", "--add-exports");
+#endif
     ZipFreeIndex(zip);
     return q > mainClass;
 }

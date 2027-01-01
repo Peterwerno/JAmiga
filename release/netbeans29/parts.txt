@@ -1,0 +1,887 @@
+=5269 10863 ae9d8b2abd56d7df8fc75425be4a68ff9ae35d5ee8d5642192bee77d77759442
+0 4126 11730 8 extide/ant/bin/ant
+4206 508 862 8 extide/ant/bin/antRun
+4797 1042 2118 8 extide/ant/bin/antRun.pl
+5932 1525 3459 8 extide/ant/bin/complete-ant-cmd.pl
+7540 1844 4167 8 extide/ant/bin/runant.pl
+9467 1396 3344 8 extide/ant/bin/runant.py
+=235089567 731365 fd8e150cf23cb217acf0f6644ef8743e9a421b3e5ba1091844da9c8474e46a7b
+0 2 0 8 extide/.lastModified
+79 477 827 8 extide/VERSION.txt
+637 2243 7471 8 extide/ant/bin/ant.bat
+2961 1201 2856 8 extide/ant/bin/ant.cmd
+4246 713 1533 8 extide/ant/bin/antRun.bat
+5043 1309 3410 8 extide/ant/bin/antenv.cmd
+6436 1687 4316 8 extide/ant/bin/envset.cmd
+8204 566 1113 8 extide/ant/bin/lcp.bat
+8853 897 1815 8 extide/ant/bin/runrc.cmd
+9841 22267 22812 8 extide/ant/etc/ant-bootstrap.jar
+32195 1626 4799 8 extide/ant/etc/changelog.xsl
+33940 3217 12136 8 extide/ant/etc/checkstyle/checkstyle-frames-sortby-check.xsl
+37263 2664 11015 8 extide/ant/etc/checkstyle/checkstyle-frames.xsl
+40031 669 1369 8 extide/ant/etc/checkstyle/checkstyle-text.xsl
+40804 1439 4780 8 extide/ant/etc/checkstyle/checkstyle-xdoc.xsl
+42336 4042 18445 8 extide/ant/etc/coverage-frames.xsl
+46470 3749 18910 8 extide/ant/etc/jdepend-frames.xsl
+50304 2563 11735 8 extide/ant/etc/jdepend.xsl
+52964 5858 29080 8 extide/ant/etc/junit-frames-xalan1.xsl
+58912 7092 38792 8 extide/ant/etc/junit-frames.xsl
+66096 4591 20452 8 extide/ant/etc/junit-noframes.xsl
+70768 2039 6083 8 extide/ant/etc/log.xsl
+72898 4253 17786 8 extide/ant/etc/maudit-frames.xsl
+77244 8916 37677 8 extide/ant/etc/mmetrics-frames.xsl
+86245 1919 6217 8 extide/ant/etc/tagdiff.xsl
+88251 11346 12273 8 extide/ant/lib/ant-antlr.jar
+99690 13898 15618 8 extide/ant/lib/ant-apache-bcel.jar
+113680 9102 10151 8 extide/ant/lib/ant-apache-bsf.jar
+122876 7959 8770 8 extide/ant/lib/ant-apache-log4j.jar
+130927 8989 10054 8 extide/ant/lib/ant-apache-oro.jar
+140011 8951 10028 8 extide/ant/lib/ant-apache-regexp.jar
+149059 8827 9918 8 extide/ant/lib/ant-apache-resolver.jar
+157981 7470 8421 8 extide/ant/lib/ant-apache-xalan2.jar
+165548 9371 10182 8 extide/ant/lib/ant-commons-logging.jar
+175012 85835 91614 8 extide/ant/lib/ant-commons-net.jar
+260936 27856 31588 8 extide/ant/lib/ant-imageio.jar
+288877 26254 29590 8 extide/ant/lib/ant-jai.jar
+315224 13057 14337 8 extide/ant/lib/ant-jakartamail.jar
+328371 13109 14354 8 extide/ant/lib/ant-javamail.jar
+341569 13712 14994 8 extide/ant/lib/ant-jdepend.jar
+355366 11610 13023 8 extide/ant/lib/ant-jmf.jar
+367062 51752 55252 8 extide/ant/lib/ant-jsch.jar
+418901 132065 141395 8 extide/ant/lib/ant-junit.jar
+551054 11793 13681 8 extide/ant/lib/ant-junit4.jar
+562942 85797 96279 8 extide/ant/lib/ant-junitlauncher.jar
+648829 17739 18870 8 extide/ant/lib/ant-launcher.jar
+666657 16077 17327 8 extide/ant/lib/ant-netrexx.jar
+682821 12681 13936 8 extide/ant/lib/ant-swing.jar
+695592 26063 28844 8 extide/ant/lib/ant-testutil.jar
+721739 9626 11353 8 extide/ant/lib/ant-xz.jar
+=235821013 2142411 c448deb05b4e0219b445509aef48da05b6e50a0f99084c5b14f8c4e69f961c38
+0 2142411 2304360 8 extide/ant/lib/ant.jar
+=237963510 59057 c29ec0050c2e02bfdd31a5afc628f443fd51c97292e17c8f5177dc26f1e2e3c8
+0 56909 310741 8 extide/ant/nblib/bridge.jar
+57021 242 467 8 extide/config/Modules/org-apache-tools-ant-module.xml
+58813 244 479 8 extide/config/Modules/org-netbeans-modules-options-java.xml
+=240667763 197185 151b44ba3002eac4a661faff8dd198bb8a1ea930ae98df8f9d6c7b2f2604e5da
+0 197185 769086 8 extide/modules/org-apache-tools-ant-module.jar
+=241512252 25678 b49fd067ac6751bad3ae841c24a089704424115635315edd162ab1ae23932afc
+0 22684 214028 8 extide/modules/org-netbeans-modules-options-java.jar
+22797 1042 4051 8 extide/update_tracking/org-apache-tools-ant-module.xml
+25448 230 413 8 extide/update_tracking/org-netbeans-modules-options-java.xml
+=254337991 111499 ad09cadb503cb60c7809231e09c42f40deb8f9fa6e1a265e4012e74a4f308b5c
+0 2 0 8 ide/.lastModified
+659 749 1617 8 ide/config/ModuleAutoDeps/org-netbeans-api-xml.xml
+3301 779 1791 8 ide/config/ModuleAutoDeps/org-netbeans-modules-editor-indent.xml
+4200 852 2372 8 ide/config/ModuleAutoDeps/org-netbeans-modules-editor-lib.xml
+5173 764 1626 8 ide/config/ModuleAutoDeps/org-netbeans-modules-editor-lib2.xml
+6070 765 1650 8 ide/config/ModuleAutoDeps/org-netbeans-modules-editor-settings-storage.xml
+6951 862 2618 8 ide/config/ModuleAutoDeps/org-netbeans-modules-editor.xml
+10642 794 1689 8 ide/config/ModuleAutoDeps/org-netbeans-modules-options-editor.xml
+11557 759 1627 8 ide/config/ModuleAutoDeps/org-netbeans-modules-parsing-api.xml
+12437 848 2411 8 ide/config/ModuleAutoDeps/org-netbeans-modules-project-ant.xml
+13412 837 2281 8 ide/config/ModuleAutoDeps/org-netbeans-modules-project-libraries.xml
+14369 781 1675 8 ide/config/ModuleAutoDeps/org-netbeans-modules-projectapi.xml
+15272 846 2311 8 ide/config/ModuleAutoDeps/org-netbeans-modules-projectuiapi.xml
+16239 761 1623 8 ide/config/ModuleAutoDeps/org-netbeans-modules-xml-catalog.xml
+18031 780 1664 8 ide/config/ModuleAutoDeps/org-netbeans-spi-palette.xml
+22528 235 419 8 ide/config/Modules/org-apache-xml-resolver.xml
+28054 233 423 8 ide/config/Modules/org-netbeans-api-debugger.xml
+28400 242 435 8 ide/config/Modules/org-netbeans-api-java-classpath.xml
+28744 230 413 8 ide/config/Modules/org-netbeans-api-lsp.xml
+29079 234 419 8 ide/config/Modules/org-netbeans-api-xml-ui.xml
+29415 230 413 8 ide/config/Modules/org-netbeans-api-xml.xml
+31523 242 437 8 ide/config/Modules/org-netbeans-libs-antlr3-runtime.xml
+32936 241 465 8 ide/config/Modules/org-netbeans-libs-flexmark.xml
+33287 235 429 8 ide/config/Modules/org-netbeans-libs-freemarker.xml
+36050 244 471 8 ide/config/Modules/org-netbeans-libs-json_simple.xml
+36400 234 421 8 ide/config/Modules/org-netbeans-libs-lucene.xml
+40292 240 441 8 ide/config/Modules/org-netbeans-modules-code-analysis.xml
+47356 236 463 8 ide/config/Modules/org-netbeans-modules-diff.xml
+49895 246 483 8 ide/config/Modules/org-netbeans-modules-editor-actions.xml
+50259 239 445 8 ide/config/Modules/org-netbeans-modules-editor-autosave.xml
+50990 252 497 8 ide/config/Modules/org-netbeans-modules-editor-bracesmatching.xml
+51729 249 495 8 ide/config/Modules/org-netbeans-modules-editor-codetemplates.xml
+52098 248 489 8 ide/config/Modules/org-netbeans-modules-editor-completion.xml
+52859 240 445 8 ide/config/Modules/org-netbeans-modules-editor-document.xml
+53224 247 459 8 ide/config/Modules/org-netbeans-modules-editor-errorstripe-api.xml
+53592 249 491 8 ide/config/Modules/org-netbeans-modules-editor-errorstripe.xml
+53960 250 487 8 ide/config/Modules/org-netbeans-modules-editor-fold-nbui.xml
+54324 242 477 8 ide/config/Modules/org-netbeans-modules-editor-fold.xml
+54689 246 455 8 ide/config/Modules/org-netbeans-modules-editor-global-format.xml
+55051 239 441 8 ide/config/Modules/org-netbeans-modules-editor-guards.xml
+55414 248 457 8 ide/config/Modules/org-netbeans-modules-editor-indent-project.xml
+55786 246 457 8 ide/config/Modules/org-netbeans-modules-editor-indent-support.xml
+56148 245 481 8 ide/config/Modules/org-netbeans-modules-editor-indent.xml
+56862 238 435 8 ide/config/Modules/org-netbeans-modules-editor-lib.xml
+57214 238 437 8 ide/config/Modules/org-netbeans-modules-editor-lib2.xml
+58658 246 481 8 ide/config/Modules/org-netbeans-modules-editor-search.xml
+59026 251 493 8 ide/config/Modules/org-netbeans-modules-editor-settings-lib.xml
+59403 248 461 8 ide/config/Modules/org-netbeans-modules-editor-settings-storage.xml
+59769 241 445 8 ide/config/Modules/org-netbeans-modules-editor-settings.xml
+60499 246 455 8 ide/config/Modules/org-netbeans-modules-editor-tools-storage.xml
+60859 238 437 8 ide/config/Modules/org-netbeans-modules-editor-util.xml
+61206 232 427 8 ide/config/Modules/org-netbeans-modules-editor.xml
+61551 242 475 8 ide/config/Modules/org-netbeans-modules-extbrowser.xml
+61913 243 449 8 ide/config/Modules/org-netbeans-modules-extexecution-base.xml
+63002 237 439 8 ide/config/Modules/org-netbeans-modules-extexecution.xml
+64040 234 431 8 ide/config/Modules/org-netbeans-modules-gototest.xml
+64755 243 449 8 ide/config/Modules/org-netbeans-modules-gsf-testrunner-ui.xml
+65115 239 443 8 ide/config/Modules/org-netbeans-modules-gsf-testrunner.xml
+72584 238 467 8 ide/config/Modules/org-netbeans-modules-jumpto.xml
+76549 240 443 8 ide/config/Modules/org-netbeans-modules-lexer-nbbridge.xml
+76897 232 425 8 ide/config/Modules/org-netbeans-modules-lexer.xml
+79390 246 483 8 ide/config/Modules/org-netbeans-modules-options-editor.xml
+79750 238 437 8 ide/config/Modules/org-netbeans-modules-parsing-api.xml
+80107 242 447 8 ide/config/Modules/org-netbeans-modules-parsing-indexing.xml
+80466 240 443 8 ide/config/Modules/org-netbeans-modules-parsing-lucene.xml
+80819 237 435 8 ide/config/Modules/org-netbeans-modules-parsing-nb.xml
+81169 238 435 8 ide/config/Modules/org-netbeans-modules-parsing-ui.xml
+82251 242 443 8 ide/config/Modules/org-netbeans-modules-project-ant-ui.xml
+82607 237 437 8 ide/config/Modules/org-netbeans-modules-project-ant.xml
+83334 247 459 8 ide/config/Modules/org-netbeans-modules-project-indexingbridge.xml
+83704 253 495 8 ide/config/Modules/org-netbeans-modules-project-libraries-ui.xml
+84077 249 489 8 ide/config/Modules/org-netbeans-modules-project-libraries.xml
+84452 252 461 8 ide/config/Modules/org-netbeans-modules-project-spi-intern-impl.xml
+84825 245 451 8 ide/config/Modules/org-netbeans-modules-project-spi-intern.xml
+85186 239 441 8 ide/config/Modules/org-netbeans-modules-projectapi-nb.xml
+85538 237 435 8 ide/config/Modules/org-netbeans-modules-projectapi.xml
+86253 242 473 8 ide/config/Modules/org-netbeans-modules-projectui.xml
+86615 242 449 8 ide/config/Modules/org-netbeans-modules-projectuiapi-base.xml
+86972 237 439 8 ide/config/Modules/org-netbeans-modules-projectuiapi.xml
+88045 242 445 8 ide/config/Modules/org-netbeans-modules-refactoring-api.xml
+97749 244 449 8 ide/config/Modules/org-netbeans-modules-utilities-project.xml
+98105 241 473 8 ide/config/Modules/org-netbeans-modules-utilities.xml
+101005 242 445 8 ide/config/Modules/org-netbeans-modules-web-browser-api.xml
+101717 238 435 8 ide/config/Modules/org-netbeans-modules-web-common.xml
+103502 243 477 8 ide/config/Modules/org-netbeans-modules-xml-catalog.xml
+110230 246 471 8 ide/config/Modules/org-netbeans-spi-editor-hints.xml
+110584 234 425 8 ide/config/Modules/org-netbeans-spi-navigator.xml
+110924 233 421 8 ide/config/Modules/org-netbeans-spi-palette.xml
+111264 235 423 8 ide/config/Modules/org-netbeans-spi-tasklist.xml
+=285134956 159220 942ac87dde031a25fd785ea6eaa85f41e86ef6645b353f8b2f5e1d1240405cab
+0 159220 173220 8 ide/modules/ext/antlr-runtime-3.5.3.jar
+=287190763 1224970 7ddcd49d577425297ec2ed5537d7850b4233ba4ffa1c4c30af09095a38934a29
+0 409247 446356 8 ide/modules/ext/flexmark-0.64.8.jar
+409356 9173 12062 8 ide/modules/ext/flexmark-ext-anchorlink-0.64.8.jar
+418633 92825 97483 8 ide/modules/ext/flexmark-ext-emoji-0.64.8.jar
+511569 19035 22742 8 ide/modules/ext/flexmark-ext-gfm-tasklist-0.64.8.jar
+530709 41460 47409 8 ide/modules/ext/flexmark-ext-tables-0.64.8.jar
+572281 75382 81604 8 ide/modules/ext/flexmark-html2md-converter-0.64.8.jar
+647766 57632 65820 8 ide/modules/ext/flexmark-util-ast-0.64.8.jar
+705505 3824 5179 8 ide/modules/ext/flexmark-util-builder-0.64.8.jar
+709439 58264 66711 8 ide/modules/ext/flexmark-util-collection-0.64.8.jar
+767807 21409 25102 8 ide/modules/ext/flexmark-util-data-0.64.8.jar
+789326 13332 16350 8 ide/modules/ext/flexmark-util-dependency-0.64.8.jar
+802764 100678 109830 8 ide/modules/ext/flexmark-util-format-0.64.8.jar
+903546 40757 44429 8 ide/modules/ext/flexmark-util-html-0.64.8.jar
+944407 54951 59478 8 ide/modules/ext/flexmark-util-misc-0.64.8.jar
+999466 220501 236743 8 ide/modules/ext/flexmark-util-sequence-0.64.8.jar
+1220074 4896 6663 8 ide/modules/ext/flexmark-util-visitor-0.64.8.jar
+=288415829 1694835 1587b89880a2c64e4fa978364a27beeca478810affd153445accc3b91a586900
+0 1694835 1886604 8 ide/modules/ext/freemarker-2.3.34.jar
+=302559142 431646 a1e6e26dac591f3d29a29d54b2bd6e4a0f29fc7436ae70457d477ce7a0f85c13
+0 21027 23931 8 ide/modules/ext/json-simple-1.1.1.jar
+21118 410528 440209 8 ide/modules/ext/jsoup-1.15.4.jar
+=304115734 1409628 fc76af92c11eaa74a2481b4bee05d9bc4d3a8963f56b58c730c0f11eaecbc682
+0 1409628 1539086 8 ide/modules/ext/lucene-core-3.6.2.jar
+=308532533 64267 54d5226bddbbeb4b8109a180b4da68f6fcc4ce5b09a2d7f589eea403b44fba07
+0 64267 69524 8 ide/modules/ext/resolver-1.2.jar
+=323053926 15179 90256731a52ea9f6ecd727affbc8ad7943e949b15c54c32bf10467da67f1a116
+0 15179 193526 8 ide/modules/org-apache-xml-resolver.jar
+=327082536 308273 29baec84e110f22630863610f48682335e41dc68aac76a0cf7880890165c3745
+0 131742 541691 8 ide/modules/org-netbeans-api-debugger.jar
+131848 68383 377665 8 ide/modules/org-netbeans-api-java-classpath.jar
+200326 48987 336504 8 ide/modules/org-netbeans-api-lsp.jar
+249411 35717 258297 8 ide/modules/org-netbeans-api-xml-ui.jar
+285223 23050 216977 8 ide/modules/org-netbeans-api-xml.jar
+=327687230 15229 6c829de56d5bb8dfaed7b87f599e351eae4662691565f288d9c781d0ac683991
+0 15229 193760 8 ide/modules/org-netbeans-libs-antlr3-runtime.jar
+=327749602 41826 8c0abaa6a7807aeb7fc4761c41f49ec4e5962b33f168ef985482539364e1d175
+0 15295 193962 8 ide/modules/org-netbeans-libs-flexmark.jar
+15398 26428 221870 8 ide/modules/org-netbeans-libs-freemarker.jar
+=328129307 30420 dc94e26c21a141260d431019dc2682016e135b15e153b51c9fad99e4f77ea7cc
+0 15121 193357 8 ide/modules/org-netbeans-libs-json_simple.jar
+15220 15200 193534 8 ide/modules/org-netbeans-libs-lucene.jar
+=328843836 113546 fd14ff945f4c504cb12ccf8eda161013201ec2af5baa0d595f990717b1f03f07
+0 113546 560507 8 ide/modules/org-netbeans-modules-code-analysis.jar
+=332294551 466781 2c55d85afae0842c21f0a149bebc061689a18450477089228b344392e27b53c6
+0 466781 1463087 8 ide/modules/org-netbeans-modules-diff.jar
+=333561980 67457 394099f3790b7f17c360ae92d494f998c45f695716fa495ed6e78547ba6df0f8
+0 32053 282509 8 ide/modules/org-netbeans-modules-editor-actions.jar
+32164 35293 229691 8 ide/modules/org-netbeans-modules-editor-autosave.jar
+=333747752 63067 ce4e16abace2d947a72a8276bade2a5de6c12621d3b2f5d714b9c74e2ed08905
+0 63067 346541 8 ide/modules/org-netbeans-modules-editor-bracesmatching.jar
+=333846664 263557 ea27012739d2231fbac9981adb771fc25b07aa04439fbf482cf84eef0fd754d3
+0 132807 557406 8 ide/modules/org-netbeans-modules-editor-codetemplates.jar
+132920 130637 535538 8 ide/modules/org-netbeans-modules-editor-completion.jar
+=334182415 1724662 d67a80e6f39bba9221b5b4b56461724b47459c68618c340379d222636a7b1080
+0 68911 364127 8 ide/modules/org-netbeans-modules-editor-document.jar
+69029 17479 201085 8 ide/modules/org-netbeans-modules-editor-errorstripe-api.jar
+86622 47102 282980 8 ide/modules/org-netbeans-modules-editor-errorstripe.jar
+133836 88785 420722 8 ide/modules/org-netbeans-modules-editor-fold-nbui.jar
+222728 114956 479196 8 ide/modules/org-netbeans-modules-editor-fold.jar
+337800 28285 234341 8 ide/modules/org-netbeans-modules-editor-global-format.jar
+366194 41221 294027 8 ide/modules/org-netbeans-modules-editor-guards.jar
+407532 37695 272223 8 ide/modules/org-netbeans-modules-editor-indent-project.jar
+445344 19491 206837 8 ide/modules/org-netbeans-modules-editor-indent-support.jar
+464944 43299 277098 8 ide/modules/org-netbeans-modules-editor-indent.jar
+524012 697192 2280669 8 ide/modules/org-netbeans-modules-editor-lib.jar
+1221311 503351 1663439 8 ide/modules/org-netbeans-modules-editor-lib2.jar
+=336010597 329128 44606078fa4137a1167735ba6fa66b3e1f0db5f037a84ebf05ca86d92fbe1b68
+0 127804 573590 8 ide/modules/org-netbeans-modules-editor-search.jar
+127919 83272 412161 8 ide/modules/org-netbeans-modules-editor-settings-lib.jar
+211310 72472 384113 8 ide/modules/org-netbeans-modules-editor-settings-storage.jar
+283893 45235 282728 8 ide/modules/org-netbeans-modules-editor-settings.jar
+=336406162 523306 d29ab10ba18e40e44ea71f1987f462c80c9465393ea17ffffb0e24fcdcca8373
+0 22855 217451 8 ide/modules/org-netbeans-modules-editor-tools-storage.jar
+22962 66673 342185 8 ide/modules/org-netbeans-modules-editor-util.jar
+89737 310064 1239138 8 ide/modules/org-netbeans-modules-editor.jar
+399907 64105 370549 8 ide/modules/org-netbeans-modules-extbrowser.jar
+464125 59181 351728 8 ide/modules/org-netbeans-modules-extexecution-base.jar
+=336964593 72893 751dcad2ee4ed3423b03e1c2475a0dbe9295d4a17846c8dfdc7182561a72575f
+0 72893 430202 8 ide/modules/org-netbeans-modules-extexecution.jar
+=338210071 34594 2641195581d5416def8511e278a60dc80f741ca4cd038272d1fd780db4e2e3f8
+0 34594 256938 8 ide/modules/org-netbeans-modules-gototest.jar
+=338301441 224059 f6f171d5516acaced3f3b5e5779a7d6d7064ef8fe90231121cd43838c56c0b21
+0 165142 690018 8 ide/modules/org-netbeans-modules-gsf-testrunner-ui.jar
+165252 58807 331926 8 ide/modules/org-netbeans-modules-gsf-testrunner.jar
+=340264693 204961 f77bb906b5e4bab144b469ba413d382d7a32d5e60da6d2bbcc0e939823da7f1b
+0 204961 822987 8 ide/modules/org-netbeans-modules-jumpto.jar
+=341249837 219630 98bc55665b1c23bdf832eede8246eb4ab938f699dfd6ae2f0bac5ef2d853d8cd
+0 20378 206825 8 ide/modules/org-netbeans-modules-lexer-nbbridge.jar
+20479 199151 772313 8 ide/modules/org-netbeans-modules-lexer.jar
+=343020611 835882 69cfd36783972ef73865b3d080015fbdb2f833b233a7273ef8d04477732ecc82
+0 184995 729516 8 ide/modules/org-netbeans-modules-options-editor.jar
+185102 111241 532143 8 ide/modules/org-netbeans-modules-parsing-api.jar
+296455 379311 1370423 8 ide/modules/org-netbeans-modules-parsing-indexing.jar
+675876 88711 458006 8 ide/modules/org-netbeans-modules-parsing-lucene.jar
+764693 38574 285769 8 ide/modules/org-netbeans-modules-parsing-nb.jar
+803373 32509 252240 8 ide/modules/org-netbeans-modules-parsing-ui.jar
+=343891814 254889 e481f7105b80b027c48e0e4d9a873d01e5a914f0d71b7ee42c2f1688f2529e51
+0 55738 336454 8 ide/modules/org-netbeans-modules-project-ant-ui.jar
+55845 199044 797689 8 ide/modules/org-netbeans-modules-project-ant.jar
+=344266079 989492 81b5d4c837a2b048836d01948ddc1595d354fd593cbeffcb3a910b6464f663e5
+0 17863 201838 8 ide/modules/org-netbeans-modules-project-indexingbridge.jar
+17979 63842 365774 8 ide/modules/org-netbeans-modules-project-libraries-ui.jar
+81934 71325 384792 8 ide/modules/org-netbeans-modules-project-libraries.jar
+153378 18880 206859 8 ide/modules/org-netbeans-modules-project-spi-intern-impl.jar
+172372 16890 199866 8 ide/modules/org-netbeans-modules-project-spi-intern.jar
+189371 36829 271415 8 ide/modules/org-netbeans-modules-projectapi-nb.jar
+226306 95911 466394 8 ide/modules/org-netbeans-modules-projectapi.jar
+338142 502023 1880307 8 ide/modules/org-netbeans-modules-projectui.jar
+840278 46116 320413 8 ide/modules/org-netbeans-modules-projectuiapi-base.jar
+886502 102990 504907 8 ide/modules/org-netbeans-modules-projectuiapi.jar
+=345495744 229642 3024f4fb065291f82bbc2b251fabac0fd442fde7ab1668438033d2ebddf3bff5
+0 229642 920746 8 ide/modules/org-netbeans-modules-refactoring-api.jar
+=348502621 118134 4a8d8493a730125e6549a8fa690dc2bced1a55d7c9c40d0be73d2d161e374293
+0 35690 249588 8 ide/modules/org-netbeans-modules-utilities-project.jar
+35795 82339 401283 8 ide/modules/org-netbeans-modules-utilities.jar
+=349478574 124910 6c65e98006b0309d10c675bc22ac6f080f8c0fd9ac9908a3affdc1f0ea6e20f9
+0 124910 533125 8 ide/modules/org-netbeans-modules-web-browser-api.jar
+=349668354 105300 00c40ed48326a3489212fb6596109402f93bd8ac7c6b1dd463631ec9d8456e32
+0 105300 489131 8 ide/modules/org-netbeans-modules-web-common.jar
+=350178682 79116 9a35878fcb4e22bfa78804216a6ac0fa103ee49b6b3294379a5de2d05d09dfdd
+0 79116 483812 8 ide/modules/org-netbeans-modules-xml-catalog.jar
+=352618632 347166 3514b3e5b12d1962dd4133185ca6ff7ffe9a44beed7334202e8cf5c89c9265b5
+0 115741 532000 8 ide/modules/org-netbeans-spi-editor-hints.jar
+115842 47364 294683 8 ide/modules/org-netbeans-spi-navigator.jar
+163305 155064 655138 8 ide/modules/org-netbeans-spi-palette.jar
+318469 28697 242214 8 ide/modules/org-netbeans-spi-tasklist.jar
+=353530627 119848 23a5710d914f8ce6e6dcc9cd3dc422d41f5675c8b95dde5dc1aabec7aa57b044
+0 244 456 8 ide/update_tracking/org-apache-xml-resolver.xml
+5492 225 390 8 ide/update_tracking/org-netbeans-api-debugger.xml
+5831 233 408 8 ide/update_tracking/org-netbeans-api-java-classpath.xml
+6167 219 376 8 ide/update_tracking/org-netbeans-api-lsp.xml
+6492 223 384 8 ide/update_tracking/org-netbeans-api-xml-ui.xml
+6818 233 461 8 ide/update_tracking/org-netbeans-api-xml.xml
+8878 258 488 8 ide/update_tracking/org-netbeans-libs-antlr3-runtime.xml
+10366 506 1804 8 ide/update_tracking/org-netbeans-libs-flexmark.xml
+10983 257 478 8 ide/update_tracking/org-netbeans-libs-freemarker.xml
+13924 252 477 8 ide/update_tracking/org-netbeans-libs-json_simple.xml
+14283 252 461 8 ide/update_tracking/org-netbeans-libs-lucene.xml
+18299 231 417 8 ide/update_tracking/org-netbeans-modules-code-analysis.xml
+25349 227 398 8 ide/update_tracking/org-netbeans-modules-diff.xml
+28820 232 425 8 ide/update_tracking/org-netbeans-modules-editor-actions.xml
+29171 231 423 8 ide/update_tracking/org-netbeans-modules-editor-autosave.xml
+29882 240 447 8 ide/update_tracking/org-netbeans-modules-editor-bracesmatching.xml
+30602 235 441 8 ide/update_tracking/org-netbeans-modules-editor-codetemplates.xml
+30958 236 433 8 ide/update_tracking/org-netbeans-modules-editor-completion.xml
+31703 234 426 8 ide/update_tracking/org-netbeans-modules-editor-document.xml
+32063 241 446 8 ide/update_tracking/org-netbeans-modules-editor-errorstripe-api.xml
+32426 239 439 8 ide/update_tracking/org-netbeans-modules-editor-errorstripe.xml
+32785 237 430 8 ide/update_tracking/org-netbeans-modules-editor-fold-nbui.xml
+33137 231 412 8 ide/update_tracking/org-netbeans-modules-editor-fold.xml
+33492 240 443 8 ide/update_tracking/org-netbeans-modules-editor-global-format.xml
+33849 231 417 8 ide/update_tracking/org-netbeans-modules-editor-guards.xml
+34205 239 442 8 ide/update_tracking/org-netbeans-modules-editor-indent-project.xml
+34569 237 439 8 ide/update_tracking/org-netbeans-modules-editor-indent-support.xml
+34923 251 517 8 ide/update_tracking/org-netbeans-modules-editor-indent.xml
+35628 258 517 8 ide/update_tracking/org-netbeans-modules-editor-lib.xml
+36001 254 517 8 ide/update_tracking/org-netbeans-modules-editor-lib2.xml
+37423 234 423 8 ide/update_tracking/org-netbeans-modules-editor-search.xml
+37780 238 438 8 ide/update_tracking/org-netbeans-modules-editor-settings-lib.xml
+38145 260 561 8 ide/update_tracking/org-netbeans-modules-editor-settings-storage.xml
+38524 232 422 8 ide/update_tracking/org-netbeans-modules-editor-settings.xml
+39233 236 435 8 ide/update_tracking/org-netbeans-modules-editor-tools-storage.xml
+39584 230 412 8 ide/update_tracking/org-netbeans-modules-editor-util.xml
+39924 252 504 8 ide/update_tracking/org-netbeans-modules-editor.xml
+40290 228 407 8 ide/update_tracking/org-netbeans-modules-extbrowser.xml
+40639 232 428 8 ide/update_tracking/org-netbeans-modules-extexecution-base.xml
+41717 226 415 8 ide/update_tracking/org-netbeans-modules-extexecution.xml
+42720 225 403 8 ide/update_tracking/org-netbeans-modules-gototest.xml
+43417 237 432 8 ide/update_tracking/org-netbeans-modules-gsf-testrunner-ui.xml
+43772 232 420 8 ide/update_tracking/org-netbeans-modules-gsf-testrunner.xml
+51325 225 399 8 ide/update_tracking/org-netbeans-modules-jumpto.xml
+55157 235 425 8 ide/update_tracking/org-netbeans-modules-lexer-nbbridge.xml
+55501 226 398 8 ide/update_tracking/org-netbeans-modules-lexer.xml
+58053 251 522 8 ide/update_tracking/org-netbeans-modules-options-editor.xml
+58419 254 515 8 ide/update_tracking/org-netbeans-modules-parsing-api.xml
+58793 237 432 8 ide/update_tracking/org-netbeans-modules-parsing-indexing.xml
+59148 235 425 8 ide/update_tracking/org-netbeans-modules-parsing-lucene.xml
+59497 230 413 8 ide/update_tracking/org-netbeans-modules-parsing-nb.xml
+59841 229 411 8 ide/update_tracking/org-netbeans-modules-parsing-ui.xml
+60896 233 420 8 ide/update_tracking/org-netbeans-modules-project-ant-ui.xml
+61244 251 511 8 ide/update_tracking/org-netbeans-modules-project-ant.xml
+61980 236 443 8 ide/update_tracking/org-netbeans-modules-project-indexingbridge.xml
+62340 239 438 8 ide/update_tracking/org-netbeans-modules-project-libraries-ui.xml
+62700 256 535 8 ide/update_tracking/org-netbeans-modules-project-libraries.xml
+63083 240 445 8 ide/update_tracking/org-netbeans-modules-project-spi-intern-impl.xml
+63445 237 431 8 ide/update_tracking/org-netbeans-modules-project-spi-intern.xml
+63799 231 415 8 ide/update_tracking/org-netbeans-modules-projectapi-nb.xml
+64144 248 506 8 ide/update_tracking/org-netbeans-modules-projectapi.xml
+64865 229 409 8 ide/update_tracking/org-netbeans-modules-projectui.xml
+65215 238 434 8 ide/update_tracking/org-netbeans-modules-projectuiapi-base.xml
+65569 252 520 8 ide/update_tracking/org-netbeans-modules-projectuiapi.xml
+66637 234 425 8 ide/update_tracking/org-netbeans-modules-refactoring-api.xml
+76300 234 430 8 ide/update_tracking/org-netbeans-modules-utilities-project.xml
+76647 224 405 8 ide/update_tracking/org-netbeans-modules-utilities.xml
+79481 233 421 8 ide/update_tracking/org-netbeans-modules-web-browser-api.xml
+80178 229 407 8 ide/update_tracking/org-netbeans-modules-web-common.xml
+81910 253 515 8 ide/update_tracking/org-netbeans-modules-xml-catalog.xml
+88591 235 410 8 ide/update_tracking/org-netbeans-spi-editor-hints.xml
+88935 223 391 8 ide/update_tracking/org-netbeans-spi-navigator.xml
+89265 243 478 8 ide/update_tracking/org-netbeans-spi-palette.xml
+89616 226 394 8 ide/update_tracking/org-netbeans-spi-tasklist.xml
+91513 2 0 8 java/.lastModified
+92195 27653 111265 8 java/ant/extra/org-netbeans-modules-java-j2seproject-copylibstask.jar
+=353677050 60080 b4c306e72dfe7635917441867cc06ed502fa471e05543958e9b57296441b5223
+0 16819 196787 8 java/ant/nblib/org-netbeans-modules-ant-browsetask.jar
+16935 43145 270121 8 java/ant/nblib/org-netbeans-modules-debugger-jpda-ant.jar
+=353769342 61537 2e30bfe23db788ebb8fd447fe8efea15f0850ce1f3fd525e25864f2d30f762ca
+0 773 1640 8 java/config/ModuleAutoDeps/org-netbeans-api-debugger-jpda.xml
+884 759 1635 8 java/config/ModuleAutoDeps/org-netbeans-api-java.xml
+1765 766 1645 8 java/config/ModuleAutoDeps/org-netbeans-modules-java-editor.xml
+2655 841 2253 8 java/config/ModuleAutoDeps/org-netbeans-modules-java-platform.xml
+3619 841 2304 8 java/config/ModuleAutoDeps/org-netbeans-modules-java-project.xml
+4582 824 1879 8 java/config/ModuleAutoDeps/org-netbeans-modules-java-source.xml
+5519 241 433 8 java/config/Modules/org-netbeans-api-debugger-jpda.xml
+5864 232 415 8 java/config/Modules/org-netbeans-api-java.xml
+6892 235 421 8 java/config/Modules/org-netbeans-lib-nbjavac.xml
+7576 237 425 8 java/config/Modules/org-netbeans-libs-javacapi.xml
+7924 242 469 8 java/config/Modules/org-netbeans-libs-nbjavacapi.xml
+8639 246 483 8 java/config/Modules/org-netbeans-modules-ant-browsetask.xml
+10072 237 433 8 java/config/Modules/org-netbeans-modules-ant-hints.xml
+11117 236 433 8 java/config/Modules/org-netbeans-modules-classfile.xml
+11826 244 449 8 java/config/Modules/org-netbeans-modules-debugger-jpda-ant.xml
+15920 239 441 8 java/config/Modules/org-netbeans-modules-editor-htmlui.xml
+16625 236 429 8 java/config/Modules/org-netbeans-modules-form-nb.xml
+16981 242 447 8 java/config/Modules/org-netbeans-modules-form-refactoring.xml
+17331 236 463 8 java/config/Modules/org-netbeans-modules-form.xml
+23498 260 509 8 java/config/Modules/org-netbeans-modules-j2ee-metadata-model-support.xml
+23875 246 481 8 java/config/Modules/org-netbeans-modules-j2ee-metadata.xml
+24989 250 493 8 java/config/Modules/org-netbeans-modules-j2ee-persistenceapi.xml
+25358 243 445 8 java/config/Modules/org-netbeans-modules-java-api-common.xml
+25720 242 445 8 java/config/Modules/org-netbeans-modules-java-completion.xml
+26794 243 447 8 java/config/Modules/org-netbeans-modules-java-editor-base.xml
+27514 245 477 8 java/config/Modules/org-netbeans-modules-java-editor.xml
+28245 253 491 8 java/config/Modules/org-netbeans-modules-java-file-launcher.xml
+29336 238 437 8 java/config/Modules/org-netbeans-modules-java-guards.xml
+30468 251 457 8 java/config/Modules/org-netbeans-modules-java-hints-legacy-spi.xml
+31561 245 475 8 java/config/Modules/org-netbeans-modules-java-hints.xml
+33771 250 487 8 java/config/Modules/org-netbeans-modules-java-j2seproject.xml
+34490 238 435 8 java/config/Modules/org-netbeans-modules-java-lexer.xml
+35213 238 439 8 java/config/Modules/org-netbeans-modules-java-metrics.xml
+37442 244 447 8 java/config/Modules/org-netbeans-modules-java-platform-ui.xml
+37803 239 441 8 java/config/Modules/org-netbeans-modules-java-platform.xml
+38169 247 461 8 java/config/Modules/org-netbeans-modules-java-preprocessorbridge.xml
+38535 243 445 8 java/config/Modules/org-netbeans-modules-java-project-ui.xml
+38894 239 439 8 java/config/Modules/org-netbeans-modules-java-project.xml
+39622 243 447 8 java/config/Modules/org-netbeans-modules-java-source-base.xml
+40357 246 453 8 java/config/Modules/org-netbeans-modules-java-source-queries.xml
+40730 250 461 8 java/config/Modules/org-netbeans-modules-java-source-queriesimpl.xml
+41095 245 477 8 java/config/Modules/org-netbeans-modules-java-source.xml
+41457 247 481 8 java/config/Modules/org-netbeans-modules-java-sourceui.xml
+41827 246 453 8 java/config/Modules/org-netbeans-modules-java-testrunner-ant.xml
+42195 245 451 8 java/config/Modules/org-netbeans-modules-java-testrunner-ui.xml
+42559 240 445 8 java/config/Modules/org-netbeans-modules-java-testrunner.xml
+47205 244 449 8 java/config/Modules/org-netbeans-modules-libs-corba-omgapi.xml
+55547 249 487 8 java/config/Modules/org-netbeans-modules-refactoring-java.xml
+59870 236 433 8 java/config/Modules/org-netbeans-modules-whitelist.xml
+61298 239 427 8 java/config/Modules/org-netbeans-spi-java-hints.xml
+=364012650 16250 3902536ac06c1ee17d4a094a4f9b7a8432400ffa47614aabe3e6aa0440774e2c
+0 16250 17218 8 java/modules/ext/AbsoluteLayout.jar
+=364441777 1176164 00ebae16b3e98fae6fc31ab124f8c8b37f9e3de5734317062b9c8fcf9739e653
+0 1176164 1368223 8 java/modules/ext/corba/omgapi/glassfish-corba-omgapi.jar
+=389134357 1502488 028d84246358747308a29141b27cd032e4e89d6ff78b13edbbb00363863f97cb
+0 1502488 1666155 8 java/modules/ext/nb-javac-jdk-26-27-api.jar
+=390636943 11039633 9a75eb5a77001eb2ba759034bfafee857e28ece55cd6c08d539ba0dddec2a569
+0 11039633 15290497 8 java/modules/ext/nb-javac-jdk-26-27.jar
+=413155479 106324 3c8fe6960641e4b7c4860c95c670172e6baaa66fd7b605a938cd3dd6a1433d86
+0 68926 397543 8 java/modules/org-netbeans-api-debugger-jpda.jar
+69023 37301 281090 8 java/modules/org-netbeans-api-java.jar
+=413296400 121544 0951a5fb106d71381c711d24dceda67ef988213955b595fa9a35ecea86f4d497
+0 43621 309500 8 java/modules/org-netbeans-lib-nbjavac.jar
+59057 15275 193815 8 java/modules/org-netbeans-libs-javacapi.jar
+74436 15354 194176 8 java/modules/org-netbeans-libs-nbjavacapi.jar
+106148 15396 194133 8 java/modules/org-netbeans-modules-ant-browsetask.jar
+=413648690 19768 586e55b9c38c365816c6c7e7b51d1645ac32e3ac47187d9ac02e373b3f48f615
+0 19768 208495 8 java/modules/org-netbeans-modules-ant-hints.jar
+=413891246 72495 01adc701b1035bbcfb14863e768fab68a9e043ce34a45112c17c92ca0942f737
+0 72495 395253 8 java/modules/org-netbeans-modules-classfile.jar
+=414151183 15704 d2a2005a2042c7055206a865eae2c613c0031931ee4b3690c7edc5a5b3a80649
+0 15704 195015 8 java/modules/org-netbeans-modules-debugger-jpda-ant.jar
+=416188057 2062852 3a83a09f5d096bf3799ca366e371631c4e9c56d0a8b60fa77032851c526eb7f3
+0 24752 222771 8 java/modules/org-netbeans-modules-editor-htmlui.jar
+40271 93511 449515 8 java/modules/org-netbeans-modules-form-nb.jar
+133895 40352 275620 8 java/modules/org-netbeans-modules-form-refactoring.jar
+174348 1888504 5887911 8 java/modules/org-netbeans-modules-form.jar
+=419186526 62593 bd4bf7c736bd473e9047d0013abd56110b2f9e7be2250bb946a526b1f5976b8b
+0 44538 329083 8 java/modules/org-netbeans-modules-j2ee-metadata-model-support.jar
+44648 17945 205123 8 java/modules/org-netbeans-modules-j2ee-metadata.jar
+=421103199 890319 9001039cee81f04d1a43749f0a43530cc3bf2b8c2d18db7a206a03eea587e94e
+0 87603 646045 8 java/modules/org-netbeans-modules-j2ee-persistenceapi.jar
+87715 639550 2399060 8 java/modules/org-netbeans-modules-java-api-common.jar
+727377 162942 648737 8 java/modules/org-netbeans-modules-java-completion.jar
+=422117791 143793 fc746b9ee36778b148b55fe71fd6bc114327c32ca5e8056981a28f50a0674d79
+0 143793 607038 8 java/modules/org-netbeans-modules-java-editor-base.jar
+=422308502 749714 8e676d5c517ebc3d44714839bcade96dca6d056125c5190ef312c32c7144dea5
+0 749714 2783710 8 java/modules/org-netbeans-modules-java-editor.jar
+=423131530 54434 844df38478c388dd365616a5276ab97f20927d1e51e85370ea6433d881e06f4b
+0 54434 325644 8 java/modules/org-netbeans-modules-java-file-launcher.jar
+=423419173 24918 1eacd152a9ed2de403289aa60b984bc3e43d560459fe5c586dfabbf791f90eed
+0 24918 219440 8 java/modules/org-netbeans-modules-java-guards.jar
+=423584407 30034 4c16c1b81cedf8c636895683f6740291c281b048544bca00265266a7934833df
+0 30034 246439 8 java/modules/org-netbeans-modules-java-hints-legacy-spi.jar
+=423795762 1304198 41ea22e410ed4261da53472a418f7c9978223fb653b384239b7419cfb9c3be0b
+0 1304198 6490684 8 java/modules/org-netbeans-modules-java-hints.jar
+=425745986 393635 7803f983aa5e454b71e7f6dd43f7820a19e66d6d2b476b81972090f0f9b259e8
+0 333200 1421376 8 java/modules/org-netbeans-modules-java-j2seproject.jar
+349901 43734 268452 8 java/modules/org-netbeans-modules-java-lexer.jar
+=426823627 49844 786768c4d4797e724dc9c9cc32457caf685f03d263051d93a65dce21a83ea272
+0 49844 397842 8 java/modules/org-netbeans-modules-java-metrics.jar
+=427450706 445637 36fdacc14ea19949369484056301a511e8c0b0043a3c77f3baec3cb41b7e43d1
+0 54156 318779 8 java/modules/org-netbeans-modules-java-platform-ui.jar
+54266 38387 266261 8 java/modules/org-netbeans-modules-java-platform.jar
+92773 29426 250920 8 java/modules/org-netbeans-modules-java-preprocessorbridge.jar
+122311 245005 1001003 8 java/modules/org-netbeans-modules-java-project-ui.jar
+367425 78212 443281 8 java/modules/org-netbeans-modules-java-project.jar
+=427938637 2057982 b93d564358024f825e94bc779baca8581a7c8c615bc1c70ef79f84d20c30e597
+0 1435760 4715207 8 java/modules/org-netbeans-modules-java-source-base.jar
+1451921 22473 226502 8 java/modules/org-netbeans-modules-java-source-queries.jar
+1474514 35201 257127 8 java/modules/org-netbeans-modules-java-source-queriesimpl.jar
+1509823 259144 1026282 8 java/modules/org-netbeans-modules-java-source.jar
+1769077 168910 667926 8 java/modules/org-netbeans-modules-java-sourceui.jar
+1938103 32356 239905 8 java/modules/org-netbeans-modules-java-testrunner-ant.jar
+1970574 43638 287720 8 java/modules/org-netbeans-modules-java-testrunner-ui.jar
+2014324 43658 279321 8 java/modules/org-netbeans-modules-java-testrunner.jar
+=431388329 15525 c39765247dd5a0a731ad1f0f4b704b4274aa72f1591f6c222bd4f707442576b1
+0 15525 194809 8 java/modules/org-netbeans-modules-libs-corba-omgapi.jar
+=434123515 1029342 c3bf72bdc12ef8f97776eda4324c8f4dcb4794efa45caa292a590e681039309a
+0 1029342 3749346 8 java/modules/org-netbeans-modules-refactoring-java.jar
+=435931608 55174 97828b68a684190004b9adbd70f10c7147309eb5af34465d84eb22a28cc4b5ed
+0 55174 341708 8 java/modules/org-netbeans-modules-whitelist.jar
+=436233888 330023 805b9fd31da92c23e1f9ec083d290880bb4668ab4852d6f1b14dc83e42158499
+0 260715 1094648 8 java/modules/org-netbeans-spi-java-hints.jar
+268699 1209 4190 8 java/sources/org/netbeans/lib/awtextra/AbsoluteConstraints.java
+270025 1757 6411 8 java/sources/org/netbeans/lib/awtextra/AbsoluteLayout.java
+271864 55 56 8 java/sources/readme.txt
+272033 250 501 8 java/update_tracking/org-netbeans-api-debugger-jpda.xml
+272388 242 467 8 java/update_tracking/org-netbeans-api-java.xml
+273435 228 391 8 java/update_tracking/org-netbeans-lib-nbjavac.xml
+274124 229 396 8 java/update_tracking/org-netbeans-libs-javacapi.xml
+274465 269 551 8 java/update_tracking/org-netbeans-libs-nbjavacapi.xml
+275501 251 509 8 java/update_tracking/org-netbeans-modules-ant-browsetask.xml
+276910 228 406 8 java/update_tracking/org-netbeans-modules-ant-hints.xml
+277925 225 405 8 java/update_tracking/org-netbeans-modules-classfile.xml
+278615 255 520 8 java/update_tracking/org-netbeans-modules-debugger-jpda-ant.xml
+282600 230 415 8 java/update_tracking/org-netbeans-modules-editor-htmlui.xml
+283282 231 406 8 java/update_tracking/org-netbeans-modules-form-nb.xml
+283634 238 434 8 java/update_tracking/org-netbeans-modules-form-refactoring.xml
+283981 325 716 8 java/update_tracking/org-netbeans-modules-form.xml
+290291 243 458 8 java/update_tracking/org-netbeans-modules-j2ee-metadata-model-support.xml
+290652 231 418 8 java/update_tracking/org-netbeans-modules-j2ee-metadata.xml
+291723 237 440 8 java/update_tracking/org-netbeans-modules-j2ee-persistenceapi.xml
+292080 235 425 8 java/update_tracking/org-netbeans-modules-java-api-common.xml
+292435 236 426 8 java/update_tracking/org-netbeans-modules-java-completion.xml
+293559 238 429 8 java/update_tracking/org-netbeans-modules-java-editor-base.xml
+294270 258 522 8 java/update_tracking/org-netbeans-modules-java-editor.xml
+295001 234 430 8 java/update_tracking/org-netbeans-modules-java-file-launcher.xml
+296045 231 411 8 java/update_tracking/org-netbeans-modules-java-guards.xml
+297156 248 449 8 java/update_tracking/org-netbeans-modules-java-hints-legacy-spi.xml
+298240 246 436 8 java/update_tracking/org-netbeans-modules-java-hints.xml
+300430 270 538 8 java/update_tracking/org-netbeans-modules-java-j2seproject.xml
+301179 229 408 8 java/update_tracking/org-netbeans-modules-java-lexer.xml
+302044 230 413 8 java/update_tracking/org-netbeans-modules-java-metrics.xml
+304330 234 425 8 java/update_tracking/org-netbeans-modules-java-platform-ui.xml
+304682 253 519 8 java/update_tracking/org-netbeans-modules-java-platform.xml
+305063 238 449 8 java/update_tracking/org-netbeans-modules-java-preprocessorbridge.xml
+305421 236 425 8 java/update_tracking/org-netbeans-modules-java-project-ui.xml
+305774 251 515 8 java/update_tracking/org-netbeans-modules-java-project.xml
+306521 242 436 8 java/update_tracking/org-netbeans-modules-java-source-base.xml
+307249 236 433 8 java/update_tracking/org-netbeans-modules-java-source-queries.xml
+307613 239 446 8 java/update_tracking/org-netbeans-modules-java-source-queriesimpl.xml
+307968 261 522 8 java/update_tracking/org-netbeans-modules-java-source.xml
+308347 240 431 8 java/update_tracking/org-netbeans-modules-java-sourceui.xml
+308711 236 434 8 java/update_tracking/org-netbeans-modules-java-testrunner-ant.xml
+309070 235 429 8 java/update_tracking/org-netbeans-modules-java-testrunner-ui.xml
+309425 231 422 8 java/update_tracking/org-netbeans-modules-java-testrunner.xml
+313981 264 519 8 java/update_tracking/org-netbeans-modules-libs-corba-omgapi.xml
+323870 236 433 8 java/update_tracking/org-netbeans-modules-refactoring-java.xml
+328405 225 404 8 java/update_tracking/org-netbeans-modules-whitelist.xml
+329784 239 411 8 java/update_tracking/org-netbeans-spi-java-hints.xml
+=439368987 104038 2294f8835f22373c2022c7c3b1d4d0d8538d136f680c8390c92b23d43bc9b4d4
+0 2 0 8 nb/.lastModified
+631 11120 99678 8 nb/apache-netbeans.ico
+11832 712 1887 8 nb/apache-netbeans.svg
+12629 38044 45852 8 nb/apache-netbeans1024.png
+50757 8631 9132 8 nb/apache-netbeans256.png
+59471 2113 2118 8 nb/apache-netbeans48.png
+61668 18480 20905 8 nb/apache-netbeans512.png
+81582 239 439 8 nb/config/Modules/org-netbeans-modules-ide-branding.xml
+81936 245 481 8 nb/config/Modules/org-netbeans-modules-ide-dashboard.xml
+83871 20167 75421 8 nb/core/locale/core_nb.jar
+=439573910 19234 5202c4b50eac33de9fc1d60531b36588afecddaf35f9876db8d95619a1e79fed
+0 7331 9713 8 nb/modules/ext/locale/updater_nb.jar
+7440 788 1776 8 nb/modules/locale/org-netbeans-core-netigso_nb.jar
+8332 838 1994 8 nb/modules/locale/org-netbeans-core-ui_nb.jar
+9279 1306 5006 8 nb/modules/locale/org-netbeans-core-windows_nb.jar
+10686 980 2111 8 nb/modules/locale/org-netbeans-core_nb.jar
+11784 2014 9497 8 nb/modules/locale/org-netbeans-modules-autoupdate-ui_nb.jar
+13914 992 2373 8 nb/modules/locale/org-netbeans-modules-options-api_nb.jar
+15020 2329 7114 8 nb/modules/locale/org-netbeans-modules-uihandler_nb.jar
+17461 867 2136 8 nb/modules/locale/org-netbeans-spi-quicksearch_nb.jar
+18435 799 1791 8 nb/modules/locale/org-netbeans-swing-plaf_nb.jar
+=439686038 51492 486a1e7f8a4c3a57bd463c307d985bba398de887ddd6da80fdb612a7291e8acd
+0 22203 202898 8 nb/modules/org-netbeans-modules-ide-branding.jar
+22311 29181 231149 8 nb/modules/org-netbeans-modules-ide-dashboard.jar
+=440018808 529108 b40514d68ff5bb9e56f1ef3c67c0ca7e9c75248a0f0fd059de4aad660b2c48ab
+0 231603 244004 8 nb/netbeans.icns
+231677 1596 1591 8 nb/netbeans.png
+233348 56121 58801 8 nb/shortcuts.pdf
+289548 237437 770042 8 nb/shortcuts_mac.pdf
+528196 563 1939 8 nb/update_tracking/org-netbeans-modules-ide-branding.xml
+528875 233 417 8 nb/update_tracking/org-netbeans-modules-ide-dashboard.xml
+=448087411 1065694 d977314a3f443f9ba5b2bda11f00a80c1d262d05242865d301287778a9279092
+0 2 0 8 platform/.lastModified
+680 787 1703 8 platform/config/ModuleAutoDeps/org-apache-commons-commons_io.xml
+1586 759 1705 8 platform/config/ModuleAutoDeps/org-netbeans-api-progress.xml
+2464 746 1605 8 platform/config/ModuleAutoDeps/org-netbeans-core-startup.xml
+3321 934 4668 8 platform/config/ModuleAutoDeps/org-netbeans-core.xml
+4378 755 1706 8 platform/config/ModuleAutoDeps/org-netbeans-modules-masterfs.xml
+5259 782 1680 8 platform/config/ModuleAutoDeps/org-netbeans-modules-options-api.xml
+6163 779 1669 8 platform/config/ModuleAutoDeps/org-netbeans-modules-queries.xml
+7057 875 2259 8 platform/config/ModuleAutoDeps/org-openide-execution.xml
+8046 778 1616 8 platform/config/ModuleAutoDeps/org-openide-explorer.xml
+8941 805 2190 8 platform/config/ModuleAutoDeps/org-openide-filesystems.xml
+9859 830 2165 8 platform/config/ModuleAutoDeps/org-openide-loaders.xml
+10802 1001 3028 8 platform/config/ModuleAutoDeps/org-openide-modules.xml
+11914 770 1616 8 platform/config/ModuleAutoDeps/org-openide-nodes.xml
+12794 766 1598 8 platform/config/ModuleAutoDeps/org-openide-text.xml
+13670 804 2120 8 platform/config/ModuleAutoDeps/org-openide-util.xml
+18380 243 443 8 platform/config/Modules/org-netbeans-api-annotations-common.xml
+18736 235 425 8 platform/config/Modules/org-netbeans-api-dashboard.xml
+19424 232 419 8 platform/config/Modules/org-netbeans-api-intent.xml
+19762 230 411 8 platform/config/Modules/org-netbeans-api-io.xml
+20470 239 429 8 platform/config/Modules/org-netbeans-api-progress-nb.xml
+20821 235 423 8 platform/config/Modules/org-netbeans-api-progress.xml
+21169 236 425 8 platform/config/Modules/org-netbeans-api-scripting.xml
+21515 233 419 8 platform/config/Modules/org-netbeans-api-search.xml
+21861 235 425 8 platform/config/Modules/org-netbeans-api-templates.xml
+22553 236 427 8 platform/config/Modules/org-netbeans-core-execution.xml
+22899 235 419 8 platform/config/Modules/org-netbeans-core-io-ui.xml
+23248 236 427 8 platform/config/Modules/org-netbeans-core-multitabs.xml
+23598 237 427 8 platform/config/Modules/org-netbeans-core-multiview.xml
+23952 238 433 8 platform/config/Modules/org-netbeans-core-nativeaccess.xml
+25337 235 423 8 platform/config/Modules/org-netbeans-core-output2.xml
+25679 236 453 8 platform/config/Modules/org-netbeans-core-ui.xml
+26027 239 463 8 platform/config/Modules/org-netbeans-core-windows.xml
+26370 232 447 8 platform/config/Modules/org-netbeans-core.xml
+28459 235 423 8 platform/config/Modules/org-netbeans-libs-flatlaf.xml
+29516 241 433 8 platform/config/Modules/org-netbeans-libs-jna-platform.xml
+29865 236 455 8 platform/config/Modules/org-netbeans-libs-jna.xml
+32285 235 433 8 platform/config/Modules/org-netbeans-modules-applemenu.xml
+32642 246 483 8 platform/config/Modules/org-netbeans-modules-autoupdate-cli.xml
+33015 242 453 8 platform/config/Modules/org-netbeans-modules-autoupdate-services.xml
+33378 245 481 8 platform/config/Modules/org-netbeans-modules-autoupdate-ui.xml
+34111 249 459 8 platform/config/Modules/org-netbeans-modules-editor-mimelookup-impl.xml
+34485 242 449 8 platform/config/Modules/org-netbeans-modules-editor-mimelookup.xml
+34844 241 473 8 platform/config/Modules/org-netbeans-modules-favorites.xml
+35897 236 431 8 platform/config/Modules/org-netbeans-modules-javahelp.xml
+36609 248 487 8 platform/config/Modules/org-netbeans-modules-keyring-fallback.xml
+36977 241 439 8 platform/config/Modules/org-netbeans-modules-keyring-impl.xml
+37333 235 429 8 platform/config/Modules/org-netbeans-modules-keyring.xml
+38777 240 437 8 platform/config/Modules/org-netbeans-modules-masterfs-ui.xml
+39499 240 471 8 platform/config/Modules/org-netbeans-modules-masterfs.xml
+40208 243 477 8 platform/config/Modules/org-netbeans-modules-options-api.xml
+40573 247 483 8 platform/config/Modules/org-netbeans-modules-options-keymap.xml
+40933 236 465 8 platform/config/Modules/org-netbeans-modules-print.xml
+41640 234 429 8 platform/config/Modules/org-netbeans-modules-queries.xml
+41989 232 429 8 platform/config/Modules/org-netbeans-modules-sampler.xml
+42337 235 431 8 platform/config/Modules/org-netbeans-modules-sendopts.xml
+42688 234 431 8 platform/config/Modules/org-netbeans-modules-settings.xml
+43396 240 473 8 platform/config/Modules/org-netbeans-modules-templates.xml
+44457 239 429 8 platform/config/Modules/org-netbeans-spi-quicksearch.xml
+45165 245 473 8 platform/config/Modules/org-netbeans-swing-laf-flatlaf.xml
+45523 235 425 8 platform/config/Modules/org-netbeans-swing-outline.xml
+45868 238 459 8 platform/config/Modules/org-netbeans-swing-plaf.xml
+46222 238 431 8 platform/config/Modules/org-netbeans-swing-tabcontrol.xml
+46566 231 411 8 platform/config/Modules/org-openide-actions.xml
+46899 229 403 8 platform/config/Modules/org-openide-awt.xml
+47570 231 411 8 platform/config/Modules/org-openide-dialogs.xml
+48268 233 415 8 platform/config/Modules/org-openide-execution.xml
+48608 231 413 8 platform/config/Modules/org-openide-explorer.xml
+48952 240 425 8 platform/config/Modules/org-openide-filesystems-nb.xml
+49293 228 401 8 platform/config/Modules/org-openide-io.xml
+49627 230 411 8 platform/config/Modules/org-openide-loaders.xml
+49961 230 407 8 platform/config/Modules/org-openide-nodes.xml
+50294 229 405 8 platform/config/Modules/org-openide-text.xml
+50977 231 411 8 platform/config/Modules/org-openide-windows.xml
+51292 122118 126122 8 platform/core/asm-9.9.jar
+173502 70772 74348 8 platform/core/asm-commons-9.9.jar
+244363 47052 51947 8 platform/core/asm-tree-9.9.jar
+291501 52096 305576 8 platform/core/core-base.jar
+343678 340357 961431 8 platform/core/core.jar
+684133 15184 193491 8 platform/core/org-netbeans-libs-asm.jar
+699425 29065 240427 8 platform/core/org-openide-filesystems-compat8.jar
+728590 337104 1125530 8 platform/core/org-openide-filesystems.jar
+=453764534 213530 a09752bbd281030c853a8941fd02621e670d663dda162d847e482168e9518e15
+0 213530 695512 8 platform/lib/boot.jar
+=454356235 480163 a98d9ec5c3f251c07058fc931b0e6e21eb58d2e911e4356bc4eb2d0aaa64bff5
+0 33267 239366 8 platform/lib/org-openide-modules.jar
+33366 128934 554858 8 platform/lib/org-openide-util-lookup.jar
+162395 120931 500031 8 platform/lib/org-openide-util-ui.jar
+283418 196745 715626 8 platform/lib/org-openide-util.jar
+=455316575 884912 afc19b84909218dcc281ca8175f7d326286854d5bc29ab69aa5b88010d1a488e
+0 884912 928933 8 platform/modules/ext/flatlaf-3.6.2.jar
+=456332985 1965830 2660e69d65d6e2d4f09e94f39c8931b9f1fb5cc42b6dd3aa5eedd1f8324fc0e4
+0 1965830 2002589 8 platform/modules/ext/jna-5.17.0.jar
+=458298918 1175232 5a8ee87e678f8a9edbdb24ccac055a78d0b68a6e227d3593faaf6acc7f02b512
+0 1175232 1378617 8 platform/modules/ext/jna-platform-5.17.0.jar
+=465845441 93486 01d5b6ac2655037983ba01899f8a9afcfa755ef56d2d99a5f8c6cf599fd78e23
+0 93486 424717 8 platform/modules/ext/updater.jar
+=468013301 59181 d854aa965ce3038a43d2b941d5dda449e0e01e67d5230a95bb5550a48fa9e7e0
+0 20624 212078 8 platform/modules/org-netbeans-api-annotations-common.jar
+20730 38451 275920 8 platform/modules/org-netbeans-api-dashboard.jar
+=468133804 585174 ebcaf048dee902063d5b739100980bd490e3356e74ece0a14f0248e3ab9ddcc2
+0 29187 238187 8 platform/modules/org-netbeans-api-intent.jar
+29286 32037 259916 8 platform/modules/org-netbeans-api-io.jar
+79970 25037 229924 8 platform/modules/org-netbeans-api-progress-nb.jar
+105112 44388 288437 8 platform/modules/org-netbeans-api-progress.jar
+149606 21433 211100 8 platform/modules/org-netbeans-api-scripting.jar
+171142 372771 1341054 8 platform/modules/org-netbeans-api-search.jar
+544019 41155 265444 8 platform/modules/org-netbeans-api-templates.jar
+=469113307 298597 f3922d1dfe73fffe73897bfa1070cd0cc56af51e9dc69d0011cdab37fe7d04ec
+0 56961 321807 8 platform/modules/org-netbeans-core-execution.jar
+57064 31128 240349 8 platform/modules/org-netbeans-core-io-ui.jar
+88299 93164 433306 8 platform/modules/org-netbeans-core-multitabs.jar
+181570 99387 470906 8 platform/modules/org-netbeans-core-multiview.jar
+281067 17530 198397 8 platform/modules/org-netbeans-core-nativeaccess.jar
+=469579769 1363463 2df2e686f3b71f9f055488d78e94219b56fe38e2291531f95332fd3b1d4578b4
+0 216876 734721 8 platform/modules/org-netbeans-core-output2.jar
+216976 138990 614977 8 platform/modules/org-netbeans-core-ui.jar
+356071 768506 2602195 8 platform/modules/org-netbeans-core-windows.jar
+1124674 238789 836737 8 platform/modules/org-netbeans-core.jar
+=471134457 15668 ea238b11080421bed520f10eb9edfb7f36a2193b583eff151fa9cd4a301726b0
+0 15668 194547 8 platform/modules/org-netbeans-libs-flatlaf.jar
+=471181290 31114 84dce6909faa83b580a41fc7efa19df5503f24c9ba8d39d387df922dfb4b9771
+0 15324 194083 8 platform/modules/org-netbeans-libs-jna-platform.jar
+15425 15689 194432 8 platform/modules/org-netbeans-libs-jna.jar
+=471305900 809731 79d1e1195141ae5e30f0b28bd94a209271078e7739bf7ebf30f2929e99883327
+0 25553 228629 8 platform/modules/org-netbeans-modules-applemenu.jar
+25668 29856 231620 8 platform/modules/org-netbeans-modules-autoupdate-cli.jar
+55644 281259 1046101 8 platform/modules/org-netbeans-modules-autoupdate-services.jar
+337017 339988 1292999 8 platform/modules/org-netbeans-modules-autoupdate-ui.jar
+692755 31635 246434 8 platform/modules/org-netbeans-modules-editor-mimelookup-impl.jar
+724508 34945 247426 8 platform/modules/org-netbeans-modules-editor-mimelookup.jar
+759563 50168 298721 8 platform/modules/org-netbeans-modules-favorites.jar
+=472183850 185508 be18fe39ad4dab9111a1b75714148d1f6bb0edb07a53bb5b52dd9e2ea880a885
+0 87015 405107 8 platform/modules/org-netbeans-modules-javahelp.jar
+103460 28376 228628 8 platform/modules/org-netbeans-modules-keyring-fallback.jar
+131949 32692 248981 8 platform/modules/org-netbeans-modules-keyring-impl.jar
+164749 20759 210186 8 platform/modules/org-netbeans-modules-keyring.jar
+=472427955 25770 0abbacfe47b0c62c9a0eed7b7cc1336ab78a372defa822176e87b42e5dd37791
+0 25770 219552 8 platform/modules/org-netbeans-modules-masterfs-ui.jar
+=472477798 161008 f3dcc1ae065806b7aed1ee583dc200315ba4c4860c2ca4d3f3a25111b10dd8a9
+0 161008 642707 8 platform/modules/org-netbeans-modules-masterfs.jar
+=472681292 446725 a40ad50451c40e770f2fb0aaa0d95e0c2bc5c5308ef85498a8bccdf3c3da2984
+0 182266 719383 8 platform/modules/org-netbeans-modules-options-api.jar
+182381 156200 612772 8 platform/modules/org-netbeans-modules-options-keymap.jar
+338687 108038 458463 8 platform/modules/org-netbeans-modules-print.jar
+=473190414 214377 10d861787c518b63f09a692d81706df29c825e1051b34ee7aa48cdd156ba1c70
+0 31850 247014 8 platform/modules/org-netbeans-modules-queries.jar
+31958 31516 235042 8 platform/modules/org-netbeans-modules-sampler.jar
+63583 48630 300325 8 platform/modules/org-netbeans-modules-sendopts.jar
+112322 102055 454083 8 platform/modules/org-netbeans-modules-settings.jar
+=473437953 58695 d7f5dd3adb1c5a04375ad60dff8c60faa05943fe441d282f5050016e1a499a5e
+0 58695 346941 8 platform/modules/org-netbeans-modules-templates.jar
+=473681476 73726 ce9dbe79d88c3076739956eaad5cbfea774058ca0c0c9a0a86da733f41dbb205
+0 73726 383956 8 platform/modules/org-netbeans-spi-quicksearch.jar
+=473782788 1134382 a0fece8b6419ccde056f79a327cf77bfe810f83a3f4d42a1b6cc59feeee599de
+0 79146 455873 8 platform/modules/org-netbeans-swing-laf-flatlaf.jar
+79252 120526 470155 8 platform/modules/org-netbeans-swing-outline.jar
+199881 114405 477969 8 platform/modules/org-netbeans-swing-plaf.jar
+314395 411089 1334735 8 platform/modules/org-netbeans-swing-tabcontrol.jar
+725583 93177 429795 8 platform/modules/org-openide-actions.jar
+818855 315527 983149 8 platform/modules/org-openide-awt.jar
+=474957229 1757042 4c1b1abd4225f79621cbd3ce44c85cd2c2949260b681aee4b1b1b4f47b9c43a6
+0 97791 431073 8 platform/modules/org-openide-dialogs.jar
+114898 27066 223832 8 platform/modules/org-openide-execution.jar
+142064 646571 2032535 8 platform/modules/org-openide-explorer.jar
+788741 34019 254429 8 platform/modules/org-openide-filesystems-nb.jar
+822854 41396 289404 8 platform/modules/org-openide-io.jar
+864349 494496 1656947 8 platform/modules/org-openide-loaders.jar
+1358942 221992 820030 8 platform/modules/org-openide-nodes.jar
+1581030 176012 660442 8 platform/modules/org-openide-text.jar
+=476735841 114173 086cd6fd3a1a143d28444ab0767f84affc66b0099f95382304428f762734266a
+0 74144 373808 8 platform/modules/org-openide-windows.jar
+77954 233 421 8 platform/update_tracking/org-netbeans-api-annotations-common.xml
+78301 227 393 8 platform/update_tracking/org-netbeans-api-dashboard.xml
+78974 222 381 8 platform/update_tracking/org-netbeans-api-intent.xml
+79303 220 371 8 platform/update_tracking/org-netbeans-api-io.xml
+79990 228 397 8 platform/update_tracking/org-netbeans-api-progress-nb.xml
+80331 243 483 8 platform/update_tracking/org-netbeans-api-progress.xml
+80688 221 391 8 platform/update_tracking/org-netbeans-api-scripting.xml
+81020 224 383 8 platform/update_tracking/org-netbeans-api-search.xml
+81358 221 391 8 platform/update_tracking/org-netbeans-api-templates.xml
+82397 224 396 8 platform/update_tracking/org-netbeans-core-execution.xml
+82732 223 384 8 platform/update_tracking/org-netbeans-core-io-ui.xml
+83070 230 401 8 platform/update_tracking/org-netbeans-core-multitabs.xml
+83415 228 397 8 platform/update_tracking/org-netbeans-core-multiview.xml
+83761 230 406 8 platform/update_tracking/org-netbeans-core-nativeaccess.xml
+85109 224 391 8 platform/update_tracking/org-netbeans-core-output2.xml
+86105 221 376 8 platform/update_tracking/org-netbeans-core-ui.xml
+86439 226 391 8 platform/update_tracking/org-netbeans-core-windows.xml
+86770 236 450 8 platform/update_tracking/org-netbeans-core.xml
+89194 363 1012 8 platform/update_tracking/org-netbeans-libs-flatlaf.xml
+90396 256 482 8 platform/update_tracking/org-netbeans-libs-jna-platform.xml
+90761 390 1183 8 platform/update_tracking/org-netbeans-libs-jna.xml
+93535 226 405 8 platform/update_tracking/org-netbeans-modules-applemenu.xml
+93884 231 419 8 platform/update_tracking/org-netbeans-modules-autoupdate-cli.xml
+94243 253 496 8 platform/update_tracking/org-netbeans-modules-autoupdate-services.xml
+94618 229 415 8 platform/update_tracking/org-netbeans-modules-autoupdate-ui.xml
+95346 240 445 8 platform/update_tracking/org-netbeans-modules-editor-mimelookup-impl.xml
+95712 233 429 8 platform/update_tracking/org-netbeans-modules-editor-mimelookup.xml
+96063 227 406 8 platform/update_tracking/org-netbeans-modules-favorites.xml
+97084 228 403 8 platform/update_tracking/org-netbeans-modules-javahelp.xml
+97938 232 424 8 platform/update_tracking/org-netbeans-modules-keyring-fallback.xml
+98291 230 412 8 platform/update_tracking/org-netbeans-modules-keyring-impl.xml
+98637 224 398 8 platform/update_tracking/org-netbeans-modules-keyring.xml
+100041 232 414 8 platform/update_tracking/org-netbeans-modules-masterfs-ui.xml
+100749 249 503 8 platform/update_tracking/org-netbeans-modules-masterfs.xml
+101489 247 511 8 platform/update_tracking/org-netbeans-modules-options-api.xml
+101859 231 419 8 platform/update_tracking/org-netbeans-modules-options-keymap.xml
+102204 223 392 8 platform/update_tracking/org-netbeans-modules-print.xml
+102891 246 495 8 platform/update_tracking/org-netbeans-modules-queries.xml
+103253 221 396 8 platform/update_tracking/org-netbeans-modules-sampler.xml
+103591 227 403 8 platform/update_tracking/org-netbeans-modules-sendopts.xml
+103935 223 401 8 platform/update_tracking/org-netbeans-modules-settings.xml
+104625 226 406 8 platform/update_tracking/org-netbeans-modules-templates.xml
+105658 228 397 8 platform/update_tracking/org-netbeans-spi-quicksearch.xml
+106352 230 404 8 platform/update_tracking/org-netbeans-swing-laf-flatlaf.xml
+106696 224 392 8 platform/update_tracking/org-netbeans-swing-outline.xml
+107031 221 383 8 platform/update_tracking/org-netbeans-swing-plaf.xml
+107369 227 400 8 platform/update_tracking/org-netbeans-swing-tabcontrol.xml
+107703 217 371 8 platform/update_tracking/org-openide-actions.xml
+108023 214 358 8 platform/update_tracking/org-openide-awt.xml
+108667 217 369 8 platform/update_tracking/org-openide-dialogs.xml
+109337 238 465 8 platform/update_tracking/org-openide-execution.xml
+109683 236 460 8 platform/update_tracking/org-openide-explorer.xml
+110355 225 391 8 platform/update_tracking/org-openide-filesystems-nb.xml
+111021 211 356 8 platform/update_tracking/org-openide-io.xml
+111339 234 455 8 platform/update_tracking/org-openide-loaders.xml
+112008 235 449 8 platform/update_tracking/org-openide-nodes.xml
+112347 234 446 8 platform/update_tracking/org-openide-text.xml
+113955 218 372 8 platform/update_tracking/org-openide-windows.xml
+=515348667 228858 79ef9063f2e5ee2b71c51640dcf3d599366e53eea6370f63e92105f12f7bb2ba
+0 9298 43009 8 DEPENDENCIES
+9364 18991 227515 8 LICENSE
+28420 9353 31172 8 NOTICE
+39616 3949 11358 8 licenses/Apache-2.0
+43654 4540 12707 8 licenses/Apache-2.0+MIT+testng
+48283 4460 12521 8 licenses/Apache-2.0+MIT-Bindex
+52825 5429 15291 8 licenses/Apache-2.0-ant
+58343 4182 12212 8 licenses/Apache-2.0-freemarker
+62610 5386 16400 8 licenses/Apache-2.0-groovy
+68079 4508 12657 8 licenses/Apache-2.0-ko4j
+72672 5955 17777 8 licenses/Apache-2.0-lucene
+78713 7242 26030 8 licenses/Apache-2.0-lucene2
+86041 5522 15391 8 licenses/Apache-2.0-spring5
+91648 9495 30701 8 licenses/Apache-2.0-tomcat
+101233 410 647 8 licenses/Apache-2.0-typescript2
+101720 866 1785 8 licenses/BSD-INRIA
+102662 1232 2503 8 licenses/BSD-JDOM
+103971 4627 12135 8 licenses/BSD-SCOWL
+108686 881 1673 8 licenses/BSD-antlr-go-grammar
+109650 897 1690 8 licenses/BSD-antlr-icons
+110633 793 1484 8 licenses/BSD-antlr-runtime3
+111514 855 1577 8 licenses/BSD-antlr-runtime4-3
+112455 832 1565 8 licenses/BSD-antlr4-grammar
+113371 827 1571 8 licenses/BSD-css3-grammar
+114278 713 1372 8 licenses/BSD-flexmark
+115071 779 1468 8 licenses/BSD-hamcrest
+115925 844 1563 8 licenses/BSD-iri
+116845 815 1591 8 licenses/BSD-jing
+117738 811 1528 8 licenses/BSD-jline3
+118625 791 1460 8 licenses/BSD-jsch
+119500 678 1303 8 licenses/BSD-jsfoundation
+120255 780 1447 8 licenses/BSD-jzlib
+121117 699 1321 8 licenses/BSD-postgresql
+121897 667 1280 8 licenses/BSD-stax2-api
+122641 6783 19467 8 licenses/CC-BY-3.0
+129504 7394 22240 8 licenses/CC-BY-SA-3.0
+136973 2509 6611 8 licenses/CC0-v10
+139558 5690 16373 8 licenses/CDDL-1.0
+145324 5944 17264 8 licenses/CDDL-1.1
+151357 6440 19418 8 licenses/CDDL-1.1-MIT-jaxb-xjc
+157872 812 1597 8 licenses/EDL-1.0
+158764 1533 4026 8 licenses/EDL-1.0-jgit
+160372 4023 11248 8 licenses/EPL-v10
+164482 4959 13809 8 licenses/EPL-v10-eclipselink
+169529 1020 2473 8 licenses/EPL-v10-with-commons
+170634 1149 2768 8 licenses/EPL-v10-with-osgi
+171858 4919 14025 8 licenses/EPL-v20
+176853 7191 19274 8 licenses/GPL-2-CP
+184123 307 481 8 licenses/Gradle-icon
+184506 151 180 8 licenses/HTML5DOC
+184732 806 1579 8 licenses/JavaCUP
+185622 661 1116 8 licenses/MIT-bouncycastle
+186362 647 1098 8 licenses/MIT-checker
+187102 629 1067 8 licenses/MIT-cpp-textmate-grammars
+187811 667 1131 8 licenses/MIT-dd-plist
+188560 639 1080 8 licenses/MIT-galimatias
+189283 1651 4634 8 licenses/MIT-html5-parser
+191011 944 1702 8 licenses/MIT-icu4j
+192035 6386 25185 8 licenses/MIT-icu4j-74
+198501 688 1151 8 licenses/MIT-isorelax
+199267 637 1075 8 licenses/MIT-jquery
+199981 629 1067 8 licenses/MIT-jruby
+200687 656 1103 8 licenses/MIT-jsoup
+201419 633 1073 8 licenses/MIT-jsvg
+202132 632 1076 8 licenses/MIT-markdown
+202847 596 1023 8 licenses/MIT-nocopyright
+203522 637 1071 8 licenses/MIT-phpstan
+204240 642 1086 8 licenses/MIT-requirejs
+204962 674 1151 8 licenses/MIT-slf4j-22
+205717 632 1067 8 licenses/MIT-validator
+206427 652 1110 8 licenses/MIT-vscode
+207177 637 1079 8 licenses/MIT-vscode-material-icon-theme
+207895 4167 11320 8 licenses/Maven-EPL-v10
+212134 1432 3577 8 licenses/OSGi
+213659 71 75 8 licenses/PublicDomain-TangoProject
+213801 962 1827 8 licenses/UPL
+214845 4602 13219 8 licenses/UPL-Apache-2.0
+219531 1148 2980 8 licenses/UPL-MIT-jcodings
+220758 1044 1930 8 licenses/UPL-graaljs
+221873 5135 14918 8 licenses/W3C
+227080 983 1862 8 licenses/W3C2
+228140 718 1204 8 licenses/WSDL-2004

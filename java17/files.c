@@ -33,7 +33,7 @@
 
 /* The open files: Java numbers them (0 to 2 are those of the Shell) */
 static struct OpenFile *files = NULL;
-#define FILE_COUNT 256
+#define FILE_COUNT 2048	/* NetBeans 29 has more than 500 JAR files open */
 
 static int Table(void) {
 	Forbid();

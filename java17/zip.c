@@ -1,5 +1,5 @@
 /*
- * File:    java17/files.c
+ * File:    java17/zip.c
  * Project: JAmiga
  *
  * Copyright (C) 2026 Peter Werno
@@ -58,11 +58,31 @@ static void Made(JNIEnv *env, struct MethodFrame *frame, z_stream *z, int code) 
 	free(z);
 }
 
+/* What an Inflater has while it works: its state and a window of 32 KB. Many
+   streams of ZIP files are never closed and stay until the GC finds them, so
+   one that has reached its end gives all that back at once */
+#define INFLATE_BYTES (40L * 1024L)
+
+/* z->opaque of an Inflater */
+#define PLAIN 1		/* no header and no checksum: nowrap */
+#define ENDED 2
+
+static void SetKind(z_stream *z, int kind) { z->opaque = (voidpf)(long)kind; }
+static int Kind(z_stream *z) { return (int)(long)z->opaque; }
+
+/* inflateInit2() for a new stream or one that InflaterReset() has emptied */
+static int Begin(JNIEnv *env, z_stream *z) {
+	if(z->state || (Kind(z) & ENDED)) return Z_OK;
+	Java17CountBytes(env, INFLATE_BYTES);
+	return inflateInit2(z, (Kind(z) & PLAIN) ? -MAX_WBITS : MAX_WBITS);
+}
+
 /* init(boolean nowrap) */
 static NATIVE(InflaterNew) {
 	z_stream *z = NewStream();
 
-	Made(env, frame, z, z ? inflateInit2(z, ARG(0) ? -MAX_WBITS : MAX_WBITS) : Z_MEM_ERROR);
+	if(z) SetKind(z, ARG(0) ? PLAIN : 0);
+	Made(env, frame, z, z ? Begin(env, z) : Z_MEM_ERROR);
 }
 
 /* init(int level, int strategy, boolean nowrap) */
@@ -78,9 +98,9 @@ static void DictionarySet(JNIEnv *env, int code) {
 }
 
 /* setDictionary(long, byte[], int, int), setDictionaryBuffer(long, long, int) */
-static NATIVE(InflaterDictionary) { DictionarySet(env, inflateSetDictionary(STREAM(0), (Bytef *)ELEMENTS(ARG(2)) + ARG(3), ARG(4))); }
+static NATIVE(InflaterDictionary) { Begin(env, STREAM(0)); DictionarySet(env, inflateSetDictionary(STREAM(0), (Bytef *)ELEMENTS(ARG(2)) + ARG(3), ARG(4))); }
 static NATIVE(DeflaterDictionary) { DictionarySet(env, deflateSetDictionary(STREAM(0), (Bytef *)ELEMENTS(ARG(2)) + ARG(3), ARG(4))); }
-static NATIVE(InflaterDictionaryAt) { DictionarySet(env, inflateSetDictionary(STREAM(0), (Bytef *)ARG(3), ARG(4))); }
+static NATIVE(InflaterDictionaryAt) { Begin(env, STREAM(0)); DictionarySet(env, inflateSetDictionary(STREAM(0), (Bytef *)ARG(3), ARG(4))); }
 static NATIVE(DeflaterDictionaryAt) { DictionarySet(env, deflateSetDictionary(STREAM(0), (Bytef *)ARG(3), ARG(4))); }
 
 /*
@@ -110,7 +130,12 @@ static void DoInflate(JNIEnv *env, struct MethodFrame *frame, int kind) {
 	int code;
 
 	SetBuffers(frame, z, kind);
-	code = inflate(z, Z_SYNC_FLUSH);
+	code = Begin(env, z);
+	if(Kind(z) & ENDED) code = Z_STREAM_END;
+	else if(code == Z_OK && (code = inflate(z, Z_SYNC_FLUSH)) == Z_STREAM_END) {
+		SetKind(z, Kind(z) | ENDED);
+		inflateEnd(z);
+	}
 	switch(code) {
 	case Z_OK:
 	case Z_STREAM_END:
@@ -158,7 +183,15 @@ static NATIVE(DeflateToArray) { DoDeflate(env, frame, OUT_ARRAY); }
 static NATIVE(DeflateMemory) { DoDeflate(env, frame, 0); }
 
 static NATIVE(GetAdler) { RESULT(STREAM(0)->adler); }
-static NATIVE(InflaterReset) { if(inflateReset(STREAM(0)) != Z_OK) RaiseException(env, "java/lang/InternalError", NULL); }
+/* ZipFile keeps an Inflater for every stream of a file that was open at the
+   same time, NetBeans 1500 of them. So one that waits has no memory */
+static NATIVE(InflaterReset) {
+	z_stream *z = STREAM(0);
+
+	if(z->state) inflateEnd(z);
+	SetKind(z, Kind(z) & ~ENDED);
+	if(!(Kind(z) & PLAIN)) z->adler = 1;
+}
 static NATIVE(DeflaterReset) { if(deflateReset(STREAM(0)) != Z_OK) RaiseException(env, "java/lang/InternalError", NULL); }
 static NATIVE(InflaterEnd) { inflateEnd(STREAM(0)); free(STREAM(0)); }
 static NATIVE(DeflaterEnd) { deflateEnd(STREAM(0)); free(STREAM(0)); }

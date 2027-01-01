@@ -12,6 +12,8 @@
  *   menu 1 2             an item of a menu, from 0
  *   shot /tmp/x.ppm      a picture of the screen
  *   break                Ctrl-C in the shell
+ *   read /tmp/more       waits for this file and goes on with it (move it there
+ *                        when it is complete)
  *   quit                 ends the program
  */
 
@@ -87,12 +89,14 @@ static void MakeActive(struct Window *w) {
 	Tell(w, IDCMP_ACTIVEWINDOW, 0, NULL);
 }
 
-static void Resize(struct Pane *v, LONG x, LONG y, LONG width, LONG height) {
+/* 0: not enough memory */
+static int Resize(struct Pane *v, LONG x, LONG y, LONG width, LONG height) {
 	ULONG *pixels, *old = v->pixels;
 	int i;
 
 	if(width != v->w.Width || height != v->w.Height || !old) {
 		pixels = Allocate(width * height * 4, 16, 1);
+		if(!pixels) return 0;
 		for(i = 0; i < width * height; i++) pixels[i] = 0xaaaaaa;
 		if(old) for(i = 0; i < height && i < v->w.Height; i++) memcpy(pixels + i * width, old + i * v->w.Width, 4 * (width < v->w.Width ? width : v->w.Width));
 		v->pixels = pixels;
@@ -102,12 +106,14 @@ static void Resize(struct Pane *v, LONG x, LONG y, LONG width, LONG height) {
 	v->w.TopEdge = y;
 	v->w.Width = width;
 	v->w.Height = height;
+	return 1;
 }
 
 static struct Window *I_OpenWindowTagList(struct IntuitionIFace *Self, const struct NewWindow *nw, const struct TagItem *tags) {
 	struct Pane *v = Allocate(sizeof(struct Pane), 16, 1);
 	LONG x = 0, y = 0, width = 100, height = 100, active = 0, titled = 0, sized = 0;
 
+	if(!v) return NULL;
 	for(; tags->ti_Tag; tags++) switch(tags->ti_Tag) {
 	case WA_Left: x = tags->ti_Data; break;
 	case WA_Top: y = tags->ti_Data; break;
@@ -120,7 +126,10 @@ static struct Window *I_OpenWindowTagList(struct IntuitionIFace *Self, const str
 	}
 	if(x + width > WIDTH) x = WIDTH - width;
 	if(y + height > HEIGHT) y = HEIGHT - height;
-	Resize(v, x, y, width, height);
+	if(!Resize(v, x, y, width, height)) {
+		Release(v);
+		return NULL;
+	}
 	v->minWidth = v->minHeight = 1;
 	v->maxWidth = v->maxHeight = 32000;
 	if(titled) {
@@ -536,6 +545,13 @@ static int User(char *args, int length, void *base) {
 			Shot(a);
 			Leave();
 		}
+		else if(!strcmp(line, "read")) {
+			while((fd = HostOpen(a, 0)) < 0) Sleep(100000);
+			n = HostRead(fd, text, 65535);
+			HostClose(fd);
+			text[n < 0 ? 0 : n] = 0;
+			next = text;
+		}
 		else if(!strcmp(line, "break")) Break();
 		else if(!strcmp(line, "quit")) HostExit(0);
 	}
@@ -543,7 +559,7 @@ static int User(char *args, int length, void *base) {
 }
 
 static void OpenScreen(void) {
-	struct TagItem tags[] = { { NP_Entry, (ULONG)User }, { NP_Name, (ULONG)"user" }, { NP_StackSize, 65536 }, { TAG_DONE, 0 } };
+	struct TagItem tags[] = { { NP_Entry, (ULONG)User }, { NP_Name, (ULONG)"user" }, { NP_Priority, 5 }, { NP_StackSize, 65536 }, { TAG_DONE, 0 } };
 
 	List_New(&replies.mp_MsgList);
 	replies.mp_Flags = PA_IGNORE;

@@ -1,0 +1,22 @@
+.KEY args/F
+.BRA {
+.KET }
+; NetBeans 29:  Execute Start
+; CD into the drawer NetBeans-29 first, see NetBeans.txt. It looks for Java 17
+; in the drawers of JAmiga beside it.
+FailAt 21
+Stack 100000
+If EXISTS /JAmiga-17-ppc/java
+  Assign JAVA17: /JAmiga-17-ppc
+Else
+  If EXISTS /JAmiga-17-68k/java
+    Assign JAVA17: /JAmiga-17-68k
+  EndIf
+EndIf
+Assign >NIL: EXISTS JAVA17:
+If WARN
+  Echo "Java 17 fehlt: JAmiga-17-ppc oder JAmiga-17-68k muss neben NetBeans-29 liegen."
+  Echo "Java 17 is missing: put JAmiga-17-ppc or JAmiga-17-68k beside NetBeans-29."
+  Quit 10
+EndIf
+JAVA17:java -jar start.jar {args}
