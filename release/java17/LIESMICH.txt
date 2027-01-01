@@ -66,6 +66,25 @@ In Programs liegen Beispiele mit Quelltext, in Demos die Programme von OpenJDK:
   java -jar Demos/Notepad.jar
   java -jar Demos/Metalworks.jar
 
+Wie schnell ist die FPU?
+------------------------
+
+Das wissen wir nur aus Emulatoren, und die messen es falsch. Auf einem echten
+Rechner geht es so:
+
+  java -cp Programs Mandelbrot
+  java -cp Programs MandelbrotFPU
+
+Beide rechnen dasselbe Bild, das erste mit ganzen Zahlen, das zweite mit
+Kommazahlen (double). Bitte nacheinander starten, das Fenster in Ruhe lassen
+und warten, bis in der Shell eine Zeile wie diese steht:
+
+  Mandelbrot 160x120, max 32: 217188 steps, 142 ms, 657 ns per step
+
+Vergleichen kann man die letzte Zahl, die Milliardstel Sekunden für einen
+Rechenschritt. Über beide Zeilen freuen wir uns, mit der Angabe, welcher
+Prozessor und welche FPU mit wie viel MHz im Rechner stecken.
+
 Was geht, was nicht
 -------------------
 
