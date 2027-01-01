@@ -37,11 +37,9 @@ public class Start {
         new File(home, "Projects").mkdirs();
         tools(netbeans, user);
 
-        String[] all = new String[args.length + 3];
-        all[0] = "--nosplash";
-        all[1] = "--cachedir";
-        all[2] = new File(user, "cache").getPath();
-        System.arraycopy(args, 0, all, 3, args.length);
+        String[] own = { "--branding", "nb", "--nosplash", "--cachedir", new File(user, "cache").getPath() };
+        String[] all = java.util.Arrays.copyOf(own, own.length + args.length);
+        System.arraycopy(args, 0, all, own.length, args.length);
         Class.forName("org.netbeans.Main").getMethod("main", String[].class).invoke(null, (Object)all);
     }
 

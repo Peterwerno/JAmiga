@@ -25,7 +25,9 @@ Was man braucht
 
 2. Starten
     Execute Start
-  Projekte kommen in die Schublade Projects, die Einstellungen in user.
+  Projekte kommen in die Schublade Projects, die Einstellungen in user. Der
+  erste Start und das erste Projekt dauern länger: NetBeans liest dann einmal
+  alle Klassen von Java. Der grüne Pfeil geht erst, wenn es damit fertig ist.
 
 Ohne Internet
   Die Datei netbeans-29-bin.zip auf einem anderen Rechner laden:
@@ -68,7 +70,9 @@ What you need
 
 2. Start it
     Execute Start
-  Projects go to the drawer Projects, settings to user.
+  Projects go to the drawer Projects, settings to user. The first start and the
+  first project take longer, as NetBeans reads all classes of Java once. The
+  green arrow works when it has done that.
 
 Without Internet
   Load the file netbeans-29-bin.zip with another computer:
