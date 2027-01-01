@@ -14,6 +14,11 @@ Spiele und Grafik (Fenster schliessen = Programm beenden):
                 Umschalt + links); Klick auf eine Zahl öffnet den Rest
                 drumherum; Tasten 1 2 3 = Stufe, N = neues Spiel
   Mandelbrot    Klick zoomt hinein, eine Taste zoomt heraus
+  MandelbrotFPU dasselbe Bild mit Kommazahlen: viel mehr Zoom, am besten
+                mit FPU. Beide zeigen in der Shell, wie lange das Rechnen
+                dauert ("ns per step": Milliardstel Sekunden je Schritt).
+                Zum Vergleichen nacheinander starten, nicht gleichzeitig.
+                Größeres Bild:  Mandelbrot 320 240
   Schlange      Cursortasten oder W A S D, Leertaste = neues Spiel
 
 Fehlersuche (in der Shell):

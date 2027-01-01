@@ -392,6 +392,8 @@ Programs and double-click it. Or in the Shell:
   Adressen      address book with Swing: table, form, search, load and save
   Uhr           a clock, drawn with Graphics2D
   Mandelbrot    click to zoom in, any key zooms out
+  MandelbrotFPU the same picture with floating point, for Amigas with an
+                FPU; see "How fast is the FPU?"
   Schlange      snake: cursor keys or W A S D, space = new game
   Klavier       a piano for the mouse and the keys, three instruments
   Abspielen     plays sound files (WAV, AU, AIFF, 8SVX), for example
@@ -441,6 +443,26 @@ To start a program with more colours (only the 68k version):
 
 For this the Amiga needs the AGA chips (A1200, A4000) and preferably 2 MB
 of chip RAM. Other Amigas show 16 colours at most.
+
+
+How fast is the FPU?
+--------------------
+We only know it from emulators, and they measure it wrong. With a real
+Amiga it goes like this, in the drawer Programs:
+    Execute Mandelbrot
+    Execute MandelbrotFPU
+Both calculate the same picture, the first with whole numbers, the second
+with floating point (double). Please start one after the other, not both at
+once, leave the window alone and wait until the Shell shows a line like
+this:
+    Mandelbrot 160x120, max 32: 217188 steps, 142 ms, 657 ns per step
+Close the window only then. Drawing is not counted. Compare the last
+number, the billionths of a second for one step. Without an FPU
+MandelbrotFPU takes much longer, about three minutes on an A1200.
+"Execute Mandelbrot 320 240" makes the picture larger, and the same goes
+for MandelbrotFPU.
+Please send us both lines, and which processor and FPU your Amiga has, with
+how many MHz.
 
 
 Printing
