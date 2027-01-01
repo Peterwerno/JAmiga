@@ -27,12 +27,15 @@ package sun.awt.amiga;
 import java.awt.AWTEvent;
 import java.awt.CheckboxMenuItem;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Event;
 import java.awt.Font;
 import java.awt.Menu;
 import java.awt.MenuBar;
 import java.awt.MenuItem;
+import java.awt.Point;
 import java.awt.PopupMenu;
+import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ItemEvent;
 import java.awt.peer.CheckboxMenuItemPeer;
@@ -202,8 +205,41 @@ final class AmigaMenu {
     }
 
     static final class Popup extends Sub implements PopupMenuPeer {
+        private static final List<Popup> all = new ArrayList<>();
+
         Popup(PopupMenu target) {
             super(target);
+            synchronized (all) {
+                all.add(this);
+            }
+        }
+
+        @Override
+        public void dispose() {
+            synchronized (all) {
+                all.remove(this);
+            }
+        }
+
+        /** Is there a component with a popup menu at this place of the window? */
+        static boolean at(Window window, int x, int y) {
+            List<Popup> list;
+            synchronized (all) {
+                if (all.isEmpty()) return false;
+                list = new ArrayList<>(all);
+            }
+            for (Popup p : list) if (((PopupMenu) p.target).getParent() instanceof Component c && inside(c, window, x, y) != null) return true;
+            return false;
+        }
+
+        /** The place of the window in the component, null if it is not in sight there. */
+        private static Point inside(Component c, Window window, int x, int y) {
+            Point p = new Point(x, y);
+            if (c == window) return p;
+            Container parent = c.getParent();
+            if (parent == null || !c.isVisible() || (p = inside(parent, window, x, y)) == null) return null;
+            p.translate(-c.getX(), -c.getY());
+            return c.contains(p) ? p : null;
         }
 
         private static JComponent copy(MenuItem item) {

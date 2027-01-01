@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class Testlauf17 {
-    static final String[] TESTS = { "LanguageTest", "InvokeTest", "ReflectionTest", "ObjectTest", "NumberTest", "FileTest", "ReferenceTest", "NetworkTest", "DrawTest", "ColourTest", "HoldTest" };
+    static final String[] TESTS = { "LanguageTest", "InvokeTest", "ReflectionTest", "ObjectTest", "NumberTest", "FileTest", "ReferenceTest", "NetworkTest", "DrawTest", "PictureTest", "ColourTest", "HoldTest" };
 
     static final boolean GERMAN = Locale.getDefault().getLanguage().equals("de");
 

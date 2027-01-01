@@ -329,6 +329,9 @@ the drawer `JAmiga-17-68k` or `JAmiga-17-ppc`, and a ZIP file with the source of
 the modules of OpenJDK, which the GPL asks for. `tools/javac17.c` is its `javac`,
 which starts `java` with `ecj.jar` (ecj 3.32, without its signature). The guides
 are in `release/java17/`, the examples in `examples/java17/`.
+`ci/programs17.sh` puts the examples of Java 1.4 into it, and
+`ci/make-apps17.sh OUT` packs the programs by other authors of release 1.4.2
+with new guides.
 
 - **`java17/`** has everything that OpenJDK writes in C, about 500 functions,
   written for JAmiga (nothing is copied from the C code of OpenJDK, which has another
@@ -412,6 +415,9 @@ are in `release/java17/`, the examples in `examples/java17/`.
   (`src/java_lang_VMProcess.c`). There is one output only, so the error stream is
   always empty. `ci/os4run` starts a second `os4run` for them.
 - **Modules of a program:** `--module-path` and `-m` only add to the class path.
+- **IFF ILBM** (`java17/desktop/sun/awt/amiga/Ilbm*.java`): OpenJDK does not
+  know the pictures of the Amiga. `ci/java17-classes.sh` adds a line for them to
+  two classes, for `Toolkit.getImage()` and for `ImageIO`. Test: `PictureTest`.
 - **Windows** (`java17/window.c`, `java17/desktop/sun/awt/amiga`): the toolkit
   is that of OpenJDK for the Mac without its lower half (`sun.lwawt`: AWT with
   components of Swing); `ci/java17-classes.sh` gets it from GitHub. Below it

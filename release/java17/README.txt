@@ -10,7 +10,7 @@ What you need
 
   AmigaOS 4.1 or MorphOS 3        JAmiga-@VERSION@-AmigaOS4.lha, -MorphOS.lha
   Amiga with 68020 or better      JAmiga-@VERSION@-68k.lha
-  Hard disk                       about 80 MB free
+  Hard disk                       about 100 MB free
 
 The version for 68k is meant for fast Amigas: 68060, PiStorm or an emulator.
 Small programs run with 8 MB of fast memory, programs with windows need 64 MB
@@ -65,6 +65,39 @@ Programs has examples with their source, Demos the programs of OpenJDK:
   java -jar Demos/Notepad.jar
   java -jar Demos/Metalworks.jar
 
+These demos start with -jar. After -cp there always has to be the name of a
+class, or java says: the name of the class is missing.
+
+The examples of JAmiga 1.4 are here, too, now compiled with Java 17. Those
+with a window have an icon; in the Shell all start with Execute:
+
+  CD Work:@DRAWER@/Programs
+  Execute MineSweeper
+
+  Games:      TicTacToe, MineSweeper, Schlange (snake)
+  Windows:    Uhr (clock), Baelle (balls), Mandelbrot, MandelbrotFPU,
+              Bedienelemente (buttons and lists)
+  Pictures:   Bilder (viewer, with Galerie), Zeichenbrett (drawing),
+              Geisterhand (robot), Bildwandler (converter)
+  Data:       Adressen (addresses), Umwandeln (XML), Tresor (encrypts files)
+  Network:    Browser, Holen (download), WebServer, Plauderei (chat),
+              AdressServer and LdapSuche (LDAP)
+  Shell:      Rechner (calculator), Fehlersuche (debugging)
+
+The examples with sound (Abspielen, Klavier, MidiSpieler, MidiAufnahme,
+Tonaufnahme), Drucken (printing) and Ziehen (drag and drop) are missing,
+because Java 17 cannot do that yet. Their source is in examples of JAmiga on
+GitHub.
+
+Larger programs by other authors are in the archive
+JAmiga-Apps-@VERSION@.lha, for example jEdit, ImageJ, FreeMind, GanttProject
+and Zork. Unpack it in this drawer, it creates the drawer Apps here:
+
+  lha x JAmiga-Apps-@VERSION@.lha Work:@DRAWER@/
+
+The web server Tomcat 11 is in the archive JAmiga-Tomcat-@VERSION@.lha. It
+goes beside this drawer, so to Work:
+
 How fast is the FPU?
 --------------------
 
@@ -91,9 +124,15 @@ Works:      the language and the classes of Java 17: lambdas, streams,
             annotations, serialization, XML, logging, SQL (with a database
             in Java), cryptography, network (sockets, http, https, web
             server, RMI), windows with AWT and Swing, drawing, pictures
-            (GIF, PNG, JPEG), fonts (TrueType).
+            (GIF, PNG, JPEG, IFF ILBM also with HAM), fonts (TrueType).
 Does not:   starting other programs (ProcessBuilder), IPv6, sound, printing,
             drag and drop, text from right to left.
+
+Known problem: in two emulators (A4000 in FS-UAE, AmigaOS 4.1 in QEMU) the
+whole machine stood still once, after many Java programs had run one after
+the other. We could not make it happen again and do not know the cause yet.
+Please save open work in other programs first. If you see it, too: what ran
+last, on which machine? That helps us to find it.
 
 Help
 ----

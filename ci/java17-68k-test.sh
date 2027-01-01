@@ -48,6 +48,8 @@ T
   cat > "$w/dh0/S/Startup-Sequence" <<S
 Stack 100000
 FailAt 30
+C:MakeDir RAM:T
+C:Assign T: RAM:T
 CD SYS:Java17
 java -cp test $t >OUT:result.txt
 $after

@@ -1,9 +1,9 @@
 #!/bin/sh
 # Written by Peter Werno <pwerno@gmx.de>, part of JAmiga (LGPL).
 # The class library for the version with Java 17: modules of a JDK 17. They
-# are unchanged except java.base, which gets java17/base, and java.desktop,
-# where java17/desktop and sun.lwawt of OpenJDK (its version for the Mac)
-# replace what draws on X11. The licence of
+# are unchanged except java.base, which gets java17/base, one class of java.xml,
+# and java.desktop, where java17/desktop and sun.lwawt of OpenJDK (its version
+# for the Mac) replace what draws on X11. The licence of
 # OpenJDK (GPL 2 with Classpath Exception) has to go with it, OUT/licence has
 # the texts, and those of the fonts and libraries.
 #   ci/java17-classes.sh OUT   -> OUT/lib/, conf/, licence/, release
@@ -23,7 +23,7 @@ JMODS="$JDK17/jmods"
 TAG=jdk-17.0.2-ga
 LW="$WORK/lwawt"
 mkdir -p "$LW/sun/lwawt" "$LW/sun/awt" "$WORK/new" "$WORK/jmods"
-if [ -n "${LWAWT:-}" ]; then cp -r "$LWAWT/sun" "$LW"
+if [ -n "${LWAWT:-}" ]; then cp -r "$LWAWT/sun" "$LWAWT/javax" "$LW"
 else
   for c in awt/FullScreenCapable lwawt/PlatformEventNotifier lwawt/PlatformComponent lwawt/PlatformDropTarget lwawt/PlatformWindow lwawt/SecurityWarningWindow \
       lwawt/LWButtonPeer lwawt/LWCanvasPeer lwawt/LWCheckboxPeer lwawt/LWChoicePeer lwawt/LWComponentPeer lwawt/LWContainerPeer lwawt/LWCursorManager \
@@ -33,13 +33,36 @@ else
     echo "url = https://raw.githubusercontent.com/openjdk/jdk17u/$TAG/src/java.desktop/macosx/classes/sun/$c.java"
     echo "output = $LW/sun/$c.java"
   done > "$WORK/curl.txt"
+  # Two classes that have a list of all kinds of pictures: IFF ILBM is missing in it
+  SOURCE=sun/awt/image/InputStreamImageSource.java REGISTRY=javax/imageio/spi/IIORegistry.java
+  mkdir -p "$LW/sun/awt/image" "$LW/javax/imageio/spi"
+  for c in "$SOURCE" "$REGISTRY"; do
+    echo "url = https://raw.githubusercontent.com/openjdk/jdk17u/$TAG/src/java.desktop/share/classes/$c"
+    echo "output = $LW/$c"
+  done >> "$WORK/curl.txt"
   curl -fsS --retry 5 --parallel -K "$WORK/curl.txt"
+  sed -i "s|return new PNGImageDecoder(this, is);|&\\
+            } else if (c1 == 'F' \&\& c2 == 'O' \&\& c3 == 'R' \&\& c4 == 'M') { // (JAmiga)\\
+                return new sun.awt.amiga.IlbmDecoder(this, is);|" "$LW/$SOURCE"
+  sed -i "s|registerServiceProvider(new JPEGImageWriterSpi());|&\\
+        registerServiceProvider(new sun.awt.amiga.IlbmReader.Spi()); // (JAmiga)|" "$LW/$REGISTRY"
+  grep -q JAmiga "$LW/$SOURCE" && grep -q JAmiga "$LW/$REGISTRY"
 fi
-[ -z "${KEEP_LWAWT:-}" ] || cp -r "$LW" "$KEEP_LWAWT"	# for the archive with the source
+# java.xml: "file:/Work:/x.xml" is a whole path here and not one with a letter for
+# the drive, which this class would put behind the current drawer
+RESOLVER=com/sun/org/apache/xml/internal/utils/SystemIDResolver
+mkdir -p "$WORK/xmlsrc/${RESOLVER%/*}" "$WORK/xmlnew"
+if [ -n "${LWAWT:-}" ]; then cp "$LWAWT/java.xml/$RESOLVER.java" "$WORK/xmlsrc/$RESOLVER.java"
+else curl -fsS --retry 5 -o "$WORK/xmlsrc/$RESOLVER.java" "https://raw.githubusercontent.com/openjdk/jdk17u/$TAG/src/java.xml/share/classes/$RESOLVER.java"; fi
+sed -i "s|if (secondColonIndex > 0)\$|if (secondColonIndex > 0 \&\& File.separatorChar != '/') // (JAmiga)|" "$WORK/xmlsrc/$RESOLVER.java"
+grep -q JAmiga "$WORK/xmlsrc/$RESOLVER.java"
+"$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.xml=$WORK/xmlsrc" -d "$WORK/xmlnew" "$WORK/xmlsrc/$RESOLVER.java"
+[ -z "${KEEP_LWAWT:-}" ] || { cp -r "$LW" "$KEEP_LWAWT"; cp -r "$WORK/xmlsrc" "$KEEP_LWAWT/java.xml"; }	# for the archive with the source
 "$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.desktop=$ROOT/java17/desktop:$LW" -d "$WORK/new" \
   $(find "$ROOT/java17/desktop" "$LW" -name '*.java') 2>&1 | grep -v '^Note' || true
 [ -f "$WORK/new/sun/awt/amiga/AmigaToolkit.class" ]
 "$JDK17/bin/jmod" extract --dir "$WORK/desktop" "$JMODS/java.desktop.jmod" &
+"$JDK17/bin/jmod" extract --dir "$WORK/xml" "$JMODS/java.xml.jmod" &
 "$JDK17/bin/jmod" extract --dir "$WORK/base" "$JMODS/java.base.jmod"
 wait
 (cd "$WORK/desktop/classes" && rm -rf sun/awt/X11 sun/awt/X11* sun/java2d/x11 sun/java2d/xr sun/java2d/opengl sun/awt/UNIXToolkit* sun/awt/screencast)
@@ -47,8 +70,10 @@ cp -r "$WORK/new/." "$WORK/desktop/classes"
 # java.base: ProcessImpl, which starts commands of AmigaDOS
 rm "$WORK/base/classes/java/lang/"ProcessImpl*.class
 "$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.base=$ROOT/java17/base" -d "$WORK/base/classes" $(find "$ROOT/java17/base" -name '*.java')
+cp -r "$WORK/xmlnew/." "$WORK/xml/classes"
 python3 "$ROOT/ci/java17-nohashes.py" "$WORK/base/classes/module-info.class"
 "$JDK17/bin/jmod" create --class-path "$WORK/desktop/classes" --legal-notices "$WORK/desktop/legal" --config "$WORK/desktop/conf" "$WORK/jmods/java.desktop.jmod" &
+"$JDK17/bin/jmod" create --class-path "$WORK/xml/classes" --legal-notices "$WORK/xml/legal" "$WORK/jmods/java.xml.jmod" &
 "$JDK17/bin/jmod" create --class-path "$WORK/base/classes" --legal-notices "$WORK/base/legal" --config "$WORK/base/conf" --libs "$WORK/base/lib" "$WORK/jmods/java.base.jmod"
 wait
 for m in "$JMODS"/*.jmod; do [ -f "$WORK/jmods/$(basename "$m")" ] || ln -s "$m" "$WORK/jmods"; done

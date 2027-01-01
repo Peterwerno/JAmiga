@@ -1,0 +1,60 @@
+# Written by Peter Werno <pwerno@gmx.de>, part of JAmiga (LGPL).
+# The guides of the archive with the programs by other authors (release/apps)
+# for Java 17. Usage: apps17-guide.py RELEASE/APPS OUT VERSION ARCHIVE SOURCES
+import re, sys
+texts, out, version, archive, sources = sys.argv[1:]
+
+UNPACK = {"LIESMICH": ("""Auspacken
+---------
+Du brauchst zuerst JAmiga @VERSION@ selbst, mit Java 17. Packe dieses Archiv in
+der Schublade von JAmiga aus. Für den PowerPC (AmigaOS 4.1 und MorphOS):
+
+  lha x @ARCHIVE@ Work:JAmiga-17-ppc/
+
+und für den 68k:
+
+  lha x @ARCHIVE@ Work:JAmiga-17-68k/
+
+Unter AmigaOS 4.1 heißt der Befehl  xadUnFile  statt  lha x .
+Danach gibt es dort die Schublade Apps. Die Programme sind dieselben wie bei
+JAmiga 1.4.2. NetBeans ist noch nicht dabei.
+
+
+""", "Starten\n-------\n"), "README": ("""Unpacking
+---------
+You need JAmiga @VERSION@ itself first, with Java 17. Unpack this archive in
+the drawer of JAmiga. For the PowerPC (AmigaOS 4.1 and MorphOS):
+
+  lha x @ARCHIVE@ Work:JAmiga-17-ppc/
+
+and for the 68k:
+
+  lha x @ARCHIVE@ Work:JAmiga-17-68k/
+
+Under AmigaOS 4.1 the command is  xadUnFile  instead of  lha x .
+After that the drawer Apps is there. The programs are those of JAmiga 1.4.2.
+NetBeans is not among them yet.
+
+
+""", "Starting\n--------\n")}
+# (expression, new text), each must fit once
+CHANGES = {"LIESMICH": [
+    (r"CD Work:JAmiga/Apps", "CD Work:JAmiga-17-ppc/Apps"),
+    (r"Mit Fenster \(6 MB freier Speicher und etwas Geduld\):", "Mit Fenster (auf dem 68k mit 64 MB Speicher oder mehr und einer Grafikkarte):"),
+    (r"Große Programme \(Swing\)\. .*?:\n", "Große Programme (Swing). Auf einem 68060 brauchen sie beim Start ein bis vier\nMinuten:\n"),
+    (r"\n  NetBeans  .*?\n\n", "\n"),
+], "README": [
+    (r"CD Work:JAmiga/Apps", "CD Work:JAmiga-17-ppc/Apps"),
+    (r"With a window \(6 MB of free memory and some patience\):", "With a window (on a 68k with 64 MB of memory or more and a graphics card):"),
+    (r"Large programs \(Swing\)\. .*?:\n", "Large programs (Swing). On a 68060 they take one to four minutes to start:\n"),
+    (r"\n  NetBeans  .*?\n\n", "\n"),
+]}
+for name, (new, start) in UNPACK.items():
+    text = open(f"{texts}/{name}.txt", encoding="utf-8").read()
+    first = text.index(new.split("\n")[0] + "\n---")
+    text = text[:first] + new + text[text.index(start):]
+    for old, to in CHANGES[name]:
+        text, n = re.subn(old, lambda m: to, text, flags=re.S)
+        if n != 1: sys.exit(f"{name}: {old}: {n}")
+    for key, value in ("VERSION", version), ("ARCHIVE", archive), ("SOURCES", sources): text = text.replace(f"@{key}@", value)
+    open(f"{out}/{name}", "w", encoding="iso-8859-1").write(text)
