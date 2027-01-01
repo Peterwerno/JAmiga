@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class Testlauf17 {
-    static final String[] TESTS = { "LanguageTest", "InvokeTest", "ReflectionTest", "ObjectTest", "FileTest", "ReferenceTest", "NetworkTest", "DrawTest", "ColourTest", "HoldTest" };
+    static final String[] TESTS = { "LanguageTest", "InvokeTest", "ReflectionTest", "ObjectTest", "NumberTest", "FileTest", "ReferenceTest", "NetworkTest", "DrawTest", "ColourTest", "HoldTest" };
 
     public static void main(String[] args) throws Exception {
         PrintStream screen = System.out;

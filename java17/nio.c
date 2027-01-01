@@ -166,7 +166,8 @@ static NATIVE(OpenFile) {
 	}
 	if(!error) {
 		number = Java17NewNumber(file, path, (flags & O_APPEND) != 0);
-		if(number < 0) {
+		if(number >= 0) Java17File(number)->reads = !writes;
+		else {
 			if(file) Close(file);
 			error = TOO_MANY;
 		}
@@ -680,6 +681,8 @@ static long At(struct OpenFile *f, int writes, void *data, long length, long pos
 	static struct SignalSemaphore *lock = NULL;
 	long old, n = -1;
 
+	if(!writes && (n = Java17ReadAt(f, data, length, position)) != -2) return n;
+	n = -1;
 	Forbid();
 	if(!lock && (lock = calloc(1, sizeof(struct SignalSemaphore))) != NULL) InitSemaphore(lock);
 	Permit();

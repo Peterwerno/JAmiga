@@ -952,14 +952,14 @@ void JitCompile(void *env, struct MethodInfo *method) {
 
 	SemObtain(&jitSem);
 	if(method->jitState != 0 || jitLoopsOpen) {
-		ReleaseSemaphore(&jitSem);
+		SemFree(&jitSem);
 		return;
 	}
 	method->jitState = -1;		// unless it works out below
 
 	if((method->flags & METHOD_FLAG_NATIVE) || !method->code || method->codeLength <= 0 ||
 	   jitCacheUsed >= jitCacheMax) {
-		ReleaseSemaphore(&jitSem);
+		SemFree(&jitSem);
 		return;
 	}
 
@@ -969,7 +969,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 	entry = OSAllocMemory(method->codeLength * sizeof(unsigned short));
 	if(!buf || !entry) {
 		if(entry) OSFreeMemory(entry);
-		ReleaseSemaphore(&jitSem);
+		SemFree(&jitSem);
 		return;
 	}
 
@@ -1038,7 +1038,7 @@ void JitCompile(void *env, struct MethodInfo *method) {
 		OSFreeMemory(entry);
 
 	if(jitBufferSize > JIT_BUFFER_KEEP) JitFreeBuffer();
-	ReleaseSemaphore(&jitSem);
+	SemFree(&jitSem);
 }
 
 /*
@@ -1063,7 +1063,7 @@ void JitOpenLoops(int open) {
 			}
 		if(jitLoops && SysBase->LibNode.lib_Version >= 37) CacheClearU();
 	}
-	ReleaseSemaphore(&jitSem);
+	SemFree(&jitSem);
 }
 
 /* At the end of the VM (the code itself is in the memory of the VM) */

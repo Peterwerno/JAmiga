@@ -126,6 +126,7 @@ int Java17Boot(JavaVM *vm, JNIEnv *env, struct VMThread *thrd) {
 		return 0;
 	}
 	InitializePrimitives(vm, env);
+	Java17FastInit();
 	Java17ClassesReady(env);
 	if(!Java17FindReferences(env)) return 0;
 	if(!SetUnsafeConstants(env) || !Start(env, "java/lang/String")) return 0;

@@ -1081,6 +1081,7 @@ int JNI_CreateJavaVM(JavaVM **p_vm, JNIEnv **p_env, void *vm_args) {
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17nio", &java17Nio, NULL);
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17net", &java17Net, NULL);
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17zip", &java17Zip, NULL);
+	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17fast", &java17Fast, NULL);
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17walk", &java17Walk, NULL);
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17draw", &java17Draw, NULL);
 	RegisterLibraryInfo(((JavaVM *)&vm->reserved1), "17shape", &java17Shape, NULL);

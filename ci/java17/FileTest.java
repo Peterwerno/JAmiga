@@ -75,6 +75,16 @@ public class FileTest {
     t("transfer", () -> { try (var c = FileChannel.open(f); var o = FileChannel.open(dir.resolve("tr"), StandardOpenOption.CREATE, StandardOpenOption.WRITE)) { long n = c.transferTo(3, 1000, o); long m = o.transferFrom(c, o.size(), 5); return n + " " + m + " " + o.size(); } });
     t("lock", () -> { try (var c = FileChannel.open(f, StandardOpenOption.WRITE); var l = c.lock()) { return l.isValid() + " " + l.isShared(); } });
     t("raf", () -> { try (var r = new RandomAccessFile(dir.resolve("raf").toFile(), "rw")) { r.seek(5); r.writeInt(77); r.seek(0); byte[] b = new byte[9]; r.readFully(b); r.setLength(12); return Arrays.toString(b) + r.length() + " " + r.getFilePointer() + " " + r.getChannel().size(); } });
+    // For reading only: the VM reads ahead and goes to other places as late as possible
+    t("places", () -> { Path p = dir.resolve("viel"); byte[] all = new byte[90000]; new Random(3).nextBytes(all); Files.write(p, all); Random x = new Random(4); int wrong = 0;
+        try (var r = new RandomAccessFile(p.toFile(), "r"); var c = FileChannel.open(p)) { for (int i = 0; i < 400; i++) {
+            int at = x.nextInt(4) == 0 ? x.nextInt(all.length) : Math.min(all.length, (int)r.getFilePointer() + x.nextInt(200)), n = x.nextInt(8) == 0 ? x.nextInt(20000) : x.nextInt(300); byte[] b = new byte[n]; r.seek(at);
+            int got = r.read(b), want = n == 0 ? 0 : at == all.length ? -1 : Math.min(n, all.length - at); if (got != want || want > 0 && !Arrays.equals(b, 0, want, all, at, at + want) || r.getFilePointer() != at + Math.max(0, want)) wrong++;
+            ByteBuffer d = ByteBuffer.allocateDirect(50); int from = x.nextInt(all.length - 50); c.read(d, from); d.flip(); for (int k = 0; d.hasRemaining(); k++) if (d.get() != all[from + k]) wrong++; }
+            r.seek(100000); return wrong + " " + r.read() + " " + r.getFilePointer() + " " + r.length() + " " + c.position() + " " + c.size() + " " + c.read(ByteBuffer.allocate(4), 90000) + " " + r.skipBytes(7); } });
+    t("fresh", () -> { Path p = dir.resolve("neu"); Files.write(p, new byte[1000]); try (var r = new RandomAccessFile(p.toFile(), "r"); var w = new RandomAccessFile(p.toFile(), "rw")) {
+        r.seek(10); int a = r.read(); w.seek(11); w.write(7); int b = r.read(); w.seek(900); w.write(8); r.seek(900); int c = r.read(); r.seek(10); w.seek(10); w.write(9); return a + " " + b + " " + c + " " + r.read() + " " + r.read(); } });
+    t("available", () -> { try (var i = new FileInputStream(dir.resolve("viel").toFile())) { i.read(); long s = i.skip(5000); int n = i.available(); i.getChannel().position(89990); return s + " " + n + " " + i.available() + " " + i.readAllBytes().length + " " + i.available() + " " + i.read(); } });
     t("streams", () -> { try (var w = Files.newBufferedWriter(g)) { for (int i = 0; i < 2000; i++) w.write("Zeile " + i + "\n"); } try (var r = Files.newBufferedReader(g)) { return r.lines().filter(s -> s.endsWith("7")).count(); } });
     t("mismatch", () -> Files.mismatch(f, g));
     t("dirread", () -> Files.readAllBytes(dir));

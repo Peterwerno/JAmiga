@@ -48,7 +48,9 @@ struct ImageHeader {
 enum { AT_END, AT_MODULE, AT_PARENT, AT_BASE, AT_EXTENSION, AT_OFFSET, AT_COMPRESSED, AT_SIZE, AT_COUNT };
 
 #define PACKAGES 64	/* (a power of two) */
-#define LISTED 32768UL	/* (too) */
+#define PIECE 32768L	/* (too) */
+#define MIN_PIECES 8
+#define MAX_PIECES 512
 
 struct ModuleImage {
 	BPTR file;
@@ -60,9 +62,12 @@ struct ModuleImage {
 	const char *strings;
 	struct { char *name; const char *module; } packages[PACKAGES];	/* those used last */
 	void *index;
-	char *listed;		/* a piece of the file with what "/packages" has */
-	unsigned long listedAt;
-	long listedLength;
+	struct Piece { char *data; long used; } *pieces;	/* of the file, by their place */
+	long places;		/* so many are in this array */
+	long kept, limit;	/* that many pieces are in memory, and at most */
+	short ring[MAX_PIECES];	/* the places of those in memory */
+	long hand;
+	long position;		/* of the file, behind the index */
 };
 
 /* The modules that a class loader written in Java loads (the platform class
@@ -95,6 +100,7 @@ struct ModuleImage *ImageOpen(const char *fileName) {
 	image->index = p = malloc(size);
 	if(!p || Read(image->file, p, size) != size) goto fail;
 	image->contents = sizeof(header) + size;
+	image->position = -1;
 	image->tableLength = header.tableLength;
 	image->locationsSize = header.locationsSize;
 	image->stringsSize = header.stringsSize;
@@ -119,7 +125,8 @@ void ImageFree(struct ModuleImage *image) {
 	if(!image) return;
 	if(image->file) Close(image->file);
 	for(i = 0; i < PACKAGES; i++) free(image->packages[i].name);
-	free(image->listed);
+	for(i = 0; i < image->places; i++) free(image->pieces[i].data);
+	free(image->pieces);
 	free(image->index);
 #ifdef IMAGE_LIST
 	if(list) Close(list);
@@ -173,46 +180,131 @@ static int Find(struct ModuleImage *image, const char *name, unsigned long *at) 
 	return !*name;
 }
 
-static int ReadAt(struct ModuleImage *image, unsigned long offset, void *buf, int length) {
-	return Seek(image->file, image->contents + offset, OFFSET_BEGINNING) >= 0 && Read(image->file, buf, length) == length;
+static long ReadFile(struct ModuleImage *image, long offset, void *buf, long length) {
+	if(image->position != offset && Seek(image->file, image->contents + offset, OFFSET_BEGINNING) < 0) {
+		image->position = -1;
+		return -1;
+	}
+	length = Read(image->file, buf, length);
+	image->position = length < 0 ? -1 : offset + length;
+	return length;
 }
 
-/* Entries of "/packages" are small and all in one place, far from the classes.
-   To go there and back takes long with the FFS, which has to follow the chain
-   of blocks of the whole file. So a piece of them is kept. */
-static int ReadListed(struct ModuleImage *image, unsigned long offset, void *buf, int length) {
-	if(!image->listed) image->listed = malloc(LISTED);
-	if(!image->listed) return ReadAt(image, offset, buf, length);
-	if(offset < image->listedAt || offset + length > image->listedAt + image->listedLength) {
-		image->listedAt = offset & ~(LISTED / 2 - 1UL);
-		image->listedLength = 0;
-		if(Seek(image->file, image->contents + image->listedAt, OFFSET_BEGINNING) < 0) return 0;
-		image->listedLength = Read(image->file, image->listed, LISTED);
-		if(image->listedLength < 0) image->listedLength = 0;
-		if(offset + length > image->listedAt + image->listedLength) return 0;
+/* Takes the memory of a piece that has not been used since the hand came by */
+static char *OldPiece(struct ModuleImage *image) {
+	struct Piece *piece;
+	char *data;
+
+	if(!image->kept) return NULL;
+	for(;;) {
+		if(image->hand >= image->kept) image->hand = 0;
+		piece = &image->pieces[image->ring[image->hand]];
+		if(!piece->used) break;
+		piece->used = 0;
+		image->hand++;
 	}
-	memcpy(buf, image->listed + (offset - image->listedAt), length);
+	data = piece->data;
+	piece->data = NULL;
+	image->ring[image->hand] = image->ring[--image->kept];
+	return data;
+}
+
+/* Reads the piece at this place, and those before it if it is faster to read
+   on than to go there */
+static struct Piece *ReadPiece(struct ModuleImage *image, long place) {
+	long from = place, length;
+	struct Piece *piece;
+	char *data;
+
+	if(place >= image->places) {
+		piece = realloc(image->pieces, (place + 64) * sizeof(struct Piece));
+		if(!piece) return NULL;
+		memset(piece + image->places, 0, (place + 64 - image->places) * sizeof(struct Piece));
+		image->pieces = piece;
+		image->places = place + 64;
+	}
+	if(!image->limit) {
+		image->limit = AvailMem(MEMF_ANY) / 32 / PIECE;
+		if(image->limit < MIN_PIECES) image->limit = MIN_PIECES;
+		if(image->limit > MAX_PIECES) image->limit = MAX_PIECES;
+	}
+	if(image->position >= 0 && !(image->position & (PIECE - 1))) {
+		from = image->position / PIECE;
+		if(from > place || place - from > place / (image->limit < 256 ? 4 : 2) + 2 || place - from >= image->limit) from = place;
+	}
+	for(; from <= place; from++) {
+		data = image->kept < image->limit ? malloc(PIECE) : NULL;
+		if(!data) data = OldPiece(image);
+		if(!data) return NULL;
+		length = ReadFile(image, from * PIECE, data, PIECE);
+		if(length <= 0 || image->pieces[from].data) free(data);	/* (the end, or it was there already) */
+		else {
+			if(length < PIECE) memset(data + length, 0, PIECE - length);
+			image->pieces[from].data = data;
+			image->pieces[from].used = 0;
+			image->ring[image->kept++] = from;
+		}
+		if(length <= 0) break;
+	}
+	return image->pieces[place].data ? &image->pieces[place] : NULL;
+}
+
+/* To go to another place in the file takes long with the FFS, which has to
+   follow the chain of blocks from the start of the file: as long as it takes
+   to read on for a third of that way. Classes that are needed one after the
+   other are close together (see order.txt), so whole pieces of the file are
+   read, also some that are skipped, and as many are kept as the memory of
+   the Amiga allows. */
+static int ReadAt(struct ModuleImage *image, unsigned long offset, void *buf, int length) {
+	struct Piece *piece;
+	long place, part;
+
+	while(length > 0) {
+		place = offset / PIECE;
+		piece = place < image->places && image->pieces[place].data ? &image->pieces[place] : ReadPiece(image, place);
+		if(!piece) return ReadFile(image, offset, buf, length) == length;
+		piece->used = 1;
+		part = PIECE - (offset & (PIECE - 1));
+		if(part > length) part = length;
+		memcpy(buf, piece->data + (offset & (PIECE - 1)), part);
+		buf = (char *)buf + part;
+		offset += part;
+		length -= part;
+	}
 	return 1;
 }
 
+/* Those with most of the classes */
+static const char *const bigModules[] = { "java.base", "java.desktop", "java.datatransfer", "java.logging", "java.xml", "java.prefs", NULL };
+
 /* The module that a package (java/lang) is in, NULL if there is none or if
-   another class loader has it */
-static const char *ModuleOf(struct ModuleImage *image, const char *package) {
+   another class loader has it. fileName is an entry of this package */
+static const char *ModuleOf(struct ModuleImage *image, const char *package, const char *fileName) {
 	int slot = Hash(package, HASH_START) & (PACKAGES - 1), i;
 	unsigned long at[AT_COUNT], entry[2], offset;
 	const char *module = NULL;
-	char name[256], *p;
+	char name[512], *p;
 
 	if(image->packages[slot].name && !strcmp(image->packages[slot].name, package)) return image->packages[slot].module;
-	if(strlen(package) > sizeof(name) - 12) return NULL;
+	if(strlen(package) > 400) return NULL;
 	/* "/packages/java.lang" has pairs of numbers: 1 if this module has
 	   nothing in the package itself, and the name of the module */
 	strcpy(name, "/packages/");
 	strcat(name, package);
 	for(p = name + 10; *p; p++) if(*p == '/') *p = '.';
 	if(Find(image, name, at)) {
+		/* (the list of the packages is at the end of the file, far from the classes) */
+		for(i = 0; bigModules[i] && !module; i++) {
+			unsigned long there[AT_COUNT];
+
+			name[0] = '/';
+			strcpy(name + 1, bigModules[i]);
+			strcat(name, "/");
+			strcat(name, fileName);
+			if(Find(image, name, there)) module = image->strings + there[AT_MODULE];
+		}
 		for(offset = 0; offset + sizeof(entry) <= at[AT_SIZE] && !module; offset += sizeof(entry)) {
-			if(!ReadListed(image, at[AT_OFFSET] + offset, entry, sizeof(entry))) return NULL;
+			if(!ReadAt(image, at[AT_OFFSET] + offset, entry, sizeof(entry))) return NULL;
 			if(!entry[0] && entry[1] < image->stringsSize) module = image->strings + entry[1];
 		}
 	}
@@ -231,7 +323,7 @@ static int FindFile(struct ModuleImage *image, const char *fileName, unsigned lo
 	if(!slash || strlen(fileName) > 400) return 0;
 	memcpy(name, fileName, slash - fileName);
 	name[slash - fileName] = 0;
-	module = ModuleOf(image, name);
+	module = ModuleOf(image, name, fileName);
 	if(!module) return 0;
 	name[0] = '/';
 	strcpy(name + 1, module);

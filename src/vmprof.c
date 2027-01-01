@@ -143,6 +143,16 @@ static void SampleNow(void) {
 #define CHAINS_MAX 4096
 #define CHAINS_MICROS 10000
 #define CHAIN_DEPTH 64
+/* Is this an address in the code of the VM? */
+#ifdef JAMIGA_JDK17
+static long samplesDelay = 0;	/* JAMIGAPROF=samples20, tree20: starts after 20 seconds */
+#endif
+#if defined(JAMIGA_JDK17) && defined(__mc68000__)
+extern char _stext[], _etext[];
+#define IN_VM(v) ((v) - (unsigned long)_stext < (unsigned long)(_etext - _stext))
+#else
+#define IN_VM(v) ((v) - vm + 0x40000 < 0x80000)
+#endif
 struct ProfSample {
 	struct Task *task;
 	unsigned long pc;
@@ -174,6 +184,10 @@ void VmProfSampling(int on) {
 	for(i = 0; i < heap->entryCount && n < SAMPLE_TASKS; i++) {
 		if(!(HeapEntryAt(heap, i)->status & MEM_STATUS_THREAD) || !HeapEntryAt(heap, i)->address) continue;
 		sampleThread[n] = (struct VMThread *)HeapEntryAt(heap, i)->address;
+#ifdef JAMIGA_JDK17
+		// (one that does not run yet)
+		if(!sampleThread[n]->systemTask || !((struct Task *)sampleThread[n]->systemTask)->tc_Node.ln_Name) continue;
+#endif
 		sampleThreadTask[n] = sampleThread[n]->systemTask;
 		strncpy(sampleThreadName[n], sampleThreadTask[n] == profTask ? "main" : sampleThreadTask[n]->tc_Node.ln_Name, 27);
 		n++;
@@ -200,14 +214,14 @@ static void SampleAddress(void) {
 	s->pc = t ? *(unsigned long *)t->tc_SPReg : 0;
 	s->method = s->caller = NULL;
 	s->from = 0;
-	if(t && s->pc - vm + 0x40000 >= 0x80000) {
+	if(t && !IN_VM(s->pc)) {
 		// the first return address into the VM on the stack
 		p = (unsigned short *)((char *)t->tc_SPReg + 66);
 		end = (unsigned short *)t->tc_SPUpper - 2;
 		for(i = 0; i < 100 && p < end && !s->from; i++, p++) {
 			v = *(unsigned long *)p;
 			// after a jsr d16(An), jsr (An) or jsr xxx.l
-			if(!(v & 1) && v - vm + 0x40000 < 0x80000 &&
+			if(!(v & 1) && IN_VM(v) &&
 			   ((((unsigned short *)v)[-2] & 0xFFF8) == 0x4EA8 || (((unsigned short *)v)[-1] & 0xFFF8) == 0x4E90 ||
 			    ((unsigned short *)v)[-3] == 0x4EB9)) s->from = v;
 		}
@@ -237,8 +251,14 @@ static void TaskSampler(void) {
 		while(!samplerStop) {
 			req->tr_node.io_Command = TR_ADDREQUEST;
 			req->tr_time.tv_secs = 0;
+#ifdef JAMIGA_JDK17
+			if(vmProfSamples && !samplesOn && samplesDelay) req->tr_time.tv_secs = 1;
+#endif
 			req->tr_time.tv_micro = chains ? CHAINS_MICROS : vmProfSamples ? SAMPLES_MICROS : 10000;
 			DoIO((struct IORequest *)req);
+#ifdef JAMIGA_JDK17
+			if(vmProfSamples && !samplesOn && samplesDelay && VmProfNow() > samplesDelay * 1000) VmProfSampling(1);
+#endif
 			if(vmProfSamples) SampleAddress();
 			else SampleNow();
 		}
@@ -268,6 +288,9 @@ void VmProfInit(void) {
 		chains = AllocVec(CHAINS_MAX * sizeof(*chains), MEMF_PUBLIC | MEMF_CLEAR);
 		samplesMax = CHAINS_MAX;
 	}
+#ifdef JAMIGA_JDK17
+	if(vmProfSamples) samplesDelay = atoi(var + (var[0] == 't' ? 4 : 7));
+#endif
 	if(vmProfSamples) samples = AllocVec(samplesMax * sizeof(struct ProfSample), MEMF_PUBLIC);
 	if(OpenDevice(TIMERNAME, UNIT_ECLOCK, (struct IORequest *)&profReq, 0)) return;
 	TimerBase = profReq.tr_node.io_Device;

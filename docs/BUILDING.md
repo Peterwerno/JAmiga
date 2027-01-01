@@ -175,6 +175,8 @@ output to a file and run `ci/samples.py <file> out/java.syms`.
 `JAMIGAPROF=tree` looks every 10 ms and notes the whole chain of callers:
 `ci/samples.py` then also lists each Java method with everything it calls,
 and prints a tree (needs 1 MB more).
+The version for Java 17 also takes `samples12` or `tree12`: it starts after
+12 seconds, in any program.
 `JAMIGAPROF=objects` prints which classes have the most bytes in objects
 after a round of the garbage collector, each time they have grown by a
 quarter.
@@ -346,7 +348,22 @@ a graphics card.
   in a file of 68 MB. So `java17/order.txt` lists the classes that programs
   load first, and `jlink` puts them at the front: `HelloWorld` starts in 4
   instead of 26 seconds from an FFS partition of the emulated 68060. A VM built
-  with `-DIMAGE_LIST` writes such a list.
+  with `-DIMAGE_LIST` writes such a list. The VM also reads on instead of going
+  to another place when that is not far, and keeps what it has read (up to
+  1/32 of the free memory, 256 KB to 16 MB).
+- **Files that are only read** (`Java17ReadAt()` in `java17/files.c`) get a
+  window of 8 KB once a program goes to another place in them, and `Seek()` is
+  called as late as possible. With both, `SwingSet2` shows its window after 20
+  instead of 45 seconds on that partition.
+- **Methods in C instead of Java** (`java17/fast.c`): checksums (MD5, SHA), the
+  multiplication of `BigInteger` and the names in `lib/modules` for the file
+  system `jrt:/`. They become native when their class is loaded. `ci/java17/NumberTest.java`
+  compares the results with those of the JDK.
+- **`javac`** is ECJ. Call it with `-proc:none`, and without the signature in its
+  JAR file (`META-INF/ECLIPSE_.*`): otherwise it goes through all classes of
+  `lib/modules` to look for annotation processors, and checks every class of its
+  own. That takes most of the time on a 68060 (231 instead of 30 seconds
+  for a small file).
 - **ZIP** (`java17/zip.c`) uses zlib 1.3 in `java17/zlib/`, so compressed data
   is that of the JDK byte for byte.
 - **`java.nio`** (`java17/nio.c`): a mapped file is a copy in memory, written
