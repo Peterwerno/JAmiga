@@ -97,6 +97,10 @@ HEAPHANDLE Java17HandleOf(JNIEnv *env, HEAPHANDLE from, struct ClassInfo *cl);
 jclass Java17NestHost(JNIEnv *env, jclass clazz);
 void Java17SetDomain(jclass clazz, jobject domain);
 
+/* fast.c */
+void Java17FastInit(void);
+void Java17FastMethods(struct ClassInfo *cl);
+
 /* reflect.c */
 void Java17FieldAttributes(JNIEnv *env, jobject field, struct ClassInfo *cl, struct FieldInfo *f);
 void Java17MethodAttributes(JNIEnv *env, jobject method, struct ClassInfo *cl, struct MethodInfo *m);
@@ -152,8 +156,11 @@ struct OpenFile {
 	char pending;		/* what AmigaDOS only does when it is closed */
 	struct DateStamp date;
 	long protection;
+	char reads;		/* open for reading only */
+	struct Window *window;	/* see Java17ReadAt() */
 };
 int Java17NewNumber(BPTR file, const char *path, int appends);
+long Java17ReadAt(struct OpenFile *f, void *data, long length, long position);
 struct OpenFile *Java17File(int number);
 struct OpenFile *Java17FileInUse(const char *path);
 void Java17Release(struct OpenFile *f);
@@ -181,6 +188,6 @@ NATIVE(J17_Zero);
 NATIVE(J17_ZeroLong);
 NATIVE(J17_One);
 
-extern struct JNINativeLibrary java17Invoke, java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17Reflect, java17System, java17Nio, java17Net, java17Zip, java17Walk, java17Draw, java17Shape, java17Blit, java17Font, java17Window, java17Picture, java17Jpeg, java17Cmm;
+extern struct JNINativeLibrary java17Invoke, java17Lang, java17Class, java17Unsafe, java17Thread, java17Files, java17Reflect, java17System, java17Nio, java17Net, java17Zip, java17Fast, java17Walk, java17Draw, java17Shape, java17Blit, java17Font, java17Window, java17Picture, java17Jpeg, java17Cmm;
 
 #endif

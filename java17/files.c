@@ -115,6 +115,7 @@ void Java17Release(struct OpenFile *f) {
 	if(old.pending & PENDING_DATE) SetFileDate((STRPTR)old.name, &old.date);
 	if(old.pending & PENDING_DELETE) DeleteFile((STRPTR)old.name);
 	free(old.name);
+	free(old.window);
 	f->users = 0;
 }
 
@@ -342,7 +343,10 @@ static void OpenIt(JNIEnv *env, struct MethodFrame *frame, int write, int append
 	else {
 		if(appends) Seek(file, 0, OFFSET_END);
 		n = Java17NewNumber(file, path, appends);
-		if(n >= 0 && number) *number = n;
+		if(n >= 0 && number) {
+			Java17File(n)->reads = !write;
+			*number = n;
+		}
 		else {
 			Close(file);
 			RaiseException(env, "java/io/FileNotFoundException", "too many open files");
@@ -377,31 +381,175 @@ static NATIVE(GetAppend) {
 }
 
 /*
+ * Seek() takes long with the FFS: it follows the chain of blocks from the
+ * start of the file, whether the new position is near or not. Reading on is
+ * fast. So a file that is only open for reading has a window as soon as a
+ * program goes to another place in it: the position of Java is only a number
+ * then, and a little more is read than the program wants. That is never given
+ * out twice, and not after this program has written a file: somebody else may
+ * have changed what is there.
+ */
+#define WINDOW 8192
+/* So far ahead it is faster to read on */
+#define READ_ON(position) ((position) > 0x80000 ? (position) / 16 : 32768)
+
+struct Window {
+	long position;		/* that of Java */
+	long real;		/* that of AmigaDOS, -1: not known */
+	long start, length;	/* what is in data */
+	long given;		/* so much of data has been given out */
+	unsigned long written;
+	char data[WINDOW];
+};
+
+static unsigned long written = 0;	/* how often a file has been written */
+static struct SignalSemaphore *windowLock = NULL;
+
+static int LockWindows(void) {
+	Forbid();
+	if(!windowLock && (windowLock = calloc(1, sizeof(struct SignalSemaphore))) != NULL) InitSemaphore(windowLock);
+	Permit();
+	if(windowLock) ObtainSemaphore(windowLock);
+	return windowLock != NULL;
+}
+
+/* NULL: not possible with this file */
+static struct Window *WindowOf(struct OpenFile *f) {
+	struct Window *w;
+	long at;
+
+	if(f->window || !f->reads || f->random || !f->file || !LockWindows()) return f->window;
+	if(!f->window && !IsInteractive(f->file) && (at = Seek(f->file, 0, OFFSET_CURRENT)) >= 0 && (w = calloc(1, sizeof(struct Window))) != NULL) {
+		w->position = w->real = at;
+		f->window = w;
+	}
+	ReleaseSemaphore(windowLock);
+	return f->window;
+}
+
+/* From where the file is now, at most length bytes */
+static long ReadOn(struct OpenFile *f, struct Window *w, void *data, long length) {
+	long n = Read(f->file, data, length);
+
+	w->real = n < 0 ? -1 : w->real + n;
+	return n;
+}
+
+/* 1: the file is at this position, 0: it ends before that, -1: error */
+static int GoTo(struct OpenFile *f, struct Window *w, long position) {
+	long n, end;
+
+	w->length = 0;
+	while(w->real >= 0 && position > w->real && position - w->real <= READ_ON(position)) {
+		n = ReadOn(f, w, w->data, position - w->real > WINDOW ? WINDOW : position - w->real);
+		if(n <= 0) return n;
+	}
+	if(w->real == position) return 1;
+	// (not every file system says no behind the end)
+	if(Seek(f->file, position, OFFSET_BEGINNING) >= 0 && Seek(f->file, 0, OFFSET_CURRENT) == position) {
+		w->real = position;
+		return 1;
+	}
+	w->real = -1;
+	if(Seek(f->file, 0, OFFSET_END) < 0) return -1;
+	end = Seek(f->file, 0, OFFSET_CURRENT);
+	w->real = end;
+	return end < 0 || position <= end ? -1 : 0;
+}
+
+static long ReadWindow(struct OpenFile *f, struct Window *w, char *data, long length, long position) {
+	long n = 0, part;
+
+	while(length > 0) {
+		if(w->written != written || position < w->start + w->given || position >= w->start + w->length) {
+			part = GoTo(f, w, position);
+			if(part <= 0) return n ? n : part;
+			if(length >= WINDOW) {
+				part = ReadOn(f, w, data, length);
+				return part < 0 && !n ? part : n + (part < 0 ? 0 : part);
+			}
+			w->written = written;
+			part = ReadOn(f, w, w->data, WINDOW);
+			if(part <= 0) return n ? n : part;
+			w->start = position;
+			w->length = part;
+			w->given = 0;
+		}
+		part = w->start + w->length - position;
+		if(part > length) part = length;
+		memcpy(data, w->data + (position - w->start), part);
+		w->given = position + part - w->start;
+		data += part;
+		position += part;
+		length -= part;
+		n += part;
+	}
+	return n;
+}
+
+/* Reads at this position. The position of Java does not change.
+   -2: not possible with this file */
+long Java17ReadAt(struct OpenFile *f, void *data, long length, long position) {
+	struct Window *w = WindowOf(f);
+	long n;
+
+	if(!w) return -2;
+	ObtainSemaphore(windowLock);
+	n = ReadWindow(f, w, data, length, position);
+	ReleaseSemaphore(windowLock);
+	return n;
+}
+
+/*
  * Java can go behind the end of a file, AmigaDOS cannot: "beyond" is the
  * position then. What is written there comes after zeros.
  */
 long Java17Position(struct OpenFile *f) {
+	if(f->window) return f->window->position;
 	return f->beyond ? f->beyond : Seek(f->file, 0, OFFSET_CURRENT);
 }
 
 long Java17Size(struct OpenFile *f) {
-	long at = Seek(f->file, 0, OFFSET_END);
+	long at;
 
+	if(f->window) {
+		ObtainSemaphore(windowLock);
+		at = Seek(f->file, 0, OFFSET_END) < 0 ? -1 : Seek(f->file, 0, OFFSET_CURRENT);
+		f->window->real = at;
+		ReleaseSemaphore(windowLock);
+		return at;
+	}
+	at = Seek(f->file, 0, OFFSET_END);
 	return at < 0 ? -1 : Seek(f->file, at, OFFSET_BEGINNING);
 }
 
 int Java17Seek(struct OpenFile *f, long to) {
-	long size = Java17Size(f);
+	struct Window *w = to < 0 ? NULL : WindowOf(f);
+	long size;
 
+	if(w) {
+		w->position = to;
+		return 0;
+	}
+	size = Java17Size(f);
 	if(size < 0 || to < 0) return -1;
 	f->beyond = to > size ? to : 0;
 	return Seek(f->file, to > size ? size : to, OFFSET_BEGINNING) < 0 ? -1 : 0;
 }
 
 long Java17Read(struct OpenFile *f, void *data, long length) {
+	long n;
+
 	if(f->random) {
 		Java17Random(data, length);
 		return length;
+	}
+	if(f->window) {
+		ObtainSemaphore(windowLock);
+		n = ReadWindow(f, f->window, data, length, f->window->position);
+		if(n > 0) f->window->position += n;
+		ReleaseSemaphore(windowLock);
+		return n;
 	}
 	return f->beyond ? 0 : Read(f->file, data, length);
 }
@@ -420,6 +568,7 @@ static int Fill(struct OpenFile *f, long to) {
 }
 
 long Java17Write(struct OpenFile *f, const void *data, long length) {
+	written++;
 	if(f->appends) Seek(f->file, 0, OFFSET_END);
 	else if(f->beyond && length > 0 && Fill(f, f->beyond) < 0) return -1;
 	f->beyond = 0;
@@ -431,6 +580,7 @@ int Java17SetSize(struct OpenFile *f, long size) {
 	long at = Java17Position(f), now = Java17Size(f);
 
 	if(at < 0 || now < 0) return -1;
+	written++;
 	if(size > now ? Fill(f, size) < 0 : SetFileSize(f->file, size, OFFSET_BEGINNING) < 0) return -1;
 	return Java17Seek(f, at > size ? size : at);
 }
@@ -525,7 +675,7 @@ static NATIVE(Skip) {
 	long at, want, size;
 
 	if(!file) return;
-	at = Seek(file, 0, OFFSET_CURRENT);
+	at = Java17Position(f);
 	size = at < 0 ? -1 : Java17Size(f);
 	if(size < 0) {
 		Error(env, NULL, 0);
@@ -534,7 +684,8 @@ static NATIVE(Skip) {
 	// (AmigaDOS does not go behind the end)
 	want = ARG(1) ? size - at : (long)ARG(2);
 	if(want > size - at) want = size - at;
-	Seek(file, want, OFFSET_CURRENT);
+	if(f->window) f->window->position += want;
+	else Seek(file, want, OFFSET_CURRENT);
 	RESULTLONG(want);
 }
 
@@ -548,7 +699,7 @@ static NATIVE(Available) {
 		RESULT(WaitForChar(file, 0) ? 1 : 0);
 		return;
 	}
-	at = Seek(file, 0, OFFSET_CURRENT);
+	at = Java17Position(f);
 	size = at < 0 ? -1 : Java17Size(f);
 	RESULT(size > at ? size - at : 0);
 }

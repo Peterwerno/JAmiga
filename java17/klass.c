@@ -118,6 +118,7 @@ static HEAPHANDLE ModuleOf(struct ClassInfo *cl) {
 void Java17ClassMade(JNIEnv *env, HEAPHANDLE clazz) {
 	struct ClassInfo *cl = CLASS(clazz);
 
+	Java17FastMethods(cl);
 	if(!loaderID || !cl->className) return;
 	FIELD(clazz, loaderID) = (unsigned long)cl->loader;
 	FIELD(clazz, moduleID) = (unsigned long)ModuleOf(cl);
