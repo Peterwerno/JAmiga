@@ -1184,10 +1184,52 @@ static int DoFlush(struct HostFile *file) {
 
 static LONG D_FFlush(struct DOSIFace *Self, BPTR b) { return b ? DoFlush(BADDR(b)) : DOSTRUE; }
 
+/* --- handles of a handler in the program itself (java_lang_VMProcess.c) --- */
+
+struct HostPacket {
+	struct Message message;
+	struct DosPacket packet;
+	BPTR handle;
+	char data[4096];
+};
+
+static struct HostPacket *NewPacket(BPTR handle, LONG type, int port) {
+	struct HostPacket *p = Allocate(sizeof(*p), 16, 1);
+
+	p->message.mn_Node.ln_Name = (char *)&p->packet;
+	p->packet.dp_Link = &p->message;
+	p->packet.dp_Type = type;
+	p->packet.dp_Arg1 = ((struct HostFile *)BADDR(handle))->fh.fh_Arg1;
+	p->packet.dp_Arg2 = (LONG)p->data;
+	p->handle = handle;
+	if(port) p->packet.dp_Port = E_CreateMsgPort(&iExec);
+	return p;
+}
+
+static void SendPacket(struct HostPacket *p, LONG length) {
+	p->packet.dp_Arg3 = length;
+	E_PutMsg(&iExec, ((struct HostFile *)BADDR(p->handle))->fh.fh_MsgPort, &p->message);
+}
+
+static LONG D_ReplyPkt(struct DOSIFace *Self, struct DosPacket *packet, LONG result, LONG error) {
+	packet->dp_Res1 = result;
+	packet->dp_Res2 = error;
+	E_PutMsg(&iExec, packet->dp_Port, packet->dp_Link);
+	return DOSTRUE;
+}
+
 static LONG D_Close(struct DOSIFace *Self, BPTR b) {
 	struct HostFile *file = BADDR(b);
 
 	if(!file) return DOSTRUE;
+	if(file->fh.fh_MsgPort) {
+		struct HostPacket *packet = NewPacket(b, ACTION_END, 1);
+
+		SendPacket(packet, 0);
+		E_WaitPort(&iExec, packet->packet.dp_Port);
+		E_DeleteMsgPort(&iExec, packet->packet.dp_Port);
+		Release(packet);
+	}
 	DoFlush(file);
 	Enter();
 	if(file->fd > 2) HostClose(file->fd);
@@ -1548,7 +1590,8 @@ static LONG D_GetCliProgramName(struct DOSIFace *Self, STRPTR to, LONG size) {
 
 static LONG D_SetCliProgramName(struct DOSIFace *Self, CONST_STRPTR name) { return DOSTRUE; }
 static STRPTR D_GetArgStr(struct DOSIFace *Self) { return (STRPTR)current->args; }
-static ULONG D_MaxCli(struct DOSIFace *Self) { return 1; }
+static int cliNumber;
+static ULONG D_MaxCli(struct DOSIFace *Self) { return cliNumber; }
 
 static struct Process *D_FindCliProc(struct DOSIFace *Self, ULONG number) {
 	struct Proc *p;
@@ -1570,13 +1613,99 @@ static LONG D_Info(struct DOSIFace *Self, BPTR lock, struct InfoData *info) {
 static struct DosList *D_LockDosList(struct DOSIFace *Self, ULONG flags) { return (struct DosList *)&dosBase; }
 static struct DosList *D_NextDosEntry(struct DOSIFace *Self, const struct DosList *list, ULONG flags) { return NULL; }
 static void D_UnLockDosList(struct DOSIFace *Self, ULONG flags) { }
-static BPTR D_LoadSeg(struct DOSIFace *Self, CONST_STRPTR name) { return NotFound(); }
-static LONG D_UnLoadSeg(struct DOSIFace *Self, BPTR list) { return DOSTRUE; }
+
+/* --- starting programs: each in an os4run of its own --- */
+
+/* Waits for the program; its input and output are handles as above */
+static LONG RunHost(const char *path, const char *args, BPTR in, BPTR out) {
+	struct HostPacket *read = NewPacket(in, ACTION_READ, 1), *write = NewPacket(out, ACTION_WRITE, 1);
+	struct HostLock *dir = BADDR(current->pr.pr_CurrentDir);
+	int to, from, child, writing = 0, more = 1, n, busy;
+
+	Enter();
+	child = HostStart(path, args, dir ? dir->path : hostRoot, &to, &from);
+	Leave();
+	if(child < 0) {
+		NotFound();
+		return -1;
+	}
+	SendPacket(read, sizeof(read->data));
+	while(more || writing) {
+		busy = 0;
+		if(E_SetSignal(&iExec, 0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) HostBreak(child);
+		if(E_GetMsg(&iExec, read->packet.dp_Port)) {
+			n = read->packet.dp_Res1;
+			Enter();
+			if(n <= 0 || HostWrite(to, read->data, n) != n) n = 0;
+			if(!n) {
+				HostClose(to);
+				to = -1;
+			}
+			Leave();
+			if(n) SendPacket(read, sizeof(read->data));
+			busy = 1;
+		}
+		if(writing && E_GetMsg(&iExec, write->packet.dp_Port)) writing = 0;
+		if(more && !writing) {
+			Enter();
+			n = HostReady(from, 0) ? HostRead(from, write->data, sizeof(write->data)) : -2;
+			Leave();
+			if(n > 0) SendPacket(write, n);
+			if(n > 0) writing = busy = 1;
+			else if(n != -2) more = 0;
+		}
+		if(!busy) D_Delay(&iDOS, 1);
+	}
+	Enter();
+	HostClose(from);
+	if(to >= 0) HostClose(to);
+	n = HostWait(child);
+	Leave();
+	E_DeleteMsgPort(&iExec, write->packet.dp_Port);
+	Release(write);
+	// (the packet for input may still wait for some, so it stays)
+	if(to >= 0) return n;
+	E_DeleteMsgPort(&iExec, read->packet.dp_Port);
+	Release(read);
+	return n;
+}
+
+/* (a lock of the file is enough) */
+static BPTR D_LoadSeg(struct DOSIFace *Self, CONST_STRPTR name) { return D_Lock(Self, name, SHARED_LOCK); }
+
+static LONG D_UnLoadSeg(struct DOSIFace *Self, BPTR list) {
+	D_UnLock(Self, list);
+	return DOSTRUE;
+}
+
+static LONG D_RunCommand(struct DOSIFace *Self, BPTR program, ULONG stack, CONST_STRPTR args, LONG length) {
+	return RunHost(((struct HostLock *)BADDR(program))->path, (const char *)args, current->pr.pr_CIS, current->pr.pr_COS);
+}
+
 static struct Segment *D_FindSegment(struct DOSIFace *Self, CONST_STRPTR name, struct Segment *start, LONG system) { return NULL; }
 
 static VARARGS68K LONG D_SystemTags(struct DOSIFace *Self, CONST_STRPTR command, ...) {
-	NotFound();
-	return -1;
+	const char *p = (const char *)command;
+	char name[1024], line[1024], *n = name, stop = *p == '"' ? *p++ : ' ';
+	BPTR in = 0, out = 0, program;
+	LONG result;
+	TAGS(command);
+
+	for(; tags->ti_Tag; tags++) {
+		if(tags->ti_Tag == SYS_Input) in = tags->ti_Data;
+		if(tags->ti_Tag == SYS_Output) out = tags->ti_Data;
+	}
+	while(*p && *p != stop) *n++ = *p++;
+	*n = 0;
+	if(*p) p++;
+	while(*p == ' ') p++;
+	strcpy(line, p);
+	strcat(line, "\n");
+	program = D_LoadSeg(Self, (CONST_STRPTR)name);
+	if(!program) return -1;
+	result = RunHost(((struct HostLock *)BADDR(program))->path, line, in, out);
+	D_UnLoadSeg(Self, program);
+	return result;
 }
 
 static APTR D_AllocDosObject(struct DOSIFace *Self, ULONG type, const struct TagItem *tags) {
@@ -1619,7 +1748,6 @@ static void Begin(void) {
 }
 
 static struct Process *NewProcess(const struct TagItem *tags) {
-	static int number;
 	struct Proc *p = Allocate(sizeof(*p), 16, 1), **last;
 	struct Task *t = &p->pr.pr_Task;
 	int cli = 0;
@@ -1665,7 +1793,7 @@ static struct Process *NewProcess(const struct TagItem *tags) {
 	}
 	if(cli) {
 		p->pr.pr_CLI = MKBADDR(Allocate(sizeof(struct CommandLineInterface), 16, 1));
-		p->pr.pr_CliNum = ++number;
+		p->pr.pr_CliNum = ++cliNumber;
 	}
 	t->tc_Node.ln_Type = NT_PROCESS;
 	t->tc_Node.ln_Name = p->name;
@@ -1957,7 +2085,7 @@ void SystemInit(void) {
 	X(Input); X(Output); X(ErrorOutput); X(IoErr); X(SetIoErr); X(Fault); X(Delete); X(CreateDir); X(Rename); X(SetDate); X(SetProtection); X(DateStamp);
 	X(Delay); X(AddPart); X(FilePart); X(GetVar); X(SetVar); X(GetProgramDir); X(GetCurrentDir); X(SetProgramDir); X(SetCurrentDir); X(Cli);
 	X(GetCliProgramName); X(SetCliProgramName); X(GetArgStr); X(SetProcWindow); X(MaxCli); X(FindCliProc); X(Info); X(LockDosList); X(NextDosEntry); X(UnLockDosList);
-	X(LoadSeg); X(UnLoadSeg); X(FindSegment); X(SystemTags); X(AllocDosObject); X(FreeDosObject); X(CreateNewProc); X(CreateNewProcTags);
+	X(LoadSeg); X(UnLoadSeg); X(RunCommand); X(ReplyPkt); X(FindSegment); X(SystemTags); X(AllocDosObject); X(FreeDosObject); X(CreateNewProc); X(CreateNewProcTags);
 	iDOS.CreateNewProcTagList = (void *)D_CreateNewProc;
 	iDOS.OBSOLETESeek = (void *)D_Seek;
 	iDOS.OBSOLETESetFileSize = (void *)D_SetFileSize;
@@ -2029,7 +2157,7 @@ int SystemRun(int (*entry)(char *, int, void *), const char *program, char *args
 	strcpy(p->program, slash + 1);
 	*slash = 0;
 	p->pr.pr_ProgramDir = NewLock(path);
-	p->pr.pr_CurrentDir = NewLock(hostRoot);
+	p->pr.pr_CurrentDir = NewLock(HostGetenv("OS4RUN_DIR") ? HostGetenv("OS4RUN_DIR") : hostRoot);
 	if(inputFile) OpenScreen();
 	HostTicks(OnTick);
 	start.state = WAIT_SIGNAL;

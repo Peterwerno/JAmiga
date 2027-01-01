@@ -14,10 +14,10 @@ M = 'org.netbeans.modules.'
 # What must be there; what these need comes with them
 ROOTS = ['org.netbeans.libs.nbjavacapi', 'org.netbeans.core.output2', 'org.netbeans.core.io.ui'] + [M + n for n in (
     'ide.branding', 'java.j2seproject', 'java.editor', 'projectui', 'utilities.project', 'editor.search', 'form',
-    'java.hints', 'editor.actions', 'java.platform.ui')]
+    'java.hints', 'editor.actions', 'java.platform.ui', 'java.source.ant', 'java.j2seplatform')]
 # What must not: kits that bring everything, the plugin centre, SVG, OSGi
 DROP = {M + n for n in ('ide.branding.kit', 'deadlock.detector', 'autoupdate.pluginimporter', 'updatecenters', 'ide.kit',
-                        'editor.kit', 'core.kit', 'svg', 'netbinox', 'java.kit')} | {'org.netbeans.libs.felix'}
+                        'editor.kit', 'core.kit', 'svg', 'netbinox', 'java.kit', 'debugger.jpda.trufflenode')} | {'org.netbeans.libs.felix'}
 GAP, PIECE = 20000, 2 << 20     # bytes that are read and not used; the largest piece
 
 

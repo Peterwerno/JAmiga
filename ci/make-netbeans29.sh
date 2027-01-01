@@ -16,7 +16,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "${WORK:?}"' EXIT
 D=$WORK/NetBeans-29
 mkdir -p "$D" "$WORK/classes"
-"$JDK17/bin/javac" --release 17 -encoding UTF-8 -d "$WORK/classes" "$SRC/Start.java" "$SRC/Holen.java"
+"$JDK17/bin/javac" --release 17 -encoding UTF-8 -d "$WORK/classes" "$SRC"/*.java
 cp "$SRC/parts.txt" "$WORK/classes"
 "$JDK17/bin/jar" cfm "$D/start.jar" "$SRC/manifest.txt" -C "$WORK/classes" .
 cp "$SRC/Start" "$SRC/NetBeansHolen" "$D"

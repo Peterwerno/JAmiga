@@ -63,7 +63,7 @@ public class Holen {
         int done = 0;
         long all = 0, had = 0;
 
-        if(new File(home, "platform").exists() && !state.exists())
+        if(new File(home, "netbeans/platform").exists() && !state.exists())
             throw new Stop("NetBeans ist schon da. Zum Starten: Execute Start", "NetBeans is here already. To start it: Execute Start");
         try(BufferedReader in = new BufferedReader(new InputStreamReader(Holen.class.getResourceAsStream("parts.txt"), StandardCharsets.US_ASCII))) {
             for(String line; (line = in.readLine()) != null; ) {
@@ -92,6 +92,8 @@ public class Holen {
             unpack(home, p, zip == null ? load(p) : read(zip, p));
             had += p.length;
         }
+        Files.writeString(state.toPath(), done + "\n");
+        Paths.change(new File(home, "netbeans"));
         state.delete();
         System.out.println("\rFertig. Zum Starten: Execute Start");
         System.out.println("Done. To start it: Execute Start");
@@ -181,7 +183,7 @@ public class Holen {
         Inflater inflater = new Inflater(true);
 
         for(Entry e : p.entries) {
-            File file = new File(home, e.name);
+            File file = new File(new File(home, "netbeans"), e.name);
             byte[] out = data;
             int start = e.start;
 

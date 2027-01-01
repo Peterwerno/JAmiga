@@ -129,13 +129,14 @@ final class ProcessImpl extends Process {
 	}
 
 	private static String find(String command, String dir) {
-		String name = nativeFind(command, dir);
+		String name = null;
 
 		// Programs start java and javac as in a JDK, but our commands are not in
-		// a drawer "bin"
-		if(name == null && (command.endsWith("bin/java") || command.endsWith("bin/javac")))
+		// a drawer "bin" (if there are files, they are only for programs that
+		// look for them)
+		if(command.endsWith("bin/java") || command.endsWith("bin/javac"))
 			name = nativeFind(command.substring(0, command.lastIndexOf("bin/")) + command.substring(command.lastIndexOf('/') + 1), dir);
-		return name;
+		return name != null ? name : nativeFind(command, dir);
 	}
 
 	/** An argument as the Shell and ReadArgs() want it */

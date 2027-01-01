@@ -49,6 +49,10 @@ void HostSwitch(void *from, void *to);
 unsigned int *HostRegisters(void *context);	/* r0 to r31 */
 void HostTicks(void (*tick)(void));
 void HostTrace(unsigned int *stackPointer);
+/* another os4run with the program, its input and output; then its result */
+int HostStart(const char *program, const char *args, const char *dir, int *to, int *from);
+void HostBreak(int child);
+int HostWait(int child);
 extern char *hostRoot;	/* Linux path of the start */
 
 /* system.c */

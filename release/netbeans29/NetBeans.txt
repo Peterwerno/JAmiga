@@ -37,8 +37,8 @@ Was nicht dabei ist
   Compiler von JAmiga.
 
 Lizenz: NetBeans steht unter der Apache-Lizenz 2.0. Die Texte liegen nach dem
-Holen in LICENSE, NOTICE und licenses. Start, NetBeansHolen und start.jar
-gehören zu JAmiga (LGPL).
+Holen in der Schublade netbeans (LICENSE, NOTICE, licenses). Start,
+NetBeansHolen und start.jar gehören zu JAmiga (LGPL).
 
 
 NetBeans 29 with JAmiga and Java 17
@@ -79,6 +79,6 @@ What is missing
   Web, PHP, C, Maven, Gradle, Git, plugins. The compiler is ecj, the one of
   JAmiga.
 
-License: NetBeans has the Apache License 2.0. The texts are in LICENSE, NOTICE
-and licenses after fetching it. Start, NetBeansHolen and start.jar belong to
-JAmiga (LGPL).
+License: NetBeans has the Apache License 2.0. The texts are in the drawer
+netbeans after fetching it (LICENSE, NOTICE, licenses). Start, NetBeansHolen and
+start.jar belong to JAmiga (LGPL).

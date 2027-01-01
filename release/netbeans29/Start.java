@@ -10,6 +10,7 @@ public class Start {
     static File home() {
         String path = System.getProperty("java.class.path");
 
+        if(path.indexOf(':') > 0 && path.charAt(0) != '/') path = "/" + path;	// (Work:... from the command line)
         return new File(path.substring(0, path.length() - "start.jar".length()) + ".").getAbsoluteFile().toPath().normalize().toFile();
     }
 
@@ -18,23 +19,23 @@ public class Start {
     }
 
     public static void main(String[] args) throws Exception {
-        File home = home(), user = new File(home, "user");
+        File home = home(), netbeans = new File(home, "netbeans"), user = new File(home, "user");
         StringBuilder clusters = new StringBuilder();
 
-        if(!new File(home, "platform").exists() || new File(home, Holen.STATE).exists()) {
+        if(!new File(netbeans, "platform").exists() || new File(home, Holen.STATE).exists()) {
             System.out.println("NetBeans fehlt noch. Execute NetBeansHolen holt es, siehe NetBeans.txt");
             System.out.println("NetBeans is still missing. Execute NetBeansHolen fetches it, see NetBeans.txt");
             System.exit(10);
         }
-        for(String c : new String[] { "nb", "ide", "extide", "java" }) clusters.append(clusters.length() > 0 ? File.pathSeparator : "").append(new File(home, c));
-        set("jdk.home", System.getProperty("java.home"));
-        set("netbeans.home", new File(home, "platform").getPath());
+        for(String c : new String[] { "nb", "ide", "extide", "java" }) clusters.append(clusters.length() > 0 ? File.pathSeparator : "").append(new File(netbeans, c));
+        set("jdk.home", new File(System.getProperty("java.home")).toPath().toRealPath().toString());	// (NetBeans does not find /PROGDIR:)
+        set("netbeans.home", new File(netbeans, "platform").getPath());
         set("netbeans.dirs", clusters.toString());
         set("netbeans.user", user.getPath());
         set("netbeans.default_userdir_root", home.getPath());
         set("netbeans.projects.dir", new File(home, "Projects").getPath());
         new File(home, "Projects").mkdirs();
-        compiler(home, user);
+        tools(netbeans, user);
 
         String[] all = new String[args.length + 3];
         all[0] = "--nosplash";
@@ -44,12 +45,20 @@ public class Start {
         Class.forName("org.netbeans.Main").getMethod("main", String[].class).invoke(null, (Object)all);
     }
 
-    /** Ant compiles with the compiler of JAmiga, there is no javac of the JDK */
-    private static void compiler(File home, File user) throws IOException {
-        File from = new File(System.getProperty("java.home"), "ecj.jar"), to = new File(home, "extide/ant/lib/ecj.jar");
+    /** The tools of a JDK: Ant compiles with the compiler of JAmiga, as there is no javac */
+    private static void tools(File netbeans, File user) throws IOException {
+        File from = new File(System.getProperty("java.home"), "ecj.jar"), to = new File(netbeans, "extide/ant/lib/ecj.jar");
         File settings = new File(user, "build.properties");
 
         if(from.isFile() && to.length() != from.length()) Files.copy(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        // NetBeans looks for these, JAmiga starts the real ones (java.lang.ProcessImpl)
+        for(String tool : new String[] { "java", "javac" }) {
+            File file = new File(System.getProperty("java.home"), "bin/" + tool);
+            if(!file.exists()) {
+                file.getParentFile().mkdirs();
+                Files.writeString(file.toPath(), "Echo \"Only for NetBeans. The program is " + tool + " in the drawer above.\"\n");
+            }
+        }
         if(!settings.exists()) {
             user.mkdirs();
             Files.writeString(settings.toPath(), "build.compiler=org.eclipse.jdt.core.JDTCompilerAdapter\n");

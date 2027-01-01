@@ -364,60 +364,62 @@
 89616 226 394 8 ide/update_tracking/org-netbeans-spi-tasklist.xml
 91513 2 0 8 java/.lastModified
 92195 27653 111265 8 java/ant/extra/org-netbeans-modules-java-j2seproject-copylibstask.jar
-=353677050 60080 b4c306e72dfe7635917441867cc06ed502fa471e05543958e9b57296441b5223
+=353677050 153829 5b4fdd0e330553ad5d44901e3323cc05ee3e372cb789878030090b34713077b5
 0 16819 196787 8 java/ant/nblib/org-netbeans-modules-ant-browsetask.jar
 16935 43145 270121 8 java/ant/nblib/org-netbeans-modules-debugger-jpda-ant.jar
-=353769342 61537 2e30bfe23db788ebb8fd447fe8efea15f0850ce1f3fd525e25864f2d30f762ca
-0 773 1640 8 java/config/ModuleAutoDeps/org-netbeans-api-debugger-jpda.xml
-884 759 1635 8 java/config/ModuleAutoDeps/org-netbeans-api-java.xml
-1765 766 1645 8 java/config/ModuleAutoDeps/org-netbeans-modules-java-editor.xml
-2655 841 2253 8 java/config/ModuleAutoDeps/org-netbeans-modules-java-platform.xml
-3619 841 2304 8 java/config/ModuleAutoDeps/org-netbeans-modules-java-project.xml
-4582 824 1879 8 java/config/ModuleAutoDeps/org-netbeans-modules-java-source.xml
-5519 241 433 8 java/config/Modules/org-netbeans-api-debugger-jpda.xml
-5864 232 415 8 java/config/Modules/org-netbeans-api-java.xml
-6892 235 421 8 java/config/Modules/org-netbeans-lib-nbjavac.xml
-7576 237 425 8 java/config/Modules/org-netbeans-libs-javacapi.xml
-7924 242 469 8 java/config/Modules/org-netbeans-libs-nbjavacapi.xml
-8639 246 483 8 java/config/Modules/org-netbeans-modules-ant-browsetask.xml
-10072 237 433 8 java/config/Modules/org-netbeans-modules-ant-hints.xml
-11117 236 433 8 java/config/Modules/org-netbeans-modules-classfile.xml
-11826 244 449 8 java/config/Modules/org-netbeans-modules-debugger-jpda-ant.xml
-15920 239 441 8 java/config/Modules/org-netbeans-modules-editor-htmlui.xml
-16625 236 429 8 java/config/Modules/org-netbeans-modules-form-nb.xml
-16981 242 447 8 java/config/Modules/org-netbeans-modules-form-refactoring.xml
-17331 236 463 8 java/config/Modules/org-netbeans-modules-form.xml
-23498 260 509 8 java/config/Modules/org-netbeans-modules-j2ee-metadata-model-support.xml
-23875 246 481 8 java/config/Modules/org-netbeans-modules-j2ee-metadata.xml
-24989 250 493 8 java/config/Modules/org-netbeans-modules-j2ee-persistenceapi.xml
-25358 243 445 8 java/config/Modules/org-netbeans-modules-java-api-common.xml
-25720 242 445 8 java/config/Modules/org-netbeans-modules-java-completion.xml
-26794 243 447 8 java/config/Modules/org-netbeans-modules-java-editor-base.xml
-27514 245 477 8 java/config/Modules/org-netbeans-modules-java-editor.xml
-28245 253 491 8 java/config/Modules/org-netbeans-modules-java-file-launcher.xml
-29336 238 437 8 java/config/Modules/org-netbeans-modules-java-guards.xml
-30468 251 457 8 java/config/Modules/org-netbeans-modules-java-hints-legacy-spi.xml
-31561 245 475 8 java/config/Modules/org-netbeans-modules-java-hints.xml
-33771 250 487 8 java/config/Modules/org-netbeans-modules-java-j2seproject.xml
-34490 238 435 8 java/config/Modules/org-netbeans-modules-java-lexer.xml
-35213 238 439 8 java/config/Modules/org-netbeans-modules-java-metrics.xml
-37442 244 447 8 java/config/Modules/org-netbeans-modules-java-platform-ui.xml
-37803 239 441 8 java/config/Modules/org-netbeans-modules-java-platform.xml
-38169 247 461 8 java/config/Modules/org-netbeans-modules-java-preprocessorbridge.xml
-38535 243 445 8 java/config/Modules/org-netbeans-modules-java-project-ui.xml
-38894 239 439 8 java/config/Modules/org-netbeans-modules-java-project.xml
-39622 243 447 8 java/config/Modules/org-netbeans-modules-java-source-base.xml
-40357 246 453 8 java/config/Modules/org-netbeans-modules-java-source-queries.xml
-40730 250 461 8 java/config/Modules/org-netbeans-modules-java-source-queriesimpl.xml
-41095 245 477 8 java/config/Modules/org-netbeans-modules-java-source.xml
-41457 247 481 8 java/config/Modules/org-netbeans-modules-java-sourceui.xml
-41827 246 453 8 java/config/Modules/org-netbeans-modules-java-testrunner-ant.xml
-42195 245 451 8 java/config/Modules/org-netbeans-modules-java-testrunner-ui.xml
-42559 240 445 8 java/config/Modules/org-netbeans-modules-java-testrunner.xml
-47205 244 449 8 java/config/Modules/org-netbeans-modules-libs-corba-omgapi.xml
-55547 249 487 8 java/config/Modules/org-netbeans-modules-refactoring-java.xml
-59870 236 433 8 java/config/Modules/org-netbeans-modules-whitelist.xml
-61298 239 427 8 java/config/Modules/org-netbeans-spi-java-hints.xml
+60194 27172 226835 8 java/ant/nblib/org-netbeans-modules-java-source-ant.jar
+92292 773 1640 8 java/config/ModuleAutoDeps/org-netbeans-api-debugger-jpda.xml
+93176 759 1635 8 java/config/ModuleAutoDeps/org-netbeans-api-java.xml
+94057 766 1645 8 java/config/ModuleAutoDeps/org-netbeans-modules-java-editor.xml
+94947 841 2253 8 java/config/ModuleAutoDeps/org-netbeans-modules-java-platform.xml
+95911 841 2304 8 java/config/ModuleAutoDeps/org-netbeans-modules-java-project.xml
+96874 824 1879 8 java/config/ModuleAutoDeps/org-netbeans-modules-java-source.xml
+97811 241 433 8 java/config/Modules/org-netbeans-api-debugger-jpda.xml
+98156 232 415 8 java/config/Modules/org-netbeans-api-java.xml
+99184 235 421 8 java/config/Modules/org-netbeans-lib-nbjavac.xml
+99868 237 425 8 java/config/Modules/org-netbeans-libs-javacapi.xml
+100216 242 469 8 java/config/Modules/org-netbeans-libs-nbjavacapi.xml
+100931 246 483 8 java/config/Modules/org-netbeans-modules-ant-browsetask.xml
+102364 237 433 8 java/config/Modules/org-netbeans-modules-ant-hints.xml
+103409 236 433 8 java/config/Modules/org-netbeans-modules-classfile.xml
+104118 244 449 8 java/config/Modules/org-netbeans-modules-debugger-jpda-ant.xml
+108212 239 441 8 java/config/Modules/org-netbeans-modules-editor-htmlui.xml
+108917 236 429 8 java/config/Modules/org-netbeans-modules-form-nb.xml
+109273 242 447 8 java/config/Modules/org-netbeans-modules-form-refactoring.xml
+109623 236 463 8 java/config/Modules/org-netbeans-modules-form.xml
+115790 260 509 8 java/config/Modules/org-netbeans-modules-j2ee-metadata-model-support.xml
+116167 246 481 8 java/config/Modules/org-netbeans-modules-j2ee-metadata.xml
+117281 250 493 8 java/config/Modules/org-netbeans-modules-j2ee-persistenceapi.xml
+117650 243 445 8 java/config/Modules/org-netbeans-modules-java-api-common.xml
+118012 242 445 8 java/config/Modules/org-netbeans-modules-java-completion.xml
+119086 243 447 8 java/config/Modules/org-netbeans-modules-java-editor-base.xml
+119806 245 477 8 java/config/Modules/org-netbeans-modules-java-editor.xml
+120537 253 491 8 java/config/Modules/org-netbeans-modules-java-file-launcher.xml
+121628 238 437 8 java/config/Modules/org-netbeans-modules-java-guards.xml
+122760 251 457 8 java/config/Modules/org-netbeans-modules-java-hints-legacy-spi.xml
+123853 245 475 8 java/config/Modules/org-netbeans-modules-java-hints.xml
+125322 250 489 8 java/config/Modules/org-netbeans-modules-java-j2seplatform.xml
+126063 250 487 8 java/config/Modules/org-netbeans-modules-java-j2seproject.xml
+126782 238 435 8 java/config/Modules/org-netbeans-modules-java-lexer.xml
+127505 238 439 8 java/config/Modules/org-netbeans-modules-java-metrics.xml
+129734 244 447 8 java/config/Modules/org-netbeans-modules-java-platform-ui.xml
+130095 239 441 8 java/config/Modules/org-netbeans-modules-java-platform.xml
+130461 247 461 8 java/config/Modules/org-netbeans-modules-java-preprocessorbridge.xml
+130827 243 445 8 java/config/Modules/org-netbeans-modules-java-project-ui.xml
+131186 239 439 8 java/config/Modules/org-netbeans-modules-java-project.xml
+131544 250 485 8 java/config/Modules/org-netbeans-modules-java-source-ant.xml
+131914 243 447 8 java/config/Modules/org-netbeans-modules-java-source-base.xml
+132649 246 453 8 java/config/Modules/org-netbeans-modules-java-source-queries.xml
+133022 250 461 8 java/config/Modules/org-netbeans-modules-java-source-queriesimpl.xml
+133387 245 477 8 java/config/Modules/org-netbeans-modules-java-source.xml
+133749 247 481 8 java/config/Modules/org-netbeans-modules-java-sourceui.xml
+134119 246 453 8 java/config/Modules/org-netbeans-modules-java-testrunner-ant.xml
+134487 245 451 8 java/config/Modules/org-netbeans-modules-java-testrunner-ui.xml
+134851 240 445 8 java/config/Modules/org-netbeans-modules-java-testrunner.xml
+139497 244 449 8 java/config/Modules/org-netbeans-modules-libs-corba-omgapi.xml
+147839 249 487 8 java/config/Modules/org-netbeans-modules-refactoring-java.xml
+152162 236 433 8 java/config/Modules/org-netbeans-modules-whitelist.xml
+153590 239 427 8 java/config/Modules/org-netbeans-spi-java-hints.xml
 =364012650 16250 3902536ac06c1ee17d4a094a4f9b7a8432400ffa47614aabe3e6aa0440774e2c
 0 16250 17218 8 java/modules/ext/AbsoluteLayout.jar
 =364441777 1176164 00ebae16b3e98fae6fc31ab124f8c8b37f9e3de5734317062b9c8fcf9739e653
@@ -464,26 +466,29 @@
 0 30034 246439 8 java/modules/org-netbeans-modules-java-hints-legacy-spi.jar
 =423795762 1304198 41ea22e410ed4261da53472a418f7c9978223fb653b384239b7419cfb9c3be0b
 0 1304198 6490684 8 java/modules/org-netbeans-modules-java-hints.jar
+=425482614 221400 d531c8f626d7a68774206c90222fd3c18a83e36e9c4f7bff17c97ce461600bf4
+0 221400 858186 8 java/modules/org-netbeans-modules-java-j2seplatform.jar
 =425745986 393635 7803f983aa5e454b71e7f6dd43f7820a19e66d6d2b476b81972090f0f9b259e8
 0 333200 1421376 8 java/modules/org-netbeans-modules-java-j2seproject.jar
 349901 43734 268452 8 java/modules/org-netbeans-modules-java-lexer.jar
 =426823627 49844 786768c4d4797e724dc9c9cc32457caf685f03d263051d93a65dce21a83ea272
 0 49844 397842 8 java/modules/org-netbeans-modules-java-metrics.jar
-=427450706 445637 36fdacc14ea19949369484056301a511e8c0b0043a3c77f3baec3cb41b7e43d1
+=427450706 1997646 7b3205afe973f27813f365a417691551255f8eea70aa456d56fe2d81e2c97386
 0 54156 318779 8 java/modules/org-netbeans-modules-java-platform-ui.jar
 54266 38387 266261 8 java/modules/org-netbeans-modules-java-platform.jar
 92773 29426 250920 8 java/modules/org-netbeans-modules-java-preprocessorbridge.jar
 122311 245005 1001003 8 java/modules/org-netbeans-modules-java-project-ui.jar
 367425 78212 443281 8 java/modules/org-netbeans-modules-java-project.jar
-=427938637 2057982 b93d564358024f825e94bc779baca8581a7c8c615bc1c70ef79f84d20c30e597
-0 1435760 4715207 8 java/modules/org-netbeans-modules-java-source-base.jar
-1451921 22473 226502 8 java/modules/org-netbeans-modules-java-source-queries.jar
-1474514 35201 257127 8 java/modules/org-netbeans-modules-java-source-queriesimpl.jar
-1509823 259144 1026282 8 java/modules/org-netbeans-modules-java-source.jar
-1769077 168910 667926 8 java/modules/org-netbeans-modules-java-sourceui.jar
-1938103 32356 239905 8 java/modules/org-netbeans-modules-java-testrunner-ant.jar
-1970574 43638 287720 8 java/modules/org-netbeans-modules-java-testrunner-ui.jar
-2014324 43658 279321 8 java/modules/org-netbeans-modules-java-testrunner.jar
+445749 42069 319083 8 java/modules/org-netbeans-modules-java-source-ant.jar
+487931 1435760 4715207 8 java/modules/org-netbeans-modules-java-source-base.jar
+1939852 22473 226502 8 java/modules/org-netbeans-modules-java-source-queries.jar
+1962445 35201 257127 8 java/modules/org-netbeans-modules-java-source-queriesimpl.jar
+=429448460 548159 e58a9581689fdd972594308837c329608aba3fd28d613f7855acda016acb2e6d
+0 259144 1026282 8 java/modules/org-netbeans-modules-java-source.jar
+259254 168910 667926 8 java/modules/org-netbeans-modules-java-sourceui.jar
+428280 32356 239905 8 java/modules/org-netbeans-modules-java-testrunner-ant.jar
+460751 43638 287720 8 java/modules/org-netbeans-modules-java-testrunner-ui.jar
+504501 43658 279321 8 java/modules/org-netbeans-modules-java-testrunner.jar
 =431388329 15525 c39765247dd5a0a731ad1f0f4b704b4274aa72f1591f6c222bd4f707442576b1
 0 15525 194809 8 java/modules/org-netbeans-modules-libs-corba-omgapi.jar
 =434123515 1029342 c3bf72bdc12ef8f97776eda4324c8f4dcb4794efa45caa292a590e681039309a
@@ -492,6 +497,7 @@
 0 55174 341708 8 java/modules/org-netbeans-modules-whitelist.jar
 =436233888 330023 805b9fd31da92c23e1f9ec083d290880bb4668ab4852d6f1b14dc83e42158499
 0 260715 1094648 8 java/modules/org-netbeans-spi-java-hints.jar
+265434 677 1295 8 java/scripts/J2SEPlatformProbe.java
 268699 1209 4190 8 java/sources/org/netbeans/lib/awtextra/AbsoluteConstraints.java
 270025 1757 6411 8 java/sources/org/netbeans/lib/awtextra/AbsoluteLayout.java
 271864 55 56 8 java/sources/readme.txt
@@ -519,6 +525,7 @@
 296045 231 411 8 java/update_tracking/org-netbeans-modules-java-guards.xml
 297156 248 449 8 java/update_tracking/org-netbeans-modules-java-hints-legacy-spi.xml
 298240 246 436 8 java/update_tracking/org-netbeans-modules-java-hints.xml
+299688 267 500 8 java/update_tracking/org-netbeans-modules-java-j2seplatform.xml
 300430 270 538 8 java/update_tracking/org-netbeans-modules-java-j2seproject.xml
 301179 229 408 8 java/update_tracking/org-netbeans-modules-java-lexer.xml
 302044 230 413 8 java/update_tracking/org-netbeans-modules-java-metrics.xml
@@ -527,6 +534,7 @@
 305063 238 449 8 java/update_tracking/org-netbeans-modules-java-preprocessorbridge.xml
 305421 236 425 8 java/update_tracking/org-netbeans-modules-java-project-ui.xml
 305774 251 515 8 java/update_tracking/org-netbeans-modules-java-project.xml
+306145 255 515 8 java/update_tracking/org-netbeans-modules-java-source-ant.xml
 306521 242 436 8 java/update_tracking/org-netbeans-modules-java-source-base.xml
 307249 236 433 8 java/update_tracking/org-netbeans-modules-java-source-queries.xml
 307613 239 446 8 java/update_tracking/org-netbeans-modules-java-source-queriesimpl.xml
