@@ -165,6 +165,7 @@ struct OpenFile *Java17File(int number);
 struct OpenFile *Java17FileInUse(const char *path);
 void Java17Release(struct OpenFile *f);
 void Java17CloseNumber(int number);
+void Java17CloseFiles(void);
 char *Java17FullName(const char *path);
 int Java17Examine(const char *path, struct FileInfoBlock *fib);
 long Java17Position(struct OpenFile *f);

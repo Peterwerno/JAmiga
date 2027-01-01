@@ -127,6 +127,23 @@ void Java17CloseNumber(int number) {
 	Java17Release(f);
 }
 
+/*
+ * At the end of the VM, when its other threads have gone: closes what the
+ * program has left open. AmigaDOS does not do that, and the files would be
+ * "in use" until the next start of the machine.
+ */
+void Java17CloseFiles(void) {
+	int i;
+
+	for(i = 3; files && i < FILE_COUNT; i++) {
+		if(!files[i].users) continue;
+		files[i].users = 1;
+		Java17Release(files + i);
+	}
+	free(files);
+	files = NULL;
+}
+
 /* The full path of something that exists, free() it; NULL: there is none */
 char *Java17FullName(const char *path) {
 	char *name = malloc(512);

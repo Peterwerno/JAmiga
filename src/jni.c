@@ -1230,6 +1230,9 @@ int JNI_DestroyJavaVM(JavaVM *vm) {
 
         // Call Finalizers
         CallFinalizersForExitVM(vm);
+#ifdef JAMIGA_JDK17
+        Java17CloseFiles();
+#endif
 
 	DestroyLibraries(vm);
 	CloseClassPathZips(vm);

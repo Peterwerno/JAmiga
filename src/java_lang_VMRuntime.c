@@ -37,6 +37,9 @@
 #include "vmprof.h"
 #include "ctrlc.h"
 #include "language.h"
+#ifdef JAMIGA_JDK17
+#include "../java17/java17.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 #include <proto/dos.h>
@@ -240,6 +243,9 @@ void JaExitVM(JNIEnv *env, int code) {
 
     // Release memory
     CallFinalizersForExit(env);
+#ifdef JAMIGA_JDK17
+    Java17CloseFiles();
+#endif
     // Same clean-up as JNI_DestroyJavaVM: without it every System.exit()
     // left the native libraries open and the class arena and the memory
     // pool allocated until the next reboot.
