@@ -41,7 +41,7 @@ SRC="$SRC $ROOT/ci/SoundTest.java $ROOT/ci/MidiTest.java $ROOT/ci/FloatTest.java
 [ "$HAVE_AWT" = 1 ] && SRC="$SRC $ROOT/ci/ExtraTest.java $ROOT/ci/ImageIOTest.java $ROOT/ci/RmiTest.java $ROOT/ci/PrintTest.java $ROOT/ci/RobotTest.java $ROOT/ci/InnerClassTest.java"
 [ "$HAVE_AWT" = 1 ] && SRC="$SRC $ROOT/ci/Test14.java $ROOT/ci/ArrayStoreTest.java $ROOT/ci/EncodingTest.java $ROOT/ci/UrlTest.java $ROOT/ci/ZoneTest.java $ROOT/ci/ThreadTest.java"
 for f in "$ROOT"/examples/*.java; do
-  if [ "$HAVE_AWT" = 1 ] || ! grep -q '^import javax*\.\(awt\|swing\)' "$f"; then SRC="$SRC $f"; fi
+  if [ "$HAVE_AWT" = 1 ] || ! grep -q '^import javax*\.\(awt\|swing\)\|^public class .* extends Mandelbrot' "$f"; then SRC="$SRC $f"; fi
 done
 [ "$HAVE_AWT" = 1 ] || echo "classes.zip without AWT: AWT examples left out"
 javac -nowarn -source 1.4 -target 1.4 -encoding ISO-8859-1 \
