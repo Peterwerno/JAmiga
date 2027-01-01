@@ -324,6 +324,12 @@ double precision. `ci/java17-68k-test.sh` compares with the JDK, on a 68060 in
 FS-UAE. It needs a system with real tasks, so vamos is not enough. Windows need
 a graphics card.
 
+`ci/make-release17.sh OUT` packs the release: one `.lha` for each system with
+the drawer `JAmiga-17-68k` or `JAmiga-17-ppc`, and a ZIP file with the source of
+the modules of OpenJDK, which the GPL asks for. `tools/javac17.c` is its `javac`,
+which starts `java` with `ecj.jar` (ecj 3.32, without its signature). The guides
+are in `release/java17/`, the examples in `examples/java17/`.
+
 - **`java17/`** has everything that OpenJDK writes in C, about 500 functions,
   written for JAmiga (nothing is copied from the C code of OpenJDK, which has another
   licence). In `src/` there are only small parts with `#ifdef JAMIGA_JDK17`. The

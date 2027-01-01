@@ -34,6 +34,7 @@ else
   done > "$WORK/curl.txt"
   curl -fsS --retry 5 --parallel -K "$WORK/curl.txt"
 fi
+[ -z "${KEEP_LWAWT:-}" ] || cp -r "$LW" "$KEEP_LWAWT"	# for the archive with the source
 "$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.desktop=$ROOT/java17/desktop:$LW" -d "$WORK/new" \
   $(find "$ROOT/java17/desktop" "$LW" -name '*.java') 2>&1 | grep -v '^Note' || true
 [ -f "$WORK/new/sun/awt/amiga/AmigaToolkit.class" ]

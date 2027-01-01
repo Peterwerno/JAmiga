@@ -42,7 +42,7 @@ all: $(OUT)/java $(addprefix $(OUT)/,javac rmic rmiregistry rmid)
 
 # The small commands start java
 TOOL = $(CC) -O2 -Wall -Wno-pointer-sign -mcpu=powerpc $(SYSTEM) -D__USE_INLINE__ -D__USE_BASETYPE__
-$(OUT)/javac: $(R)/tools/javac.c $(R)/config.h
+$(OUT)/javac: $(R)/tools/javac$(if $(JDK17),17).c $(R)/config.h
 	$(TOOL) -o $@ $<
 	$(CC:gcc=strip) $@
 $(OUT)/rmic $(OUT)/rmiregistry $(OUT)/rmid: $(R)/tools/rmi.c $(R)/config.h
