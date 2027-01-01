@@ -52,7 +52,7 @@ mkdir "$D/Programs/Seiten"
 cp "$ROOT"/examples/seiten/* "$D/Programs/Seiten/"
 # Start scripts, to be run in the drawer Programs ("/" is the parent drawer).
 # What follows the name goes to the program
-for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Bildwandler Drucken Ziehen Baelle Geisterhand Adressen Browser Uhr Fehlersuche Mandelbrot Schlange Klavier Abspielen MidiSpieler MidiAufnahme Tonaufnahme Rechner Umwandeln Tresor Holen WebServer LdapSuche AdressServer Plauderei; do
+for p in TicTacToe MineSweeper Bedienelemente Zeichenbrett Bilder Bildwandler Drucken Ziehen Baelle Geisterhand Adressen Browser Uhr Fehlersuche Mandelbrot MandelbrotFPU Schlange Klavier Abspielen MidiSpieler MidiAufnahme Tonaufnahme Rechner Umwandeln Tresor Holen WebServer LdapSuche AdressServer Plauderei; do
   args='{args}'
   [ $p != Zeichenbrett ] || args='{args$Haus.bild}'
   [ $p != Adressen ] && [ $p != AdressServer ] || args='{args$freunde.txt}'
@@ -97,7 +97,7 @@ cat "$WORK"/classpath*/COPYING > "$D/Licenses/Classpath-GPL"
 # Header level 0 for old LhA versions, script bit for the start scripts
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" JAmiga/Testlauf \
   JAmiga/Programs/TicTacToe JAmiga/Programs/MineSweeper JAmiga/Programs/Bedienelemente \
-  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Bildwandler JAmiga/Programs/Drucken JAmiga/Programs/Ziehen JAmiga/Programs/Baelle JAmiga/Programs/Geisterhand JAmiga/Programs/Adressen JAmiga/Programs/Browser JAmiga/Programs/Uhr JAmiga/Programs/Fehlersuche JAmiga/Programs/Mandelbrot JAmiga/Programs/Schlange JAmiga/Programs/Klavier JAmiga/Programs/Abspielen JAmiga/Programs/MidiSpieler JAmiga/Programs/MidiAufnahme JAmiga/Programs/Tonaufnahme \
+  JAmiga/Programs/Zeichenbrett JAmiga/Programs/Bilder JAmiga/Programs/Bildwandler JAmiga/Programs/Drucken JAmiga/Programs/Ziehen JAmiga/Programs/Baelle JAmiga/Programs/Geisterhand JAmiga/Programs/Adressen JAmiga/Programs/Browser JAmiga/Programs/Uhr JAmiga/Programs/Fehlersuche JAmiga/Programs/Mandelbrot JAmiga/Programs/MandelbrotFPU JAmiga/Programs/Schlange JAmiga/Programs/Klavier JAmiga/Programs/Abspielen JAmiga/Programs/MidiSpieler JAmiga/Programs/MidiAufnahme JAmiga/Programs/Tonaufnahme \
   JAmiga/Programs/Rechner JAmiga/Programs/Umwandeln JAmiga/Programs/Tresor JAmiga/Programs/Holen JAmiga/Programs/WebServer \
   JAmiga/Programs/LdapSuche JAmiga/Programs/AdressServer JAmiga/Programs/Plauderei
 rm -rf "${WORK:?}"

@@ -144,7 +144,8 @@ def mandelbrot():
 def chars(s, x, y, colour):
     """Small letters of 3 x 5 points, drawn as squares: text would be a blur."""
     shapes = {'4': '101101111001001', 'A': '010101111101101', 'F': '111100110100100', '0': '111101101101111',
-              '1': '010110010010111', 'C': '111100100100111', '7': '111001010010010', 'E': '111100110100111', 'B': '110101110101110'}
+              '1': '010110010010111', 'C': '111100100100111', '7': '111001010010010', 'E': '111100110100111', 'B': '110101110101110',
+              'P': '110101110100100', 'U': '101101101101111'}
     out = ''
     for i, c in enumerate(s):
         if c != ' ':
@@ -188,6 +189,7 @@ def icons():
                 ''.join(move(24, 24, plain(-1, -15, 2, 3.6, INK), 1, a) for a in range(0, 360, 30)) +
                 path('M24 24L17 17.500', 'none', INK, 3.4) + path('M24 24L33 15', 'none', INK, 2.4) + path('M22 20l4.500 14', 'none', '#d42020', 1.4) + dot(24, 24, 2.4, '#d42020'))
     d['Mandelbrot'] = rect(3, 3, 42, 42, '#000', 2, INK, 2) + mandelbrot() + rect(3.6, 3.6, 40.8, 40.8, 'none', 2, INK, 1.8)
+    d['MandelbrotFPU'] = d['Mandelbrot'] + rect(17, 29, 27, 15, 'url(#yellow)', 2) + move(19.5, 31.5, chars('FPU', 0, 0, INK), 2)
     d['Klavier'] = (path('M3 12q0-4 4-4h34q4 0 4 4v28H3z', 'url(#wood)') + plain(7, 11, 34, 3, '#c81e1e') +
                     ''.join(rect(5 + i * 5.43, 16, 5.43, 25, 'url(#paper)', 0, INK, 1) for i in range(7)) +
                     ''.join(plain(8.9 + i * 5.43, 16, 3.4, 15, INK) for i in (0, 1, 3, 4, 5)))
