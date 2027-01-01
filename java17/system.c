@@ -317,7 +317,11 @@ static NATIVE(PlatformProperties) {
 	values[PROP_pathSeparator] = ",";
 	values[PROP_lineSeparator] = "\n";
 	values[PROP_tmpdir] = "/T:";
+#ifdef __mc68000__
+	values[PROP_osArch] = "m68k";	/* as OpenJDK calls it; with a name like "Motorola 68020" of 1.4 programs find no processor */
+#else
 	values[PROP_osArch] = "ppc";
+#endif
 #ifdef __MORPHOS__
 	values[PROP_osName] = "MorphOS";
 #else
