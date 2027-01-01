@@ -10,7 +10,7 @@ Was man braucht
 
   AmigaOS 4.1 oder MorphOS 3      JAmiga-@VERSION@-AmigaOS4.lha, -MorphOS.lha
   Amiga mit 68020 oder besser     JAmiga-@VERSION@-68k.lha
-  Festplatte                      etwa 80 MB frei
+  Festplatte                      etwa 100 MB frei
 
 Die Version für 68k ist für schnelle Amigas gedacht: 68060, PiStorm oder ein
 Emulator. Kleine Programme kommen mit 8 MB Fast-RAM aus, Programme mit
@@ -66,6 +66,35 @@ In Programs liegen Beispiele mit Quelltext, in Demos die Programme von OpenJDK:
   java -jar Demos/Notepad.jar
   java -jar Demos/Metalworks.jar
 
+Diese Demos startet man mit -jar. Hinter -cp gehört immer noch der Name einer
+Klasse, sonst meldet java: the name of the class is missing.
+
+Dazu kommen die Beispiele von JAmiga 1.4, jetzt mit Java 17 übersetzt. Die
+mit einem Fenster haben ein Icon, in der Shell starten alle mit Execute:
+
+  CD Work:@DRAWER@/Programs
+  Execute MineSweeper
+
+  Spiele:     TicTacToe, MineSweeper, Schlange
+  Fenster:    Uhr, Baelle, Mandelbrot, MandelbrotFPU, Bedienelemente
+  Bilder:     Bilder (mit Galerie), Zeichenbrett, Geisterhand, Bildwandler
+  Daten:      Adressen, Umwandeln (XML), Tresor (verschlüsselt Dateien)
+  Netzwerk:   Browser, Holen, WebServer, Plauderei, AdressServer, LdapSuche
+  Shell:      Rechner, Fehlersuche
+
+Die Beispiele mit Ton (Abspielen, Klavier, MidiSpieler, MidiAufnahme,
+Tonaufnahme), Drucken und Ziehen fehlen, weil Java 17 das noch nicht kann.
+Ihr Quelltext liegt bei JAmiga auf GitHub in examples.
+
+Größere Programme anderer Autoren sind im Archiv JAmiga-Apps-@VERSION@.lha,
+zum Beispiel jEdit, ImageJ, FreeMind, GanttProject und Zork. Man packt es in
+dieser Schublade aus, es legt hier die Schublade Apps an:
+
+  lha x JAmiga-Apps-@VERSION@.lha Work:@DRAWER@/
+
+Der Web-Server Tomcat 11 ist im Archiv JAmiga-Tomcat-@VERSION@.lha. Er kommt
+neben diese Schublade, also nach Work:
+
 Wie schnell ist die FPU?
 ------------------------
 
@@ -96,6 +125,13 @@ Das geht:   die Sprache und die Klassen von Java 17: Lambdas, Streams,
             Bilder (GIF, PNG, JPEG), Schriften (TrueType).
 Geht nicht: andere Programme starten (ProcessBuilder), IPv6, Ton, Drucken,
             Ziehen und Ablegen, Texte von rechts nach links.
+
+Bekanntes Problem: In zwei Emulatoren (A4000 in FS-UAE, AmigaOS 4.1 in QEMU)
+ist einmal der ganze Rechner stehen geblieben, nachdem viele Java-Programme
+nacheinander gelaufen waren. Wir konnten es seitdem nicht wiederholen und
+kennen die Ursache noch nicht. Bitte vorher offene Arbeit in anderen
+Programmen speichern. Wer es auch erlebt: Was lief zuletzt, auf welchem
+Rechner? Das hilft uns bei der Suche.
 
 Helfen
 ------

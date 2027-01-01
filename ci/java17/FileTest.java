@@ -98,6 +98,11 @@ public class FileTest {
     t("jarurl2", () -> { var u = new java.net.URL("jar:" + jar.toUri() + "!/zwei.txt"); var c = u.openConnection(); c.setUseCaches(false); try (var i = c.getInputStream()) { return new String(i.readAllBytes()) + c.getContentLength(); } });
     t("notzip", () -> new ZipFile(f.toFile()));
     t("service", () -> ServiceLoader.load(java.nio.file.spi.FileSystemProvider.class).stream().count() >= 0);
+    // (the XSLT of the JDK makes an address of the path and looks for it again)
+    t("transform", () -> { Path x = dir.resolve("a.xml"), y = dir.resolve("a.xsl"), z = dir.resolve("a.txt"); Files.writeString(x, "<a><b>eins</b><b>zwei</b></a>");
+        Files.writeString(y, "<xsl:stylesheet version='1.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'><xsl:output method='text'/><xsl:template match='/'><xsl:for-each select='//b'>[<xsl:value-of select='.'/>]</xsl:for-each></xsl:template></xsl:stylesheet>");
+        javax.xml.transform.TransformerFactory.newInstance().newTransformer(new javax.xml.transform.stream.StreamSource(y.toFile())).transform(new javax.xml.transform.stream.StreamSource(x.toFile()), new javax.xml.transform.stream.StreamResult(z.toFile()));
+        return Files.readString(z); });
     t("file", () -> { File x = dir.resolve("x").toFile(); return x.listFiles().length + " " + x.toPath().equals(dir.resolve("x")) + " " + x.canWrite(); });
     delete(dir);
     t("gone", () -> Files.exists(dir));

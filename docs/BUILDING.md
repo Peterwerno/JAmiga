@@ -329,6 +329,9 @@ the drawer `JAmiga-17-68k` or `JAmiga-17-ppc`, and a ZIP file with the source of
 the modules of OpenJDK, which the GPL asks for. `tools/javac17.c` is its `javac`,
 which starts `java` with `ecj.jar` (ecj 3.32, without its signature). The guides
 are in `release/java17/`, the examples in `examples/java17/`.
+`ci/programs17.sh` puts the examples of Java 1.4 into it, and
+`ci/make-apps17.sh OUT` packs the programs by other authors of release 1.4.2
+with new guides.
 
 - **`java17/`** has everything that OpenJDK writes in C, about 500 functions,
   written for JAmiga (nothing is copied from the C code of OpenJDK, which has another
