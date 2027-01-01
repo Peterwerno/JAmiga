@@ -393,6 +393,8 @@ are in `release/java17/`, the examples in `examples/java17/`.
 - **Management** (`java17/manage.c`): `java.lang.management` and JMX, which
   Tomcat and NetBeans need. The lists of memory pools and garbage collectors are
   empty, and the stacks of threads in a `ThreadInfo`, too.
+- **Tomcat 11** (`ci/make-tomcat11.sh`, `release/tomcat11/`): an archive of its
+  own. It unpacks to `Tomcat-11` beside the drawer of JAmiga.
 - **Windows** (`java17/window.c`, `java17/desktop/sun/awt/amiga`): the toolkit
   is that of OpenJDK for the Mac without its lower half (`sun.lwawt`: AWT with
   components of Swing); `ci/java17-classes.sh` gets it from GitHub. Below it
