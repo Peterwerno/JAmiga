@@ -59,6 +59,7 @@ void FreeFrameCache(JNIEnv *env);
 void RunMethod(JNIEnv *env, struct MethodInfo *method, struct MethodFrame *frame);
 
 struct MethodInfo *FindVirtualMethod(JNIEnv *env, struct MethodInfo *nameAndType, HEAPHANDLE object);
+struct MethodInfo *PackageMethod(JavaVM *vm, struct ClassInfo *clazz, struct MethodInfo *method, struct MethodInfo *found);
 struct MethodFrame *CreateNewFrame(JNIEnv *env, struct MethodInfo *methodInfo);
 void RemoveFrame(JNIEnv *env, struct MethodFrame *frame);
 void CallJNIMethod(JNIEnv *env, jclass clazz, char *sig, unsigned long *args, unsigned long *stack, void *funcPtr, int extraArgs, int *stackPointer);

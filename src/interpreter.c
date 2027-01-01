@@ -1191,7 +1191,8 @@ static void RaiseNoVirtual(JNIEnv *env, struct ClassInfo *clazz, struct MethodIn
 /* The method that an object has for this one. NULL: exception */
 struct MethodInfo *Java17VirtualMethod(JNIEnv *env, HEAPHANDLE object, struct MethodInfo *method) {
     struct ClassInfo *cl = *(struct ClassInfo **)(*(struct ObjectInfo **)object)->clazz;
-    struct MethodInfo *found = LookupVirtualMethod((JavaVM *)(*env)->reserved0, cl, method->entityID);
+    JavaVM *vm = (JavaVM *)(*env)->reserved0;
+    struct MethodInfo *found = PackageMethod(vm, cl, method, LookupVirtualMethod(vm, cl, method->entityID));
 
     if(!found) RaiseNoVirtual(env, cl, method, "java/lang/AbstractMethodError");
     return found;
@@ -1304,7 +1305,8 @@ struct MethodFrame *Jop_InvokeVirtual(JNIEnv *env, struct MethodInfo *method, st
 
     // Find Virtual Method
     // (since Java 11 private methods are called like this, too)
-    if(!newMethod) newMethod = (searchMethod->flags & METHOD_FLAG_PRIVATE) ? searchMethod : LookupVirtualMethod(vm, objClInfo, searchMethod->entityID);
+    if(!newMethod) newMethod = (searchMethod->flags & METHOD_FLAG_PRIVATE) ? searchMethod :
+        PackageMethod(vm, objClInfo, searchMethod, LookupVirtualMethod(vm, objClInfo, searchMethod->entityID));
     if(!newMethod) {
         RaiseNoVirtual(env, objClInfo, searchMethod, "java/lang/NoSuchMethodError");
         return NULL;
@@ -1727,7 +1729,8 @@ struct MethodFrame *Jop_InvokeInterface(JNIEnv *env, struct MethodInfo *method, 
     newMethod = NULL;
 
     // Find Virtual Method
-    newMethod = (searchMethod->flags & METHOD_FLAG_PRIVATE) ? searchMethod : LookupVirtualMethod(vm, objClInfo, searchMethod->entityID);
+    newMethod = (searchMethod->flags & METHOD_FLAG_PRIVATE) ? searchMethod :
+        PackageMethod(vm, objClInfo, searchMethod, LookupVirtualMethod(vm, objClInfo, searchMethod->entityID));
     if(!newMethod) {
         RaiseNoVirtual(env, objClInfo, searchMethod, "java/lang/AbstractMethodError");
         return NULL;

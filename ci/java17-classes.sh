@@ -1,9 +1,9 @@
 #!/bin/sh
 # Written by Peter Werno <pwerno@gmx.de>, part of JAmiga (LGPL).
 # The class library for the version with Java 17: modules of a JDK 17. They
-# are unchanged except one class of java.xml, and java.desktop, where
-# java17/desktop and sun.lwawt of OpenJDK (its version for the Mac) replace
-# what draws on X11. The licence of
+# are unchanged except java.base, which gets java17/base, one class of java.xml,
+# and java.desktop, where java17/desktop and sun.lwawt of OpenJDK (its version
+# for the Mac) replace what draws on X11. The licence of
 # OpenJDK (GPL 2 with Classpath Exception) has to go with it, OUT/licence has
 # the texts, and those of the fonts and libraries.
 #   ci/java17-classes.sh OUT   -> OUT/lib/, conf/, licence/, release
@@ -67,6 +67,9 @@ grep -q JAmiga "$WORK/xmlsrc/$RESOLVER.java"
 wait
 (cd "$WORK/desktop/classes" && rm -rf sun/awt/X11 sun/awt/X11* sun/java2d/x11 sun/java2d/xr sun/java2d/opengl sun/awt/UNIXToolkit* sun/awt/screencast)
 cp -r "$WORK/new/." "$WORK/desktop/classes"
+# java.base: ProcessImpl, which starts commands of AmigaDOS
+rm "$WORK/base/classes/java/lang/"ProcessImpl*.class
+"$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.base=$ROOT/java17/base" -d "$WORK/base/classes" $(find "$ROOT/java17/base" -name '*.java')
 cp -r "$WORK/xmlnew/." "$WORK/xml/classes"
 python3 "$ROOT/ci/java17-nohashes.py" "$WORK/base/classes/module-info.class"
 "$JDK17/bin/jmod" create --class-path "$WORK/desktop/classes" --legal-notices "$WORK/desktop/legal" --config "$WORK/desktop/conf" "$WORK/jmods/java.desktop.jmod" &
@@ -77,7 +80,7 @@ for m in "$JMODS"/*.jmod; do [ -f "$WORK/jmods/$(basename "$m")" ] || ln -s "$m"
 
 # Those without what looks into the VM. Languages: those of the
 # Amiga catalogs
-MODULES=java.base,java.desktop,java.datatransfer,java.logging,java.net.http,java.xml,java.compiler,java.sql,java.naming,jdk.naming.rmi,java.prefs,java.rmi,java.scripting,java.instrument,java.management,java.management.rmi,java.security.jgss,java.sql.rowset,java.transaction.xa,java.xml.crypto,jdk.management,jdk.xml.dom,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.localedata,jdk.zipfs
+MODULES=java.base,java.desktop,java.datatransfer,java.logging,java.net.http,java.xml,java.compiler,java.sql,java.naming,jdk.naming.rmi,java.prefs,java.rmi,java.scripting,java.instrument,java.management,java.management.rmi,java.security.jgss,java.sql.rowset,java.transaction.xa,java.xml.crypto,jdk.management,jdk.jdi,jdk.xml.dom,jdk.unsupported,jdk.crypto.ec,jdk.httpserver,jdk.localedata,jdk.zipfs
 LOCALES=en,de,fr,it,es,pt,nl,da,sv,no,fi,pl,cs,hu,sl,hr,tr,el,ru
 # order.txt: the classes that programs load first go to the front of the file (from a
 # VM built with -DIMAGE_LIST, see image.c)

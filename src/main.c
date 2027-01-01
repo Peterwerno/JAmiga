@@ -47,14 +47,38 @@ unsigned long __stack = 524288;
 #define MIN_FREE_MEMORY (8192L * 1024L)
 #endif
 
+#ifdef JAMIGA_JDK17
+/* Add-Opens and Add-Exports in the manifest: module/package, with blanks between */
+static void JarModules(struct ZipIndex *zip, const char *name, const char *option) {
+    char *value = ZipManifestValue(zip, name), *p, *end;
+    char text[300];
+
+    for(p = value; p && *p; p = end) {
+        for(end = p; *end && *end != ' '; end++) ;
+        if(end > p && end - p < 200) {
+            sprintf(text, "%s=%.*s=ALL-UNNAMED", option, (int)(end - p), p);
+            Java17ModuleOption(text, NULL);
+        }
+        while(*end == ' ') end++;
+    }
+    free(value);
+}
+#endif
+
 /*
  * java -jar: the Main-Class of the JAR's manifest, with '/' instead of '.'.
  * Returns 1 and the name in mainClass, or 0.
  */
 static int JarMainClass(const char *jarName, char *mainClass, int size) {
-    struct ZipIndex *zip = ZipOpenIndex(jarName);
-    char *value, *p, *q = mainClass;
+    struct ZipIndex *zip;
+    char *value, *p, *q = mainClass, name[512];
 
+    // Java writes /Work:/x.jar for Work:x.jar
+    if(jarName[0] == '/' && (p = strchr(jarName, ':')) && p[1] == '/' && strlen(jarName) < sizeof(name)) {
+        sprintf(name, "%.*s%s", (int)(p - jarName), jarName + 1, p + 2);
+        jarName = name;
+    }
+    zip = ZipOpenIndex(jarName);
     if(!zip) return 0;
     value = ZipManifestValue(zip, "Main-Class");
     if(value) {
@@ -62,6 +86,10 @@ static int JarMainClass(const char *jarName, char *mainClass, int size) {
         free(value);
     }
     *q = 0;
+#ifdef JAMIGA_JDK17
+    JarModules(zip, "Add-Opens", "--add-opens");
+    JarModules(zip, "Add-Exports", "--add-exports");
+#endif
     ZipFreeIndex(zip);
     return q > mainClass;
 }
@@ -208,6 +236,10 @@ int main(int argc, char *argv[]) {
     int showDebug=0;
     char className[256];
     char *jarFile = NULL;
+#ifdef JAMIGA_JDK17
+    char *modulePath = NULL, *name;
+    int classPath = 0;
+#endif
 
     mainProcess = (struct Process *)FindTask(NULL);
     oldWindowPtr = mainProcess->pr_WindowPtr;
@@ -261,6 +293,7 @@ int main(int argc, char *argv[]) {
             vmArgs.classpath = argv[++argp];
 #ifdef JAMIGA_JDK17
             vmArgs.classpath = Java17ClassPath(vmArgs.classpath);
+            classPath = 1;
 #endif
         }
         else if(!strcmp(argv[argp], "-jar") && argp + 1 < argc) {
@@ -307,7 +340,24 @@ int main(int argc, char *argv[]) {
 #ifdef JAMIGA_JDK17
         else if(!strncmp(argv[argp], "-Xbootclasspath:", 16)) java17BootPath = argv[argp] + 16;
         else if((i = Java17ModuleOption(argv[argp], argv[argp + 1])) > 0) argp += i - 1;
-        else if(!strcmp(argv[argp], "--class-path") && argp + 1 < argc) vmArgs.classpath = Java17ClassPath(argv[++argp]);
+        else if(!strcmp(argv[argp], "--class-path") && argp + 1 < argc) {
+            vmArgs.classpath = Java17ClassPath(argv[++argp]);
+            classPath = 1;
+        }
+        // Modules of a program are only searched, like the class path
+        else if((!strcmp(argv[argp], "--module-path") || !strcmp(argv[argp], "-p")) && argp + 1 < argc) modulePath = argv[++argp];
+        else if(!strncmp(argv[argp], "--module-path=", 14)) modulePath = argv[argp] + 14;
+        else if((!strcmp(argv[argp], "--module") || !strcmp(argv[argp], "-m")) && argp + 1 < argc) {
+            // module/main.Class
+            name = strchr(argv[++argp], '/');
+            if(!name || strlen(name) > sizeof(className)) {
+                Printf("Error: no main class in %s (module/class)\n", argv[argp]);
+                return 1;
+            }
+            strcpy(className, name + 1);
+            for(name = className; *name; name++) if(*name == '.') *name = '/';
+            goto runClass;
+        }
         else if(!strncmp(argv[argp], "-X", 2) || !strcmp(argv[argp], "-server") || !strcmp(argv[argp], "-client") || !strncmp(argv[argp], "--enable-", 9)) {
             // Memory and the like: options of the JDK that mean nothing here
         }
@@ -318,6 +368,15 @@ int main(int argc, char *argv[]) {
                 className[i] = (argv[argp][i] == '.') ? '/' : argv[argp][i];
             className[i] = 0;
 runClass:
+#ifdef JAMIGA_JDK17
+            if(modulePath && *modulePath) {
+                name = malloc(strlen(vmArgs.classpath) + strlen(modulePath) + 2);
+                if(name) {
+                    sprintf(name, "%s%s%s", classPath ? vmArgs.classpath : "", classPath ? "," : "", modulePath);
+                    vmArgs.classpath = Java17ClassPath(name);
+                }
+            }
+#endif
 #ifdef JA_AMIGA
             // HelloWorld ran with 2.9 MB free and hung without a message
             // with 1.8 MB (A1200 without fast RAM)

@@ -22,12 +22,14 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <ucontext.h>
 #include <unistd.h>
 #include "emu.h"
 
 char *hostRoot;
+static char *self;
 static unsigned int used;
 static struct timespec started;
 
@@ -301,6 +303,42 @@ static void Crash(int number, siginfo_t *info, void *data) {
 	_exit(20);
 }
 
+int HostStart(const char *program, const char *args, const char *dir, int *to, int *from) {
+	int in[2], out[2], child;
+	sigset_t none;
+
+	if(pipe2(in, O_CLOEXEC)) return -1;
+	if(pipe2(out, O_CLOEXEC)) return -1;
+	child = fork();
+	if(!child) {
+		dup2(in[0], 0);
+		dup2(out[1], 1);
+		setenv("OS4RUN_ARGS", args, 1);
+		setenv("OS4RUN_DIR", dir, 1);
+		unsetenv("OS4RUN_INPUT");
+		sigemptyset(&none);
+		sigprocmask(SIG_SETMASK, &none, NULL);
+		execlp("qemu-ppc-static", "qemu-ppc-static", self, program, NULL);
+		execl(self, self, program, NULL);
+		_exit(20);
+	}
+	close(in[0]);
+	close(out[1]);
+	*to = in[1];
+	*from = out[0];
+	signal(SIGPIPE, SIG_IGN);
+	return child;
+}
+
+void HostBreak(int child) { kill(child, SIGTERM); }
+
+int HostWait(int child) {
+	int status = 0;
+
+	while(waitpid(child, &status, 0) < 0 && errno == EINTR) ;
+	return WIFEXITED(status) ? WEXITSTATUS(status) : 20;
+}
+
 static void Fail(const char *text) {
 	fprintf(stderr, "os4run: %s\n", text);
 	exit(20);
@@ -338,6 +376,12 @@ int main(int argc, char *argv[]) {
 		p += snprintf(p, args + sizeof(args) - 2 - p, "%s%s%s%s", i > 2 ? " " : "", quote ? "\"" : "", argv[i], quote ? "\"" : "");
 	}
 	strcpy(p, "\n");
+	if(getenv("OS4RUN_ARGS")) {
+		// (from HostStart(), with the quotes of AmigaDOS)
+		snprintf(args, sizeof(args), "%s", getenv("OS4RUN_ARGS"));
+		unsetenv("OS4RUN_ARGS");
+	}
+	self = realpath(argv[0], NULL);
 	hostRoot = getcwd(NULL, 0);
 	clock_gettime(CLOCK_MONOTONIC, &started);
 	sigaltstack(&stack, NULL);

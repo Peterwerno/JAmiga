@@ -1,0 +1,4 @@
+Main-Class: Start
+Class-Path: netbeans/platform/lib/boot.jar netbeans/platform/lib/org-openide-modules.jar netbeans/platform/lib/org-openide-util-lookup.jar netbeans/platform/lib/org-openide-util-ui.jar netbeans/platform/lib/org-openide-util.jar
+Add-Opens: java.base/java.net java.base/java.lang.ref java.base/java.lang java.base/java.security java.base/java.util java.base/java.nio java.prefs/java.util.prefs java.desktop/javax.swing.plaf.basic java.desktop/javax.swing.text java.desktop/javax.swing java.desktop/java.awt java.desktop/java.awt.event java.desktop/javax.swing.plaf.synth java.desktop/sun.awt.im
+Add-Exports: java.base/sun.reflect.annotation java.desktop/sun.awt java.desktop/java.awt.peer java.desktop/com.sun.beans.editors java.desktop/sun.swing java.desktop/sun.awt.im java.management/sun.management

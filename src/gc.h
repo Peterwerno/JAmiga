@@ -44,9 +44,14 @@ struct MethodFrame;
 // needed. Before, the table took 1 MB up front, a third of the memory a
 // HelloWorld needed. An object with two fields takes 40 bytes with its
 // handle, so 65536 handles were used up before 4 MB were. NetBeans has more
-// than 200000 objects when it has started. Override with -D.
+// than 200000 objects when it has started, NetBeans 29 (with Java 17) more
+// than a million with its garbage. Override with -D.
 #ifndef JAMIGA_HEAP_ENTRIES
+#ifdef JAMIGA_JDK17
+#define JAMIGA_HEAP_ENTRIES             4194304
+#else
 #define JAMIGA_HEAP_ENTRIES             1048576
+#endif
 #endif
 #define HEAP_SEG_SHIFT                  11
 #define HEAP_SEG_ENTRIES                (1 << HEAP_SEG_SHIFT)

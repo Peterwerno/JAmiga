@@ -32,6 +32,7 @@
 #include "java_lang_VMObject.h"
 #include "java_lang_VMSystem.h"
 #include "java_lang_VMRuntime.h"
+#include "java_lang_VMProcess.h"
 #include "language.h"
 #include "lines.h"
 #include <math.h>
@@ -431,6 +432,14 @@ static struct JNINativeMethod methods[] = {
 	{ "java/lang/StackTraceElement", "initStackTraceElements", "([Ljava/lang/StackTraceElement;Ljava/lang/Throwable;)V", InitStackTraceElements, SPECIAL },
 	{ "java/lang/StackTraceElement", "initStackTraceElement", "(Ljava/lang/StackTraceElement;Ljava/lang/StackFrameInfo;)V", InitStackTraceElement, SPECIAL },
 	{ "java/lang/NullPointerException", "getExtendedNPEMessage", "()Ljava/lang/String;", J17_Zero, SPECIAL },
+	{ "java/lang/ProcessImpl", "nativeOpen", "()I", JAmiga_java_lang_VMProcess_nativeOpen, SPECIAL },
+	{ "java/lang/ProcessImpl", "nativeServe", "(I[B)I", JAmiga_java_lang_VMProcess_nativeServe, SPECIAL },
+	{ "java/lang/ProcessImpl", "nativeFree", "(I)V", JAmiga_java_lang_VMProcess_nativeFree, SPECIAL },
+	{ "java/lang/ProcessImpl", "nativeFeed", "(I[BII)Z", JAmiga_java_lang_VMProcess_nativeFeed, SPECIAL },
+	{ "java/lang/ProcessImpl", "nativeHold", "(IZ)V", JAmiga_java_lang_VMProcess_nativeHold, SPECIAL },
+	{ "java/lang/ProcessImpl", "nativeBreak", "(I)V", JAmiga_java_lang_VMProcess_nativeBreak, SPECIAL },
+	{ "java/lang/ProcessImpl", "nativeRun", "(ILjava/lang/String;Ljava/lang/String;[Ljava/lang/String;)I", JAmiga_java_lang_VMProcess_nativeRun, SPECIAL },
+	{ "java/lang/ProcessImpl", "nativeFind", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", JAmiga_java_lang_VMProcess_nativeFind, SPECIAL },
 	{ "java/lang/ProcessEnvironment", "environ", "()[[B", EmptyEnvironment, SPECIAL },
 	{ "java/lang/ref/Reference", "getAndClearReferencePendingList", "()Ljava/lang/ref/Reference;", TakePending, SPECIAL },
 	{ "java/lang/ref/Reference", "hasReferencePendingList", "()Z", HasPending, SPECIAL },
