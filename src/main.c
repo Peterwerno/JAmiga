@@ -447,6 +447,21 @@ ended:
         argp++;
     }
 
+#ifdef JAMIGA_JDK17
+    if(argp >= argc) {
+        // Options, but nothing to run ("java -cp my.jar")
+        const char *path = vmArgs.classpath;
+        int length = (argc > 2 && path) ? strlen(path) : 0;
+        int isJar = length > 4 && !strcmp(path + length - 4, ".jar") && !strchr(path, ',');
+
+        Printf("Error: the name of the class is missing\n");
+        Printf("Usage: java -cp %s ClassName\n", isJar ? path : "<class search path>");
+        Printf("    or java -jar %s\n", isJar ? path : "<jar file>");
+        Printf("(java -help shows all options)\n");
+        return 1;
+    }
+#endif
+
     return 0;
 }
 

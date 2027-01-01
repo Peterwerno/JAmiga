@@ -31,11 +31,19 @@ one() {
       [ $i = 1 ] && [ -n "$a" ] && echo "java -cp test $t $a >>OUT:result.txt"
       echo "Type left$i.txt >>OUT:result.txt"; echo "Delete left$i.txt QUIET >>OUT:result.txt"
       echo "If EXISTS left$i.txt"; echo "Echo left$i.txt is still there >>OUT:result.txt"; echo EndIf
-    done; done)"
+    done; done)
+java -cp test.jar >>OUT:result.txt"
     for a in 1 2; do
       [ $a = 2 ] && echo "open: 3"
       printf 'written by a %s\n' stream RandomAccessFile channel
     done >> "$w/jdk.txt"
+    # (options without the name of a class: a message, not silence)
+    cat >> "$w/jdk.txt" <<T
+Error: the name of the class is missing
+Usage: java -cp test.jar ClassName
+    or java -jar test.jar
+(java -help shows all options)
+T
   fi
   cat > "$w/dh0/S/Startup-Sequence" <<S
 Stack 100000
