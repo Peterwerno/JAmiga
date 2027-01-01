@@ -173,5 +173,5 @@ still there in 17; of the 146 of 17, 143 are still there in 21.
    are still missing.
 6. **Fast 68k Amigas:** started. The tests of `ci/java17` run on an emulated
    68060. `HelloWorld` needs about 4 seconds there and starts with 8 MB of
-   fast memory. Next are the FPU, then windows and speed.
+   fast memory. Swing windows open. Next are speed and a test on real hardware.
 7. OpenJDK 21.

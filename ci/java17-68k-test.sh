@@ -2,7 +2,7 @@
 # Written by Peter Werno <pwerno@gmx.de>, part of JAmiga (LGPL).
 # Tests the version with Java 17 for fast 68k Amigas in FS-UAE with the ROM of
 # AROS, on an A4000 with a 68060: the results must be those of the JDK.
-# Needs out/m68k-amigaos-17/java, AROS_FILES (ci/fetch-aros-libs.sh), a JDK 17,
+# Needs out/m68k-amigaos-17-fpu/java (or the program in JAVA17), AROS_FILES (ci/fetch-aros-libs.sh), a JDK 17,
 # fs-uae and Xvfb. Every test has an Amiga of its own, JOBS of them at a time.
 #   ci/java17-68k-test.sh [test ...]
 set -u
@@ -15,7 +15,7 @@ trap 'rm -rf "$WORK"' EXIT
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
 "$ROOT/ci/java17-classes.sh" "$WORK/java17" || exit 1
 "$JDK17/bin/javac" -encoding UTF-8 -d "$WORK/java17/test" "$ROOT"/ci/java17/*.java || exit 1
-cp "$ROOT/out/m68k-amigaos-17/java" "$WORK/java17/" || exit 1
+cp "${JAVA17:-$ROOT/out/m68k-amigaos-17-fpu/java}" "$WORK/java17/java" || exit 1
 mkdir -p "$OUT"
 
 one() {

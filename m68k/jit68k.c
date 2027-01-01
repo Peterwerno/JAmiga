@@ -181,6 +181,17 @@ void JitReschedule(void) {
 	"	asr.l	#2,d1\n" \
 	"	move.l	d1," F_SP "\n"
 
+/* C code for an FPU expects that FP2 to FP7 stay as they are (72 bytes) */
+#ifdef __HAVE_68881__
+#define ENTER_FPU "	.short	0xF227,0xE0FC\n"	/* fmovem.x fp2-fp7,-(sp) */
+#define LEAVE_FPU "	.short	0xF21F,0xD03F\n"	/* fmovem.x (sp)+,fp2-fp7 */
+#define ENTER_ARG(n) "72+" JSTR(n) "(sp)"
+#else
+#define ENTER_FPU ""
+#define LEAVE_FPU ""
+#define ENTER_ARG(n) JSTR(n) "(sp)"
+#endif
+
 __asm__(
 	"	.text\n"
 	"	.even\n"
@@ -193,12 +204,13 @@ __asm__(
 
 /* C calls native code: 11 registers saved (44 bytes) + return address */
 	"_JitEnterStub:\n"
+	ENTER_FPU
 	"	movem.l	d2-d7/a2-a6,-(sp)\n"
-	"	move.l	48(sp),a0\n"
-	"	move.l	52(sp),a2\n"
-	"	move.l	56(sp),a3\n"
-	"	move.l	60(sp),a4\n"
-	"	move.l	64(sp),a5\n"
+	"	move.l	" ENTER_ARG(48) ",a0\n"
+	"	move.l	" ENTER_ARG(52) ",a2\n"
+	"	move.l	" ENTER_ARG(56) ",a3\n"
+	"	move.l	" ENTER_ARG(60) ",a4\n"
+	"	move.l	" ENTER_ARG(64) ",a5\n"
 	"	move.l	(a5),a6\n"
 	"	move.l	" JSTR(JIT_ENV_THREAD) "(a6),a6\n"
 	"	tst.l	_jitFpu\n"
@@ -219,6 +231,7 @@ __asm__(
 	".Lje1:\n"
 	SAVE_SP
 	".Lje2:	movem.l	(sp)+,d2-d7/a2-a6\n"
+	LEAVE_FPU
 	"	rts\n"
 
 /* D0.W = pc: to the interpreter */

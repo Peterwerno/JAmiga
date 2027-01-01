@@ -96,6 +96,10 @@ void SetThreadStack(struct VMThread *thrd) {
 		}
 	}
 #endif
+#ifdef __HAVE_68881__
+	// Results are rounded to double, as Java and the JIT want it
+	__asm__ volatile("fmove.l #0x80,%fpcr");
+#endif
 }
 
 /**

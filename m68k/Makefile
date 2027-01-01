@@ -29,9 +29,12 @@
 
 R = ..
 CC = m68k-amigaos-gcc
-OUT = $(R)/out/m68k-amigaos-17
+# FPU=1: for an FPU (68881, 68882, 68040, 68060), also in the parts in C
+#   make -C m68k FPU=1 ../out/m68k-amigaos-17-fpu/java
+OUT = $(R)/out/m68k-amigaos-17$(if $(FPU),-fpu)
+CPU = -m68020-60 $(if $(FPU),-m68881)
 CFLAGS = -O2 -Wall -Wno-pointer-sign -Wno-deprecated-declarations -Wno-unused-value -fno-strict-aliasing \
-	-m68020-60 -noixemul -D__USE_INLINE__ -include $(R)/m68k/native.h -DJAMIGA_JDK17 $(EXTRA)
+	$(CPU) -noixemul -D__USE_INLINE__ -include $(R)/m68k/native.h -DJAMIGA_JDK17 $(EXTRA)
 INCLUDES = -I. -I$(R) -I$(R)/src -I$(R)/include -I$(R)/m68k
 
 SSL = java-ssl
@@ -46,7 +49,7 @@ OBJECTS = $(patsubst $(R)/%.c,$(OUT)/%.o,$(SOURCES)) $(OUT)/m68k/jitmath.o $(OUT
 all: $(OUT)/java
 
 $(OUT)/java: $(OBJECTS)
-	$(CC) -m68020-60 -noixemul -o $@.debug $(OBJECTS) -lm -Wl,-Map,$@.map
+	$(CC) $(CPU) -noixemul -o $@.debug $(OBJECTS) -lm -Wl,-Map,$@.map
 	$(CC:gcc=strip) -o $@ $@.debug
 
 # Names that several of the libraries have get one for each here
@@ -65,7 +68,7 @@ $(OUT)/%.o: $(R)/%.c
 
 $(OUT)/m68k/%.o: %.S
 	@mkdir -p $(dir $@)
-	$(CC) -m68020-60 -I$(R)/src -I$(R)/java-ssl -c -o $@ $<
+	$(CC) $(CPU) -I$(R)/src -I$(R)/java-ssl -c -o $@ $<
 
 clean:
 	rm -rf $(OUT)

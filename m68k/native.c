@@ -130,3 +130,9 @@ double ceil(double x) {
 	jd_ceil(&d.bits[0], &d.bits[1]);
 	return d.value;
 }
+
+#ifdef __HAVE_68881__
+/* The start code of the C library calls this. Its own one knows only the
+ * 68881 and 68882, and ends with an alert; see CheckSystem() in main.c */
+void __fpucheck(void) { }
+#endif

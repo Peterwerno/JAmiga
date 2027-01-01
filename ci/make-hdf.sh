@@ -79,6 +79,7 @@ Uhr -cp $P/examples.jar Uhr
 Fehlersuche -ea -cp $P/examples.jar Fehlersuche
 TraceTest -cp $P/examples.jar TraceTest
 Mandelbrot -cp $P/examples.jar Mandelbrot
+MandelbrotFPU -cp $P/examples.jar MandelbrotFPU
 Klavier -cp $P/examples.jar Klavier
 Abspielen -cp $P/examples.jar Abspielen|$P/Klaenge
 MidiSpieler -cp $P/examples.jar MidiSpieler|$P/Musik

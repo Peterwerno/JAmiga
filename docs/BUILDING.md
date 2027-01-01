@@ -310,12 +310,17 @@ of `lib/` time zones, certificates and fonts, `conf/` settings. They belong next
 `ci/java17-test.sh` compares with the JDK. `ci/java17-report.sh` puts the same
 tests into `Testlauf17.jar` for an Amiga.
 
-For the 68k, `make -C m68k ../out/m68k-amigaos-17/java` builds one program for
-the 68020 to 68060, with all native methods in it like those for PowerPC
-(`ci/build.sh` still makes the version for Java 1.4 with its libraries).
-`ci/java17-68k-test.sh` compares it with the JDK, on a 68060 in FS-UAE. It
-needs a system with real tasks, so vamos is not enough. It still calculates
-`double` without the FPU. Windows need a graphics card.
+For the 68k, `make -C m68k FPU=1 ../out/m68k-amigaos-17-fpu/java` builds one
+program for the 68020 to 68060 with an FPU, with all native methods in it like
+those for PowerPC. Without `FPU=1` it is `out/m68k-amigaos-17/java`, which needs
+none (`ci/build.sh` still makes the version for Java 1.4 with its libraries).
+The JIT uses an FPU in both, but C code without `FPU=1` calls the math libraries
+of AmigaOS: converting colours takes three times as long. In the program for the
+FPU, `JitEnterStub` keeps FP2 to FP7 for the C code, the entries of
+`jitmath.S` for C give their results in FP0, and every thread sets the FPU to
+double precision. `ci/java17-68k-test.sh` compares with the JDK, on a 68060 in
+FS-UAE. It needs a system with real tasks, so vamos is not enough. Windows need
+a graphics card.
 
 - **`java17/`** has everything that OpenJDK writes in C, about 500 functions,
   written for JAmiga (nothing is copied from the C code of OpenJDK, which has another

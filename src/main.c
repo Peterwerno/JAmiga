@@ -93,6 +93,12 @@ static int CheckSystem(void) {
         Write(Output(), (APTR)msg, sizeof(msg) - 1);
         return 0;
     }
+#ifdef __HAVE_68881__
+    if(!(SysBase->AttnFlags & 0x70)) {
+        Printf("This java needs an FPU, use java.nofpu\n");
+        return 0;
+    }
+#endif
     for(i = 0; i < 2; i++) {
         lib = OpenLibrary((STRPTR)mathLibs[i], 0);
         if(!lib) {
