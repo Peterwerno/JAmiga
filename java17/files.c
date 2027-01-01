@@ -393,11 +393,12 @@ static NATIVE(GetAppend) {
 /* So far ahead it is faster to read on */
 #define READ_ON(position) ((position) > 0x80000 ? (position) / 16 : 32768)
 
-struct Window {
+struct FileWindow {
 	long position;		/* that of Java */
 	long real;		/* that of AmigaDOS, -1: not known */
 	long start, length;	/* what is in data */
 	long given;		/* so much of data has been given out */
+	long size;		/* of the file, when it was last asked */
 	unsigned long written;
 	char data[WINDOW];
 };
@@ -414,12 +415,12 @@ static int LockWindows(void) {
 }
 
 /* NULL: not possible with this file */
-static struct Window *WindowOf(struct OpenFile *f) {
-	struct Window *w;
+static struct FileWindow *WindowOf(struct OpenFile *f) {
+	struct FileWindow *w;
 	long at;
 
 	if(f->window || !f->reads || f->random || !f->file || !LockWindows()) return f->window;
-	if(!f->window && !IsInteractive(f->file) && (at = Seek(f->file, 0, OFFSET_CURRENT)) >= 0 && (w = calloc(1, sizeof(struct Window))) != NULL) {
+	if(!f->window && !IsInteractive(f->file) && (at = Seek(f->file, 0, OFFSET_CURRENT)) >= 0 && (w = calloc(1, sizeof(struct FileWindow))) != NULL) {
 		w->position = w->real = at;
 		f->window = w;
 	}
@@ -428,7 +429,7 @@ static struct Window *WindowOf(struct OpenFile *f) {
 }
 
 /* From where the file is now, at most length bytes */
-static long ReadOn(struct OpenFile *f, struct Window *w, void *data, long length) {
+static long ReadOn(struct OpenFile *f, struct FileWindow *w, void *data, long length) {
 	long n = Read(f->file, data, length);
 
 	w->real = n < 0 ? -1 : w->real + n;
@@ -436,8 +437,8 @@ static long ReadOn(struct OpenFile *f, struct Window *w, void *data, long length
 }
 
 /* 1: the file is at this position, 0: it ends before that, -1: error */
-static int GoTo(struct OpenFile *f, struct Window *w, long position) {
-	long n, end;
+static int GoTo(struct OpenFile *f, struct FileWindow *w, long position) {
+	long n;
 
 	w->length = 0;
 	while(w->real >= 0 && position > w->real && position - w->real <= READ_ON(position)) {
@@ -445,19 +446,18 @@ static int GoTo(struct OpenFile *f, struct Window *w, long position) {
 		if(n <= 0) return n;
 	}
 	if(w->real == position) return 1;
-	// (not every file system says no behind the end)
-	if(Seek(f->file, position, OFFSET_BEGINNING) >= 0 && Seek(f->file, 0, OFFSET_CURRENT) == position) {
-		w->real = position;
-		return 1;
+	// (not every file system refuses to go behind the end)
+	if(position > w->size) {
+		w->real = Seek(f->file, 0, OFFSET_END) < 0 ? -1 : Seek(f->file, 0, OFFSET_CURRENT);
+		if(w->real < 0) return -1;
+		w->size = w->real;
+		if(position >= w->size) return 0;
 	}
-	w->real = -1;
-	if(Seek(f->file, 0, OFFSET_END) < 0) return -1;
-	end = Seek(f->file, 0, OFFSET_CURRENT);
-	w->real = end;
-	return end < 0 || position <= end ? -1 : 0;
+	w->real = Seek(f->file, position, OFFSET_BEGINNING) < 0 ? -1 : position;
+	return w->real < 0 ? -1 : 1;
 }
 
-static long ReadWindow(struct OpenFile *f, struct Window *w, char *data, long length, long position) {
+static long ReadWindow(struct OpenFile *f, struct FileWindow *w, char *data, long length, long position) {
 	long n = 0, part;
 
 	while(length > 0) {
@@ -490,7 +490,7 @@ static long ReadWindow(struct OpenFile *f, struct Window *w, char *data, long le
 /* Reads at this position. The position of Java does not change.
    -2: not possible with this file */
 long Java17ReadAt(struct OpenFile *f, void *data, long length, long position) {
-	struct Window *w = WindowOf(f);
+	struct FileWindow *w = WindowOf(f);
 	long n;
 
 	if(!w) return -2;
@@ -524,7 +524,7 @@ long Java17Size(struct OpenFile *f) {
 }
 
 int Java17Seek(struct OpenFile *f, long to) {
-	struct Window *w = to < 0 ? NULL : WindowOf(f);
+	struct FileWindow *w = to < 0 ? NULL : WindowOf(f);
 	long size;
 
 	if(w) {

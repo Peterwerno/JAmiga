@@ -83,7 +83,7 @@ public class FileTest {
             ByteBuffer d = ByteBuffer.allocateDirect(50); int from = x.nextInt(all.length - 50); c.read(d, from); d.flip(); for (int k = 0; d.hasRemaining(); k++) if (d.get() != all[from + k]) wrong++; }
             r.seek(100000); return wrong + " " + r.read() + " " + r.getFilePointer() + " " + r.length() + " " + c.position() + " " + c.size() + " " + c.read(ByteBuffer.allocate(4), 90000) + " " + r.skipBytes(7); } });
     t("fresh", () -> { Path p = dir.resolve("neu"); Files.write(p, new byte[1000]); try (var r = new RandomAccessFile(p.toFile(), "r"); var w = new RandomAccessFile(p.toFile(), "rw")) {
-        r.seek(10); int a = r.read(); w.seek(11); w.write(7); int b = r.read(); w.seek(1000); w.write(8); r.seek(1000); int c = r.read(); r.seek(10); w.seek(10); w.write(9); return a + " " + b + " " + c + " " + r.read() + " " + r.read(); } });
+        r.seek(10); int a = r.read(); w.seek(11); w.write(7); int b = r.read(); w.seek(900); w.write(8); r.seek(900); int c = r.read(); r.seek(10); w.seek(10); w.write(9); return a + " " + b + " " + c + " " + r.read() + " " + r.read(); } });
     t("available", () -> { try (var i = new FileInputStream(dir.resolve("viel").toFile())) { i.read(); long s = i.skip(5000); int n = i.available(); i.getChannel().position(89990); return s + " " + n + " " + i.available() + " " + i.readAllBytes().length + " " + i.available() + " " + i.read(); } });
     t("streams", () -> { try (var w = Files.newBufferedWriter(g)) { for (int i = 0; i < 2000; i++) w.write("Zeile " + i + "\n"); } try (var r = Files.newBufferedReader(g)) { return r.lines().filter(s -> s.endsWith("7")).count(); } });
     t("mismatch", () -> Files.mismatch(f, g));

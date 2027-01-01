@@ -157,7 +157,7 @@ struct OpenFile {
 	struct DateStamp date;
 	long protection;
 	char reads;		/* open for reading only */
-	struct Window *window;	/* see Java17ReadAt() */
+	struct FileWindow *window;	/* see Java17ReadAt() */
 };
 int Java17NewNumber(BPTR file, const char *path, int appends);
 long Java17ReadAt(struct OpenFile *f, void *data, long length, long position);
