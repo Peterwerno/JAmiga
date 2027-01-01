@@ -122,7 +122,8 @@ Das geht:   die Sprache und die Klassen von Java 17: Lambdas, Streams,
             Annotationen, Serialisierung, XML, Logging, SQL (mit einer
             Datenbank in Java), Verschlüsselung, Netzwerk (Sockets, http,
             https, Webserver, RMI), Fenster mit AWT und Swing, Zeichnen,
-            Bilder (GIF, PNG, JPEG), Schriften (TrueType).
+            Bilder (GIF, PNG, JPEG, IFF ILBM auch mit HAM), Schriften
+            (TrueType).
 Geht nicht: andere Programme starten (ProcessBuilder), IPv6, Ton, Drucken,
             Ziehen und Ablegen, Texte von rechts nach links.
 

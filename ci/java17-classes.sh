@@ -23,7 +23,7 @@ JMODS="$JDK17/jmods"
 TAG=jdk-17.0.2-ga
 LW="$WORK/lwawt"
 mkdir -p "$LW/sun/lwawt" "$LW/sun/awt" "$WORK/new" "$WORK/jmods"
-if [ -n "${LWAWT:-}" ]; then cp -r "$LWAWT/sun" "$LW"
+if [ -n "${LWAWT:-}" ]; then cp -r "$LWAWT/sun" "$LWAWT/javax" "$LW"
 else
   for c in awt/FullScreenCapable lwawt/PlatformEventNotifier lwawt/PlatformComponent lwawt/PlatformDropTarget lwawt/PlatformWindow lwawt/SecurityWarningWindow \
       lwawt/LWButtonPeer lwawt/LWCanvasPeer lwawt/LWCheckboxPeer lwawt/LWChoicePeer lwawt/LWComponentPeer lwawt/LWContainerPeer lwawt/LWCursorManager \
@@ -33,7 +33,20 @@ else
     echo "url = https://raw.githubusercontent.com/openjdk/jdk17u/$TAG/src/java.desktop/macosx/classes/sun/$c.java"
     echo "output = $LW/sun/$c.java"
   done > "$WORK/curl.txt"
+  # Two classes that have a list of all kinds of pictures: IFF ILBM is missing in it
+  SOURCE=sun/awt/image/InputStreamImageSource.java REGISTRY=javax/imageio/spi/IIORegistry.java
+  mkdir -p "$LW/sun/awt/image" "$LW/javax/imageio/spi"
+  for c in "$SOURCE" "$REGISTRY"; do
+    echo "url = https://raw.githubusercontent.com/openjdk/jdk17u/$TAG/src/java.desktop/share/classes/$c"
+    echo "output = $LW/$c"
+  done >> "$WORK/curl.txt"
   curl -fsS --retry 5 --parallel -K "$WORK/curl.txt"
+  sed -i "s|return new PNGImageDecoder(this, is);|&\\
+            } else if (c1 == 'F' \&\& c2 == 'O' \&\& c3 == 'R' \&\& c4 == 'M') { // (JAmiga)\\
+                return new sun.awt.amiga.IlbmDecoder(this, is);|" "$LW/$SOURCE"
+  sed -i "s|registerServiceProvider(new JPEGImageWriterSpi());|&\\
+        registerServiceProvider(new sun.awt.amiga.IlbmReader.Spi()); // (JAmiga)|" "$LW/$REGISTRY"
+  grep -q JAmiga "$LW/$SOURCE" && grep -q JAmiga "$LW/$REGISTRY"
 fi
 # java.xml: "file:/Work:/x.xml" is a whole path here and not one with a letter for
 # the drive, which this class would put behind the current drawer

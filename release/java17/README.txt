@@ -124,7 +124,7 @@ Works:      the language and the classes of Java 17: lambdas, streams,
             annotations, serialization, XML, logging, SQL (with a database
             in Java), cryptography, network (sockets, http, https, web
             server, RMI), windows with AWT and Swing, drawing, pictures
-            (GIF, PNG, JPEG), fonts (TrueType).
+            (GIF, PNG, JPEG, IFF ILBM also with HAM), fonts (TrueType).
 Does not:   starting other programs (ProcessBuilder), IPv6, sound, printing,
             drag and drop, text from right to left.
 

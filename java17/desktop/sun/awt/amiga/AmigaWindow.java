@@ -314,8 +314,19 @@ final class AmigaWindow implements PlatformWindow {
         }
     }
 
+    /** Is the right button not for the menus of the window? */
+    private boolean rightOurs;
+
+    /** In a window with menus the right button opens them, but not over a component with a popup menu. */
+    private synchronized void rightButton(int x, int y) {
+        if (window == 0 || menus == null) return;
+        boolean ours = inside(x, y) && AmigaMenu.Popup.at(target, x, y);
+        if (ours != rightOurs) Intuition.rightButton(window, rightOurs = ours);
+    }
+
     private void showMenus() {
         if (window == 0) return;
+        rightOurs = menus == null;
         if (menus == null) Intuition.setMenus(window, null, null);
         else Intuition.setMenus(window, menus.texts(), menus.values());
     }
@@ -581,6 +592,7 @@ final class AmigaWindow implements PlatformWindow {
 
     private void moved(int x, int y, int qualifier) {
         int mods = modifiers(qualifier);
+        if (buttons == 0) rightButton(x, y);
         cross(x, y, mods);
         long when = System.currentTimeMillis();
         int absX = bounds.x + x, absY = bounds.y + y;
