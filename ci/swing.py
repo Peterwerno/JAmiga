@@ -1674,6 +1674,45 @@ patch('javax/swing/plaf/basic/BasicScrollPaneUI.java', [
                      rect, SwingConstants.HORIZONTAL, wheel));
 """)])
 
+# The increments of a scroll bar are distances without a sign, as in the JDK:
+# who scrolls knows the direction. Classpath wanted the sign from the
+# component, but text components and those of programs (the sheet of Jeppers)
+# return the same distance for both directions: the upper arrow of the scroll
+# bar, a click above its thumb and the keys went down as well.
+patch('javax/swing/JScrollBar.java', [
+    ('return direction * unitIncrement;', 'return unitIncrement;'),
+    ('return direction * blockIncrement;', 'return blockIncrement;'),
+])
+patch('javax/swing/plaf/basic/BasicScrollBarUI.java', [
+    ('+ scrollbar.get%sIncrement(direction));' % k,
+     '+ (direction < 0 ? -1 : 1) * scrollbar.get%sIncrement(direction));' % k)
+    for k in ('Unit', 'Block')
+] + [('int delta = sb.get%sIncrement(-1);' % k, 'int delta = -sb.get%sIncrement(-1);' % k)
+     for k in ('Unit', 'Block')])
+patch('javax/swing/plaf/basic/BasicScrollPaneUI.java', [
+    ('int delta = sb.get%sIncrement(-1);' % k, 'int delta = -sb.get%sIncrement(-1);' % k, 2)
+    for k in ('Unit', 'Block')])
+patch('javax/swing/JList.java', [
+    ('return -nxtBounds.height;', 'return nxtBounds.height;'),
+    ('return curBounds.y - topLeft.y;', 'return topLeft.y - curBounds.y;'),
+    ('return visibleRect.height * direction;', 'return visibleRect.height;'),
+    ('return visibleRect.width * direction;', 'return visibleRect.width;'),
+])
+patch('javax/swing/JTable.java', [
+    ('return visibleRect.height * direction;', 'return visibleRect.height;'),
+    ('return visibleRect.width * direction;', 'return visibleRect.width;'),
+    ("""    return delta;
+    // TODO when scrollng""", """    return Math.abs(delta);
+    // TODO when scrollng"""),
+])
+patch('javax/swing/JTree.java', [
+    ("""      delta = direction * rowHeight == 0 ? 20 : rowHeight;
+    return delta;
+""", """      delta = direction * rowHeight == 0 ? 20 : rowHeight;
+    return Math.abs(delta);
+"""),
+])
+
 # The size of an empty text component can be negative for a moment. That made
 # the minimum of the scroll bar negative for good, and then a view smaller
 # than the window went to its right end, sometimes.
