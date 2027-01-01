@@ -910,16 +910,17 @@ char *Java17ClassPath(char *path) {
 /* Tells what of a class path does not exist */
 void Java17MissingPaths(const char *path) {
 	const char *entry, *end;
-	char name[512], *full;
+	char name[512], given[512], *full;
 
 	for(entry = path; *entry; entry = *end ? end + 1 : end) {
 		for(end = entry; *end && *end != ','; end++) ;
 		if(end == entry || end - entry >= sizeof(name)) continue;
 		memcpy(name, entry, end - entry);
 		name[end - entry] = 0;
+		strcpy(given, name);
 		Java17Path(name);
 		if((full = Java17FullName(name))) free(full);
-		else Printf("       (%.*s does not exist)\n", (long)(end - entry), (STRPTR)entry);
+		else Printf("       (%s does not exist)\n", (STRPTR)given);	// (no %.*s there)
 	}
 }
 
