@@ -55,6 +55,12 @@ for p in spec impl; do
 done
 mv "$T/webapps/docs/jndi-datasource-examples-howto.html" "$T/webapps/docs/jndi-datasource-howto.html"
 grep -rl jndi-datasource-examples-howto "$T/webapps" | xargs sed -i 's/jndi-datasource-examples-howto/jndi-datasource-howto/g'
+# ... and of files that Tomcat makes: the log of the visits has the date in its
+# name, and a page becomes basic_002dcomparisons_jsp.class
+sed -i 's/prefix="localhost_access_log"/prefix="access"/' "$T/conf/server.xml"
+grep -q 'prefix="access" suffix=".txt"' "$T/conf/server.xml"
+find "$T/webapps/examples" -name 'basic-comparisons*' | while read -r f; do mv "$f" "$(dirname "$f")/$(basename "$f" | sed 's/basic-comparisons/basic-compare/')"; done
+grep -rl basic-comparisons "$T/webapps" | xargs sed -i 's/basic-comparisons/basic-compare/g'
 
 mkdir -p "$T/webapps/amiga/WEB-INF/tags" "$T/Licenses"
 cp "$SRC/amiga/index.jsp" "$T/webapps/amiga/"
