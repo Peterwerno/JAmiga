@@ -20,6 +20,8 @@ Danach sucht Pooka selbst den richtigen Anschluss (993 oder 995, zum Senden
 Gut zu wissen:
 - Bei vielen Anbietern muss man IMAP und POP3 erst auf deren Seite
   einschalten (GMX, WEB.DE).
+- Das @ liegt mit der deutschen Tastatur von AmigaOS 4.1 auf Alt+Q (Mac:
+  Wahltaste+Q), mit der amerikanischen auf Umschalt+2.
 - Google und andere wollen ein App-Passwort statt des normalen Passworts.
   Die Anmeldung über eine Webseite (OAuth) kann Pooka nicht. Deshalb gehen
   Outlook.com und Hotmail nicht.
@@ -43,6 +45,8 @@ in the help of your provider. It finds the right port by itself (993 or 995,
 
 Good to know:
 - With many providers IMAP and POP3 must be switched on first on their page.
+- The @ is on Shift+2 with the American keymap, on Alt+Q with the German one
+  of AmigaOS 4.1.
 - Google and others want an app password instead of the normal one. Pooka can
   not log in over a web page (OAuth). So Outlook.com and Hotmail do not work.
 - The settings are in the files .pookarc and .pooka in SYS: . The password is

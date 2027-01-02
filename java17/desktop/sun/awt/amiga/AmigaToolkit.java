@@ -99,6 +99,29 @@ public final class AmigaToolkit extends LWToolkit {
         }
     };
 
+    /** The last key pressed together with Alt did something, for example opened a menu. */
+    private boolean altUsed, altWatched;
+
+    /**
+     * Swing asks whether a typed character belongs into a text. Many keymaps of
+     * the Amiga have the at sign, brackets and accents on keys with Alt.
+     */
+    @Override
+    public boolean isPrintableCharacterModifiersMask(int mods) {
+        boolean alt = (mods & java.awt.event.InputEvent.ALT_MASK) != 0, control = (mods & java.awt.event.InputEvent.CTRL_MASK) != 0;
+        return alt && !control ? !altUsed : super.isPrintableCharacterModifiersMask(mods);
+    }
+
+    /** Called for each window: looks from the first one on which keys with Alt are used otherwise. */
+    private void watchAlt() {
+        if (altWatched) return;
+        altWatched = true;
+        java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventPostProcessor(e -> {
+            if (e.getID() == java.awt.event.KeyEvent.KEY_PRESSED) altUsed = e.isAltDown() && e.isConsumed();
+            return false;
+        });
+    }
+
     private final LWCursorManager pointers = new LWCursorManager() {
         @Override
         protected Point getCursorPosition() {
@@ -162,6 +185,7 @@ public final class AmigaToolkit extends LWToolkit {
 
     @Override
     protected PlatformWindow createPlatformWindow(LWWindowPeer.PeerType type) {
+        watchAlt();
         return new AmigaWindow(type == LWWindowPeer.PeerType.SIMPLEWINDOW);
     }
 

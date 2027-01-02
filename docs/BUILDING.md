@@ -463,6 +463,8 @@ with new guides, and Pooka (`ci/pooka.sh`).
   SF2 files, but it needs a fast processor. `AudioSystem.getAudioInputStream()`
   does not take MIDI files, as that would use it. Tests: `ci/java17/AudioTest.java`
   compares files with the JDK, `ci/java17-sound-test.sh` listens to a 68060.
+  `ci/java17-alt-test.sh` types characters that need Alt (the at sign with the
+  German keymap of AmigaOS 4.1) into text fields.
 - **Open files** (`java17/files.c`): many programs never close a stream and open
   its file again. AmigaDOS refuses that ("object is in use"), so `Java17Open()`
   runs the garbage collector, and if the file is still open in this program,
