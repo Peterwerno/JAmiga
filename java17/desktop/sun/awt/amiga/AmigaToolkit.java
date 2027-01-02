@@ -48,7 +48,13 @@ import java.awt.Taskbar;
 import java.awt.TrayIcon;
 import java.awt.Window;
 import java.awt.datatransfer.Clipboard;
+import java.awt.dnd.DragGestureEvent;
+import java.awt.dnd.DragGestureListener;
+import java.awt.dnd.DragGestureRecognizer;
+import java.awt.dnd.DragSource;
 import java.awt.dnd.DropTarget;
+import java.awt.dnd.MouseDragGestureRecognizer;
+import java.awt.dnd.peer.DragSourceContextPeer;
 import java.awt.font.TextAttribute;
 import java.awt.im.InputMethodHighlight;
 import java.awt.im.spi.InputMethodDescriptor;
@@ -111,8 +117,7 @@ public final class AmigaToolkit extends LWToolkit {
         protected void setCursor(Cursor cursor) {
             AmigaWindow window = AmigaWindow.underMouse();
             if (window == null) return;
-            if (cursor instanceof AmigaCursor) window.setPicture((AmigaCursor) cursor);
-            else window.setPointer(cursor == null || cursor.getType() < 0 ? Cursor.DEFAULT_CURSOR : cursor.getType());
+            window.setCursor(cursor == null ? Cursor.getDefaultCursor() : cursor);
         }
     };
 
@@ -374,12 +379,22 @@ public final class AmigaToolkit extends LWToolkit {
 
     @Override
     protected PlatformDropTarget createDropTarget(DropTarget target, Component component, LWComponentPeer<?, ?> peer) {
-        return () -> { };
+        PlatformWindow window = peer == null ? null : peer.getPlatformWindow();
+        if (!(window instanceof AmigaWindow)) return () -> { };
+        ((AmigaWindow) window).takeIcons(true);
+        return () -> ((AmigaWindow) window).takeIcons(false);
     }
 
     @Override
-    public java.awt.dnd.peer.DragSourceContextPeer createDragSourceContextPeer(java.awt.dnd.DragGestureEvent event) {
-        throw new java.awt.dnd.InvalidDnDOperationException("Drag and drop is not there yet");
+    public DragSourceContextPeer createDragSourceContextPeer(DragGestureEvent event) {
+        return new AmigaDrag(event);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T extends DragGestureRecognizer> T createDragGestureRecognizer(Class<T> kind, DragSource source, Component c,
+            int actions, DragGestureListener listener) {
+        return kind == MouseDragGestureRecognizer.class ? (T) new AmigaDrag.Gesture(source, c, actions, listener) : null;
     }
 
     @Override
@@ -411,5 +426,6 @@ public final class AmigaToolkit extends LWToolkit {
         desktopProperties.put(SunToolkit.DESKTOPFONTHINTS, hints);
         desktopProperties.put("awt.multiClickInterval", Intuition.screen()[4]);
         desktopProperties.put("DnD.isDragImageSupported", Boolean.FALSE);
+        DropCursor.addTo(desktopProperties);
     }
 }

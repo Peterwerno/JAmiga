@@ -422,7 +422,7 @@ public class MidiTest {
         // (the sounds are calculated first)
         for (int i = 0; i < 300 && s.getMicrosecondPosition() < 500000; i++) Thread.sleep(100);
         long began = s.getMicrosecondPosition();
-        check("goes on in an empty sequence: " + began / 1000 + " ms", s.isRunning() && s.isRecording() && began > 500000);
+        check("goes on in an empty sequence: " + began / 1000 + " ms", s.isRunning() && s.isRecording() && began >= 500000);
         began = s.getMicrosecondPosition();
         long start = System.currentTimeMillis(), most = 0;
         long[] sent = new long[20];

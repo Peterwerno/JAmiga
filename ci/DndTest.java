@@ -656,7 +656,7 @@ public class DndTest {
         System.setOut(new PrintStream(new FileOutputStream(FileDescriptor.out), true));
         if(args.length > 0 && args[0].equals("flavors")) flavors();
         else {
-            if(args.length > 1) mouse = args[1];
+            if(args.length > 1 && !args[1].equals("-")) mouse = args[1];	// (-: java.awt.Robot)
             if(args.length < 3 || args[2].equals("awt")) awt();
             if(args.length < 3 || args[2].equals("swing")) swing();
             System.out.println("end");

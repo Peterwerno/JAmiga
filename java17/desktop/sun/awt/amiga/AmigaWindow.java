@@ -24,6 +24,8 @@
 
 package sun.awt.amiga;
 
+import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dialog;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -76,7 +78,10 @@ final class AmigaWindow implements PlatformWindow {
     private boolean resizable = true, blocked, onTop;
     private String title = "";
     private int minWidth, minHeight, maxWidth = Integer.MAX_VALUE, maxHeight = Integer.MAX_VALUE;
-    private int pointer;
+    /** The pointer that the component under the mouse wants; while something is dragged, another one is shown. */
+    private Cursor cursor = Cursor.getDefaultCursor();
+    private boolean dragging;
+    private boolean takesIcons;
     private volatile boolean popupActive;
     private WindowSurface surface;
     private AmigaMenu.Lines menus;
@@ -159,6 +164,7 @@ final class AmigaWindow implements PlatformWindow {
             w = window;
             window = 0;
         }
+        if (w != 0) AmigaDrag.closed(this, popup ? popupActive : isActive());
         synchronized (windows) {
             windows.remove(this);
             if (active == this) active = null;
@@ -205,7 +211,8 @@ final class AmigaWindow implements PlatformWindow {
             }
             limits();
             showMenus();
-            Intuition.setPointer(window, pointer);
+            show(cursor);
+            if (takesIcons) Intuition.takeIcons(window, true);
             if (surface != null) Intuition.show(window, surface);
             Intuition.ready(window);
         }
@@ -449,28 +456,102 @@ final class AmigaWindow implements PlatformWindow {
 
     // ---- The pointer ----
 
-    void setPointer(int type) {
-        synchronized (this) {
-            if (pointer == type) return;
-            pointer = type;
-            if (window != 0) Intuition.setPointer(window, type);
-        }
+    synchronized void setCursor(Cursor c) {
+        if (c == cursor || c.getType() >= 0 && c.getType() == cursor.getType()) return;
+        cursor = c;
+        if (!dragging) show(c);
     }
 
-    void setPicture(AmigaCursor cursor) {
+    /** While something is dragged, null: that is over. */
+    void setDragCursor(Cursor c) {
         synchronized (this) {
-            pointer = -1;
-            if (window != 0) Intuition.setPicture(window, cursor.pixels(), cursor.width(), cursor.height(), cursor.hotX(), cursor.hotY());
+            dragging = c != null;
+            show(c == null ? cursor : c);
         }
+        if (c == null) AmigaToolkit.getLWToolkit().getCursorManager().updateCursorLater(peer);
+    }
+
+    private void show(Cursor c) {
+        if (window == 0) return;
+        if (c instanceof AmigaCursor) {
+            AmigaCursor p = (AmigaCursor) c;
+            Intuition.setPicture(window, p.pixels(), p.width(), p.height(), p.hotX(), p.hotY());
+        } else if (c instanceof DropCursor) ((DropCursor) c).show(window);
+        else Intuition.setPointer(window, c.getType() < 0 ? Cursor.DEFAULT_CURSOR : c.getType());
+    }
+
+    // ---- Drag and drop ----
+
+    /** For icons of the Workbench. */
+    synchronized void takeIcons(boolean takes) {
+        takesIcons = takes && !popup;
+        if (window != 0) Intuition.takeIcons(window, takesIcons);
+    }
+
+    /** The window in which a component is, null: none that is open. */
+    static AmigaWindow of(Component c) {
+        while (c != null && !(c instanceof Window)) c = c.getParent();
+        synchronized (windows) {
+            for (AmigaWindow w : windows) if (w.target == c) return w;
+        }
+        return null;
+    }
+
+    Window target() {
+        return target;
+    }
+
+    boolean isBlocked() {
+        return blocked;
+    }
+
+    int screenX(int x) {
+        return bounds.x + x;
+    }
+
+    int screenY(int y) {
+        return bounds.y + y;
+    }
+
+    /** Is a button down that Java knows about? */
+    static boolean isButtonDown() {
+        AmigaWindow w = pressed;
+        return w != null && w.buttons != 0;
+    }
+
+    /** The component where a button (0: all) went down is not told that it is up. */
+    static void letGo(int button) {
+        AmigaWindow w = pressed;
+        if (w == null) return;
+        w.buttons = button == 0 ? 0 : w.buttons & ~(1 << button - 1);
+        if (w.buttons == 0) pressed = null;
+    }
+
+    interface Release {
+        void at(int x, int y, int mods);
+    }
+
+    /** Where the last button went up. */
+    private static volatile int[] release = new int[3];
+
+    static void releasedAt(Release r) {
+        int[] last = release;
+        r.at(last[0], last[1], last[2]);
     }
 
     // ---- Events; the thread of the toolkit calls these ----
 
-    private int clicks, lastButton, lastX, lastY, buttons;
+    private int clicks, lastButton, lastX, lastY;
+    private volatile int buttons;
     private long lastPress;
 
     void event(int[] e) {
+        if (AmigaDrag.input(this, e)) return;
         switch (e[0]) {
+        case Intuition.ICONS:
+            byte[][] files = Intuition.icons();
+            if (files != null && !blocked) AmigaDrop.icons(this, files, screenX(e[2]), screenY(e[3]));
+            break;
         case Intuition.CLOSE:
             if (!blocked) SunToolkit.postEvent(SunToolkit.targetToAppContext(target), new WindowEvent(target, WindowEvent.WINDOW_CLOSING));
             break;
@@ -623,8 +704,13 @@ final class AmigaWindow implements PlatformWindow {
             pressed = this;
         } else {
             if ((buttons & bit) == 0) return;
+            release = new int[] { bounds.x + x, bounds.y + y, modifiers(qualifier) };
             buttons &= ~bit;
-            if (buttons == 0) pressed = null;
+            if (buttons == 0) {
+                pressed = null;
+                // (a drag may have begun just now)
+                AmigaDrag.released(release[0], release[1], release[2]);
+            }
         }
         peer.notifyMouseEvent(down ? MouseEvent.MOUSE_PRESSED : MouseEvent.MOUSE_RELEASED, when, button, x, y,
                 bounds.x + x, bounds.y + y, modifiers(qualifier), clicks, down && button == 3, null);
@@ -632,7 +718,7 @@ final class AmigaWindow implements PlatformWindow {
     }
 
     /** From an Intuition qualifier, and the buttons that are down. */
-    private int modifiers(int qualifier) {
+    int modifiers(int qualifier) {
         int m = 0;
         if ((qualifier & 0x0003) != 0) m |= InputEvent.SHIFT_DOWN_MASK;
         if ((qualifier & 0x0008) != 0) m |= InputEvent.CTRL_DOWN_MASK;

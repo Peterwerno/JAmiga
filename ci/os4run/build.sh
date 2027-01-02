@@ -18,7 +18,7 @@ system)
   # The names of the functions, for a message
   for i in exec.library:exec:Exec debug:exec:Debug dos.library:dos:DOS utility.library:utility:Utility timer.device:timer:Timer bsdsocket.library:bsdsocket:Socket \
       intuition.library:intuition:Intuition graphics.library:graphics:Graphics layers.library:layers:Layers gadtools.library:gadtools:GadTools \
-      keymap.library:keymap:Keymap cybergraphics.library:cybergraphics:CyberGfx; do
+      keymap.library:keymap:Keymap cybergraphics.library:cybergraphics:CyberGfx workbench.library:wb:Workbench; do
     file=${i#*:}
     echo "\"${i%%:*}\","
     sed -n "/^struct ${i##*:}IFace/,/^}/p" "$(ls "$SDK/${file%:*}.h" "$SDK/../../netinclude/interfaces/${file%:*}.h" 2>/dev/null | head -1)" |

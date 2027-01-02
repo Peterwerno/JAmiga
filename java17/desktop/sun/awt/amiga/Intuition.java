@@ -57,6 +57,8 @@ public final class Intuition {
     static final int RESTORE = 10;
     /** Number of the item (its place in setMenus()). */
     static final int MENU = 11;
+    /** Icons of the Workbench were dropped on it: x, y; icons() has their files. */
+    static final int ICONS = 12;
 
     /** How a window looks. */
     static final int TITLED = 1, RESIZABLE = 2, ACTIVATE = 4, ON_TOP = 8;
@@ -120,6 +122,17 @@ public final class Intuition {
 
     /** A pointer of the program: its pixels, or null for none. */
     static native void setPicture(long window, int[] argb, int width, int height, int hotX, int hotY);
+
+    /** Makes a pointer with 16 pixels and three colours; a row has the first bitplane in its upper half. 0: no memory. */
+    static native int sprite(int[] rows);
+
+    static native void setSprite(long window, int sprite, int height);
+
+    /** Can icons of the Workbench be dropped on the window? */
+    static native void takeIcons(long window, boolean takes);
+
+    /** The files of the last ICONS, null for an icon without one. */
+    static native byte[][] icons();
 
     /** The window shows this from now on (or nothing). */
     static native void show(long window, SurfaceData data);
