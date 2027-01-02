@@ -11,6 +11,25 @@ Testbericht von dort hilft sehr, siehe "Testlauf".
 Bitte vorher offene Arbeiten speichern, ein Absturz ist möglich.
 
 
+Neu seit 1.4.2
+--------------
+  - Rollbalken in Swing-Programmen: Der obere und der linke Pfeil rollen
+    wieder zurück, ebenso ein Klick über oder links neben dem Schieber.
+  - Ctrl-C ging manchmal verloren, wenn zuletzt nicht das Hauptprogramm,
+    sondern ein anderer Thread etwas in die Shell geschrieben hatte.
+  - Neues Beispiel MandelbrotFPU. Zusammen mit Mandelbrot misst es, wie
+    schnell die FPU ist, siehe "Wie schnell ist die FPU?". Zahlen von echten
+    Amigas sind sehr willkommen.
+  - java -cp programm.jar ohne den Namen einer Klasse endete ohne ein Wort.
+    Jetzt sagt eine Meldung, was fehlt.
+  - Eine LinkedHashMap mit removeEldestEntry() entfernt jetzt ihren ältesten
+    Eintrag, viele Programme bauen so einen Cache. Methoden ohne public,
+    protected oder private werden nicht mehr von gleichnamigen aus einem
+    anderen Package überschrieben.
+  - JAmiga-Tomcat-@VERSION@.lha: Zwei Seiten der Beispiele und der Anleitung
+    hatten zu lange Namen für Festplatten mit FFS.
+
+
 Neu seit 1.4.1
 --------------
   - MorphOS: JAmiga konnte Objekte wegräumen, die ein Thread noch benutzte.

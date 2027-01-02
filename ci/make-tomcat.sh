@@ -49,6 +49,13 @@ shutil.rmtree(top)
 PY
 done
 
+# ... and two pages: the class of basic-comparisons.jsp would have 31
+mv "$T/webapps/tomcat-docs/jndi-datasource-examples-howto.html" "$T/webapps/tomcat-docs/jndi-datasource-howto.html"
+mv "$T/webapps/tomcat-docs/printer/jndi-datasource-examples-howto.html" "$T/webapps/tomcat-docs/printer/jndi-datasource-howto.html"
+grep -rl jndi-datasource-examples-howto "$T/webapps" | xargs sed -i 's/jndi-datasource-examples-howto/jndi-datasource-howto/g'
+find "$T/webapps" -name 'basic-comparisons*' | while read -r f; do mv "$f" "$(dirname "$f")/$(basename "$f" | sed 's/basic-comparisons/basic-compare/')"; done
+grep -rl basic-comparisons "$T/webapps" | xargs sed -i 's/basic-comparisons/basic-compare/g'
+
 # Our Compiler for JSP, in place of the one that uses Ant
 mkdir "$T/JAmiga"
 cp "$SRC/Compiler.java" "$T/JAmiga/"

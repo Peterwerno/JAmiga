@@ -71,6 +71,16 @@ public class BreakTest {
         }
     }
 
+    /* The console sends CTRL-C to the process that has used it last */
+    static class Printer extends Thread {
+        Printer() { super("Printer"); }
+        public void run() {
+            System.out.println("printed by a thread");
+            counter = 1;
+            for (;;) try { sleep(100000); } catch (InterruptedException e) { System.out.println("interrupted"); }
+        }
+    }
+
     static class Acceptor extends Thread {
         public void run() {
             try { new ServerSocket(0).accept(); }
@@ -133,6 +143,11 @@ public class BreakTest {
             while (counter == 0) Thread.sleep(50);
             ready();
             synchronized (lock) { System.out.println("ERROR: has the lock"); }
+        }
+        if (mode.equals("printer")) {
+            ready();
+            new Printer().start();
+            synchronized (lock) { lock.wait(); }
         }
         // waiting for the network (needs a TCP/IP stack)
         if (mode.equals("accept")) { ServerSocket s = new ServerSocket(0); ready(); s.accept(); }

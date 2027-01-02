@@ -11,6 +11,25 @@ helps a lot, see "Test run".
 Please save your work first, a crash is possible.
 
 
+New since 1.4.2
+---------------
+  - Scroll bars in Swing programs: the upper and the left arrow scroll back
+    again, and so does a click above or to the left of the thumb.
+  - Ctrl-C got lost sometimes if not the main program but another thread had
+    written to the Shell last.
+  - New example MandelbrotFPU. Together with Mandelbrot it measures how fast
+    the FPU is, see "How fast is the FPU?". Numbers from real Amigas are very
+    welcome.
+  - java -cp program.jar without the name of a class ended without a word.
+    Now a message says what is missing.
+  - A LinkedHashMap with removeEldestEntry() now removes its oldest entry,
+    many programs build a cache this way. Methods without public, protected
+    or private are no longer overridden by those with the same name in
+    another package.
+  - JAmiga-Tomcat-@VERSION@.lha: two pages of the examples and the manual had
+    names too long for hard disks with FFS.
+
+
 New since 1.4.1
 ---------------
   - MorphOS: JAmiga could clear away objects that a thread was still using.

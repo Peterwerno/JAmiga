@@ -353,7 +353,8 @@ on the real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
   objects that fit into the free memory, `SyncTest threads` tests the locks
   (FS-UAE only).
 - **Ctrl-C:** a small process looks five times per second whether the Shell's
-  process got a CTRL-C (`src/ctrlc.c`). Running code never tests for it.
+  process or a thread got a CTRL-C (`src/ctrlc.c`): the console sends it to
+  the process that has used it last. Running code never tests for it.
   Instead, `JaOpenLoops` changes the running code: the interpreter calls
   `JaPoll` before every byte code, and in all native code the branches
   backwards are exchanged for exits to the interpreter (`struct JitLoop` in

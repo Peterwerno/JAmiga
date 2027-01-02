@@ -33,7 +33,7 @@ This product includes software developed by the Apache Software Foundation
 This product includes software developed by the MX4J project
 (http://mx4j.sourceforge.net).
 
-What JAmiga changed (2026-12-30)
+What JAmiga changed (2027-01-02)
 --------------------------------
 Original: jakarta-tomcat-5.0.30.tar.gz from archive.apache.org.
 - Replaced: the class org.apache.jasper.compiler.Compiler, now in
@@ -41,6 +41,9 @@ Original: jakarta-tomcat-5.0.30.tar.gz from archive.apache.org.
   and understands the paths of the Amiga. Source: JAmiga/Compiler.java
 - Moved: the classes and sources of the examples from WEB-INF/classes to
   WEB-INF/lib/examples.jar, unchanged, as some names are too long
+- Renamed, for the same reason: jndi-datasource-examples-howto.html in
+  webapps/tomcat-docs to jndi-datasource-howto.html, basic-comparisons in
+  webapps/jsp-examples to basic-compare, and the links to them
 - Added: webapps/amiga, the drawers JAmiga and Licenses, the files "empty"
   in logs, temp and work, and Tomcat and Tomcat.txt in Apps
 - Left out: the scripts and programs for Windows and Unix with their

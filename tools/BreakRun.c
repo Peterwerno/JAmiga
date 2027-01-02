@@ -7,7 +7,8 @@
  * many seconds, if that is a number), and prints
  * the return code and how long the command took to end. breaks: how many
  * CTRL-C, one per second; 0: only wait for the end. With a "c" behind it the
- * command reads from a console window.
+ * command reads from a console window. With a "t" the process "Printer", a
+ * thread of ci/BreakTest.java, gets the CTRL-C.
  *
  * Peter Werno <pwerno@gmx.de>, LGPL 2.1 or later
  */
@@ -26,7 +27,7 @@
 
 static char command[512];
 static char *output;
-static int console;
+static int console, thread;
 static volatile int done;
 static volatile long result = -1;
 static struct Process *runner;
@@ -57,6 +58,12 @@ static void Break(void) {
 	int i, n;
 
 	Forbid();
+	if(thread) {
+		struct Task *task = FindTask((STRPTR)"Printer");
+		if(task) Signal(task, SIGBREAKF_CTRL_C);
+		Permit();
+		return;
+	}
 	for(i = 1; i < 30; i++) {
 		p = FindCliProc(i);
 		if(!p || !p->pr_CLI) continue;
@@ -80,6 +87,7 @@ int main(int argc, char **argv) {
 	output = argv[3];
 	breaks = atoi(argv[4]);
 	console = strchr(argv[4], 'c') != NULL;
+	thread = strchr(argv[4], 't') != NULL;
 	for(i = 5; i < argc; i++) {
 		if(i > 5) strcat(command, " ");
 		strcat(command, argv[i]);
