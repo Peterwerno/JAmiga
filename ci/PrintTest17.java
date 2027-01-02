@@ -2,8 +2,11 @@
 import java.awt.*;
 import java.awt.font.*;
 import java.awt.print.*;
+import java.io.*;
+import java.nio.ByteBuffer;
 import java.text.AttributedString;
 import javax.print.attribute.*;
+import javax.print.attribute.standard.Copies;
 import javax.print.attribute.standard.Destination;
 import javax.swing.*;
 
@@ -43,7 +46,21 @@ public class PrintTest17 implements Printable {
         return NO_SUCH_PAGE;
     }
 
+    /* Settings that JAmiga 1.4.3 or older saved (jEdit does): another number for an interface */
+    static void oldSettings() throws Exception {
+        PrintRequestAttributeSet set = new HashPrintRequestAttributeSet(new Copies(3));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        new ObjectOutputStream(out).writeObject(set);
+        ByteBuffer b = ByteBuffer.wrap(out.toByteArray());
+        int at = 0;
+        while(b.getLong(at) != -4750545334007154459L) at++;
+        b.putLong(at, -8944836587550639474L);
+        if(!set.equals(new ObjectInputStream(new ByteArrayInputStream(b.array())).readObject()))
+            throw new Error("settings");
+    }
+
     public static void main(String[] args) throws Exception {
+        oldSettings();
         window = new Frame("PrintTest17");
         window.setLayout(new FlowLayout());
         window.setBackground(Color.YELLOW);

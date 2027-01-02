@@ -3672,6 +3672,40 @@ patch('java/io/ObjectStreamClass.java', '''  boolean isEnum()
 s = open(sys.argv[2] + '/vm/reference/java/io/VMObjectStreamClass.java', encoding='utf-8').read()
 s = s.replace('import gnu.classpath.Configuration;\n', '').replace('if (Configuration.INIT_LOAD_LIBRARY)', '')
 open(sys.argv[1] + '/vm/reference/java/io/VMObjectStreamClass.java', 'w', encoding='latin-1').write(s)
+# Locale wrote its fields in another order than it said, and read nothing that
+# the JDK wrote. Now with the fields of the JDK; what has no hashcode is an old
+# file, with language and country the wrong way round.
+p = sys.argv[1] + '/java/util/Locale.java'
+s = open(p, encoding='latin-1').read()
+a = s.index('    s.writeObject(language);')
+b = s.index('  }', a)
+s = s[:a] + """    ObjectOutputStream.PutField f = s.putFields();
+    f.put("hashcode", -1);
+    f.put("country", country);
+    f.put("language", language);
+    f.put("variant", variant);
+    s.writeFields();
+""" + s[b:]
+a = s.index('    language = ((String) s.readObject()).intern();')
+b = s.index('    // Recompute hashcode.', a)
+s = s[:a] + """    ObjectInputStream.GetField f = s.readFields();
+    boolean old = f.defaulted("hashcode");
+    language = ((String) f.get(old ? "country" : "language", "")).intern();
+    country = ((String) f.get(old ? "language" : "country", "")).intern();
+    variant = ((String) f.get("variant", "")).intern();
+""" + s[b:]
+s = s.replace('import java.io.ObjectOutputStream;\n', 'import java.io.ObjectOutputStream;\nimport java.io.ObjectStreamField;\n', 1)
+s = s.replace('serialVersionUID = 9149081749638150636L;\n', """serialVersionUID = 9149081749638150636L;
+
+  private static final ObjectStreamField[] serialPersistentFields =
+    {
+      new ObjectStreamField("hashcode", int.class),
+      new ObjectStreamField("country", String.class),
+      new ObjectStreamField("language", String.class),
+      new ObjectStreamField("variant", String.class)
+    };
+""", 1)
+open(p, 'w', encoding='latin-1').write(s)
 # Every stream computed the serialVersionUID of its classes again. The one of an
 # array says nothing (and is another one with the JDK).
 patch('java/io/ObjectStreamClass.java', '''    cacheMethods();
@@ -3731,7 +3765,16 @@ s, n = re.subn(r'static native void set(\w+)Native\((Field field, Object obj, \w
   }""" % (m.group(1), m.group(2), m.group(1).replace('Object', '')), s)
 assert n == 9, n
 open(p, 'w', encoding='latin-1').write(s)
-patch('java/io/ObjectStreamClass.java', '	if (uid != class_uid)', '	if (uid != class_uid && !cl.isArray())')
+# The JDK leaves ABSTRACT out for an interface without methods. Older versions of
+# JAmiga did not, so the number of an interface is not compared, either.
+patch('java/io/ObjectStreamClass.java', '''	data_out.writeInt(modifiers);
+
+	// Pretend''', '''	if (cl.isInterface() && cl.getDeclaredMethods().length == 0)
+	  modifiers &= ~Modifier.ABSTRACT;
+	data_out.writeInt(modifiers);
+
+	// Pretend''')
+patch('java/io/ObjectStreamClass.java', '	if (uid != class_uid)', '	if (uid != class_uid && !cl.isArray() && !cl.isInterface())')
 # There are no security files either: the first use of java.security (writing
 # an object is enough) printed a warning about them. The provider is the one
 # that classpath.security names.

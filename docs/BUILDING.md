@@ -859,7 +859,11 @@ with new guides.
   `serialVersionUID` is that of the JDK, so files can be exchanged with it.
   `ci/SerialTest.java` prints the same as the JDK. `SHA`, needed for the
   `serialVersionUID`, comes straight from the provider `Gnu`, which is built
-  in: `java.security.Security` reads no `.security` files.
+  in: `java.security.Security` reads no `.security` files. Up to version 1.4.3
+  the number of an interface without methods and the fields of `Locale` were
+  others than those of the JDK. Java 17 still reads these files
+  (`ci/Java17Streams.java` changes `ObjectStreamClass`): jEdit keeps its printer
+  settings in the same file with both versions of Java.
 - **Network** (`java-net`, `de.jamiga.io.Net`, `classpath/gnu/java/net`,
   `ci/net.py`): `Socket`, `ServerSocket`, `DatagramSocket`, `InetAddress`,
   `http:`, `ftp:` (passive mode) and `mailto:` URLs on top of `bsdsocket.library` (AmiTCP, Miami, Roadshow,

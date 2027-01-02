@@ -148,6 +148,7 @@ python3 "$ROOT/ci/java17-provides.py" "$WORK/desktop/classes/module-info.class" 
 # java.base: ProcessImpl, which starts commands of AmigaDOS, and the class from above
 rm "$WORK/base/classes/java/lang/"ProcessImpl*.class
 "$JDK17/bin/javac" -XDignore.symbol.file -XDstringConcat=inline -nowarn -encoding UTF-8 --patch-module "java.base=$ROOT/java17/base:$WORK/basesrc" -d "$WORK/base/classes" $(find "$ROOT/java17/base" "$WORK/basesrc" -name '*.java')
+"$JDK17/bin/java" --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED "$ROOT/ci/Java17Streams.java" "$WORK/base/classes/java/io/ObjectStreamClass.class"
 cp -r "$WORK/xmlnew/." "$WORK/xml/classes"
 python3 "$ROOT/ci/java17-nohashes.py" "$WORK/base/classes/module-info.class"
 "$JDK17/bin/jmod" create --class-path "$WORK/desktop/classes" --legal-notices "$WORK/desktop/legal" --config "$WORK/desktop/conf" "$WORK/jmods/java.desktop.jmod" &
