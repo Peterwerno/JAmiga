@@ -24,6 +24,21 @@ public class SoundTest17 {
     }
 
     @SuppressWarnings({"deprecation", "removal"})
+    static void serialPort() throws Exception {
+        System.setProperty("javax.sound.midi.Receiver", "#Serial MIDI Out");
+        Receiver receiver = MidiSystem.getReceiver();
+        MidiDevice device = ((MidiDeviceReceiver) receiver).getMidiDevice();
+        check("by property: " + name(device), name(device).equals("Serial MIDI Out"));
+        check("its receivers: " + device.getReceivers().size(), device.getReceivers().size() == 1 && device.getTransmitters().isEmpty());
+        receiver.close();
+        device.close();
+        Transmitter transmitter = MidiSystem.getTransmitter();
+        device = ((MidiDeviceTransmitter) transmitter).getMidiDevice();
+        check("transmitter of " + name(device), device.isOpen() && device.getTransmitters().size() == 1);
+        transmitter.close();
+        check("closed with it", !device.isOpen());
+    }
+
     public static void main(String[] args) throws Exception {
         for (Mixer.Info info : AudioSystem.getMixerInfo()) System.out.println("mixer: " + info.getName());
         check("one mixer", AudioSystem.getMixerInfo().length == 1);
@@ -43,19 +58,14 @@ public class SoundTest17 {
         Thread.sleep(300);
         receiver.close();
         check("closed with it", !device.isOpen());
-        System.setProperty("javax.sound.midi.Receiver", "#Serial MIDI Out");
-        receiver = MidiSystem.getReceiver();
-        device = ((MidiDeviceReceiver) receiver).getMidiDevice();
-        check("by property: " + name(device), name(device).equals("Serial MIDI Out"));
-        check("its receivers: " + device.getReceivers().size(), device.getReceivers().size() == 1 && device.getTransmitters().isEmpty());
-        receiver.close();
-        device.close();
+        // (the serial port of a Pegasos in QEMU does not have the speed of MIDI)
+        try {
+            serialPort();
+        }
+        catch (MidiUnavailableException e) {
+            System.out.println("not checked: " + e.getMessage());
+        }
         System.clearProperty("javax.sound.midi.Receiver");
-        Transmitter transmitter = MidiSystem.getTransmitter();
-        device = ((MidiDeviceTransmitter) transmitter).getMidiDevice();
-        check("transmitter of " + name(device), device.isOpen() && device.getTransmitters().size() == 1);
-        transmitter.close();
-        check("closed with it", !device.isOpen());
 
         // Sequencer without a synthesizer, with one of another maker, and with its own
         Sequencer sequencer = MidiSystem.getSequencer(false);
