@@ -32,6 +32,11 @@ public class LeakTest {
             channel("channel " + i);
             System.out.println(read());
         }
+        // From several blocks of a disk to one (the FFS of AROS: xdfscan afterwards)
+        write("long ".repeat(500));
+        read();
+        write("short");
+        System.out.println(read());
         // Two that are used: what is left of the first is behind the end then
         write("longer than the next");
         FileInputStream first = new FileInputStream(FILE);

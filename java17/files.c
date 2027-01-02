@@ -356,7 +356,8 @@ static int IsDirectory(const char *path) {
 	return is;
 }
 
-static void Share(const char *path, int empties, int again);
+static void Share(const char *path, int again);
+static BPTR Empty(const char *path);
 
 /*
  * Open(). Many programs never close a stream and open its file again later;
@@ -379,13 +380,10 @@ BPTR Java17Open(JNIEnv *env, const char *path, LONG mode) {
 		Delay(1);
 		file = Open((STRPTR)path, mode);
 	}
-	for(i = 0; !file && i < 2; i++) {
-		Share(path, mode == MODE_NEWFILE, i);
-		file = Open((STRPTR)path, mode == MODE_NEWFILE ? MODE_READWRITE : mode);
-		if(file && mode == MODE_NEWFILE && SetFileSize(file, 0, OFFSET_BEGINNING) != 0) {
-			Close(file);
-			file = 0;
-		}
+	if(!file && mode == MODE_NEWFILE) file = Empty(path);
+	else for(i = 0; !file && i < 2; i++) {
+		Share(path, i);
+		file = Open((STRPTR)path, mode);
 	}
 	if(!file) SetIoErr(error);
 	return file;
@@ -501,13 +499,8 @@ static struct FileWindow *WindowOf(struct OpenFile *f) {
 	return f->window;
 }
 
-/*
- * Not every file system can change the mode of an open file. Then a file that
- * we write is closed and opened again, as AmigaDOS lets others read and write
- * it, too, after MODE_OLDFILE.
- */
-static void OpenAgain(struct OpenFile *f, const char *path) {
-	long at;
+/* Waits half a second until no thread uses the file; then they wait until busy is 0 */
+static int Hold(struct OpenFile *f) {
 	int i, free = 0;
 
 	for(i = 0; i < 25 && !free; i++) {
@@ -519,7 +512,18 @@ static void OpenAgain(struct OpenFile *f, const char *path) {
 		Permit();
 		if(!free) Delay(1);
 	}
-	if(!free) return;
+	return free;
+}
+
+/*
+ * Not every file system can change the mode of an open file. Then a file that
+ * we write is closed and opened again, as AmigaDOS lets others read and write
+ * it, too, after MODE_OLDFILE.
+ */
+static void OpenAgain(struct OpenFile *f, const char *path) {
+	long at;
+
+	if(!Hold(f)) return;
 	at = IsInteractive(f->file) ? -1 : Seek(f->file, 0, OFFSET_CURRENT);
 	if(at >= 0) {
 		Close(f->file);
@@ -529,15 +533,10 @@ static void OpenAgain(struct OpenFile *f, const char *path) {
 	f->busy = 0;
 }
 
-/*
- * Lets others open the files with this path that we have open, too. Before
- * one empties it, all go to the start, because AmigaDOS leaves what is before
- * the position of any of them; for Java, they are behind the end then.
- */
-static void Share(const char *path, int empties, int again) {
+/* Lets others open the files with this path that we have open, too */
+static void Share(const char *path, int again) {
 	char *want = Java17FullName(path), *has;
 	struct OpenFile *f;
-	long at;
 	int i;
 
 	for(i = 3; want && files && i < FILE_COUNT; i++) {
@@ -547,23 +546,65 @@ static void Share(const char *path, int empties, int again) {
 		if(has && !strcasecmp(want, has)) {
 			if(!again) ChangeMode(CHANGE_FH, f->file, SHARED_LOCK);
 			else if(!f->reads) OpenAgain(f, has);
-			if(empties && f->window) {
-				ObtainSemaphore(windowLock);
-				f->window->real = Seek(f->file, 0, OFFSET_BEGINNING) < 0 ? -1 : 0;
-				f->window->size = 0;
-				ReleaseSemaphore(windowLock);
-			}
-			else if(empties) {
-				Java17Enter(f);
-				at = Seek(f->file, 0, OFFSET_BEGINNING);
-				Java17Leave(f);
-				if(at > 0 && !f->beyond) f->beyond = at;
-			}
 		}
 		free(has);
 	}
-	if(empties) written++;
 	free(want);
+}
+
+/*
+ * Makes a file empty that we have open. SetFileSize() would do that, too, but
+ * the FFS of AROS leaves a damaged file then. So all are closed, and opened
+ * again when there is the new one; for Java, they are behind its end.
+ */
+static BPTR Empty(const char *path) {
+	struct Held { struct OpenFile *f; long at; } *held = calloc(FILE_COUNT, sizeof(struct Held));
+	char *want = Java17FullName(path), *has;
+	struct OpenFile *f;
+	int i, n = 0, ok = held && want && LockWindows();
+	BPTR file = 0;
+
+	if(ok) {
+		for(i = 3; ok && i < FILE_COUNT; i++) {
+			f = files + i;
+			if(!f->users || !f->file) continue;
+			has = Java17FullName(f->name);
+			if(has && !strcasecmp(want, has)) {
+				ok = Hold(f);
+				if(ok) held[n++].f = f;
+			}
+			free(has);
+		}
+		for(i = 0; ok && i < n; i++) {
+			held[i].at = Seek(held[i].f->file, 0, OFFSET_CURRENT);
+			Close(held[i].f->file);
+		}
+		// (an open file with the mode of a new one is not for others)
+		if(ok && (file = Open((STRPTR)want, MODE_NEWFILE)) != 0) {
+			Close(file);
+			file = Open((STRPTR)want, MODE_OLDFILE);
+			written++;
+		}
+		for(i = 0; i < n; i++) {
+			f = held[i].f;
+			if(ok) {
+				f->file = Open((STRPTR)want, MODE_OLDFILE);
+				if(f->window) {
+					f->window->real = f->file ? 0 : -1;
+					f->window->size = 0;
+				}
+				else if(f->file && held[i].at > 0) {
+					if(!file) Seek(f->file, held[i].at, OFFSET_BEGINNING);
+					else if(!f->beyond) f->beyond = held[i].at;
+				}
+			}
+			f->busy = 0;
+		}
+		ReleaseSemaphore(windowLock);
+	}
+	free(want);
+	free(held);
+	return file;
 }
 
 /* From where the file is now, at most length bytes */
