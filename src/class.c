@@ -128,6 +128,33 @@ static int IsDefaultMethod(struct MethodInfo *m) {
 	return !(m->flags & (METHOD_FLAG_ABSTRACT | METHOD_FLAG_STATIC | METHOD_FLAG_PRIVATE));
 }
 
+#ifdef JAMIGA_JDK17
+/* For the GC: which words of an object of this class are references. An int
+   can be equal to a handle by chance, above all the hash codes of strings:
+   with millions of handles some always are, and each can keep everything that
+   a program has given up */
+static void FindReferences(struct ClassInfo *clazz, struct ClassInfo *superClass) {
+	int i, n, words = (clazz->instanceVarEnd - (int)sizeof(struct ObjectInfo)) / 4, more = (words + 31) / 32 - 1;
+
+	if(superClass && !superClass->refKnown) return;
+	if(superClass) clazz->refWords = superClass->refWords;
+	if(more > 0) {
+		clazz->refMore = ClassMemAlloc(more * sizeof(long));
+		if(!clazz->refMore) return;
+		memset(clazz->refMore, 0, more * sizeof(long));
+		n = superClass ? ((superClass->instanceVarEnd - (int)sizeof(struct ObjectInfo)) / 4 + 31) / 32 - 1 : 0;
+		if(n > 0) memcpy(clazz->refMore, superClass->refMore, n * sizeof(long));
+	}
+	for(i = 0; i < clazz->instanceVarCount; i++) {
+		if(clazz->instanceVars[i].type[0] != 'L' && clazz->instanceVars[i].type[0] != '[') continue;
+		n = (clazz->instanceVars[i].position - (int)sizeof(struct ObjectInfo)) / 4;
+		if(n < 32) clazz->refWords |= 1UL << n;
+		else clazz->refMore[n / 32 - 1] |= 1UL << (n & 31);
+	}
+	clazz->refKnown = 1;
+}
+#endif
+
 /**
  * This method calculates the position of the various variables in the
  * final object. This is done by "chaining" the classes by inheritance,
@@ -142,7 +169,7 @@ static int IsDefaultMethod(struct MethodInfo *m) {
 static void NumberClassInner(JNIEnv *env, struct ClassInfo *clazz) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	int i,j, pos=sizeof(struct ObjectInfo);	  // never 0: that is "error" for a jfieldID
-	struct ClassInfo *superClass;
+	struct ClassInfo *superClass = NULL;
 	// Do we still need to number this class?
 	if(clazz->status & CLASS_STATUS_NUMBERED) return;
 
@@ -175,6 +202,9 @@ static void NumberClassInner(JNIEnv *env, struct ClassInfo *clazz) {
 		}
 	}
 	clazz->instanceVarEnd = pos;
+#ifdef JAMIGA_JDK17
+	FindReferences(clazz, superClass);
+#endif
 	if(pos > (int)offsetof(struct ClassInfo, loader) && !strcmp((char *)clazz->className, "java/lang/Class"))
 		Printf("JAmiga: CLASS_JAVA_FIELDS is too small for java.lang.Class\n");
 

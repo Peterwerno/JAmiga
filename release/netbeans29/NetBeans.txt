@@ -19,15 +19,20 @@ Was man braucht
 1. Holen
     CD Work:NetBeans-29
     Execute NetBeansHolen
+  Oder das Icon NetBeansHolen doppelt anklicken.
   Das Programm lädt von archive.apache.org nur die Teile, die Java-Projekte
   brauchen: 54 von 492 MB. Bricht die Verbindung ab, macht derselbe Befehl
-  dort weiter, wo er aufgehört hat.
+  dort weiter, wo er aufgehört hat. Nach einer neuen Version von JAmiga holt er
+  nur, was noch fehlt.
 
 2. Starten
     Execute Start
+  Oder das Icon Start doppelt anklicken, oder NetBeans-29 in der Schublade Apps
+  von JAmiga.
   Projekte kommen in die Schublade Projects, die Einstellungen in user. Der
-  erste Start und das erste Projekt dauern länger: NetBeans liest dann einmal
-  alle Klassen von Java. Der grüne Pfeil geht erst, wenn es damit fertig ist.
+  erste Start dauert länger. Die Datei index.zip hat ein Verzeichnis aller
+  Klassen von Java. Passt es nicht zur Version von JAmiga, liest NetBeans sie
+  selbst, das dauert einige Minuten. Der grüne Pfeil geht erst danach.
 
 Ohne Internet
   Die Datei netbeans-29-bin.zip auf einem anderen Rechner laden:
@@ -64,15 +69,19 @@ What you need
 1. Fetch it
     CD Work:NetBeans-29
     Execute NetBeansHolen
+  Or double-click the icon NetBeansHolen.
   The program loads only the parts that Java projects need from
   archive.apache.org: 54 of 492 MB. If the connection breaks, the same command
-  goes on where it stopped.
+  goes on where it stopped. After a new version of JAmiga it fetches only what is
+  missing.
 
 2. Start it
     Execute Start
-  Projects go to the drawer Projects, settings to user. The first start and the
-  first project take longer, as NetBeans reads all classes of Java once. The
-  green arrow works when it has done that.
+  Or double-click the icon Start, or NetBeans-29 in the drawer Apps of JAmiga.
+  Projects go to the drawer Projects, settings to user. The first start
+  takes longer. The file index.zip has an index of all classes of Java. If it
+  is for another version of JAmiga, NetBeans reads them itself, which takes
+  some minutes. The green arrow works after that.
 
 Without Internet
   Load the file netbeans-29-bin.zip with another computer:

@@ -58,6 +58,7 @@ struct Proc {
 	unsigned int order;
 	int shared;
 	unsigned int seconds, micro;	/* SLEEP until */
+	unsigned int turn;	/* READY: the lowest one is the next of its priority */
 	int (*entry)(char *, int, void *);
 	char *args;
 	int closeInput, closeOutput;
@@ -67,6 +68,7 @@ struct Proc {
 
 static struct Proc *procs, *current, *dead;
 static volatile int nest, pending;
+static unsigned int turns;
 static struct ExecBase execBase;
 static struct Proc *firstProc;	/* the first process */
 static struct List timers;	/* struct TimeRequest */
@@ -118,6 +120,7 @@ static struct Node *List_RemHead(struct List *list) {
 static void MakeReady(struct Proc *p) {
 	if(!current || p->pr.pr_Task.tc_Node.ln_Pri > current->pr.pr_Task.tc_Node.ln_Pri) pending = 1;
 	p->state = READY;
+	p->turn = ++turns;
 	p->pr.pr_Task.tc_State = TS_READY;
 }
 
@@ -181,16 +184,20 @@ static void Reschedule(void) {
 	struct Proc *p, *best, *old = current;
 	int wait;
 
+	if(old->state == READY) old->turn = ++turns;
+
 	for(;;) {
 		pending = 0;
 		wait = CheckTimers();
 		best = NULL;
-		// The next one of the same priority
-		p = old && old->next ? old->next : procs;
-		if(p) do {
-			if(p->state == READY && (!best || p->pr.pr_Task.tc_Node.ln_Pri > best->pr.pr_Task.tc_Node.ln_Pri)) best = p;
-			p = p->next ? p->next : procs;
-		} while(p != (old && old->next ? old->next : procs));
+		// Behind the others of its priority that are ready, as in exec. (Not
+		// just the next one in the list: after each short turn of a task
+		// with a higher priority it would be the same again)
+		for(p = procs; p; p = p->next) {
+			if(p->state != READY) continue;
+			if(!best || p->pr.pr_Task.tc_Node.ln_Pri > best->pr.pr_Task.tc_Node.ln_Pri ||
+			   (p->pr.pr_Task.tc_Node.ln_Pri == best->pr.pr_Task.tc_Node.ln_Pri && (int)(p->turn - best->turn) < 0)) best = p;
+		}
 		if(best) break;
 		if(wait < 0) {
 			Message("os4run: all tasks wait for ever\n");

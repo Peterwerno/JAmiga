@@ -31,7 +31,9 @@ public class Holen {
     static final String STATE = "Holen.state";
     static final int TRIES = 5;
 
-    record Entry(int start, int packed, int size, int method, String name) {}
+    record Entry(int start, int packed, int size, int method, String name) {
+        File file(File home) { return new File(new File(home, "netbeans"), name); }
+    }
     record Piece(long start, int length, String sha256, List<Entry> entries) {}
 
     /** An end with a message, German and English */
@@ -63,14 +65,18 @@ public class Holen {
         int done = 0;
         long all = 0, had = 0;
 
-        if(new File(home, "netbeans/platform").exists() && !state.exists())
-            throw new Stop("NetBeans ist schon da. Zum Starten: Execute Start", "NetBeans is here already. To start it: Execute Start");
+        boolean more = new File(home, "netbeans/platform").exists() && !state.exists();
         try(BufferedReader in = new BufferedReader(new InputStreamReader(Holen.class.getResourceAsStream("parts.txt"), StandardCharsets.US_ASCII))) {
             for(String line; (line = in.readLine()) != null; ) {
                 String[] w = line.split(" ", 5);
                 if(line.startsWith("=")) pieces.add(new Piece(Long.parseLong(w[0].substring(1)), Integer.parseInt(w[1]), w[2], new ArrayList<>()));
                 else pieces.get(pieces.size() - 1).entries.add(new Entry(Integer.parseInt(w[0]), Integer.parseInt(w[1]), Integer.parseInt(w[2]), Integer.parseInt(w[3]), w[4]));
             }
+        }
+        if(more) {	// A newer JAmiga may want parts that the older one has not fetched
+            pieces.removeIf(p -> p.entries.stream().allMatch(e -> e.file(home).exists()));
+            if(pieces.isEmpty())
+                throw new Stop("NetBeans ist schon da. Zum Starten: Execute Start", "NetBeans is here already. To start it: Execute Start");
         }
         checkNames(home);
         if(state.exists()) {
@@ -85,19 +91,46 @@ public class Holen {
         for(int i = 0; i < done && i < pieces.size(); i++) had += pieces.get(i).length;
         System.out.println(zip == null ? "NetBeans 29 <- " + ADDRESS : "NetBeans 29 <- " + zip);
         for(; done < pieces.size(); done++) {
-            Files.writeString(state.toPath(), done + "\n");
+            if(!more) write(state, done + "\n");
             System.out.print("\r" + had * 10 / 1000000 / 10.0 + " / " + all * 10 / 1000000 / 10.0 + " MB  ");
             System.out.flush();
             Piece p = pieces.get(done);
-            unpack(home, p, zip == null ? load(p) : read(zip, p));
+            unpack(home, p, zip == null ? load(p) : read(zip, p), more);
             had += p.length;
         }
-        Files.writeString(state.toPath(), done + "\n");
+        if(!more) write(state, done + "\n");
         System.out.println("\rAnt und NetBeans lernen die Pfade des Amiga ... / learn the paths of the Amiga ...");
         Paths.change(new File(home, "netbeans"));
-        state.delete();
+        for(int i = 0; state.exists() && !state.delete() && i < 20; i++) pause(250);
+        if(more) {	// NetBeans looks for new modules when the date of this file changes
+            File[] clusters = new File(home, "netbeans").listFiles();
+            if(clusters != null) for(File c : clusters) new File(c, ".lastModified").setLastModified(System.currentTimeMillis());
+        }
         System.out.println("Fertig. Zum Starten: Execute Start");
         System.out.println("Done. To start it: Execute Start");
+    }
+
+    private static void pause(int millis) {
+        try {
+            Thread.sleep(millis);
+        }
+        catch(InterruptedException e) {
+            // (then it goes on at once)
+        }
+    }
+
+    /** Tries again for a while: Ambient reads the files of a drawer whose window is open */
+    private static void write(File file, String text) throws IOException {
+        for(int i = 0; ; i++) {
+            try {
+                Files.writeString(file.toPath(), text);
+                return;
+            }
+            catch(IOException e) {
+                if(i >= 40) throw e;
+                pause(250);
+            }
+        }
     }
 
     /** The normal FFS cuts names after 30 letters, NetBeans cannot start then */
@@ -180,11 +213,19 @@ public class Holen {
             "The download does not work. The same command goes on from here.");
     }
 
-    static void unpack(File home, Piece p, byte[] data) throws IOException, Stop {
+    private static void write(File file, byte[] data, int start, int size) throws IOException {
+        try(OutputStream to = new FileOutputStream(file)) {
+            to.write(data, start, size);
+        }
+    }
+
+    /** @param more only the files that are not there */
+    static void unpack(File home, Piece p, byte[] data, boolean more) throws IOException, Stop {
         Inflater inflater = new Inflater(true);
 
         for(Entry e : p.entries) {
-            File file = new File(new File(home, "netbeans"), e.name);
+            File file = e.file(home);
+            if(more && file.exists()) continue;
             byte[] out = data;
             int start = e.start;
 
@@ -204,8 +245,19 @@ public class Holen {
                 }
             }
             file.getParentFile().mkdirs();
-            try(OutputStream to = new FileOutputStream(file)) {
-                to.write(out, start, e.size);
+            try {
+                write(file, out, start, e.size);
+            }
+            catch(IOException x) {	// (once more, for the same reason)
+                file.delete();
+                pause(1000);
+                try {
+                    write(file, out, start, e.size);
+                }
+                catch(IOException y) {
+                    file.delete();
+                    throw y;
+                }
             }
         }
         inflater.end();

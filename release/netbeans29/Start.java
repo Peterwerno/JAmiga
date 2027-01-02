@@ -23,8 +23,8 @@ public class Start {
         StringBuilder clusters = new StringBuilder();
 
         if(!new File(netbeans, "platform").exists() || new File(home, Holen.STATE).exists()) {
-            System.out.println("NetBeans fehlt noch. Execute NetBeansHolen holt es, siehe NetBeans.txt");
-            System.out.println("NetBeans is still missing. Execute NetBeansHolen fetches it, see NetBeans.txt");
+            System.out.println("NetBeans fehlt noch. NetBeansHolen in der Schublade NetBeans-29 holt es, siehe NetBeans.txt");
+            System.out.println("NetBeans is still missing. NetBeansHolen in the drawer NetBeans-29 fetches it, see NetBeans.txt");
             System.exit(10);
         }
         for(String c : new String[] { "nb", "ide", "extide", "java" }) clusters.append(clusters.length() > 0 ? File.pathSeparator : "").append(new File(netbeans, c));
@@ -36,6 +36,8 @@ public class Start {
         set("netbeans.projects.dir", new File(home, "Projects").getPath());
         new File(home, "Projects").mkdirs();
         tools(netbeans, user);
+        try { Index.install(new File(home, "index.zip"), new File(System.getProperty("jdk.home")), new File(user, "cache")); }
+        catch(IOException e) { System.out.println("index.zip: " + e); }	// (NetBeans makes its own)
 
         String[] own = { "--branding", "nb", "--nosplash", "--cachedir", new File(user, "cache").getPath() };
         String[] all = java.util.Arrays.copyOf(own, own.length + args.length);

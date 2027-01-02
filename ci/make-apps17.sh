@@ -5,7 +5,8 @@
 # JAmiga-17-68k or JAmiga-17-ppc of ci/make-release17.sh, and is the same for
 # all. JAmiga-Apps-<version>-src.zip has the sources their licenses ask for.
 # The programs are those of the release 1.4.2 (ci/make-apps.sh on the branch
-# 1.4 builds them) without NetBeans, only the guides are new.
+# 1.4 builds them), only the guides are new. Instead of NetBeans 3.5.1 there is
+# a script that starts NetBeans 29 from its drawer (ci/make-netbeans29.sh).
 # Usage: [CACHE=<dir>] ci/make-apps17.sh <out-dir>
 # CACHE: a folder with files downloaded before
 # Needs jlha (Debian/Ubuntu: jlha-utils), python3 and curl.
@@ -30,6 +31,8 @@ mkdir "$WORK/old"
 mv "$WORK/old/JAmiga/Apps" "$WORK/old/JAmiga/Apps.info" "$WORK/"
 D=$WORK/Apps
 rm "$D"/NetBeans* "$D"/nb*
+sed "s/@VERSION@/$VERSION/" "$ROOT/release/apps/NetBeans-29" > "$D/NetBeans-29"
+cp "$ROOT/release/icons/NetBeans29.info" "$D/NetBeans-29.info"
 python3 "$ROOT/ci/apps17-guide.py" "$ROOT/release/apps" "$D" "$VERSION" "$ARCHIVE" "$SOURCES"
 (cd "$WORK" && jlha a level2.lha Apps Apps.info) > /dev/null
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" $(cd "$WORK" && grep -sl -d skip '^\.KEY ' Apps/*)

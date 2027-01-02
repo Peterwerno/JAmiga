@@ -330,7 +330,7 @@ void DestructHeap(struct JNIInvokeInterface *vm) {
 #define GC_BYTES_MAX	(512L * 1024L)
 /* A big program on an Amiga with much memory: a round takes as long as there
    are objects, so it comes only after as many new bytes as are in use */
-#define GC_BYTES_BIG	(16L * 1024L * 1024L)
+#define GC_BYTES_BIG	(32L * 1024L * 1024L)
 /* What an object counts besides its own size: 24 bytes for the handle and
    the block, the rest because a round looks at every handle. Otherwise a
    round came only after 40,000 small objects and took long */
@@ -348,7 +348,10 @@ static struct SignalSemaphore memPoolSem;	/* guards the memory pool */
 
 static int NeedGC(struct JavaHeapDescriptor *heap, int size) {
     return gcBytes + size + GC_OBJECT_COST > gcLimit ||
-           (heap->usedEntries > JAMIGA_HEAP_GC_THRESHOLD && gcHandles > GC_HANDLES_MIN);
+           (heap->usedEntries > JAMIGA_HEAP_GC_THRESHOLD && gcHandles > GC_HANDLES_MIN &&
+            // (if most of them stay in use, a round every 2048 objects left
+            // no time for the program: NetBeans 29 did not go on for minutes)
+            gcHandles > (JAMIGA_HEAP_ENTRIES - heap->usedEntries) / 4);
 }
 
 /*
@@ -1104,6 +1107,9 @@ void OSFreeAllMemory(void) {
     keepLimit = KEEP_BYTES;
     osLargeUse = osUnchecked = 0;
     memPoolUse.now = memPoolUse.max = chunkPoolUse.now = chunkPoolUse.max = 0;
+#ifdef JAMIGA_NATIVE_H
+    JaFreeBlocks();
+#endif
 }
 
 /* memPoolSem must be held */
@@ -1645,6 +1651,14 @@ static int cleared = 0;		/* for JAMIGAPROF */
    is one round of the GC for every 64 KB */
 #define SOFT_ALL_FREE		(2048L * 1024L)
 #define SOFT_ROUND_SHIFT	16
+#ifdef JAMIGA_JDK17
+/* A big program with Java 17 gives up what nobody has asked for in the last
+   rounds, more of them with more free memory. NetBeans 29 puts a compiler
+   with all it knows behind SoftReferences after each change in the editor:
+   40 MB each time, and every round of the GC took longer */
+#define SOFT_BIG_USED		(64L * 1024L * 1024L)
+#define SOFT_BIG_ROUNDS(available) (4 + ((available) >> 26))
+#endif
 
 #define REF_FIELD(e, field) (((unsigned long *)(e)->address)[field])
 
@@ -1761,6 +1775,22 @@ void JAmiga_java_lang_ref_Reference_watch(JNIEnv *env, struct MethodFrame *frame
     StatusOn(e, MEM_STATUS_REFERENCE);
 }
 
+#ifdef JAMIGA_JDK17
+/* The same for an object whose class knows where its references are */
+static __inline__ void ScanWords(struct JavaHeapDescriptor *heap, unsigned long *words, unsigned long bits) {
+    for(; bits; bits >>= 1, words++) {
+        if((bits & 1) && IsEntry(heap, *words)) MarkChild(heap, (struct JavaHeapEntry *)*words);
+    }
+}
+
+static void ScanObject(struct JavaHeapDescriptor *heap, unsigned long *words, struct ClassInfo *cl) {
+    int i, more = ((cl->instanceVarEnd - (int)sizeof(struct ObjectInfo)) / 4 + 31) / 32 - 1;
+
+    ScanWords(heap, words, cl->refWords);
+    for(i = 0; i < more; i++) ScanWords(heap, words + 32 * (i + 1), cl->refMore[i]);
+}
+#endif
+
 /* Marks the references of an entry that is already marked */
 static void ScanEntry(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *entry) {
     int i, n;
@@ -1781,12 +1811,29 @@ static void ScanEntry(struct JavaHeapDescriptor *heap, struct JavaHeapEntry *ent
             // the next one there are followed
             REF_FIELD(entry, refNext) = (unsigned long)foundRefs;
             foundRefs = entry;
+#ifdef JAMIGA_JDK17
+            struct ClassInfo *cl = *(struct ClassInfo **)((struct ObjectInfo *)entry->address)->clazz;
+            int known = cl->refKnown ? 32 : 0;
+#endif
             for(i=0; i<n; i++) {
+#ifdef JAMIGA_JDK17
+                if(i < known && !(cl->refWords >> i & 1)) continue;
+#endif
                 if(i + 1 != refReferent && i + 1 != refNext && IsEntry(heap, instanceVars[i]))
                     MarkChild(heap, (struct JavaHeapEntry *)instanceVars[i]);
             }
             n = 0;
         }
+#ifdef JAMIGA_JDK17
+        if(n > 0 && !(entry->status & MEM_STATUS_CLASS) && ((struct ObjectInfo *)entry->address)->clazz) {
+            struct ClassInfo *cl = *(struct ClassInfo **)((struct ObjectInfo *)entry->address)->clazz;
+
+            if(cl->refKnown) {
+                ScanObject(heap, instanceVars, cl);
+                n = 0;
+            }
+        }
+#endif
         for(i=0; i<n; i++) {
             if(IsEntry(heap, instanceVars[i]))
                 MarkChild(heap, (struct JavaHeapEntry *)instanceVars[i]);
@@ -2045,6 +2092,9 @@ static void RunGCInner(JNIEnv *env) {
     // How long SoftReferences keep an object that nobody asks for
     available = OSFreeEstimate();
     if(softClear) softLimit = -1;
+#ifdef JAMIGA_JDK17
+    else if(available >= SOFT_ALL_FREE && OSMemoryInUse() > SOFT_BIG_USED) softLimit = SOFT_BIG_ROUNDS(available);
+#endif
     else if(available >= SOFT_ALL_FREE) softLimit = 0x7fffffff;
     else softLimit = available > 0 ? available >> SOFT_ROUND_SHIFT : 0;
 
@@ -2111,6 +2161,9 @@ static void RunGCInner(JNIEnv *env) {
 
             // Static variables for this class
             for(j=0; j<clInfo->classVarCount; j++) {
+#ifdef JAMIGA_JDK17
+                if(clInfo->classVars[j].type[0] != 'L' && clInfo->classVars[j].type[0] != '[') continue;
+#endif
                 if(IsEntry(heap, clInfo->classVars[j].value.i)) {
                     TagAsReached(heap, (struct JavaHeapEntry *)clInfo->classVars[j].value.i);
                 }
@@ -2202,7 +2255,11 @@ static void RunGCInner(JNIEnv *env) {
     gcLimit = (OSFreeEstimate() + deadBytes) / 4;
     if(gcLimit < GC_BYTES_MIN) gcLimit = GC_BYTES_MIN;
     if(gcLimit > GC_BYTES_MAX) {
+#ifdef JAMIGA_JDK17
+        big = gcLimit / 2;
+#else
         big = gcLimit / 4;
+#endif
         gcLimit = OSMemoryInUse() - deadBytes;
         if(gcLimit > big) gcLimit = big;
         if(gcLimit > GC_BYTES_BIG) gcLimit = GC_BYTES_BIG;

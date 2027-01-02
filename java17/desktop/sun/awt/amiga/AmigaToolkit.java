@@ -64,6 +64,9 @@ import java.awt.peer.RobotPeer;
 import java.awt.peer.SystemTrayPeer;
 import java.awt.peer.TaskbarPeer;
 import java.awt.peer.TrayIconPeer;
+import java.io.File;
+import java.io.IOException;
+import java.net.URI;
 import java.util.Map;
 import sun.awt.PlatformFont;
 import sun.awt.SunToolkit;
@@ -297,14 +300,50 @@ public final class AmigaToolkit extends LWToolkit {
         throw new AWTException("There is no system tray");
     }
 
+    /** LWToolkit says that there is a Desktop, so programs ask it what it can do: nothing (yet). */
     @Override
     public DesktopPeer createDesktopPeer(Desktop target) {
-        throw new UnsupportedOperationException();
+        return new DesktopPeer() {
+            @Override
+            public boolean isSupported(Desktop.Action action) {
+                return false;
+            }
+
+            @Override
+            public void open(File file) throws IOException {
+                throw new IOException("Not supported");
+            }
+
+            @Override
+            public void edit(File file) throws IOException {
+                throw new IOException("Not supported");
+            }
+
+            @Override
+            public void print(File file) throws IOException {
+                throw new IOException("Not supported");
+            }
+
+            @Override
+            public void mail(URI address) throws IOException {
+                throw new IOException("Not supported");
+            }
+
+            @Override
+            public void browse(URI address) throws IOException {
+                throw new IOException("Not supported");
+            }
+        };
     }
 
     @Override
     public TaskbarPeer createTaskbarPeer(Taskbar target) {
-        throw new UnsupportedOperationException();
+        return new TaskbarPeer() {
+            @Override
+            public boolean isSupported(Taskbar.Feature feature) {
+                return false;
+            }
+        };
     }
 
     @Override
