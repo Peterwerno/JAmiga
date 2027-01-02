@@ -226,11 +226,15 @@ SEQ
   iconv -f UTF-8 -t ISO-8859-1 "$D/Programs/Netzwerk" > "$WORK/netz" && mv "$WORK/netz" "$D/Programs/Netzwerk"
   SCRIPTS="$SCRIPTS Programs/Netzwerk"
 fi
-for tool in ChipRev WBMode; do
+for tool in ChipRev WBMode UaeWecker; do
   [ ! -f "$ROOT/build/$tool" ] || { mkdir -p "$D/C"; cp "$ROOT/build/$tool" "$D/C/"; }
 done
 cat > "$D/S/Startup-Sequence" <<'SEQ'
 FailAt 30
+; FS-UAE can lose the end of a disk access; ends at once elsewhere
+If EXISTS SYS:C/UaeWecker
+  SYS:C/UaeWecker
+EndIf
 If EXISTS SYS:C/ChipRev
   SYS:C/ChipRev
 EndIf
