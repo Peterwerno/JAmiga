@@ -459,7 +459,9 @@ with new guides.
 - **Open files** (`java17/files.c`): many programs never close a stream and open
   its file again. AmigaDOS refuses that ("object is in use"), so `Java17Open()`
   runs the garbage collector, and if the file is still open in this program,
-  both share it, as on other systems. Test: `LeakTest`.
+  both share it, as on other systems: with `ChangeMode()`, or by closing and
+  opening it again where the file system does not know that (the FFS of AROS).
+  Test: `LeakTest`.
 - **Printing** (`classpath/de/jamiga/print`, `java-print/`): the classes and the C
   code of Java 1.4, see "Printing" below, in `java.desktop`. Five classes are
   others in `java17/desktop/de/jamiga/print`, because texts are laid out and

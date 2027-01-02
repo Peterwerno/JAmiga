@@ -157,11 +157,14 @@ struct OpenFile {
 	struct DateStamp date;
 	long protection;
 	char reads;		/* open for reading only */
+	short busy;		/* so many threads use it now; -1: it is being opened again */
 	struct FileWindow *window;	/* see Java17ReadAt() */
 };
 int Java17NewNumber(BPTR file, const char *path, int appends);
 long Java17ReadAt(struct OpenFile *f, void *data, long length, long position);
 struct OpenFile *Java17File(int number);
+void Java17Enter(struct OpenFile *f);
+void Java17Leave(struct OpenFile *f);
 struct OpenFile *Java17FileInUse(const char *path);
 BPTR Java17Open(JNIEnv *env, const char *path, LONG mode);
 void Java17Release(struct OpenFile *f);
