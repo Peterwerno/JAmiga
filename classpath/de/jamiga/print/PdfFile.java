@@ -28,7 +28,7 @@ import java.util.Vector;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 
-/** Pages as a PDF file (version 1.4). Fonts are those that every PDF program has. */
+/** Pages as a PDF file (version 1.4). */
 final class PdfFile extends PageFile {
     private static final String[] WORDS = {
         "m\n", "l\n", "c\n", "h\n", "f\n", "f*\n", "S\n", "W n\n", "W* n\n", "q\n", "Q\n", "w ", "J ", "j ", "M ", "d\n", "re\n"
@@ -41,8 +41,9 @@ final class PdfFile extends PageFile {
     private final Vector pages = new Vector();
     private final String title;
 
-    // The number of the object for each font and transparency that was used
-    private final int[] fonts = new int[Outlines.NAMES.length], alphas = new int[256];
+    private final PdfFonts fonts = new PdfFonts(this);
+    /** The number of the object for each transparency that was used */
+    private final int[] alphas = new int[256];
     /** Only the pictures of this page */
     private final Vector pictures = new Vector();
 
@@ -73,17 +74,18 @@ final class PdfFile extends PageFile {
         position += d.length;
     }
 
-    private int object() {
+    /** The number for a new object, which begins here or is written later */
+    int object() {
         offsets.addElement(new Integer(position));
         return offsets.size();
     }
 
-    private void object(int number, String s) throws IOException {
+    void object(int number, String s) throws IOException {
         offsets.setElementAt(new Integer(position), number - 1);
         put(number + " 0 obj\n" + s + "\nendobj\n");
     }
 
-    private int stream(String entries, byte[] data) throws IOException {
+    int stream(String entries, byte[] data) throws IOException {
         int n = object();
         put(n + " 0 obj\n<< " + entries + " /Filter /FlateDecode /Length " + data.length + " >>\nstream\n");
         put(data);
@@ -118,7 +120,7 @@ final class PdfFile extends PageFile {
         packed = null;
         StringBuffer s = new StringBuffer("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ");
         s.append((float)width).append(' ').append((float)height).append("]\n/Contents ").append(n).append(" 0 R /Resources <<\n/Font <<");
-        for(int i = 0; i < fonts.length; i++) if(fonts[i] != 0) s.append(" /F").append(i).append(' ').append(fonts[i]).append(" 0 R");
+        fonts.list(s);
         s.append(" >>\n/ExtGState <<");
         for(int i = 0; i < 256; i++) if(alphas[i] != 0) s.append(" /A").append(i).append(' ').append(alphas[i]).append(" 0 R");
         s.append(" >>\n/XObject <<");
@@ -129,6 +131,7 @@ final class PdfFile extends PageFile {
     }
 
     void finish() throws IOException {
+        fonts.finish();
         StringBuffer s = new StringBuffer("<< /Type /Pages /Kids [");
         for(int i = 0; i < pages.size(); i++) s.append(i % 12 == 11 ? '\n' : ' ').append(pages.elementAt(i)).append(" 0 R");
         object(2, s.append(" ] /Count ").append(pages.size()).append(" >>").toString());
@@ -193,45 +196,8 @@ final class PdfFile extends PageFile {
         b.append("/A").append(a).append(" gs\n");
     }
 
-    void letters(int font, String s, AffineTransform t, float[] x) {
-        if(fonts[font] == 0) try {
-            int n = object();
-            object(n, "<< /Type /Font /Subtype /Type1 /BaseFont /" + Outlines.NAMES[font] + " /Encoding /WinAnsiEncoding >>");
-            fonts[font] = n;
-        }
-        catch(IOException e) {
-            if(error == null) error = e;
-            return;
-        }
-        b.append("BT /F").append(font).append(" 1 Tf ");
-        double dx = t.getScaleX(), dy = t.getShearY(), left = t.getTranslateX(), top = t.getTranslateY();
-        if(x != null) {
-            left += x[0] * dx;
-            top += x[0] * dy;
-        }
-        number(dx, 4).number(dy, 4).number(-t.getShearX(), 4).number(-t.getScaleY(), 4).number(left, 1).number(top, 1).b.append("Tm ");
-        if(x == null) {
-            quote(s, 0, s.length());
-            b.append(" Tj ET\n");
-            return;
-        }
-        // Spaces between letters, in thousandths
-        Outlines o = Outlines.get(font);
-        b.append('[');
-        int from = 0;
-        double at = x[0];
-        for(int i = 0; i < s.length(); i++) {
-            int space = (int)Math.round((at - x[i]) * 1000);
-            if(space != 0) {
-                quote(s, from, i);
-                b.append(space);
-                from = i;
-                at = x[i];
-            }
-            at += o.advance(s.charAt(i) >= 128 && s.charAt(i) < 160 ? MORE.charAt(s.charAt(i) - 128) : s.charAt(i));
-        }
-        quote(s, from, s.length());
-        b.append("] TJ ET\n");
+    void letters(int font, String s, AffineTransform t, float[] x) throws IOException {
+        fonts.text(font, s, t, x);
     }
 
     void picture(Picture p, AffineTransform t) throws IOException {

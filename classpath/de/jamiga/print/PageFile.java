@@ -213,13 +213,15 @@ abstract class PageFile extends Output {
 
     void text(int font, String s, AffineTransform t, float[] x, int argb, Shape[] clip) {
         prepare(argb, clip);
-        StringBuffer codes = new StringBuffer(s.length());
-        for(int i = 0; i < s.length(); i++) codes.append((char)code(s.charAt(i)));
-        letters(font, codes.toString(), t, x);
+        try {
+            letters(font, s, t, x);
+        }
+        catch(IOException e) {
+            if(error == null) error = e;
+        }
     }
 
-    /** @param s the codes in the character set of Windows, 1252 */
-    abstract void letters(int font, String s, AffineTransform t, float[] x);
+    abstract void letters(int font, String s, AffineTransform t, float[] x) throws IOException;
 
     void image(Picture p, AffineTransform t, Shape[] clip) {
         // Not more than about 300 pixels for an inch
@@ -251,6 +253,12 @@ abstract class PageFile extends Output {
     static final String MORE = "\u20AC\0\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\0\u017D\0" +
         "\0\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\0\u017E\u0178";
 
+    static String codes(String s) {
+        StringBuffer b = new StringBuffer(s.length());
+        for(int i = 0; i < s.length(); i++) b.append((char)code(s.charAt(i)));
+        return b.toString();
+    }
+
     private static int code(char c) {
         if(c >= ' ' && c < 127 || c >= 160 && c < 256) return c;
         int i = c < ' ' ? -1 : MORE.indexOf(c);
@@ -264,7 +272,7 @@ abstract class PageFile extends Output {
         for(int i = from; i < to; i++) {
             char c = s.charAt(i);
             if(c == '(' || c == ')' || c == '\\') b.append('\\').append(c);
-            else if(c < 127) b.append(c);
+            else if(c >= ' ' && c < 127) b.append(c);
             else b.append('\\').append((char)('0' + (c >> 6))).append((char)('0' + (c >> 3 & 7))).append((char)('0' + (c & 7)));
         }
         b.append(')');

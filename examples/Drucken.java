@@ -145,12 +145,21 @@ public class Drucken extends Frame implements ActionListener, Runnable {
 
     /** Shows one page, as large as there is room */
     class View extends Canvas {
+        View() {
+            // (the page is white)
+            setBackground(Color.lightGray);
+        }
+
         public Dimension getPreferredSize() {
             return new Dimension(260, 180);
         }
 
         public void paint(Graphics graphics) {
             Graphics2D g = (Graphics2D)graphics;
+            // (small letters can be read better, where the system can do that)
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
             Dimension d = getSize();
             // (on a screen like 640 x 256 the dots are twice as high as wide)
             Dimension screen = getToolkit().getScreenSize();

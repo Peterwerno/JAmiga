@@ -3,7 +3,8 @@
 # The class library for the version with Java 17: modules of a JDK 17. They
 # are unchanged except java.base, which gets java17/base, one class of java.xml,
 # and java.desktop, where java17/desktop and sun.lwawt of OpenJDK (its version
-# for the Mac) replace what draws on X11, and de.jamiga.sound what plays. The licence of
+# for the Mac) replace what draws on X11, de.jamiga.sound what plays and
+# de.jamiga.print what prints. The licence of
 # OpenJDK (GPL 2 with Classpath Exception) has to go with it, OUT/licence has
 # the texts, and those of the fonts and libraries.
 #   ci/java17-classes.sh OUT   -> OUT/lib/, conf/, licence/, release
@@ -37,8 +38,10 @@ else
   SOURCE=sun/awt/image/InputStreamImageSource.java REGISTRY=javax/imageio/spi/IIORegistry.java
   # and one that opens the devices for MIDI
   MIDI=javax/sound/midi/MidiSystem.java
-  mkdir -p "$LW/sun/awt/image" "$LW/javax/imageio/spi" "$LW/javax/sound/midi"
-  for c in "$SOURCE" "$REGISTRY" "$MIDI"; do
+  # and the dialog of javax.print
+  DIALOG=javax/print/ServiceUI.java
+  mkdir -p "$LW/sun/awt/image" "$LW/javax/imageio/spi" "$LW/javax/sound/midi" "$LW/javax/print"
+  for c in "$SOURCE" "$REGISTRY" "$MIDI" "$DIALOG"; do
     echo "url = https://raw.githubusercontent.com/openjdk/jdk17u/$TAG/src/java.desktop/share/classes/$c"
     echo "output = $LW/$c"
   done >> "$WORK/curl.txt"
@@ -54,12 +57,49 @@ else
     s|^        if (connected) {|        Sequencer own = connected ? de.jamiga.sound.Defaults.connected(seq) : null; // (JAmiga)\\
         if (own != null) return own;\\
 &|" "$LW/$MIDI"
+  sed -i "s|^        DialogOwner dlgOwner = .*|        if (true) return new de.jamiga.print.PrintDialog(services, defaultIndex, attributes).ask(x, y); // (JAmiga)\\
+&|" "$LW/$DIALOG"
+  # Toolkit.getPrintJob(): twice, the first one would forget the Properties
+  sed -i "s|^        return getPrintJob(frame, doctitle, null, null);|        if (GraphicsEnvironment.isHeadless()) throw new IllegalArgumentException(); // (JAmiga)\\
+        return de.jamiga.print.OldJob.get(frame, doctitle, props);|
+    s|^        PrintJob2D printJob = .*|        if (true) return de.jamiga.print.OldJob.get(frame, doctitle, jobAttributes, pageAttributes); // (JAmiga)\\
+&|" "$LW/sun/lwawt/LWToolkit.java"
+  # Component.printAll() left out what the peers draw: background and controls
+  sed -i "s|^        getTarget().print(g);|        printPeer(g); // (JAmiga)\\
+&|
+    s|^    protected final void paintPeer(final Graphics g) {|    private void printPeer(Graphics g) {\\
+        Rectangle r = getSize();\\
+        g.setColor(getBackground());\\
+        g.fillRect(0, 0, r.width, r.height);\\
+        D delegate = getDelegate();\\
+        if (delegate != null) {\\
+            // (from the thread of the program, which may print while the other one waits for it)\\
+            synchronized (getDelegateLock()) {\\
+                delegate.print(g);\\
+            }\\
+        }\\
+        g.setColor(getForeground());\\
+        g.setFont(getFont());\\
+    }\\
+\\
+&|" "$LW/sun/lwawt/LWComponentPeer.java"
+  [ "$(grep -c printPeer "$LW/sun/lwawt/LWComponentPeer.java")" = 2 ]
+  grep -q JAmiga "$LW/$DIALOG" && [ "$(grep -c JAmiga "$LW/sun/lwawt/LWToolkit.java")" = 2 ]
   grep -q JAmiga "$LW/$SOURCE" && grep -q JAmiga "$LW/$REGISTRY" && [ "$(grep -c JAmiga "$LW/$MIDI")" = 4 ]
 fi
 # Sound: the classes of Java 1.4, without the parts for which OpenJDK has its own
 mkdir -p "$LW/de/jamiga/sound"
 cp "$ROOT"/classpath/de/jamiga/sound/*.java "$LW/de/jamiga/sound"
 rm "$LW/de/jamiga/sound/Providers.java" "$LW/de/jamiga/sound/Converter.java" "$LW/de/jamiga/sound/SoundFileWriter.java"
+# Printing, the same way. Text is drawn with OpenJDK's fonts (java17/desktop/de/jamiga/print)
+mkdir -p "$LW/de/jamiga/print" "$LW/de/jamiga/io" "$WORK/new/de/jamiga/io"
+for c in "$ROOT"/classpath/de/jamiga/print/*.java; do
+  case ${c##*/} in Letters.java|PaperMetrics.java|PrintContext.java) continue ;; esac
+  [ -f "$ROOT/java17/desktop/de/jamiga/print/${c##*/}" ] || cp "$c" "$LW/de/jamiga/print"
+done
+cp "$ROOT/classpath/de/jamiga/io/Words.java" "$LW/de/jamiga/io"
+cp -r "$ROOT/classpath/de/jamiga/io/words" "$LW/de/jamiga/io"
+cp -r "$ROOT/classpath/de/jamiga/io/words" "$WORK/new/de/jamiga/io"
 # java.xml: "file:/Work:/x.xml" is a whole path here and not one with a letter for
 # the drive, which this class would put behind the current drawer
 RESOLVER=com/sun/org/apache/xml/internal/utils/SystemIDResolver
@@ -102,7 +142,9 @@ python3 "$ROOT/ci/java17-provides.py" "$WORK/desktop/classes/module-info.class" 
   javax.sound.sampled.spi.MixerProvider -$S.DirectAudioDeviceProvider -$S.PortMixerProvider +$J.AmigaMixerProvider \
   javax.sound.sampled.spi.AudioFileReader ^$J.SoundFileReader -$S.SoftMidiAudioFileReader \
   javax.sound.midi.spi.MidiFileReader +$J.MidiFile \
-  javax.sound.midi.spi.MidiDeviceProvider -$S.MidiInDeviceProvider -$S.MidiOutDeviceProvider -$S.RealTimeSequencerProvider +$J.MidiProvider
+  javax.sound.midi.spi.MidiDeviceProvider -$S.MidiInDeviceProvider -$S.MidiOutDeviceProvider -$S.RealTimeSequencerProvider +$J.MidiProvider \
+  javax.print.PrintServiceLookup -sun.print.PrintServiceLookupProvider +de.jamiga.print.SystemPrinters \
+  javax.print.StreamPrintServiceFactory -sun.print.PSStreamPrinterFactory '+de.jamiga.print.FileService$PostScript' '+de.jamiga.print.FileService$PDF'
 # java.base: ProcessImpl, which starts commands of AmigaDOS, and the class from above
 rm "$WORK/base/classes/java/lang/"ProcessImpl*.class
 "$JDK17/bin/javac" -XDignore.symbol.file -XDstringConcat=inline -nowarn -encoding UTF-8 --patch-module "java.base=$ROOT/java17/base:$WORK/basesrc" -d "$WORK/base/classes" $(find "$ROOT/java17/base" "$WORK/basesrc" -name '*.java')

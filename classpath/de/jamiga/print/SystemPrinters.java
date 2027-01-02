@@ -37,7 +37,7 @@ public final class SystemPrinters extends PrintServiceLookup {
         Attribute[] a = attributes.toArray();
         for(int i = 0; i < a.length; i++) {
             if(a[i] instanceof PrintServiceAttribute) {
-                if(!a[i].equals(s.getAttribute(a[i].getCategory()))) return false;
+                if(!a[i].equals(s.getAttribute((Class)a[i].getCategory()))) return false;
             }
             else if(!s.isAttributeCategorySupported(a[i].getCategory()) || !s.isAttributeValueSupported(a[i], flavor, attributes)) return false;
         }

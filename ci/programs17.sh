@@ -2,7 +2,7 @@
 # Written by Peter Werno <pwerno@gmx.de>, part of JAmiga (LGPL).
 # Puts the example programs of JAmiga 1.4, compiled for Java 17, with their
 # start scripts, icons, pictures and texts into the drawer Programs of the
-# version with Java 17. Not those that need printing or drag and drop.
+# version with Java 17. Not the one that needs drag and drop.
 #   ci/programs17.sh DRAWER
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -39,7 +39,8 @@ Holen
 WebServer
 LdapSuche
 AdressServer|freunde.txt
-Plauderei"
+Plauderei
+Drucken|Galerie/Landschaft.jpg"
 mkdir "$WORK/c"
 "$JDK17/bin/javac" -nowarn -Xlint:none -encoding ISO-8859-1 --release 17 -sourcepath "$ROOT/examples" -d "$WORK/c" \
   $(echo "$LIST" | sed "s/[ |].*//; s|.*|$ROOT/examples/&.java|")
