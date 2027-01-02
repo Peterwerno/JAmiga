@@ -40,10 +40,19 @@ cp "$TMP"/Devs/* "$DEST/Devs/"
 NET=$DEST/../aros-net
 STACK=System/Network/AROSTCP
 mkdir -p "$TMP/net" "$NET/C" "$NET/Libs" "$NET/$STACK/C"
-bsdtar -xf "$ISO" -C "$TMP/net" "$STACK/C/AROSTCP" "$STACK/Libs/*.atcp" "$STACK/Libs/*.prot" "$STACK/db/*" "$STACK/README" \
+# Since the build of 2 January 2027 its settings are in Prefs/Env-Archive. The
+# script of our image starts it without those variables, so it looks beside itself
+DB=$STACK/db
+bsdtar -tf "$ISO" > "$TMP/list"
+grep -q "^$DB/" "$TMP/list" || DB=Prefs/Env-Archive/AROSTCP/db
+bsdtar -xf "$ISO" -C "$TMP/net" "$STACK/C/AROSTCP" "$STACK/Libs/*.atcp" "$STACK/Libs/*.prot" "$DB/*" "$STACK/README" \
   Libs/stdc.library Libs/posixc.library Libs/stdcio.library Libs/rexxsyslib.library Libs/commodities.library \
   C/Run C/Wait C/WaitForPort C/Break C/NewShell C/ping C/netstat
 chmod -R u+rwX "$TMP/net"
+if [ "$DB" != "$STACK/db" ]; then
+  mv "$TMP/net/$DB" "$TMP/net/$STACK/db"
+  rm -rf "$TMP/net/Prefs"
+fi
 rm -rf "$TMP/net/$STACK/db/services.d"
 cp -r "$TMP"/net/. "$NET/"
 sed -i 's/^OPENGUI=YES/OPENGUI=NO/; s/^#PROTOCOLS=INET\r*$/PROTOCOLS=INET/' "$NET/$STACK/db/general.config"
