@@ -659,10 +659,11 @@ public class SoundTest
     c.start();
     check("running", c.isRunning() && c.isActive());
     Thread.sleep(500);
-    // (a slow Amiga has needed more than these 500 ms)
+    // (a slow Amiga has needed more than these 500 ms. And the first sound
+    // after a start of AmigaOS 4.1 comes late, by 115 ms once: AHI begins)
     long expected = (System.currentTimeMillis() - t) * 8;
     int position = c.getFramePosition();
-    check("position after " + expected / 8 + " ms", position, expected - 900, expected + 500);
+    check("position after " + expected / 8 + " ms", position, expected - 2400, expected + 500);
     check("end event", events.await("Stop", 3000));
     check("time to the end", events.stopped - t, 850, 1500);
     check("at the end", ! c.isRunning() && ! c.isActive());
