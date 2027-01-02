@@ -791,7 +791,9 @@ public class SoundTest
         t = System.currentTimeMillis();
         c.start();
         c.drain();
-        check(f[i].toString(), System.currentTimeMillis() - t, 450, 1000);
+        t = System.currentTimeMillis() - t;
+        // (toString() is not part of the time: Java 17 loads many classes for it)
+        check(f[i].toString(), t, 450, 1000);
         c.close();
       }
 

@@ -267,12 +267,15 @@ public final class MidiFile extends MidiFileReader
     byte[] b = new byte[Math.max(4096, in.available() + 1)];
     int n = 0;
     int got;
+    // Of something else only the start is read: others may want to look at it, too
+    while (n < 12 && (got = in.read(b, n, 12 - n)) >= 0)
+      n += got;
+    length[0] = n;
+    if (n < 12 || (b[0] != 'M' || b[1] != 'T') && (b[0] != 'R' || b[1] != 'I' || b[8] != 'R' || b[9] != 'M'))
+      return b;
     while ((got = in.read(b, n, b.length - n)) >= 0)
       {
         n += got;
-        // Something else that is long need not be read to its end
-        if (n > 3 && (b[0] != 'M' || b[1] != 'T') && (b[0] != 'R' || b[1] != 'I'))
-          break;
         if (n == b.length)
           {
             byte[] more = new byte[n * 2];

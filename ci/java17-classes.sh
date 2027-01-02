@@ -3,7 +3,7 @@
 # The class library for the version with Java 17: modules of a JDK 17. They
 # are unchanged except java.base, which gets java17/base, one class of java.xml,
 # and java.desktop, where java17/desktop and sun.lwawt of OpenJDK (its version
-# for the Mac) replace what draws on X11. The licence of
+# for the Mac) replace what draws on X11, and de.jamiga.sound what plays. The licence of
 # OpenJDK (GPL 2 with Classpath Exception) has to go with it, OUT/licence has
 # the texts, and those of the fonts and libraries.
 #   ci/java17-classes.sh OUT   -> OUT/lib/, conf/, licence/, release
@@ -35,8 +35,10 @@ else
   done > "$WORK/curl.txt"
   # Two classes that have a list of all kinds of pictures: IFF ILBM is missing in it
   SOURCE=sun/awt/image/InputStreamImageSource.java REGISTRY=javax/imageio/spi/IIORegistry.java
-  mkdir -p "$LW/sun/awt/image" "$LW/javax/imageio/spi"
-  for c in "$SOURCE" "$REGISTRY"; do
+  # and one that opens the devices for MIDI
+  MIDI=javax/sound/midi/MidiSystem.java
+  mkdir -p "$LW/sun/awt/image" "$LW/javax/imageio/spi" "$LW/javax/sound/midi"
+  for c in "$SOURCE" "$REGISTRY" "$MIDI"; do
     echo "url = https://raw.githubusercontent.com/openjdk/jdk17u/$TAG/src/java.desktop/share/classes/$c"
     echo "output = $LW/$c"
   done >> "$WORK/curl.txt"
@@ -46,8 +48,18 @@ else
                 return new sun.awt.amiga.IlbmDecoder(this, is);|" "$LW/$SOURCE"
   sed -i "s|registerServiceProvider(new JPEGImageWriterSpi());|&\\
         registerServiceProvider(new sun.awt.amiga.IlbmReader.Spi()); // (JAmiga)|" "$LW/$REGISTRY"
-  grep -q JAmiga "$LW/$SOURCE" && grep -q JAmiga "$LW/$REGISTRY"
+  sed -i "s|getDefaultDeviceWrapper(Receiver.class);|getDefaultDeviceWrapper(de.jamiga.sound.Defaults.receiverKind()); // (JAmiga)|
+    s|= device.getReceiver();|= de.jamiga.sound.Defaults.receiver(device); // (JAmiga)|
+    s|= device.getTransmitter();|= de.jamiga.sound.Defaults.transmitter(device); // (JAmiga)|
+    s|^        if (connected) {|        Sequencer own = connected ? de.jamiga.sound.Defaults.connected(seq) : null; // (JAmiga)\\
+        if (own != null) return own;\\
+&|" "$LW/$MIDI"
+  grep -q JAmiga "$LW/$SOURCE" && grep -q JAmiga "$LW/$REGISTRY" && [ "$(grep -c JAmiga "$LW/$MIDI")" = 4 ]
 fi
+# Sound: the classes of Java 1.4, without the parts for which OpenJDK has its own
+mkdir -p "$LW/de/jamiga/sound"
+cp "$ROOT"/classpath/de/jamiga/sound/*.java "$LW/de/jamiga/sound"
+rm "$LW/de/jamiga/sound/Providers.java" "$LW/de/jamiga/sound/Converter.java" "$LW/de/jamiga/sound/SoundFileWriter.java"
 # java.xml: "file:/Work:/x.xml" is a whole path here and not one with a letter for
 # the drive, which this class would put behind the current drawer
 RESOLVER=com/sun/org/apache/xml/internal/utils/SystemIDResolver
@@ -65,8 +77,20 @@ grep -q JAmiga "$WORK/xmlsrc/$RESOLVER.java"
 "$JDK17/bin/jmod" extract --dir "$WORK/xml" "$JMODS/java.xml.jmod" &
 "$JDK17/bin/jmod" extract --dir "$WORK/base" "$JMODS/java.base.jmod"
 wait
-(cd "$WORK/desktop/classes" && rm -rf sun/awt/X11 sun/awt/X11* sun/java2d/x11 sun/java2d/xr sun/java2d/opengl sun/awt/UNIXToolkit* sun/awt/screencast)
+(cd "$WORK/desktop/classes" && rm -rf sun/awt/X11 sun/awt/X11* sun/java2d/x11 sun/java2d/xr sun/java2d/opengl sun/awt/UNIXToolkit* sun/awt/screencast \
+  com/sun/media/sound/DirectAudioDevice* com/sun/media/sound/PortMixer* com/sun/media/sound/MidiInDevice* com/sun/media/sound/MidiOutDevice* \
+  com/sun/media/sound/AbstractMidiDeviceProvider* com/sun/media/sound/RealTimeSequencer* com/sun/media/sound/JavaSoundAudioClip*)
 cp -r "$WORK/new/." "$WORK/desktop/classes"
+# What plays. (OpenJDK asks the last one first. Its synthesizer in Java stays
+# as a second one, its readers for sounds are asked before that of JAmiga,
+# which also knows 8SVX. SoftMidiAudioFileReader takes MIDI files for sounds and
+# would calculate the music in Java.)
+S=com.sun.media.sound J=de.jamiga.sound
+python3 "$ROOT/ci/java17-provides.py" "$WORK/desktop/classes/module-info.class" \
+  javax.sound.sampled.spi.MixerProvider -$S.DirectAudioDeviceProvider -$S.PortMixerProvider +$J.AmigaMixerProvider \
+  javax.sound.sampled.spi.AudioFileReader ^$J.SoundFileReader -$S.SoftMidiAudioFileReader \
+  javax.sound.midi.spi.MidiFileReader +$J.MidiFile \
+  javax.sound.midi.spi.MidiDeviceProvider -$S.MidiInDeviceProvider -$S.MidiOutDeviceProvider -$S.RealTimeSequencerProvider +$J.MidiProvider
 # java.base: ProcessImpl, which starts commands of AmigaDOS
 rm "$WORK/base/classes/java/lang/"ProcessImpl*.class
 "$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.base=$ROOT/java17/base" -d "$WORK/base/classes" $(find "$ROOT/java17/base" -name '*.java')

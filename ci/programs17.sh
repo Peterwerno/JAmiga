@@ -2,7 +2,7 @@
 # Written by Peter Werno <pwerno@gmx.de>, part of JAmiga (LGPL).
 # Puts the example programs of JAmiga 1.4, compiled for Java 17, with their
 # start scripts, icons, pictures and texts into the drawer Programs of the
-# version with Java 17. Not those that need sound, printing or drag and drop.
+# version with Java 17. Not those that need printing or drag and drop.
 #   ci/programs17.sh DRAWER
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -26,6 +26,11 @@ Uhr
 Fehlersuche -ea
 Mandelbrot
 MandelbrotFPU
+Klavier
+Abspielen|Klaenge
+MidiSpieler|Musik
+MidiAufnahme
+Tonaufnahme
 Schlange
 Rechner
 Umwandeln|buecher.xml liste.xsl
@@ -41,7 +46,7 @@ mkdir "$WORK/c"
 python3 "$ROOT/ci/texte.py" "$WORK/c"
 "$JDK17/bin/jar" --create --file "$D/examples.jar" -C "$WORK/c" .
 cp "$ROOT"/examples/*.bild "$ROOT"/examples/{freunde.txt,Fehlersuche.java,buecher.xml} "$ROOT"/examples/*.xsl "$ROOT/release/Sprache" "$D/"
-for p in Galerie:bilder Seiten:seiten; do
+for p in Galerie:bilder Seiten:seiten Klaenge:klaenge Musik:musik; do
   mkdir "$D/${p%:*}"
   cp "$ROOT/examples/${p#*:}"/* "$D/${p%:*}/"
 done

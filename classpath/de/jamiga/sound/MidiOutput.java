@@ -20,6 +20,7 @@
 
 package de.jamiga.sound;
 
+import java.util.List;
 import java.util.Vector;
 
 import javax.sound.midi.MetaMessage;
@@ -36,6 +37,7 @@ final class MidiOutput implements MidiDevice
   private long began;
   /** Notes that were not ended: a bit for each one */
   private final int[] held = new int[16 * 4];
+  private final Vector receivers = new Vector();
 
   public MidiDevice.Info getDeviceInfo()
   {
@@ -98,6 +100,17 @@ final class MidiOutput implements MidiDevice
     throw new MidiUnavailableException("Transmitter not available");
   }
 
+  /** (Since Java 5) */
+  public List getTransmitters()
+  {
+    return MidiProvider.list(null);
+  }
+
+  public List getReceivers()
+  {
+    return MidiProvider.list(receivers);
+  }
+
   /** Keeps in mind which notes sound */
   static void note(int[] held, byte[] m)
   {
@@ -131,6 +144,11 @@ final class MidiOutput implements MidiDevice
   {
     private boolean closed;
 
+    Input()
+    {
+      receivers.add(this);
+    }
+
     public void send(MidiMessage message, long timeStamp)
     {
       if (closed)
@@ -142,6 +160,7 @@ final class MidiOutput implements MidiDevice
     public void close()
     {
       closed = true;
+      receivers.remove(this);
     }
   }
 }

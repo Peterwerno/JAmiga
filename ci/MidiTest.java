@@ -277,7 +277,8 @@ public class MidiTest {
         log.start = before = System.currentTimeMillis();
         s.start();
         waitFor(s, 9000);
-        near("time of a loop", System.currentTimeMillis() - before, 750 + 1475 + 400, 400);
+        // (a little later with Java 17 than with 1.4)
+        near("time of a loop", System.currentTimeMillis() - before, 750 + 1475 + 500, 500);
         int first = 0;
         for (int i = 0; i < log.lines.size(); i++) if (log.lines.get(i).equals("903c5a")) first++;
         check("first note " + first + " times", first == 4);

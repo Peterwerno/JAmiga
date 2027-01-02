@@ -957,7 +957,8 @@ void Java17WriteMaps(void) {
 /* findBuiltinLib("zip.library"): the name, or null */
 static NATIVE(FindBuiltin) {
 	static const char *known[] = { "java.library", "zip.library", "nio.library", "net.library", "jimage.library", "verify.library",
-		"awt.library", "fontmanager.library", "javajpeg.library", "lcms.library", "mlib_image.library", "jsound.library", "prefs.library", "management.library", "management_ext.library", "rmi.library" };
+		"awt.library", "fontmanager.library", "javajpeg.library", "lcms.library", "mlib_image.library", "jsound.library", "prefs.library", "management.library", "management_ext.library", "rmi.library",
+		"javasound.library" };
 	const char *name = OBJ(0) ? (*env)->GetStringUTFChars(env, OBJ(0), NULL) : NULL;
 	int i, found = 0;
 
@@ -966,13 +967,20 @@ static NATIVE(FindBuiltin) {
 	RESULT(found ? OBJ(0) : NULL);
 }
 
-/* load(NativeLibraryImpl, String name, boolean builtin, ...) */
+/* load(NativeLibraryImpl, String name, boolean builtin, ...). Most are always there,
+   but sound starts with the first class that needs it */
 static NATIVE(LoadLibrary) {
 	jclass clazz = (*env)->GetObjectClass(env, OBJ(0));
+	const char *name;
 
 	if(!ARG(2)) {
 		RESULT(0);
 		return;
+	}
+	name = (*env)->GetStringUTFChars(env, OBJ(1), NULL);
+	if(name) {
+		if(!strcmp(name, "javasound.library")) RegisterLibrary((JavaVM *)(*env)->reserved0, "javasound.library");
+		(*env)->ReleaseStringUTFChars(env, OBJ(1), name);
 	}
 	(*env)->SetLongField(env, OBJ(0), (*env)->GetFieldID(env, clazz, "handle", "J"), 1);
 	(*env)->SetIntField(env, OBJ(0), (*env)->GetFieldID(env, clazz, "jniVersion", "I"), 0x00010008);

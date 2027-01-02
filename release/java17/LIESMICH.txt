@@ -78,13 +78,14 @@ mit einem Fenster haben ein Icon, in der Shell starten alle mit Execute:
   Spiele:     TicTacToe, MineSweeper, Schlange
   Fenster:    Uhr, Baelle, Mandelbrot, MandelbrotFPU, Bedienelemente
   Bilder:     Bilder (mit Galerie), Zeichenbrett, Geisterhand, Bildwandler
+  Ton:        Klavier, Abspielen (Klaenge), MidiSpieler (Musik), MidiAufnahme,
+              Tonaufnahme (Sampler am Parallelport, nur klassische Amigas)
   Daten:      Adressen, Umwandeln (XML), Tresor (verschlüsselt Dateien)
   Netzwerk:   Browser, Holen, WebServer, Plauderei, AdressServer, LdapSuche
   Shell:      Rechner, Fehlersuche
 
-Die Beispiele mit Ton (Abspielen, Klavier, MidiSpieler, MidiAufnahme,
-Tonaufnahme), Drucken und Ziehen fehlen, weil Java 17 das noch nicht kann.
-Ihr Quelltext liegt bei JAmiga auf GitHub in examples.
+Die Beispiele Drucken und Ziehen fehlen, weil Java 17 das noch nicht kann. Ihr
+Quelltext liegt bei JAmiga auf GitHub in examples.
 
 Größere Programme anderer Autoren sind im Archiv JAmiga-Apps-@VERSION@.lha,
 zum Beispiel jEdit, ImageJ, FreeMind, GanttProject und Zork. Man packt es in
@@ -123,9 +124,10 @@ Das geht:   die Sprache und die Klassen von Java 17: Lambdas, Streams,
             Datenbank in Java), Verschlüsselung, Netzwerk (Sockets, http,
             https, Webserver, RMI), Fenster mit AWT und Swing, Zeichnen,
             Bilder (GIF, PNG, JPEG, IFF ILBM auch mit HAM), Schriften
-            (TrueType).
-Geht nicht: andere Programme starten (ProcessBuilder), IPv6, Ton, Drucken,
-            Ziehen und Ablegen, Texte von rechts nach links.
+            (TrueType), Ton (WAV, AU, AIFF, 8SVX) und MIDI mit einem eigenen
+            Synthesizer. Unter MorphOS und AmigaOS 4.1 kommt er über AHI, dort
+            muss in den AHI-Einstellungen für "Unit 0" ein Modus gewählt sein.
+Geht nicht: IPv6, Drucken, Ziehen und Ablegen, Texte von rechts nach links.
 
 Bekanntes Problem: In zwei Emulatoren (A4000 in FS-UAE, AmigaOS 4.1 in QEMU)
 ist einmal der ganze Rechner stehen geblieben, nachdem viele Java-Programme

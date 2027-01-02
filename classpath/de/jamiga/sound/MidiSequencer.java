@@ -25,6 +25,7 @@ import java.io.InputStream;
 
 import java.util.ArrayList;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.Vector;
 
 import javax.sound.midi.ControllerEventListener;
@@ -123,6 +124,8 @@ final class MidiSequencer implements Sequencer, Runnable
   private final Vector controllerListeners = new Vector();
   private final Vector transmitters = new Vector();
   private final Vector receivers = new Vector();
+  /** Those of getReceiver(): who sends to them can be recorded */
+  private final Vector inputs = new Vector();
   /** Pairs of a track and an Integer */
   private final Vector recordTracks = new Vector();
 
@@ -1133,6 +1136,11 @@ final class MidiSequencer implements Sequencer, Runnable
   {
     private boolean closed;
 
+    Input()
+    {
+      inputs.add(this);
+    }
+
     /** As in the JDK a time is a position in the sequence */
     public void send(MidiMessage message, long timeStamp)
     {
@@ -1181,6 +1189,7 @@ final class MidiSequencer implements Sequencer, Runnable
     public void close()
     {
       closed = true;
+      inputs.remove(this);
     }
   }
 
@@ -1192,6 +1201,17 @@ final class MidiSequencer implements Sequencer, Runnable
   public Receiver getReceiver()
   {
     return new Input();
+  }
+
+  /** (Since Java 5) */
+  public List getTransmitters()
+  {
+    return MidiProvider.list(transmitters);
+  }
+
+  public List getReceivers()
+  {
+    return MidiProvider.list(inputs);
   }
 
   // ----- where the messages go -----

@@ -20,6 +20,11 @@
 
 package de.jamiga.sound;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+
 import javax.sound.midi.MidiDevice;
 import javax.sound.midi.MidiUnavailableException;
 import javax.sound.midi.Receiver;
@@ -59,6 +64,12 @@ public final class MidiProvider extends MidiDeviceProvider
     if (info == OUTPUT)
       return new MidiOutput();
     throw new IllegalArgumentException("MIDI device " + info + " not supported by this provider");
+  }
+
+  /** What getTransmitters() and getReceivers() give; null: there are none */
+  static List list(Collection open)
+  {
+    return open == null ? Collections.EMPTY_LIST : Collections.unmodifiableList(new ArrayList(open));
   }
 
   /** For MidiSystem.getSequencer(): with a synthesizer of its own or without one */

@@ -441,6 +441,19 @@ with new guides.
 - **Pictures** (`java17/picture.c`, `jpeg.c`): GIF, and JPEG with the library of
   the Independent JPEG Group (6b, as in the JDK) in `java17/jpeg/`.
 - **Colour profiles** (`java17/cmm.c`): with Little CMS 2.16 in `java17/lcms/`.
+- **Sound** (`classpath/de/jamiga/sound`, `java-sound/`): the classes and the C code
+  of Java 1.4, see "Sound" and "MIDI" below. `ci/java17-classes.sh` puts the
+  classes into `java.desktop`, where they take the place of those of OpenJDK that
+  need C code, and changes the list of providers in its `module-info.class`
+  (`ci/java17-provides.py`). `AudioSystem`, the converters and the readers and
+  writers of files are those of OpenJDK, so their results are, too; only 8SVX
+  is read by JAmiga. `MidiSystem` has four changed lines: the synthesizer and
+  the sequencer of JAmiga are the usual ones, a receiver is never the serial
+  port unless a property says so (`java17/desktop/de/jamiga/sound/Defaults.java`).
+  "Gervill", the synthesizer of OpenJDK in Java, can be chosen by name and reads
+  SF2 files, but it needs a fast processor. `AudioSystem.getAudioInputStream()`
+  does not take MIDI files, as that would use it. Tests: `ci/java17/AudioTest.java`
+  compares files with the JDK, `ci/java17-sound-test.sh` listens to a 68060.
 - **Tests with windows:** with `OS4RUN_INPUT=file`, `ci/os4run` has a
   screen in memory; the file says what the user does and when to take a picture
   of the screen (`ci/os4run/windows.c`). SwingSet2 and J2Ddemo of OpenJDK run there.
@@ -449,8 +462,7 @@ with new guides.
   annotations, serialization, `StackWalker`, logging, XML, SQL, date and time,
   network with `HttpClient`, `HttpServer` and https (TLS 1.3 of OpenJDK).
   The Eclipse compiler, JUnit 5, Rhino, H2, Guava, Gson and Swing run.
-- **Not yet:** other programs (`ProcessBuilder`), stack traces of other threads,
-  sound, printing, drag and drop.
+- **Not yet:** stack traces of other threads, printing, drag and drop.
 
 ## Known state (December 2026)
 
