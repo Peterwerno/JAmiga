@@ -24,8 +24,10 @@ Original: apache-tomcat-@TOMCAT@.tar.gz from archive.apache.org.
 - Names of more than 30 characters do not fit into old file systems:
   the classes of the examples and their source are now in
   WEB-INF/lib/examples.jar, the two taglibs-standard JARs beside it and
-  docs/jndi-datasource-examples-howto.html have shorter names, and the links
-  to that page are changed
+  docs/jndi-datasource-examples-howto.html have shorter names, so has
+  basic-comparisons of the examples, and the links to these pages are changed
+- conf/server.xml: for the same reason the log of the visits is called
+  access.<date>.txt
 - Added: webapps/amiga, this drawer, the files "empty" in logs, temp and
   work, and the files Start and Tomcat.txt
 - Left out: the scripts and programs for Windows and Unix in bin, the

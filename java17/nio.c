@@ -812,26 +812,40 @@ static NATIVE(FileKeyNew) {
 	free(full);
 }
 
-/* transferTo0(FileDescriptor from, long position, long count, FileDescriptor to) */
+/*
+ * transferTo0(FileDescriptor from, long position, long count, FileDescriptor to)
+ *
+ * The target may be a socket or a pipe, too. If it does not wait, it may take
+ * only a part: the caller comes back with the rest.
+ */
 static NATIVE(TransferTo) {
-	struct OpenFile *from = Channel(env, OBJ(1)), *to = from ? Channel(env, OBJ(6)) : NULL;
-	long position = ARG(3), count = ARG(5), all = 0, n = 0;
-	char *buffer = to ? malloc(32768) : NULL;
+	struct OpenFile *from = Channel(env, OBJ(1)), *to = NULL;
+	long position = ARG(3), count = ARG(5), all = 0, n = 0, part = 0, net;
+	char *buffer;
 
-	if(!to) return;
+	if(!from) return;
+	net = NumberIn(env, OBJ(6));
+	if(!Java17IsNet(net) && !(to = Channel(env, OBJ(6)))) return;
+	buffer = malloc(32768);
 	if(!buffer) {
 		RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		return;
 	}
 	while(count > 0) {
-		n = At(from, 0, buffer, count < 32768 ? count : 32768, position + all);
-		if(n > 0) n = Java17Write(to, buffer, n);
+		part = At(from, 0, buffer, count < 32768 ? count : 32768, position + all);
+		if(part < 0 && !all) FailIO(env);
+		n = part <= 0 ? part : to ? Java17Write(to, buffer, part) : Java17MoveNet(env, net, buffer, part, 1);
 		if(n <= 0) break;
 		all += n;
 		count -= n;
+		if(n < part) break;
 	}
 	free(buffer);
-	if(n < 0 && !all) FailIO(env);
+	if(n < 0 && !all) {
+		if(to && part > 0) FailIO(env);
+		// (the socket has raised its exception, or is full, which is no error)
+		RESULTLONG(part > 0 && !to ? n : IO_THROWN);
+	}
 	else RESULTLONG(all);
 }
 
