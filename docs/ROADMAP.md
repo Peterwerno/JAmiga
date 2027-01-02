@@ -1,6 +1,6 @@
 # Roadmap
 
-As of December 2026; the newest release is 1.4.2. The steps come one after
+As of January 2027; the newest release of Java 1.4 is 1.4.3. The steps come one after
 the other. There are no dates, and points marked **open** are not decided.
 
 | Step | Result | Runs on |
@@ -8,7 +8,7 @@ the other. There are no dates, and points marked **open** are not decided.
 | 1 | Releases 0.0.15 to 0.0.18 (done) | classic Amiga, MorphOS, AmigaOS 4.1 (68k version) |
 | 2 | **JAmiga 1.4** (done, release 1.4.0): Java 1.4 is finished | the same three (68k version) |
 | 3 | Native PPC version with its own JIT (done, release 1.4.1) | MorphOS, AmigaOS 4.1 |
-| 4 | Newer Java, for example Java 8 | open, see below |
+| 4 | Newer Java | made on `main`, see the roadmap there |
 
 ## 1. Releases 0.0.15 to 0.0.18 (done)
 
@@ -113,7 +113,8 @@ True-colour pictures on MorphOS, AmigaOS 4.1 and graphics cards are done, too
 
 Released as 1.4.1 on 31 December 2026. Release 1.4.2 corrects the garbage
 collector on MorphOS, which did not see the registers and stacks of waiting
-threads. Corrections for Java 1.4 are made on the branch `1.4`.
+threads. Release 1.4.3 corrects scroll bars and Ctrl-C. Corrections for
+Java 1.4 are made on the branch `1.4`.
 
 A native version for MorphOS and AmigaOS 4.1, with a JIT compiler that
 produces PPC code. Up to release 1.4.0 JAmiga ran there through the 68k
@@ -133,13 +134,6 @@ gets a branch of its own for corrections.
 
 ## 4. Newer Java versions
 
-The goal is a newer Java, for example Java 8. It needs above all:
-
-- **In the VM:** the newer class file format, `invokedynamic` for lambdas, and
-  default methods in interfaces.
-- **A newer class library:** GNU Classpath ends at about Java 5/6. For Java 8
-  the library of OpenJDK 8 is the likely choice. It is much larger and needs
-  more memory and speed than a classic Amiga without an accelerator has.
-
-**Open:** where Java 8 comes first. Proposal: in the PPC version, where speed and
-memory are most likely to be sufficient.
+They are made on the branch `main`, with the class library of OpenJDK; its
+roadmap is there. Classic Amigas such as the A1200 stay at Java 1.4, which
+still gets corrections on this branch.

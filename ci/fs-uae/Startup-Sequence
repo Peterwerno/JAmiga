@@ -30,6 +30,7 @@ BreakRun >>DH0:out/break.txt read DH0:out/ready DH0:out/break-read.txt 1c java -
 BreakRun >>DH0:out/break.txt locked DH0:out/ready DH0:out/break-locked.txt 1 java -cp DH0:test/ BreakTest locked DH0:out/ready
 BreakRun >>DH0:out/break.txt lockedbusy DH0:out/ready DH0:out/break-lockedbusy.txt 1 java -cp DH0:test/ BreakTest lockedbusy DH0:out/ready
 BreakRun >>DH0:out/break.txt thread DH0:out/ready DH0:out/break-thread.txt 1 java -cp DH0:test/ BreakTest thread DH0:out/ready
+BreakRun >>DH0:out/break.txt printer DH0:out/ready DH0:out/break-printer.txt 1t java -cp DH0:test/ BreakTest printer DH0:out/ready
 BreakRun >>DH0:out/break.txt daemon DH0:out/ready DH0:out/break-daemon.txt 0 java -cp DH0:test/ BreakTest daemon DH0:out/ready
 BreakRun >>DH0:out/break.txt exit DH0:out/ready DH0:out/break-exit.txt 0 java -cp DH0:test/ BreakTest exit DH0:out/ready
 BreakRun >>DH0:out/break.txt hookend DH0:out/ready DH0:out/break-hookend.txt 0 java -cp DH0:test/ BreakTest hookend DH0:out/ready
