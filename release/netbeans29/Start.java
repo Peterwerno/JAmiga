@@ -36,6 +36,8 @@ public class Start {
         set("netbeans.projects.dir", new File(home, "Projects").getPath());
         new File(home, "Projects").mkdirs();
         tools(netbeans, user);
+        try { Index.install(new File(home, "index.zip"), new File(System.getProperty("jdk.home")), new File(user, "cache")); }
+        catch(IOException e) { System.out.println("index.zip: " + e); }	// (NetBeans makes its own)
 
         String[] own = { "--branding", "nb", "--nosplash", "--cachedir", new File(user, "cache").getPath() };
         String[] all = java.util.Arrays.copyOf(own, own.length + args.length);

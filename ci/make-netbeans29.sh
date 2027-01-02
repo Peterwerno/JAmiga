@@ -3,7 +3,7 @@
 # Builds JAmiga-NetBeans-<version>.lha with the drawer NetBeans-29, which fetches
 # NetBeans 29 for Java 17 (release/netbeans29; NetBeans itself is not in it).
 # Needs a JDK 17, jlha (jlha-utils) and python3.
-#   ci/make-netbeans29.sh <out-dir>
+#   ci/make-netbeans29.sh <out-dir> [index.zip of ci/netbeans29-index.sh]
 set -eu
 JDK17=${JDK17:-${JAVA_HOME_17_X64:-/usr/lib/jvm/java-17-openjdk-amd64}}
 mkdir -p "$1"
@@ -19,6 +19,7 @@ mkdir -p "$D" "$WORK/classes"
 "$JDK17/bin/javac" --release 17 -encoding UTF-8 -d "$WORK/classes" "$SRC"/*.java
 cp "$SRC/parts.txt" "$WORK/classes"
 "$JDK17/bin/jar" cfm "$D/start.jar" "$SRC/manifest.txt" -C "$WORK/classes" .
+[ -z "${2:-}" ] || cp "$2" "$D/index.zip"
 cp "$SRC/Start" "$SRC/NetBeansHolen" "$D"
 sed "s/@VERSION@/$VERSION/g" "$SRC/NetBeans.txt" | iconv -f UTF-8 -t ISO-8859-1 > "$D/NetBeans.txt"
 cp "$ROOT/release/icons/NetBeans29.info" "$D/Start.info"

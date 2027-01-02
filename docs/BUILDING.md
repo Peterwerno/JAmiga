@@ -410,7 +410,12 @@ with new guides.
   gives Ant `ecj.jar` as its compiler and makes `bin/java` and `bin/javac`,
   because NetBeans looks for them (`ProcessImpl` starts the real ones).
   The options `--add-opens` are in the manifest of `start.jar`.
-  The first project takes longer, as NetBeans reads all classes of Java once.
+  NetBeans reads all classes of a new Java before it runs the first program, which
+  takes minutes. `ci/netbeans29-index.sh` does it beforehand in `ci/os4run`, for
+  exactly one `lib/modules`, and gives `index.zip` for `ci/make-netbeans29.sh`.
+  `Index.java` unpacks it into the cache of NetBeans at the start, with the date of
+  `lib/modules` on that Amiga. If it is for another library, NetBeans reads the
+  classes itself.
 - **Other programs** (`java17/base/java/lang/ProcessImpl.java`): `ProcessBuilder`
   starts commands of AmigaDOS with the natives of Java 1.4
   (`src/java_lang_VMProcess.c`). There is one output only, so the error stream is
