@@ -265,6 +265,7 @@ public class NetworkTest {
                 }
             }
         });
+        show("file to a channel", () -> sendFile(true) + " / " + sendFile(false));
         show("URL", NetworkTest::http);
     }
 
@@ -320,6 +321,43 @@ public class NetworkTest {
             // (the keys of closed channels go with the next select(): 1 to 3 of them are still there)
             selector.selectNow();
             return all.append(selector.keys().size());
+        }
+    }
+
+    /** A file goes to a channel that waits, and in parts to one that does not (so Tomcat sends large files) */
+    static Object sendFile(boolean waits) throws Exception {
+        byte[] data = new byte[300000];
+        new Random(7).nextBytes(data);
+        File file = File.createTempFile("send", ".bin");
+        try (ServerSocketChannel server = ServerSocketChannel.open().bind(new InetSocketAddress(HERE, 0));
+             FileOutputStream out = new FileOutputStream(file)) {
+            out.write(data);
+            out.close();
+            byte[][] got = new byte[1][];
+            Thread t = start(() -> {
+                try (Socket s = new Socket(HERE, server.socket().getLocalPort())) {
+                    // (the sender has to wait for the reader)
+                    Thread.sleep(300);
+                    got[0] = s.getInputStream().readAllBytes();
+                }
+                return null;
+            });
+            long at = 1000;
+            try (FileChannel in = FileChannel.open(file.toPath()); SocketChannel to = server.accept(); Selector selector = Selector.open()) {
+                to.configureBlocking(waits);
+                if (!waits) to.register(selector, SelectionKey.OP_WRITE);
+                while (at < data.length) {
+                    if (!waits) {
+                        selector.select();
+                        selector.selectedKeys().clear();
+                    }
+                    at += in.transferTo(at, data.length - at, to);
+                }
+            }
+            t.join();
+            return at + " " + got[0].length + " " + Arrays.equals(got[0], Arrays.copyOfRange(data, 1000, data.length));
+        } finally {
+            file.delete();
         }
     }
 
