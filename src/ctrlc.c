@@ -182,6 +182,26 @@ void JaFreeLocks(JavaVM *vm, int mine) {
 	JAmigaUnlock(&(heap->lock));
 }
 
+#ifdef JAMIGA_JDK17
+/* The console sends CTRL-C to the process that has used it last. This may be
+   any thread that has printed something, and not main */
+static int ThreadBreak(JavaVM *vm) {
+	struct JavaHeapDescriptor *heap = (struct JavaHeapDescriptor *)(*vm)->reserved0;
+	struct VMThread *thrd;
+	int i = 0, got = 0;
+
+	// (A thread leaves the list itself before its process ends)
+	Disable();
+	while((thrd = NextVMThread(heap, &i)) != NULL) {
+		if(!thrd->systemTask || !(thrd->systemTask->tc_SigRecvd & SIGBREAKF_CTRL_C)) continue;
+		thrd->systemTask->tc_SigRecvd &= ~SIGBREAKF_CTRL_C;
+		got = 1;
+	}
+	Enable();
+	return got;
+}
+#endif
+
 /*
  * The process that looks for CTRL-C
  */
@@ -219,6 +239,9 @@ static void Watcher(void) {
 		got = (jamigaMainTask->tc_SigRecvd & SIGBREAKF_CTRL_C) != 0;
 		jamigaMainTask->tc_SigRecvd &= ~SIGBREAKF_CTRL_C;
 		Enable();
+#ifdef JAMIGA_JDK17
+		if(!got) got = ThreadBreak(vm);
+#endif
 		if(me->tc_SigRecvd & SIGBREAKF_CTRL_C) SetSignal(0L, SIGBREAKF_CTRL_C);
 		if(got) {
 			looks = 0;
