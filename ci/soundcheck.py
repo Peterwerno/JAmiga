@@ -96,7 +96,9 @@ def midi():
         length = (end - start + 1) * BLOCK / rate
         check(1 < length < 1.5, '%.1f Hz: %.2f s long' % (hz, length))
         at = (start + 60) * BLOCK
-        both = [strength(side[at:at + rate // 2], hz) for side in sides]
+        # FS-UAE changes the speed of its output a little all the time (up to 0.2 %),
+        # and over half a second that is enough to miss the note at its exact pitch
+        both = [max(strength(side[at:at + rate // 2], hz * (1 + x / 1000)) for x in range(-4, 5)) for side in sides]
         for side, found, label in zip(sides, both, ('left', 'right')):
             piece = side[at:at + rate // 2]
             # half a semitone beside it there must be nothing

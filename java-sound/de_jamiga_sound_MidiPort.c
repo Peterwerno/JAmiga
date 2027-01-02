@@ -37,6 +37,7 @@
 #include <devices/serial.h>
 #include <devices/timer.h>
 #include <dos/dos.h>
+#include <dos/dostags.h>
 #include <hardware/cia.h>
 #include <hardware/custom.h>
 #include <hardware/intbits.h>
@@ -71,6 +72,7 @@ extern struct DosLibrary *DOSBase;
 #define OUT_SIZE	1024
 #define DEVICE_BUFFER	4096
 #define NAME_SIZE	64
+#define DEVICE_STACK	8192
 
 struct Received {
 	ULONG	time;		/* E clock */
@@ -107,6 +109,12 @@ struct Port {
 	ULONG		readerSignal, writerSignal;
 
 	struct IOExtSer	serial;		/* the device, to be copied */
+	STRPTR		device;
+	LONG		unit;
+	LONG		result;		/* of OpenSerial() */
+	struct Task	*process;	/* see DeviceProcess() */
+	struct Task	*caller;	/* waits for it */
+	volatile LONG	state;
 };
 
 static struct SignalSemaphore lock;	/* for owner, between programs */
@@ -325,6 +333,59 @@ static LONG OpenSerial(STRPTR device, LONG unit) {
 	return result;
 }
 
+/* States of the process */
+#define DEVICE_OPENS	0
+#define DEVICE_OPEN	1		/* or not, see result */
+#define DEVICE_CLOSES	2
+#define DEVICE_CLOSED	3
+
+/* The caller may be waiting for a semaphore with the same signal at other
+   times, so the state counts */
+static void WaitState(LONG state) {
+	while(port.state < state) Wait(SIGF_SINGLE);
+}
+
+/* The thread that opens the port is often not the one that closes it, and it
+   may have ended by then. The serial.device of AmigaOS 4.1 never comes back
+   from CloseDevice() in that case. So a process does both */
+static void DeviceProcess(void) {
+	LONG result = OpenSerial(port.device, port.unit);
+
+	Forbid();
+	port.process = FindTask(NULL);
+	port.result = result;
+	port.state = DEVICE_OPEN;
+	Signal(port.caller, SIGF_SINGLE);
+	if(result < 0) return;		// (the end of the process is Permit(), too)
+	Permit();
+
+	WaitState(DEVICE_CLOSES);
+	CloseDevice((struct IORequest *)&port.serial);
+	Forbid();
+	port.state = DEVICE_CLOSED;
+	Signal(port.caller, SIGF_SINGLE);
+}
+
+static LONG StartDevice(STRPTR device, LONG unit) {
+	port.device = device;
+	port.unit = unit;
+	port.caller = FindTask(NULL);
+	port.state = DEVICE_OPENS;
+	if(!CreateNewProcTags(JA_NP_NATIVE NP_Entry, (ULONG)DeviceProcess, JA_NP_STACK(DEVICE_STACK),
+	                      NP_Name, (ULONG)"JAmiga MIDI", TAG_END)) return SOUND_ERROR_MEMORY;
+	WaitState(DEVICE_OPEN);
+	return port.result;
+}
+
+static void StopDevice(void) {
+	port.caller = FindTask(NULL);
+	Forbid();
+	port.state = DEVICE_CLOSES;
+	Signal(port.process, SIGF_SINGLE);
+	Permit();
+	WaitState(DEVICE_CLOSED);
+}
+
 static void FreeAll(void) {
 	if(port.timer.tr_node.io_Device) CloseDevice((struct IORequest *)&port.timer);
 	FreeVec(port.in);
@@ -361,11 +422,11 @@ JNIEXPORT jint JNICALL Java_de_jamiga_sound_MidiPort_open(JNIEnv *env, jclass cl
 		}
 		else {
 			TimerBase = port.timer.tr_node.io_Device;
-			if(text[0]) result = OpenSerial((STRPTR)text, unit);
+			if(text[0]) result = StartDevice((STRPTR)text, unit);
 #ifdef JA_NATIVE_PPC
-			else result = OpenSerial((STRPTR)SERIALNAME, 0);
+			else result = StartDevice((STRPTR)SERIALNAME, 0);
 #else
-			else if(SoundFine()) result = OpenSerial((STRPTR)SERIALNAME, 0);
+			else if(SoundFine()) result = StartDevice((STRPTR)SERIALNAME, 0);
 			else result = OpenHardware();
 #endif
 		}
@@ -402,7 +463,7 @@ static void ClosePort(void) {
 	}
 	else
 #endif
-	CloseDevice((struct IORequest *)&port.serial);
+	StopDevice();
 	FreeAll();
 }
 

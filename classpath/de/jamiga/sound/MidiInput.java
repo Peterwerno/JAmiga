@@ -20,6 +20,7 @@
 
 package de.jamiga.sound;
 
+import java.util.List;
 import java.util.Vector;
 
 import javax.sound.midi.InvalidMidiDataException;
@@ -133,6 +134,17 @@ final class MidiInput implements MidiDevice, Runnable
   public Transmitter getTransmitter()
   {
     return new Output(false);
+  }
+
+  /** (Since Java 5) */
+  public List getTransmitters()
+  {
+    return MidiProvider.list(transmitters);
+  }
+
+  public List getReceivers()
+  {
+    return MidiProvider.list(null);
   }
 
   /** For MidiSystem.getTransmitter(): closing it closes the device */

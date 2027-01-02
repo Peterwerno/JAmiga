@@ -20,6 +20,9 @@
 
 package de.jamiga.sound;
 
+import java.util.List;
+import java.util.Vector;
+
 import javax.sound.midi.Instrument;
 import javax.sound.midi.MidiChannel;
 import javax.sound.midi.MidiDevice;
@@ -38,6 +41,7 @@ final class MidiSynth implements Synthesizer
   final MidiEngine engine = new MidiEngine();
   private boolean open;
   private final MidiChannel[] channels = new MidiChannel[16];
+  private final Vector receivers = new Vector();
 
   public MidiDevice.Info getDeviceInfo()
   {
@@ -99,6 +103,17 @@ final class MidiSynth implements Synthesizer
     throw new MidiUnavailableException("Transmitter not available");
   }
 
+  /** (Since Java 5) */
+  public List getTransmitters()
+  {
+    return MidiProvider.list(null);
+  }
+
+  public List getReceivers()
+  {
+    return MidiProvider.list(receivers);
+  }
+
   /** Where a program or a sequencer sends its messages */
   static final class Input implements Receiver
   {
@@ -111,6 +126,7 @@ final class MidiSynth implements Synthesizer
     {
       this.synth = synth;
       this.all = all;
+      synth.receivers.add(this);
     }
 
     /** (There is no other time than now) */
@@ -128,6 +144,7 @@ final class MidiSynth implements Synthesizer
       if (closed)
         return;
       closed = true;
+      synth.receivers.remove(this);
       if (all)
         synth.close();
     }

@@ -60,7 +60,7 @@ rm "$ALL/Programs"/Selbst17*.class	# for javac on the Amiga
 for f in "$ROOT"/examples/java17/*.java "$ROOT"/examples/Mandelbrot.java "$ROOT"/examples/MandelbrotFPU.java; do
   iconv -f UTF-8 -t ISO-8859-1 "$f" > "$ALL/Programs/$(basename "$f")"
 done
-# Those of JAmiga 1.4 with their start scripts; no sound and no printing yet
+# Those of JAmiga 1.4 with their start scripts; no printing yet
 "$ROOT/ci/programs17.sh" "$ALL/Programs"
 # Names of more than 30 characters do not fit into the old file systems
 long=$(find "$ALL" | awk -F/ 'length($NF) > 30')
@@ -101,7 +101,7 @@ sources() {
   cp -r "$WORK/src/JAmiga-java.desktop/java.xml" "$WORK/src/JAmiga-java.desktop/java.base" "$WORK/src/"	# (the changed classes)
   rm -r "${WORK:?}/src/JAmiga-java.desktop/java.xml" "${WORK:?}/src/JAmiga-java.desktop/java.base"
   cp -r "$ROOT/java17/base/." "$WORK/src/java.base/"
-  cp "$ROOT/ci/java17-classes.sh" "$ROOT/ci/java17-nohashes.py" "$ROOT/java17/order.txt" "$WORK/src/JAmiga-java.desktop/"
+  cp "$ROOT/ci/java17-classes.sh" "$ROOT/ci/java17-nohashes.py" "$ROOT/ci/java17-provides.py" "$ROOT/java17/order.txt" "$WORK/src/JAmiga-java.desktop/"
   cp "$ALL/Licenses/java.base/LICENSE" "$ALL/Licenses/java.base/ASSEMBLY_EXCEPTION" "$WORK/src/"
   rm -f "$OUT/JAmiga-$VERSION-openjdk-src.zip"
   (cd "$WORK/src" && zip -qr9 "$OUT/JAmiga-$VERSION-openjdk-src.zip" .)

@@ -804,6 +804,8 @@ jobs:
         run: AROS_FILES=/tmp/aros-files ci/java17-68k-test.sh
       - name: The same without an FPU, what calculates most
         run: JAVA17=$PWD/out/m68k-amigaos-17/java AROS_FILES=/tmp/aros-files ci/java17-68k-test.sh ColourTest DrawTest LanguageTest PictureTest
+      - name: Play sounds and look at the recording
+        run: AROS_FILES=/tmp/aros-files ci/java17-sound-test.sh
 
   bench:
     name: Bench in FS-UAE (${{ matrix.machine }}, real speed)
