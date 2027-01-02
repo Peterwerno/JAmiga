@@ -57,7 +57,19 @@ else curl -fsS --retry 5 -o "$WORK/xmlsrc/$RESOLVER.java" "https://raw.githubuse
 sed -i "s|if (secondColonIndex > 0)\$|if (secondColonIndex > 0 \&\& File.separatorChar != '/') // (JAmiga)|" "$WORK/xmlsrc/$RESOLVER.java"
 grep -q JAmiga "$WORK/xmlsrc/$RESOLVER.java"
 "$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.xml=$WORK/xmlsrc" -d "$WORK/xmlnew" "$WORK/xmlsrc/$RESOLVER.java"
-[ -z "${KEEP_LWAWT:-}" ] || { cp -r "$LW" "$KEEP_LWAWT"; cp -r "$WORK/xmlsrc" "$KEEP_LWAWT/java.xml"; }	# for the archive with the source
+# java.base: a program that lists all classes (NetBeans does when it opens a project)
+# waits for the names, which are put together from single bytes: three times each
+# here, with all drawers above it, although they lie in the drawer that is listed
+READER=jdk/internal/jimage/ImageReader
+mkdir -p "$WORK/basesrc/${READER%/*}"
+if [ -n "${LWAWT:-}" ]; then cp "$LWAWT/java.base/$READER.java" "$WORK/basesrc/$READER.java"
+else
+  curl -fsS --retry 5 -o "$WORK/basesrc/$READER.java" "https://raw.githubusercontent.com/openjdk/jdk17u/$TAG/src/java.base/share/classes/$READER.java"
+  sed -i -e 's|^\( *\)String path = childloc.getFullName();|\1if (loc.getModuleOffset() != 0 \&\& childloc.getModuleOffset() != loc.getModuleOffset()) { // (JAmiga)\n\1    Resource res = new Resource(name + "/" + getBaseExt(childloc), childloc, imageFileAttributes());\n\1    dir.addChild(res);\n\1    nodes.put(res.getName(), res);\n\1    return;\n\1}\n&|' \
+    -e 's|^\( *\)static Resource create(Directory parent, ImageLocation loc,.*|\1Resource(String name, ImageLocation loc, BasicFileAttributes fileAttrs) { // (JAmiga)\n\1    super(name, fileAttrs);\n\1    this.loc = loc;\n\1}\n\n&|' "$WORK/basesrc/$READER.java"
+fi
+[ "$(grep -c JAmiga "$WORK/basesrc/$READER.java")" = 2 ]
+[ -z "${KEEP_LWAWT:-}" ] || { cp -r "$LW" "$KEEP_LWAWT"; cp -r "$WORK/xmlsrc" "$KEEP_LWAWT/java.xml"; cp -r "$WORK/basesrc" "$KEEP_LWAWT/java.base"; }	# for the archive with the source
 "$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.desktop=$ROOT/java17/desktop:$LW" -d "$WORK/new" \
   $(find "$ROOT/java17/desktop" "$LW" -name '*.java') 2>&1 | grep -v '^Note' || true
 [ -f "$WORK/new/sun/awt/amiga/AmigaToolkit.class" ]
@@ -67,9 +79,9 @@ grep -q JAmiga "$WORK/xmlsrc/$RESOLVER.java"
 wait
 (cd "$WORK/desktop/classes" && rm -rf sun/awt/X11 sun/awt/X11* sun/java2d/x11 sun/java2d/xr sun/java2d/opengl sun/awt/UNIXToolkit* sun/awt/screencast)
 cp -r "$WORK/new/." "$WORK/desktop/classes"
-# java.base: ProcessImpl, which starts commands of AmigaDOS
+# java.base: ProcessImpl, which starts commands of AmigaDOS, and the class from above
 rm "$WORK/base/classes/java/lang/"ProcessImpl*.class
-"$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.base=$ROOT/java17/base" -d "$WORK/base/classes" $(find "$ROOT/java17/base" -name '*.java')
+"$JDK17/bin/javac" -XDignore.symbol.file -XDstringConcat=inline -nowarn -encoding UTF-8 --patch-module "java.base=$ROOT/java17/base:$WORK/basesrc" -d "$WORK/base/classes" $(find "$ROOT/java17/base" "$WORK/basesrc" -name '*.java')
 cp -r "$WORK/xmlnew/." "$WORK/xml/classes"
 python3 "$ROOT/ci/java17-nohashes.py" "$WORK/base/classes/module-info.class"
 "$JDK17/bin/jmod" create --class-path "$WORK/desktop/classes" --legal-notices "$WORK/desktop/legal" --config "$WORK/desktop/conf" "$WORK/jmods/java.desktop.jmod" &

@@ -53,7 +53,7 @@ struct JitCacheEntry {
 	struct JitCacheEntry *next;
 };
 
-#define JIT_CACHE_SLOTS   1024
+#include "jitcache.h"
 extern struct JitCacheEntry *jitMethodCache[JIT_CACHE_SLOTS];
 
 extern JNIEnv *jitEnv;

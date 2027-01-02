@@ -36,6 +36,7 @@
  */
 
 #include "jitemit.h"
+#include "jitcache.h"
 
 #define RFRAME	30
 #define RTHREAD	31
@@ -166,7 +167,7 @@ JitDone:
 2:	slwi	6,4,1
 	srwi	7,5,2
 	xor	6,6,7
-	andi.	6,6,4092
+	andi.	6,6,JIT_CACHE_MASK
 	address	7,jitMethodCache
 	lwzx	6,7,6
 3:	cmpwi	6,0

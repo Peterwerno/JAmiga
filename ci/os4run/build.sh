@@ -5,6 +5,7 @@
 #   ci/os4run/build.sh host      with powerpc-linux-gnu-gcc -> out/os4run
 #   OS4RUN_ASSIGN=jam=$PWD qemu-ppc-static out/os4run out/ppc-amigaos/java -version
 # OS4RUN_MEM=<MB> (128), OS4RUN_TICK=<microseconds between two tasks>,
+# OS4RUN_PROF=<file>: where the time goes, see prof.py,
 # OS4RUN_LEAKS=1 lists the memory that is not freed at the end,
 # OS4RUN_DEBUG=1 names the libraries that are not there.
 set -e

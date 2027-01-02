@@ -67,7 +67,7 @@ $(OUT)/%.o: $(R)/%.c
 		$(if $(filter $(R)/ppc/%,$<),-DJA_NATIVE_C) \
 		$(if $(findstring picotls/picotls.c,$<),-Wno-unused-function -Wno-unused-variable) -c -MMD -o $@ $<
 
-$(OUT)/ppc/%.o: %.S jitemit.h $(R)/src/jitcode.h
+$(OUT)/ppc/%.o: %.S jitemit.h $(R)/src/jitcode.h $(R)/src/jitcache.h
 	@mkdir -p $(dir $@)
 	$(CC) -I$(R)/src $(if $(JDK17),-DJAMIGA_JDK17) -c -o $@ $<
 

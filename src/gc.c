@@ -330,7 +330,11 @@ void DestructHeap(struct JNIInvokeInterface *vm) {
 #define GC_BYTES_MAX	(512L * 1024L)
 /* A big program on an Amiga with much memory: a round takes as long as there
    are objects, so it comes only after as many new bytes as are in use */
+#ifdef JAMIGA_JDK17
+#define GC_BYTES_BIG	(64L * 1024L * 1024L)
+#else
 #define GC_BYTES_BIG	(32L * 1024L * 1024L)
+#endif
 /* What an object counts besides its own size: 24 bytes for the handle and
    the block, the rest because a round looks at every handle. Otherwise a
    round came only after 40,000 small objects and took long */
@@ -572,7 +576,12 @@ void ReleaseHeapMem(struct JNIInvokeInterface *vm, HEAPHANDLE address) {
  * heap entry last found; a hit is checked against the entry, so a freed
  * or reused entry simply misses and falls back to the scan.
  */
+#ifdef JAMIGA_JDK17
+/* This and the tables below for 20,000 classes (NetBeans 29) */
+#define CLASS_CACHE_SIZE 8192
+#else
 #define CLASS_CACHE_SIZE 1024
+#endif
 
 struct ClassRegEntry {
 	struct ClassRegEntry *next;
@@ -644,13 +653,13 @@ void *FindHeapClass(struct JNIInvokeInterface *vm, char *className, void *loader
 
 #ifdef JAMIGA_JDK17
 /* Calls f for all classes; one that several class loaders know more than once */
-void ForEachClass(JNIEnv *env, void (*f)(JNIEnv *env, HEAPHANDLE clazz)) {
+void ForEachClass(JNIEnv *env, void (*f)(JNIEnv *env, HEAPHANDLE clazz, void *data), void *data) {
 	struct ClassRegEntry *r;
 	unsigned int i;
 
 	for(i=0; i<sizeof(classRegistry) / sizeof(classRegistry[0]); i++)
 		for(r = classRegistry[i]; r; r = r->next)
-			if((r->entry->status & MEM_STATUS_CLASS) && r->entry->address) f(env, (HEAPHANDLE)r->entry);
+			if((r->entry->status & MEM_STATUS_CLASS) && r->entry->address) f(env, (HEAPHANDLE)r->entry, data);
 }
 #endif
 
@@ -973,6 +982,11 @@ static void FlushChunks(void) {
 		nextCount[i] = 0;
 	}
 	keepLimit = freeBytes + KEEP_BYTES / 2;
+#ifdef JAMIGA_JDK17
+	// It looks at every free block. After a round in a big program, 60 MB
+	// come back: not after each half of a megabyte
+	if(chunkBytes / 8 > KEEP_BYTES / 2) keepLimit = freeBytes + chunkBytes / 8;
+#endif
 	if(keepLimit < KEEP_BYTES) keepLimit = KEEP_BYTES;
 }
 
@@ -2257,10 +2271,13 @@ static void RunGCInner(JNIEnv *env) {
     if(gcLimit > GC_BYTES_MAX) {
 #ifdef JAMIGA_JDK17
         big = gcLimit / 2;
+        gcLimit = OSMemoryInUse() - deadBytes;
+        // (the first rounds of a program that is about to become big)
+        if(gcLimit < big / 2) gcLimit = big / 2;
 #else
         big = gcLimit / 4;
-#endif
         gcLimit = OSMemoryInUse() - deadBytes;
+#endif
         if(gcLimit > big) gcLimit = big;
         if(gcLimit > GC_BYTES_BIG) gcLimit = GC_BYTES_BIG;
         if(gcLimit < GC_BYTES_MAX) gcLimit = GC_BYTES_MAX;
@@ -2338,7 +2355,11 @@ void SetGCEnvironment(JavaVM *vm, JNIEnv *env) {
  * sorted by name; adding one moved and compared every larger entry, which
  * made strcmp() the top item of the start-up profile. Now a hash table.
  */
+#ifdef JAMIGA_JDK17
+#define ENTITY_HASH_SIZE 32768
+#else
 #define ENTITY_HASH_SIZE 4096
+#endif
 
 struct EntityHashEntry {
     struct EntityHashEntry *next;
@@ -2514,7 +2535,11 @@ struct Utf8Entry {
     char text[4];
 };
 
+#ifdef JAMIGA_JDK17
+#define UTF8_HASH_SIZE 65536	/* (NetBeans 29: 160,000 texts) */
+#else
 #define UTF8_HASH_SIZE 4096
+#endif
 static struct Utf8Entry *utf8Hash[UTF8_HASH_SIZE];
 
 /* Is known (with a 0 at the end) the text? No text has a 0 inside, so the

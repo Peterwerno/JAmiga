@@ -574,7 +574,7 @@ __asm__(
 	"	move.l	d1,d3\n"
 	"	lsr.l	#2,d3\n"
 	"	eor.l	d3,d2\n"
-	"	and.l	#4092,d2\n"
+	"	and.l	#" JSTR(JIT_CACHE_MASK) ",d2\n"
 	"	lea	_jitMethodCache,a0\n"
 	"	move.l	0(a0,d2.l),d2\n"
 	".Ljentry:\n"
