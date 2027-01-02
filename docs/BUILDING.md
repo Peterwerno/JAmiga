@@ -109,6 +109,13 @@ JHotDraw, a hex editor, a database, telnet ...) and compiles two of them.
 FreeMind, GanttProject, ImageJ), compiles ImageJ and corrects how jEdit
 handles Amiga paths (`ci/jedit-paths.py`); all but ImageJ need about
 10 to 16 MB of fast RAM. Each has a drawer in `Apps/Big` (`release/apps/big.txt`).
+It also calls `ci/pooka.sh`, which builds the mail program Pooka 1.1 from its
+sources: the package of 2006 has libraries of Sun that must not be passed on,
+so it gets the later free versions (JavaMail 1.4.7, JAF 1.1.1, JavaHelp 2.0_05).
+`examples/apps/pooka/pooka.patch` has all changes, most of them for TLS 1.2 and
+1.3, umlauts and names on an Amiga disk. It needs about 16 MB.
+`Pooka.sessionDebug=true` in `SYS:.pookarc` prints the whole dialogue with the
+server.
 `ci/netbeans.sh` adds the start script and the guide for NetBeans 3.5.1
 (`release/netbeans/`). NetBeans itself has no license that allows passing it on;
 `release/netbeans/NetBeansHolen.java` (in `nb.jar`) fetches its installer from
@@ -225,7 +232,7 @@ are the same for all systems.
 `ci/make-apps.sh <out-dir> <dir with the JARs>` packs the second archive,
 `JAmiga-Apps-<version>.lha`: programs by other authors with start scripts,
 guides (`release/apps/`) and their license texts. The JARs are not in the
-repository; `ci/more-apps.sh` fetches twelve of the 24 programs, `ci/big-apps.sh` five. The release must also carry `JAmiga-Apps-<version>-src.zip`
+repository; `ci/more-apps.sh` fetches twelve of the 25 programs, `ci/big-apps.sh` six. The release must also carry `JAmiga-Apps-<version>-src.zip`
 from the same script, the sources of the GPL and LGPL programs and of the
 changed classes of Jeppers.
 
@@ -333,7 +340,7 @@ which starts `java` with `ecj.jar` (ecj 3.32, without its signature). The guides
 are in `release/java17/`, the examples in `examples/java17/`.
 `ci/programs17.sh` puts the examples of Java 1.4 into it, and
 `ci/make-apps17.sh OUT` packs the programs by other authors of release 1.4.2
-with new guides.
+with new guides, and Pooka (`ci/pooka.sh`).
 
 - **`java17/`** has everything that OpenJDK writes in C, about 500 functions,
   written for JAmiga (nothing is copied from the C code of OpenJDK, which has another
@@ -458,6 +465,8 @@ with new guides.
   SF2 files, but it needs a fast processor. `AudioSystem.getAudioInputStream()`
   does not take MIDI files, as that would use it. Tests: `ci/java17/AudioTest.java`
   compares files with the JDK, `ci/java17-sound-test.sh` listens to a 68060.
+  `ci/java17-alt-test.sh` types characters that need Alt (the at sign with the
+  German keymap of AmigaOS 4.1) into text fields.
 - **Open files** (`java17/files.c`): many programs never close a stream and open
   its file again. AmigaDOS refuses that ("object is in use"), so `Java17Open()`
   runs the garbage collector, and if the file is still open in this program,

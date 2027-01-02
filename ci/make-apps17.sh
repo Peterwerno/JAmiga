@@ -6,10 +6,11 @@
 # all. JAmiga-Apps-<version>-src.zip has the sources their licenses ask for.
 # The programs are those of the release 1.4.2 (ci/make-apps.sh on the branch
 # 1.4 builds them), only the guides are new. Instead of NetBeans 3.5.1 there is
-# a script that starts NetBeans 29 from its drawer (ci/make-netbeans29.sh).
+# a script that starts NetBeans 29 from its drawer (ci/make-netbeans29.sh), and
+# there is the mail program Pooka (ci/pooka.sh).
 # Usage: [CACHE=<dir>] ci/make-apps17.sh <out-dir>
 # CACHE: a folder with files downloaded before
-# Needs jlha (Debian/Ubuntu: jlha-utils), python3 and curl.
+# Needs jlha (Debian/Ubuntu: jlha-utils), zip and what ci/pooka.sh needs.
 set -eu
 mkdir -p "$1"
 OUT=$(cd "$1" && pwd)
@@ -33,8 +34,13 @@ D=$WORK/Apps
 rm "$D"/NetBeans* "$D"/nb*
 sed "s/@VERSION@/$VERSION/" "$ROOT/release/apps/NetBeans-29" > "$D/NetBeans-29"
 cp "$ROOT/release/icons/NetBeans29.info" "$D/NetBeans-29.info"
+CACHE=${CACHE:-} "$ROOT/ci/pooka.sh" "$D/Big" "$WORK/src"
+LINE=$(sed -n 's/^Pooka //p' "$ROOT/release/apps/big.txt")
+printf '.KEY args/F\n.BRA {\n.KET }\nCD Big/Pooka\n///java %s {args}\nCD //\n' "$LINE" > "$D/Pooka"
+cp "$ROOT/release/icons/Pooka.info" "$D/"
 python3 "$ROOT/ci/apps17-guide.py" "$ROOT/release/apps" "$D" "$VERSION" "$ARCHIVE" "$SOURCES"
 (cd "$WORK" && jlha a level2.lha Apps Apps.info) > /dev/null
 python3 "$ROOT/ci/lha-level0.py" "$WORK/level2.lha" "$OUT/$ARCHIVE" $(cd "$WORK" && grep -sl -d skip '^\.KEY ' Apps/*)
+(cd "$WORK/src" && zip -q -r -0 "$WORK/JAmiga-Apps-1.4.2-src.zip" ./*)
 cp "$WORK/JAmiga-Apps-1.4.2-src.zip" "$OUT/$SOURCES"
 ls -l "$OUT/$ARCHIVE" "$OUT/$SOURCES"

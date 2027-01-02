@@ -1,0 +1,79 @@
+Pooka 1.1 - E-Mail / mail program
+=================================
+
+Deutsch
+-------
+Pooka holt E-Mail mit IMAP oder POP3 und verschickt sie mit SMTP, immer
+verschlüsselt (TLS). Es braucht einen TCP/IP-Stack mit bsdsocket.library.
+Mit Java 1.4 braucht es etwa 16 MB Speicher, mit Java 17 auf dem 68k 64 MB.
+
+Beim ersten Start fragt Pooka nach dem Konto:
+
+  Art des Mail-Servers   imap (die Mails bleiben beim Anbieter) oder pop3
+  E-Mail-Adresse         mit ihr meldet sich Pooka beim Anbieter an
+  Name des Servers       steht in der Hilfe deines Anbieters, zum Beispiel
+                         imap.gmx.net und mail.gmx.net
+
+Danach sucht Pooka selbst den richtigen Anschluss (993 oder 995, zum Senden
+465 oder 587).
+
+Gut zu wissen:
+- Bei vielen Anbietern muss man IMAP und POP3 erst auf deren Seite
+  einschalten (GMX, WEB.DE).
+- Das @ liegt mit der deutschen Tastatur von AmigaOS 4.1 auf Alt+Q (Mac:
+  Wahltaste+Q), mit der amerikanischen auf Umschalt+2.
+- Google und andere wollen ein App-Passwort statt des normalen Passworts.
+  Die Anmeldung über eine Webseite (OAuth) kann Pooka nicht. Deshalb gehen
+  Outlook.com und Hotmail nicht.
+- Die Einstellungen liegen in den Dateien .pookarc und .pooka in SYS: . Dort
+  steht auch das Passwort, nur verwürfelt und nicht sicher verschlüsselt.
+  Wer es nicht speichern will, lässt das Feld leer.
+- Kennt Java das Zertifikat eines Servers nicht, fragt Pooka. Bei einem
+  großen Anbieter ist das ein schlechtes Zeichen: dann "Nein" wählen.
+- Das Menü Verschlüsselung (PGP, S/MIME) ist hier ohne Funktion.
+
+English
+-------
+Pooka fetches mail with IMAP or POP3 and sends it with SMTP, always encrypted
+(TLS). It needs a TCP/IP stack with bsdsocket.library. With Java 1.4 it needs
+about 16 MB of memory, with Java 17 on a 68k 64 MB.
+
+At the first start Pooka asks for the account: the kind of server (imap or
+pop3), your mail address, the password and the names of the servers, which are
+in the help of your provider. It finds the right port by itself (993 or 995,
+465 or 587 to send).
+
+Good to know:
+- With many providers IMAP and POP3 must be switched on first on their page.
+- The @ is on Shift+2 with the American keymap, on Alt+Q with the German one
+  of AmigaOS 4.1.
+- Google and others want an app password instead of the normal one. Pooka can
+  not log in over a web page (OAuth). So Outlook.com and Hotmail do not work.
+- The settings are in the files .pookarc and .pooka in SYS: . The password is
+  there, too, only scrambled and not safe. Leave the field empty to be asked.
+- When Java does not know the certificate of a server, Pooka asks. With a
+  large provider that is a bad sign: choose "No".
+- The menu Encryption (PGP, S/MIME) does nothing here.
+
+Licenses and changes
+--------------------
+Pooka 1.1 (27 February 2006), (c) Allen Petersen, GPL 2 or later.
+  sourceforge.net/projects/pooka
+In pooka.jar there are also:
+  JavaMail-Crypto 0.5.3, (c) Allen Petersen, LGPL 2 or later
+  javamaildir 0.6, (c) Alexander Zhukov, GPL 2 or later
+  Knife mbox provider, (c) dog, LGPL 2 or later
+  Icons (c) 1998 Dean S. Jones, dean@gallant.com, www.gallant.com/icons.htm
+mail.jar: JavaMail 1.4.7, (c) Oracle, and activation.jar: JavaBeans Activation
+Framework 1.1.1, (c) Sun Microsystems, CDDL 1.0/1.1 or GPL 2 with Classpath
+exception. jh.jar: JavaHelp 2.0_05, (c) Sun Microsystems, GPL 2 with Classpath
+exception. These three are the unchanged originals.
+
+Changed for JAmiga in January 2027: pooka.jar is compiled from the sources,
+with these libraries instead of the older ones, which were not free; with
+TLS 1.2 and 1.3 and a check of the server's name; umlauts; names that fit on
+an Amiga disk; corrections in the German texts; without the second set of
+icons, the look "Kunststoff" and the icon in the system tray. The sources and
+the changes (pooka.patch) are in the ZIP file with the sources, next to the
+archive with the programs: https://github.com/Peterwerno/JAmiga/releases
+The texts of the licenses are in the drawer Licenses.

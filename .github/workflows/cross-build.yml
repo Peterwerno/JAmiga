@@ -90,6 +90,8 @@ jobs:
         run: ci/ppc-test.sh
       - name: Compare the version with Java 17 with the JDK
         run: ci/java17-test.sh
+      - name: Keys with Alt with Java 17
+        run: ci/java17-alt-test.sh
       - name: Print with Java 17 to PDF and PostScript files
         run: ci/java17-print-test.sh
       - name: Drag and drop with Java 17
