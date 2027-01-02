@@ -1,0 +1,1239 @@
+diff --git a/net/suberic/pooka/FullMailcapCommandMap.java b/net/suberic/pooka/FullMailcapCommandMap.java
+index 3b5f336..3f10aff 100644
+--- a/net/suberic/pooka/FullMailcapCommandMap.java
++++ b/net/suberic/pooka/FullMailcapCommandMap.java
+@@ -210,7 +210,7 @@ public class FullMailcapCommandMap extends MailcapCommandMap {
+ 	  if (!sourceFile.exists())
+ 	    sourceFile.createNewFile();
+ 	  
+-	  File outputFile  = sourceFile.createTempFile(sourceFile.getName(), ".tmp", sourceFile.getParentFile());
++	  File outputFile  = new File(sourceFile.getAbsolutePath() + ".new");
+ 	  
+ 	  BufferedReader readSourceFile = new BufferedReader(new FileReader(sourceFile));
+ 	  BufferedWriter writeSourceFile = new BufferedWriter(new FileWriter(outputFile));
+diff --git a/net/suberic/pooka/MailUtilities.java b/net/suberic/pooka/MailUtilities.java
+index 35d89f4..99232fa 100644
+--- a/net/suberic/pooka/MailUtilities.java
++++ b/net/suberic/pooka/MailUtilities.java
+@@ -61,6 +61,40 @@ public class MailUtilities {
+     return value;
+   }
+ 
++  /**
++   * JAmiga: the addresses of a header as they are shown.
++   */
++  public static String decodeAddressLine(String line) {
++    if (line == null)
++      return null;
++    try {
++      return decodeAddressString(InternetAddress.parse(line, false));
++    } catch (AddressException e) {
++      return decodeText(line);
++    }
++  }
++
++  /**
++   * JAmiga: the opposite of decodeText().
++   */
++  public static String encodeText(String text) {
++    try {
++      return MimeUtility.encodeText(text, "UTF-8", null);
++    } catch (UnsupportedEncodingException e) {
++      return text;
++    }
++  }
++
++  /**
++   * JAmiga: a content type with its character set; without one, JavaMail
++   * sends question marks instead of letters outside of ASCII.
++   */
++  public static String withCharset(String contentType) {
++    if (contentType == null)
++      contentType = "text/plain";
++    return contentType.toLowerCase().indexOf("charset") < 0 ? contentType + "; charset=UTF-8" : contentType;
++  }
++
+   /**
+    * This parses the message given into an AttachmentBundle.
+    */
+diff --git a/net/suberic/pooka/NewMessageInfo.java b/net/suberic/pooka/NewMessageInfo.java
+index 4d7287f..53dd4b9 100644
+--- a/net/suberic/pooka/NewMessageInfo.java
++++ b/net/suberic/pooka/NewMessageInfo.java
+@@ -36,6 +36,7 @@ public class NewMessageInfo extends MessageInfo {
+    * the attachments already set for this object.
+    */
+   public void sendMessage(UserProfile profile, InternetHeaders headers, NewMessageCryptoInfo cryptoInfo, String messageText, String messageContentType) throws MessagingException {
++    messageContentType = MailUtilities.withCharset(messageContentType);
+     
+     try {
+       net.suberic.pooka.gui.PookaUIFactory factory = Pooka.getUIFactory();
+@@ -222,6 +223,12 @@ public class NewMessageInfo extends MessageInfo {
+ 	addresses[i].setAddress(currentAddress);
+       }
+ 
++      try {
++	if (addresses[i].getPersonal() != null)
++	  addresses[i].setPersonal(addresses[i].getPersonal(), "UTF-8");
++      } catch (java.io.UnsupportedEncodingException uee) {
++	// every Java has UTF-8
++      }
+       returnValue.append(addresses[i].toString());
+       if (i+1 < addresses.length)
+ 	returnValue.append(", ");
+@@ -378,6 +385,7 @@ public class NewMessageInfo extends MessageInfo {
+    * folder given.
+    */
+   public void saveDraft(FolderInfo outboxFolder, UserProfile profile, InternetHeaders headers, String messageText, String messageContentType) throws MessagingException {
++    messageContentType = MailUtilities.withCharset(messageContentType);
+     net.suberic.pooka.gui.PookaUIFactory factory = Pooka.getUIFactory();
+     
+     MimeMessage mMsg = (MimeMessage) message;
+diff --git a/net/suberic/pooka/OutgoingMailServer.java b/net/suberic/pooka/OutgoingMailServer.java
+index 5a0ae38..04c518c 100644
+--- a/net/suberic/pooka/OutgoingMailServer.java
++++ b/net/suberic/pooka/OutgoingMailServer.java
+@@ -20,14 +20,10 @@ public class OutgoingMailServer implements net.suberic.util.Item, net.suberic.ut
+ 
+   String propertyName = null;
+ 
+-  protected URLName sendMailURL = null;
+-
+   String connectionID = null;
+ 
+   String outboxID = null;
+ 
+-  String mProtocol = "smtp://";
+-
+   NetworkConnection.ConnectionLock connectionLock = null;
+ 
+   boolean sending = false;
+@@ -58,14 +54,6 @@ public class OutgoingMailServer implements net.suberic.util.Item, net.suberic.ut
+       currentConnection.addConnectionListener(this);
+ 
+ 
+-    if (Pooka.getProperty(getItemProperty() + ".authenticated", "false").equalsIgnoreCase("true")) {
+-      String mProtocol = "smtps://";
+-    } else {
+-      String mProtocol = "smtp://";
+-    }
+-
+-    sendMailURL = new URLName(mProtocol + bundle.getProperty(getItemProperty() + ".server", "") + ":" + bundle.getProperty(getItemProperty() + ".port", "") + "/");
+-
+     outboxID = bundle.getProperty(getItemProperty() + ".outbox", "");
+ 
+     bundle.addValueChangeListener(this, getItemProperty() + ".connection");
+@@ -95,7 +83,7 @@ public class OutgoingMailServer implements net.suberic.util.Item, net.suberic.ut
+ 	  currentConnection.addConnectionListener(this);
+ 	
+       } else if (changedValue.equals(getItemProperty() + ".server")) {
+-	sendMailURL = new URLName(mProtocol + bundle.getProperty(getItemProperty() + ".server", "") + ":" + bundle.getProperty(getItemProperty() + ".port", "") + "/");
++	// (getSendMailURL() reads it)
+       } else if (changedValue.equals(getItemProperty() + ".outbox")) {
+ 	String newOutboxID = bundle.getProperty(getItemProperty() + ".outbox", "");
+ 	if (newOutboxID != outboxID) {
+@@ -367,18 +355,27 @@ public class OutgoingMailServer implements net.suberic.util.Item, net.suberic.ut
+     if (useAuth) {
+       java.util.Properties sysProps = new java.util.Properties(System.getProperties());
+       sysProps.setProperty("mail.mbox.mailspool", Pooka.getProperty("Pooka.spoolDir", "/var/spool/mail"));
+-      sysProps.setProperty("mail.smtp.auth", "true");
++      String protocol = getSendMailURL().getProtocol();
++      String prefix = "mail." + protocol;
++      sysProps.setProperty(prefix + ".auth", "true");
++      sysProps.setProperty(prefix + ".connectiontimeout", Pooka.getProperty("Pooka.connectionTimeout", "-1"));
++      sysProps.setProperty(prefix + ".timeout", Pooka.getProperty("Pooka.timeout", "-1"));
+       String userName = Pooka.getProperty(getItemProperty() + ".user", "");
+       if (! userName.equals(""))
+-	sysProps.setProperty("mail.smtp.user", userName);
++	sysProps.setProperty(prefix + ".user", userName);
+       String password = Pooka.getProperty(getItemProperty() + ".password", "");
+ 
+       if (! password.equals("")) {
+ 	password = net.suberic.util.gui.propedit.PasswordEditorPane.descrambleString(password);
+-	sysProps.setProperty("mail.smtp.password", password);
+       }
+ 
+-      sysProps.setProperty("mail.smtp.starttls.enable", "true");
++      if (useTLS()) {
++	net.suberic.pooka.ssl.PookaSSLSocketFactory.configure(sysProps, protocol);
++	if (protocol.equals("smtp")) {
++	  sysProps.setProperty("mail.smtp.starttls.enable", "true");
++	  sysProps.setProperty("mail.smtp.starttls.required", "true");
++	}
++      }
+ 
+       session = javax.mail.Session.getInstance(sysProps, new FailoverAuthenticator (userName, password));
+       if (Pooka.getProperty("Pooka.sessionDebug", "false").equalsIgnoreCase("true"))
+@@ -481,7 +478,23 @@ public class OutgoingMailServer implements net.suberic.util.Item, net.suberic.ut
+    * Returns the sendMailURL.
+    */
+   public URLName getSendMailURL() {
+-    return sendMailURL;
++    // JAmiga: with the protocol, which depends on the port and the settings
++    int port = -1;
++    try {
++      port = Integer.parseInt(Pooka.getProperty(getItemProperty() + ".port", "").trim());
++    } catch (NumberFormatException nfe) {
++      // the default
++    }
++    return new URLName(useTLS() && port == 465 ? "smtps" : "smtp", Pooka.getProperty(getItemProperty() + ".server", ""), port, null, null, null);
++  }
++
++  /**
++   * JAmiga: whether this server gets a password and needs encryption: port 465
++   * from the start, other ports after STARTTLS.
++   */
++  private boolean useTLS() {
++    return Pooka.getProperty(getItemProperty() + ".authenticated", "false").equalsIgnoreCase("true")
++      && Pooka.getProperty(getItemProperty() + ".SSL", "true").equalsIgnoreCase("true");
+   }
+ 
+   /**
+diff --git a/net/suberic/pooka/Pooka_de.properties b/net/suberic/pooka/Pooka_de.properties
+index 1b6b265..e4c06e6 100644
+--- a/net/suberic/pooka/Pooka_de.properties
++++ b/net/suberic/pooka/Pooka_de.properties
+@@ -405,7 +405,7 @@ error.trashFolder.EmptyTrashError=Fehler beim 
+ 
+ error.errorCreatingAttachment=Fehler beim Anhängen der Nachricht
+ error.NewAccountPooka.invalidEntry=Ungültige Mail-Konto Angaben
+-error.NewAccountPooka.connectingToStore=Fehler beim Verbindungsaufbau zum Mail-Server \nHbe folgenden Fehler erhalten:\n
++error.NewAccountPooka.connectingToStore=Fehler beim Verbindungsaufbau zum Mail-Server \nHabe folgenden Fehler erhalten:\n
+ error.NewAccountPooka.continueMessage=Möchten Sie die Angaben nochmals machen?
+ 
+ error.noMatchingAddresses=<keine passende Adresse>
+@@ -736,25 +736,25 @@ PrintDisplay.message.needsAttention=Ben
+ PrintDisplay.message.errorCanceling=Fehler beim Abbruch des Druckauftrages:  
+ 
+ 
+-NewAccountPooka.introMessage=Wilkommen bei Pooka.\nSie haben noch keinen Postkorb konfiguriert.\n\nMöchten Sie jetzt einen konfigurieren?
++NewAccountPooka.introMessage=Willkommen bei Pooka.\nSie haben noch keinen Postkorb konfiguriert.\n\nMöchten Sie jetzt einen konfigurieren?
+ NewAccountPooka.introMessage.title=Neuer Postkorb
+-NewAccountPooka.entryWindowMessage=Bitte machen Sie die folgenden Angaben,\n um Ihrem Postkorb zu konfigurieren.
++NewAccountPooka.entryWindowMessage=Bitte machen Sie die folgenden Angaben,\num Ihren Postkorb zu konfigurieren.
+ NewAccountPooka.secondWindowMessage=Bitte geben Sie die URL für Ihre ausgehende Email an.\nWenn Sie sich in einem anderen Netzwerk als Ihr \nMail-Server befinden, müssen Sie unter Umständen einen lokalen SMTP Server verwenden.
+ NewAccountPooka.secondWindowMessage.title=Server für ausgehende Mail
+-NewAccountPooka.finishedMessage=Ihr Email Konto wurde konifguriert!  Wenn Sie Änderungen machen müssen,\noder neue Konten hinzufügen möchten,\n dann rufen Sie das Menü 'Konfiguration' auf.
++NewAccountPooka.finishedMessage=Ihr Email Konto wurde konfiguriert!  Wenn Sie Änderungen machen müssen,\noder neue Konten hinzufügen möchten,\n dann rufen Sie das Menü 'Konfiguration' auf.
+ NewAccountPooka.finishedMessage.title=Fertig!
+ 
+ NewAccountPooka.options.connectPanel.label=Konto
+ NewAccountPooka.options.optionPanel.label=Optionen
+ 
+ NewAccountPooka.entryWindowMessage.title=Geben Sie die Email Konto Informationen ein.
+-NewAccountPooka.userName.label=Der Benutzername Ihres Accounts
++NewAccountPooka.userName.label=E-Mail-Adresse oder Benutzername
+ NewAccountPooka.fullName.label=Ihr voller Name
+ NewAccountPooka.password.label=Ihr Passwort (optional)
+ NewAccountPooka.serverName.label=Der Name Ihres Mail-Servers
+ NewAccountPooka.protocol.label=Art des Mail-Servers (POP3, IMAP, etc.)
+ NewAccountPooka.smtpServer.label=SMTP Server
+-NewAccountPooka.useSSL.label=Verbindung über SSL
++NewAccountPooka.useSSL.label=Verschlüsselt (TLS)
+ NewAccountPooka.leaveOnServer.label=Nachrichten am Server belassen
+ NewAccountPooka.useSent.label=Anlegen/Verwenden eines schon existierenden Postausgangs Ordners
+ NewAccountPooka.enableDisconnected.label=Erlaube offline zu arbeiten 
+@@ -1048,3 +1048,9 @@ AttachmentPane.keyBindings.C+A+S.Key=control alt S
+ AttachmentPane.newMsgKeyBindings=C+-
+ AttachmentPane.newMsgKeyBindings.C+-.Action=file-remove
+ AttachmentPane.newMsgKeyBindings.C+-.Key=control -
++
++# JAmiga
++OutgoingServer.editableFields.SSL.label=Nur verschlüsselt (TLS)
++info.ssl.untrusted=Das Zertifikat dieses Servers ist nicht vertrauenswürdig. Trotzdem annehmen?
++info.ssl.untrusted.title=Zertifikat annehmen?
++info.ssl.issuer=Aussteller:
+diff --git a/net/suberic/pooka/Pooka_en.properties b/net/suberic/pooka/Pooka_en.properties
+index 823ecee..67a3f08 100644
+--- a/net/suberic/pooka/Pooka_en.properties
++++ b/net/suberic/pooka/Pooka_en.properties
+@@ -729,13 +729,13 @@ NewAccountPooka.options.connectPanel.label=Account
+ NewAccountPooka.options.optionPanel.label=Options
+ 
+ NewAccountPooka.entryWindowMessage.title=Enter Email Account information
+-NewAccountPooka.userName.label=The username of your account
++NewAccountPooka.userName.label=Your email address or username
+ NewAccountPooka.fullName.label=Your full name
+ NewAccountPooka.password.label=Your password (optional)
+ NewAccountPooka.serverName.label=The name of your mailserver
+ NewAccountPooka.protocol.label=The type of mail server (POP3, IMAP, etc.)
+ NewAccountPooka.smtpServer.label=SMTP server
+-NewAccountPooka.useSSL.label=Connect over SSL
++NewAccountPooka.useSSL.label=Encrypted (TLS)
+ NewAccountPooka.leaveOnServer.label=Leave messages on server
+ NewAccountPooka.useSent.label=Create/use existing Sent folder
+ NewAccountPooka.enableDisconnected.label=Enable disconnected operation
+@@ -1033,3 +1033,6 @@ AttachmentPane.keyBindings.C+A+S.Key=control alt S
+ AttachmentPane.newMsgKeyBindings=C+-
+ AttachmentPane.newMsgKeyBindings.C+-.Action=file-remove
+ AttachmentPane.newMsgKeyBindings.C+-.Key=control -
++
++# JAmiga
++OutgoingServer.editableFields.SSL.label=Encrypted only (TLS)
+diff --git a/net/suberic/pooka/Pookarc b/net/suberic/pooka/Pookarc
+index b60e455..8bf716a 100644
+--- a/net/suberic/pooka/Pookarc
++++ b/net/suberic/pooka/Pookarc
+@@ -7,8 +7,7 @@ VariableBundle.include=/net/suberic/pooka/conf/Pooka.toolbars.properties:\
+ /net/suberic/pooka/conf/Pooka.editors.properties:\
+ /net/suberic/pooka/conf/Pooka.search.properties:\
+ /net/suberic/pooka/conf/Pooka.filters.properties:\
+-/net/suberic/pooka/conf/Pooka.iconset.javalobby.properties:\
+-/net/suberic/pooka/conf/Pooka.iconset.crystalclear.properties
++/net/suberic/pooka/conf/Pooka.iconset.javalobby.properties
+ 
+ Pooka.useLocalFiles=true
+ #Pooka.useLocalFiles=false
+@@ -99,6 +98,7 @@ Pooka.xmailer=Pooka
+ Pooka.userProfileProperty=X-Pooka-UserProfile
+ 
+ Pooka.standardIcon=PookaIcon
++Pooka.trayIcon.enabled=false
+ Pooka.standardTrayIcon=PookaTrayIcon
+ Pooka.newMessageIcon=EnvelopeOpen
+ Pooka.newMessageTrayIcon=NewMessageTray
+@@ -279,7 +279,7 @@ PropertyEditor.filter.portFilter.min=0
+ PropertyEditor.filter.portFilter.max=32000
+ 
+ IconManager._default=IconSet.javalobby
+-IconManager.iconSets=IconSet.javalobby:IconSet.crystalclear
++IconManager.iconSets=IconSet.javalobby
+ 
+ #IconManager._default=IconSet.crystalclear
+ 
+diff --git a/net/suberic/pooka/PopInboxFolderInfo.java b/net/suberic/pooka/PopInboxFolderInfo.java
+index d4540d3..662dcfa 100644
+--- a/net/suberic/pooka/PopInboxFolderInfo.java
++++ b/net/suberic/pooka/PopInboxFolderInfo.java
+@@ -57,7 +57,7 @@ public class PopInboxFolderInfo extends FolderInfo {
+       if (mailHome.equals(""))
+ 	mailHome = System.getProperty("user.home") + File.separator + ".pooka";
+       
+-      mailHome = mailHome + File.separator + storeID;
++      mailHome = mailHome + File.separator + StoreInfo.directoryName(storeID);
+     }
+     String inboxFileName = mailHome + File.separator + Pooka.getProperty("Pooka.inboxName", "INBOX");
+     String userHomeName = mailHome + File.separator + Pooka.getProperty("Pooka.subFolderName", "folders");
+@@ -80,8 +80,7 @@ public class PopInboxFolderInfo extends FolderInfo {
+       java.util.Properties props = new java.util.Properties(System.getProperties());
+       
+       if (Pooka.getProperty(getParentStore().getStoreProperty() + ".SSL", "false").equalsIgnoreCase("true")) {
+-	props.setProperty("mail.pop3s.socketFactory.class", "net.suberic.pooka.ssl.PookaSSLSocketFactory");
+-	props.setProperty("mail.pop3s.socketFactory.fallback", Pooka.getProperty(getParentStore().getStoreProperty() + ".SSL.fallback", "false"));
++	net.suberic.pooka.ssl.PookaSSLSocketFactory.configure(props, "pop3s");
+ 	//props.setProperty("mail.pop3s.socketFactory.port", Pooka.getProperty(getParentStore().getStoreProperty() + ".SSL.port", "995"));
+       }
+       
+diff --git a/net/suberic/pooka/StoreInfo.java b/net/suberic/pooka/StoreInfo.java
+index 3de698a..929ff6a 100644
+--- a/net/suberic/pooka/StoreInfo.java
++++ b/net/suberic/pooka/StoreInfo.java
+@@ -234,6 +234,17 @@ public class StoreInfo implements ValueChangeListener, Item, NetworkConnectionLi
+     }
+   }	
+   
++  /**
++   * JAmiga: a name for a drawer. File names of the Amiga have 30 characters at
++   * most, and no colon.
++   */
++  public static String directoryName(String name) {
++    String result = name.replace(':', '_');
++    if (result.length() > 30)
++      result = result.substring(0, 21) + '-' + Integer.toHexString(name.hashCode());
++    return result;
++  }
++
+   /**
+    * This loads in the default session properties for this Store's
+    * Session.
+@@ -281,8 +292,7 @@ public class StoreInfo implements ValueChangeListener, Item, NetworkConnectionLi
+     
+     // set up ssl
+     if (Pooka.getProperty(getStoreProperty() + ".SSL", "false").equalsIgnoreCase("true")) {
+-      p.setProperty("mail.imaps.socketFactory.class", "net.suberic.pooka.ssl.PookaSSLSocketFactory");
+-      p.setProperty("mail.imaps.socketFactory.fallback", Pooka.getProperty(getStoreProperty() + ".SSL.fallback", "false"));
++      net.suberic.pooka.ssl.PookaSSLSocketFactory.configure(p, "imaps");
+       //p.setProperty("mail.imaps.socketFactory.port", Pooka.getProperty(getStoreProperty() + ".port", "993"));
+     }
+ 
+@@ -296,8 +306,7 @@ public class StoreInfo implements ValueChangeListener, Item, NetworkConnectionLi
+    */
+   void loadPop3Properties(Properties p) {
+     if (Pooka.getProperty(getStoreProperty() + ".SSL", "false").equalsIgnoreCase("true")) {
+-      p.setProperty("mail.pop3s.socketFactory.class", "net.suberic.pooka.ssl.PookaSSLSocketFactory");
+-      p.setProperty("mail.pop3s.socketFactory.fallback", Pooka.getProperty(getStoreProperty() + ".SSL.fallback", "false"));
++      net.suberic.pooka.ssl.PookaSSLSocketFactory.configure(p, "pop3s");
+       //p.setProperty("mail.pop3.socketFactory.port", Pooka.getProperty(getStoreProperty() + ".SSL.port", "995"));
+     }
+   }
+@@ -313,7 +322,7 @@ public class StoreInfo implements ValueChangeListener, Item, NetworkConnectionLi
+       if (mailHome.equals(""))
+ 	mailHome = System.getProperty("user.home") + java.io.File.separator + ".pooka";
+       
+-      mailHome = mailHome + java.io.File.separator + storeID;
++      mailHome = mailHome + java.io.File.separator + directoryName(storeID);
+     }
+ 
+     String userHomeName = mailHome + java.io.File.separator + Pooka.getProperty("Pooka.subFolderName", "folders");
+@@ -342,7 +351,7 @@ public class StoreInfo implements ValueChangeListener, Item, NetworkConnectionLi
+       if (mailHome.equals(""))
+ 	mailHome = System.getProperty("user.home") + java.io.File.separator + ".pooka";
+ 	
+-      mailHome = mailHome + java.io.File.separator + storeID;
++      mailHome = mailHome + java.io.File.separator + directoryName(storeID);
+     }
+ 
+     String inboxFileName;
+diff --git a/net/suberic/pooka/cache/CachingFolderInfo.java b/net/suberic/pooka/cache/CachingFolderInfo.java
+index 666e798..3d07c5b 100644
+--- a/net/suberic/pooka/cache/CachingFolderInfo.java
++++ b/net/suberic/pooka/cache/CachingFolderInfo.java
+@@ -1334,15 +1334,15 @@ public class CachingFolderInfo extends net.suberic.pooka.UIDFolderInfo {
+     localDir = localDir + File.separatorChar + "cache";
+     FolderInfo currentFolder = this;
+     StringBuffer subDir = new StringBuffer();
+-    subDir.insert(0, currentFolder.getFolderName());
++    subDir.insert(0, StoreInfo.directoryName(currentFolder.getFolderName()));
+     subDir.insert(0, File.separatorChar);
+     while (currentFolder.getParentFolder() != null) {
+       currentFolder = currentFolder.getParentFolder();
+-      subDir.insert(0, currentFolder.getFolderName());
++      subDir.insert(0, StoreInfo.directoryName(currentFolder.getFolderName()));
+       subDir.insert(0, File.separatorChar);
+     } 
+     
+-    subDir.insert(0, currentFolder.getParentStore().getStoreID());
++    subDir.insert(0, StoreInfo.directoryName(currentFolder.getParentStore().getStoreID()));
+     subDir.insert(0, File.separatorChar);
+     
+     return localDir + subDir.toString();
+diff --git a/net/suberic/pooka/conf/Pooka.editors.properties b/net/suberic/pooka/conf/Pooka.editors.properties
+index b6e92df..0479cc6 100644
+--- a/net/suberic/pooka/conf/Pooka.editors.properties
++++ b/net/suberic/pooka/conf/Pooka.editors.properties
+@@ -132,7 +132,7 @@ OutgoingServer.editableFields.editor.propertyScoped=true
+ OutgoingServer.editableFields.editor.templateScoped=true
+ OutgoingServer.editableFields.editor.addSubProperty=false
+ 
+-OutgoingServer.editableFields.editor.smtp=server:port:authenticated:user:password
++OutgoingServer.editableFields.editor.smtp=server:port:authenticated:SSL:user:password
+ OutgoingServer.editableFields.editor.smtp.scoped=true
+ OutgoingServer.editableFields.editor.smtp.scopeRoot=OutgoingServer.editableFields
+ OutgoingServer.editableFields.editor.smtp.propertyType=Composite
+@@ -147,6 +147,8 @@ OutgoingServer.editableFields.connection.allowedValues=Connection
+ OutgoingServer.editableFields.connection._includeAddButton=true
+ OutgoingServer.editableFields.authenticated.propertyType=Boolean
+ OutgoingServer.editableFields.authenticated=false
++OutgoingServer.editableFields.SSL.propertyType=Boolean
++OutgoingServer.editableFields.SSL=true
+ OutgoingServer.editableFields.password.propertyType=Password
+ OutgoingServer.editableFields.sendOnConnect.propertyType=Boolean
+ OutgoingServer.editableFields.sendOnConnect=false
+@@ -295,7 +297,7 @@ OutgoingServer.editableFields.editor.propertyScoped=true
+ OutgoingServer.editableFields.editor.templateScoped=true
+ OutgoingServer.editableFields.editor.addSubProperty=false
+ 
+-OutgoingServer.editableFields.editor.smtp=server:port:authenticated:user:password
++OutgoingServer.editableFields.editor.smtp=server:port:authenticated:SSL:user:password
+ OutgoingServer.editableFields.editor.smtp.scoped=true
+ OutgoingServer.editableFields.editor.smtp.scopeRoot=OutgoingServer.editableFields
+ OutgoingServer.editableFields.editor.smtp.propertyType=Composite
+@@ -310,6 +312,8 @@ OutgoingServer.editableFields.connection.allowedValues=Connection
+ OutgoingServer.editableFields.connection._includeAddButton=true
+ OutgoingServer.editableFields.authenticated.propertyType=Boolean
+ OutgoingServer.editableFields.authenticated=false
++OutgoingServer.editableFields.SSL.propertyType=Boolean
++OutgoingServer.editableFields.SSL=true
+ OutgoingServer.editableFields.password.propertyType=Password
+ OutgoingServer.editableFields.sendOnConnect.propertyType=Boolean
+ OutgoingServer.editableFields.sendOnConnect=false
+@@ -637,7 +641,7 @@ OutgoingServer.editableFields.editor.propertyScoped=true
+ OutgoingServer.editableFields.editor.templateScoped=true
+ OutgoingServer.editableFields.editor.addSubProperty=false
+ 
+-OutgoingServer.editableFields.editor.smtp=server:port:authenticated:user:password
++OutgoingServer.editableFields.editor.smtp=server:port:authenticated:SSL:user:password
+ OutgoingServer.editableFields.editor.smtp.scoped=true
+ OutgoingServer.editableFields.editor.smtp.scopeRoot=OutgoingServer.editableFields
+ OutgoingServer.editableFields.editor.smtp.propertyType=Composite
+@@ -652,6 +656,8 @@ OutgoingServer.editableFields.connection.allowedValues=Connection
+ OutgoingServer.editableFields.connection._includeAddButton=true
+ OutgoingServer.editableFields.authenticated.propertyType=Boolean
+ OutgoingServer.editableFields.authenticated=false
++OutgoingServer.editableFields.SSL.propertyType=Boolean
++OutgoingServer.editableFields.SSL=true
+ OutgoingServer.editableFields.password.propertyType=Password
+ OutgoingServer.editableFields.sendOnConnect.propertyType=Boolean
+ OutgoingServer.editableFields.sendOnConnect=false
+@@ -1036,7 +1042,7 @@ NewAccountPooka.protocol.propertyType=List
+ NewAccountPooka.protocol.allowedValues=imap:pop3:mbox
+ NewAccountPooka.protocol=imap
+ NewAccountPooka.useSSL.propertyType=Boolean
+-NewAccountPooka.useSSL=false
++NewAccountPooka.useSSL=true
+ NewAccountPooka.leaveOnServer.propertyType=Boolean
+ NewAccountPooka.leaveOnServer=true
+ NewAccountPooka.enableDisconnected.propertyType=Boolean
+diff --git a/net/suberic/pooka/doc/en/About.html b/net/suberic/pooka/doc/en/About.html
+index ce44331..255ee42 100644
+--- a/net/suberic/pooka/doc/en/About.html
++++ b/net/suberic/pooka/doc/en/About.html
+@@ -5,11 +5,11 @@
+ </p>
+ <p>images and icons - javalobby - (c) Dean Jones.  <a href = "http://www.gallant.com/">
+ http://www.gallant.com</a></p>
+-<p>images and icons - linspire - (c) Everaldo Coelho.  <a href = "http://www.everaldo.com/">http://www.everaldo.com/</a></p>
++<p>Changed for JAmiga (January 2027), see README in its drawer.</p>
+ <p>Pooka normally ships with the following support libraries:</p>
+ <ul>
+-<li>JavaBeans(TM) Activation Framework version 1.0.2 by Sun Microsystems</li>
+-<li>JavaMail(TM) version 1.3.3_01 by Sun Microsystems</li>
++<li>JavaBeans(TM) Activation Framework version 1.1.1 by Sun Microsystems</li>
++<li>JavaMail(TM) version 1.4.7 by Sun and Oracle Microsystems</li>
+ <li>JavaHelp(TM) version 1.1.3 by Sun Micorsystems</li>
+ <li>Knife mbox provider (from <a href = "http://dog.net.uk/knife">http://dog.net.uk/knife</a></li>
+ <li>Kunststoff Pluggable Look and Feel from <a href = "http://www.incors.org/">incors.org</a></li>
+diff --git a/net/suberic/pooka/gui/MainPanel.java b/net/suberic/pooka/gui/MainPanel.java
+index d147b55..79d03c0 100644
+--- a/net/suberic/pooka/gui/MainPanel.java
++++ b/net/suberic/pooka/gui/MainPanel.java
+@@ -19,8 +19,6 @@ import net.suberic.pooka.MailQueue;
+ import net.suberic.pooka.UserProfile;
+ import net.suberic.util.gui.*;
+ 
+-import org.jdesktop.jdic.tray.TrayIcon;
+-import org.jdesktop.jdic.tray.SystemTray;
+ 
+ /**
+  * The main panel for PookaMail
+diff --git a/net/suberic/pooka/gui/MessageNotificationManager.java b/net/suberic/pooka/gui/MessageNotificationManager.java
+index 8fe068d..8e1cfb5 100644
+--- a/net/suberic/pooka/gui/MessageNotificationManager.java
++++ b/net/suberic/pooka/gui/MessageNotificationManager.java
+@@ -21,16 +21,14 @@ import java.awt.GraphicsDevice;
+ import java.awt.GraphicsEnvironment;
+ import java.awt.GraphicsConfiguration;
+ 
+-import org.jdesktop.jdic.tray.TrayIcon;
+-import org.jdesktop.jdic.tray.SystemTray;
+ 
+ /**
+  * This manages the display of new message notifications.
+  */
+ public class MessageNotificationManager implements ValueChangeListener {
+ 
+-  public static int WARNING_MESSAGE_TYPE = TrayIcon.WARNING_MESSAGE_TYPE;
+-  public static int INFO_MESSAGE_TYPE = TrayIcon.INFO_MESSAGE_TYPE;
++  public static int WARNING_MESSAGE_TYPE = 2;
++  public static int INFO_MESSAGE_TYPE = 1;
+ 
+   private MainPanel mPanel;
+   private boolean mNewMessageFlag = false;
+@@ -85,37 +83,18 @@ public class MessageNotificationManager implements ValueChangeListener {
+   }
+ 
+   /**
+-   * Creates the SystemTrayIcon, if configured to do so.
++   * JAmiga: there is no task bar for an icon and JDIC is not included.
+    */
+   void configureTrayIcon() {
+-    if (Pooka.getProperty("Pooka.trayIcon.enabled", "true").equalsIgnoreCase("true")) {
+-      try {
+-	mTrayIcon = new TrayIcon(mStandardTrayIcon);
+-	mTrayIcon.setIconAutoSize(true);
+-	//mTrayIcon.setTimeout(5000);
+-	
+-	mTrayIcon.setPopupMenu(createPopupMenu());
+-	mTrayIcon.addActionListener(new AbstractAction() {
+-	    public void actionPerformed(ActionEvent e) {
+-	      if (getMainPanel() != null) {
+-		mTrayIcon.displayMessage("Pooka", createStatusMessage(), TrayIcon.INFO_MESSAGE_TYPE);
+-		bringToFront();
+-	      } else {
+-		startMainWindow();
+-	      }
+-	    }
+-	  });
+-	
+-	SystemTray.getDefaultSystemTray().addTrayIcon(mTrayIcon);
+-      } catch (Error e) {
+-	System.err.println("Error starting up tray icon:  " + e.getMessage());
+-	e.printStackTrace();
+-      }
+-    } else if (mTrayIcon != null) {
+-      // remove the tray icon.
+-      SystemTray.getDefaultSystemTray().removeTrayIcon(mTrayIcon);
+-      mTrayIcon = null;
+-    }
++  }
++
++  /** Stands for the icon of JDIC; there never is one. */
++  static class TrayIcon {
++    void setIcon(ImageIcon pIcon) { }
++    void setToolTip(String pText) { }
++    void setCaption(String pText) { }
++    void setPopupMenu(JPopupMenu pMenu) { }
++    void displayMessage(String pTitle, String pText, int pType) { }
+   }
+ 
+   /**
+@@ -263,7 +242,7 @@ public class MessageNotificationManager implements ValueChangeListener {
+ 	    mTrayIcon.setToolTip(fToolTip);
+ 	    mTrayIcon.setCaption(fToolTip);
+ 	    if (mShowNewMailMessage) {
+-	      mTrayIcon.displayMessage("New Messages", fDisplayMessage, TrayIcon.INFO_MESSAGE_TYPE);
++	      mTrayIcon.displayMessage("New Messages", fDisplayMessage, INFO_MESSAGE_TYPE);
+ 	    } 
+ 	    if (mBlinkNewMail) {
+ 	      Runnable runMe = new Runnable() {
+@@ -367,7 +346,7 @@ public class MessageNotificationManager implements ValueChangeListener {
+       }
+     } catch (Exception exc) {
+       if (mTrayIcon != null)
+-	mTrayIcon.displayMessage("Error", "Error sending new message:  " + exc, TrayIcon.WARNING_MESSAGE_TYPE);
++	mTrayIcon.displayMessage("Error", "Error sending new message:  " + exc, WARNING_MESSAGE_TYPE);
+     } finally {
+       if (sender != null && sender.isConnected())
+ 	sender.closeConnection();
+@@ -505,7 +484,7 @@ public class MessageNotificationManager implements ValueChangeListener {
+ 	}
+       } catch (Exception exc) {
+ 	if (mTrayIcon != null) 
+-	  mTrayIcon.displayMessage("Error", "Error sending new message:  " + exc, TrayIcon.WARNING_MESSAGE_TYPE);
++	  mTrayIcon.displayMessage("Error", "Error sending new message:  " + exc, WARNING_MESSAGE_TYPE);
+       } finally {
+ 	if (sender != null && sender.isConnected())
+ 	  sender.closeConnection();
+diff --git a/net/suberic/pooka/gui/NewAccountPooka.java b/net/suberic/pooka/gui/NewAccountPooka.java
+index 45f8907..7128126 100644
+--- a/net/suberic/pooka/gui/NewAccountPooka.java
++++ b/net/suberic/pooka/gui/NewAccountPooka.java
+@@ -262,7 +262,8 @@ public class NewAccountPooka {
+ 	throw new Exception("Must have a valid protocol.");
+       }
+       
+-      accountName = userName + "@" + serverName;
++      // JAmiga: most providers want the whole address as the name of the user
++      accountName = userName.indexOf('@') > 0 ? userName : userName + "@" + serverName;
+       
+       props.setProperty("Store." + accountName + ".server", serverName);
+       props.setProperty("Store." + accountName + ".user", userName);
+@@ -283,6 +284,15 @@ public class NewAccountPooka {
+     
+     props.setProperty("UserProfile.default", accountName);
+     
++    // JAmiga: with encryption, sending needs the same name and password
++    if (! protocol.equalsIgnoreCase("mbox") && manager.getProperty("NewAccountPooka.useSSL", "false").equalsIgnoreCase("true")) {
++      String server = "OutgoingServer." + smtpServerName;
++      props.setProperty(server + ".authenticated", "true");
++      props.setProperty(server + ".SSL", "true");
++      props.setProperty(server + ".user", userName);
++      props.setProperty(server + ".password", manager.getProperty("NewAccountPooka.password", ""));
++    }
++
+     // set up mail server information
+     
+     props.setProperty("Store", accountName);
+@@ -318,7 +328,19 @@ public class NewAccountPooka {
+     Pooka.getUIFactory().showStatusMessage("Connecting to mailserver " + smtpServer + "...");
+     
+     try {
+-      testConnection(smtpServer, 25);
++      if (props.getProperty("OutgoingServer." + smtpServer + ".SSL", "false").equals("true")) {
++	// JAmiga: encrypted from the start, or else with STARTTLS
++	String port = "465";
++	try {
++	  testConnection(smtpServer, 465);
++	} catch (java.io.IOException ioe) {
++	  testConnection(smtpServer, 587);
++	  port = "587";
++	}
++	props.setProperty("OutgoingServer." + smtpServer + ".port", port);
++      } else {
++	testConnection(smtpServer, 25);
++      }
+     } catch (Exception smtpException) {
+       throw new Exception("Error connection to SMTP server:\n" + smtpException.getMessage(), smtpException);
+     }
+@@ -357,7 +379,8 @@ public class NewAccountPooka {
+   public void testConnection(String serverName, int port) throws Exception {
+     try {
+       InetAddress addr = InetAddress.getByName(serverName);
+-      Socket testSocket = new Socket(addr, port);
++      Socket testSocket = new Socket();
++      testSocket.connect(new InetSocketAddress(addr, port), 15000);
+       testSocket.close();
+     } catch (UnknownHostException uhe) {
+       throw new Exception("Unknown host:  " + serverName);
+@@ -556,6 +579,8 @@ public class NewAccountPooka {
+   }
+ 
+   public void showConfirmation() {
++    // JAmiga: not only at the end of the program
++    Pooka.getResources().saveProperties();
+     JOptionPane.showInternalMessageDialog(getMessagePanel(), Pooka.getProperty("NewAccountPooka.finishedMessage", "Email account configured!  If you need to make changes,\nor to add new accounts, go to the Configuration menu."), Pooka.getProperty("NewAccountPooka.finishedMessage.title", "Done!"), JOptionPane.INFORMATION_MESSAGE);
+     
+   }
+diff --git a/net/suberic/pooka/gui/NewMessageDisplayPanel.java b/net/suberic/pooka/gui/NewMessageDisplayPanel.java
+index 4ab657d..85e6121 100644
+--- a/net/suberic/pooka/gui/NewMessageDisplayPanel.java
++++ b/net/suberic/pooka/gui/NewMessageDisplayPanel.java
+@@ -304,13 +304,13 @@ public class NewMessageDisplayPanel extends MessageDisplayPanel implements ItemL
+       
+       if (currentHeader.equalsIgnoreCase("To") || currentHeader.equalsIgnoreCase("CC") || currentHeader.equalsIgnoreCase("BCC") ) {
+ 	try {
+-	  inputField = new AddressEntryTextArea(getNewMessageUI(), getNewMessageProxy().getNewMessageInfo().getHeader(Pooka.getProperty("MessageWindow.Input." + currentHeader + ".MIMEHeader", "") , ","), 1, 30);
++	  inputField = new AddressEntryTextArea(getNewMessageUI(), MailUtilities.decodeAddressLine(getNewMessageProxy().getNewMessageInfo().getHeader(Pooka.getProperty("MessageWindow.Input." + currentHeader + ".MIMEHeader", "") , ",")), 1, 30);
+ 	} catch (MessagingException me) {
+ 	  inputField = new net.suberic.util.swing.EntryTextArea(1, 30);
+ 	}
+       } else {
+ 	try {
+-	  inputField = new net.suberic.util.swing.EntryTextArea(getNewMessageProxy().getNewMessageInfo().getHeader(Pooka.getProperty("MessageWindow.Input." + currentHeader + ".MIMEHeader", "") , ","), 1, 30);
++	  inputField = new net.suberic.util.swing.EntryTextArea(MailUtilities.decodeText(getNewMessageProxy().getNewMessageInfo().getHeader(Pooka.getProperty("MessageWindow.Input." + currentHeader + ".MIMEHeader", "") , ",")), 1, 30);
+ 	} catch (MessagingException me) {
+ 	  inputField = new net.suberic.util.swing.EntryTextArea(1, 30);
+ 	}
+@@ -468,7 +468,7 @@ public class NewMessageDisplayPanel extends MessageDisplayPanel implements ItemL
+ 	  value = ((NewMessageInfo)getMessageProxy().getMessageInfo()).convertAddressLine(value, getSelectedProfile());
+ 	} else {
+ 	  value = ((EntryTextArea)(inputTable.get(key))).getText();
+-	  value = value.replaceAll("\n", " ");
++	  value = MailUtilities.encodeText(value.replaceAll("\n", " "));
+ 	}
+ 	
+ 	// don't set it if it's blank.
+diff --git a/net/suberic/pooka/gui/PookaDesktopPaneUIFactory.java b/net/suberic/pooka/gui/PookaDesktopPaneUIFactory.java
+index 85c8ba0..32ddb81 100644
+--- a/net/suberic/pooka/gui/PookaDesktopPaneUIFactory.java
++++ b/net/suberic/pooka/gui/PookaDesktopPaneUIFactory.java
+@@ -268,7 +268,7 @@ public class PookaDesktopPaneUIFactory extends SwingUIFactory {
+    * This formats a display message.
+    */
+   public String formatMessage(String message) {
+-    return net.suberic.pooka.MailUtilities.wrapText(message, maxErrorLine, "\r\n", 5);
++    return net.suberic.pooka.MailUtilities.wrapText(message, maxErrorLine, "\n", 5);
+   }
+ 
+   /**
+diff --git a/net/suberic/pooka/gui/PookaPreviewPaneUIFactory.java b/net/suberic/pooka/gui/PookaPreviewPaneUIFactory.java
+index 0c824b8..12db6df 100644
+--- a/net/suberic/pooka/gui/PookaPreviewPaneUIFactory.java
++++ b/net/suberic/pooka/gui/PookaPreviewPaneUIFactory.java
+@@ -266,7 +266,7 @@ public class PookaPreviewPaneUIFactory extends SwingUIFactory {
+    * This formats a display message.
+    */
+   public String formatMessage(String message) {
+-    return net.suberic.pooka.MailUtilities.wrapText(message, maxErrorLine, "\r\n", 5);
++    return net.suberic.pooka.MailUtilities.wrapText(message, maxErrorLine, "\n", 5);
+   }
+   
+   /**
+diff --git a/net/suberic/pooka/gui/dnd/DndUtils.java b/net/suberic/pooka/gui/dnd/DndUtils.java
+index 1d25c99..542a73d 100644
+--- a/net/suberic/pooka/gui/dnd/DndUtils.java
++++ b/net/suberic/pooka/gui/dnd/DndUtils.java
+@@ -160,6 +160,8 @@ public class DndUtils {
+     }
+   }
+ 
++  private static Clipboard sandboxClipboard;
++
+   /**
+    * Returns the clipboard to use for cut/copy/paste.
+    */
+@@ -167,14 +169,9 @@ public class DndUtils {
+     if (canAccessSystemClipboard()) {
+       return c.getToolkit().getSystemClipboard();
+     }
+-    Clipboard clipboard = (Clipboard)sun.awt.AppContext.getAppContext().
+-      get(SandboxClipboardKey);
+-    if (clipboard == null) {
+-      clipboard = new Clipboard("Sandboxed Component Clipboard");
+-      sun.awt.AppContext.getAppContext().put(SandboxClipboardKey,
+-					     clipboard);
+-    }
+-    return clipboard;
++    if (sandboxClipboard == null)
++      sandboxClipboard = new Clipboard("Sandboxed Component Clipboard");
++    return sandboxClipboard;
+   }
+   
+ /**
+diff --git a/net/suberic/pooka/gui/propedit/FolderSelectorPane.java b/net/suberic/pooka/gui/propedit/FolderSelectorPane.java
+index c7f6a8e..52ca425 100644
+--- a/net/suberic/pooka/gui/propedit/FolderSelectorPane.java
++++ b/net/suberic/pooka/gui/propedit/FolderSelectorPane.java
+@@ -42,14 +42,14 @@ public class FolderSelectorPane extends SwingPropertyEditor {
+     
+     inputButton = createInputButton();
+     
+-    valueDisplay.setPreferredSize(new java.awt.Dimension(150 - inputButton.getPreferredSize().width, valueDisplay.getMinimumSize().height));
++    valueDisplay.setPreferredSize(new java.awt.Dimension(150 - inputButton.getPreferredSize().width, valueDisplay.getPreferredSize().height));
+     
+     this.add(label);
+     labelComponent = label;
+     JPanel tmpPanel = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0,0));
+     tmpPanel.add(valueDisplay);
+     tmpPanel.add(inputButton);
+-    tmpPanel.setPreferredSize(new java.awt.Dimension(150, valueDisplay.getMinimumSize().height));
++    tmpPanel.setPreferredSize(new java.awt.Dimension(150, valueDisplay.getPreferredSize().height));
+     valueComponent = tmpPanel;
+     //this.add(valueDisplay);
+     //this.add(inputButton);
+diff --git a/net/suberic/pooka/gui/propedit/KeySelectorPane.java b/net/suberic/pooka/gui/propedit/KeySelectorPane.java
+index 57edc58..41f61d1 100644
+--- a/net/suberic/pooka/gui/propedit/KeySelectorPane.java
++++ b/net/suberic/pooka/gui/propedit/KeySelectorPane.java
+@@ -41,13 +41,13 @@ public class KeySelectorPane extends SwingPropertyEditor {
+     
+     valueDisplay = createKeyList(originalValue);
+     
+-    //valueDisplay.setPreferredSize(new java.awt.Dimension(150 - inputButton.getPreferredSize().width, valueDisplay.getMinimumSize().height));
++    //valueDisplay.setPreferredSize(new java.awt.Dimension(150 - inputButton.getPreferredSize().width, valueDisplay.getPreferredSize().height));
+     
+     this.add(label);
+     labelComponent = label;
+     JPanel tmpPanel = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0,0));
+     tmpPanel.add(valueDisplay);
+-    tmpPanel.setPreferredSize(new java.awt.Dimension(150, valueDisplay.getMinimumSize().height));
++    tmpPanel.setPreferredSize(new java.awt.Dimension(150, valueDisplay.getPreferredSize().height));
+     valueComponent = tmpPanel;
+     this.add(tmpPanel);
+     
+diff --git a/net/suberic/pooka/messaging/PookaMessageListener.java b/net/suberic/pooka/messaging/PookaMessageListener.java
+index 4ec9d1f..d77ef0c 100644
+--- a/net/suberic/pooka/messaging/PookaMessageListener.java
++++ b/net/suberic/pooka/messaging/PookaMessageListener.java
+@@ -52,8 +52,8 @@ public class PookaMessageListener extends Thread {
+ 	}
+       }
+     } catch (Exception e) {
+-      System.out.println("error in MessagingListener -- exiting.");
+-      e.printStackTrace();
++      if (! mStopped)
++	getLogger().log(Level.INFO, "no connection to other programs:  " + e);
+     }
+   }
+ 
+@@ -67,7 +67,8 @@ public class PookaMessageListener extends Thread {
+     boolean success = false;
+     for (int port = PookaMessagingConstants.S_PORT; (! success) && port <  PookaMessagingConstants.S_PORT + 25; port++) {
+       try {
+-	mSocket = new ServerSocket(port);
++	// JAmiga: only for programs on this computer
++	mSocket = new ServerSocket(port, 5, java.net.InetAddress.getByName("127.0.0.1"));
+ 	success = true;
+ 	String propertiesPort = Pooka.getProperty("Pooka.messaging.port", Integer.toString(port));
+ 	Pooka.setProperty("Pooka.messaging.port", Integer.toString(port));
+diff --git a/net/suberic/pooka/ssl/PookaSSLSocketFactory.java b/net/suberic/pooka/ssl/PookaSSLSocketFactory.java
+index 7d42433..51b1310 100644
+--- a/net/suberic/pooka/ssl/PookaSSLSocketFactory.java
++++ b/net/suberic/pooka/ssl/PookaSSLSocketFactory.java
+@@ -34,21 +34,9 @@ public class PookaSSLSocketFactory extends SSLSocketFactory {
+ 
+       SSLContext sslc = SSLContext.getInstance("TLS");
+ 
+-      KeyStore defaultKeyStore = KeyStore.getInstance(KeyStore.getDefaultType());
+-      // load the KeyStore.
+-      String java_home = System.getProperty("java.home");
+-      String library_file = java_home + File.separator + "lib" + File.separator + "security" + File.separator + "cacerts"; 
+-      String passwd = "changeit";
+-      
+-      defaultKeyStore.load(new FileInputStream(library_file), passwd.toCharArray());
+-
+-      KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+-      kmf.init(defaultKeyStore, passwd.toCharArray());
+-
+-      KeyManager[] keyManagers = kmf.getKeyManagers();
+-
++      // JAmiga: the certificates of the system, wherever they are
+       TrustManagerFactory tmFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+-      tmFactory.init(defaultKeyStore);
++      tmFactory.init((KeyStore) null);
+       
+       PookaTrustManager ptm = Pooka.getTrustManager();
+       if (ptm == null) {
+@@ -71,7 +59,7 @@ public class PookaSSLSocketFactory extends SSLSocketFactory {
+       if (Pooka.getProperty("Pooka.SSL.useSecureRandom", "true").equalsIgnoreCase("false")) {
+ 	seed(secureRandomGenerator);
+       }
+-      sslc.init(keyManagers, pookaTrustManagers, secureRandomGenerator);
++      sslc.init(null, pookaTrustManagers, secureRandomGenerator);
+       wrappedFactory = (SSLSocketFactory) sslc.getSocketFactory();
+ 
+     } catch(Exception e) {
+@@ -79,6 +67,24 @@ public class PookaSSLSocketFactory extends SSLSocketFactory {
+     }
+   }
+ 
++  /**
++   * JAmiga: the settings of JavaMail for a protocol like "imaps". JavaMail 1.4
++   * would only offer TLS 1.0, and not look at the name in the certificate.
++   */
++  public static void configure(java.util.Properties p, String protocol) {
++    String prefix = "mail." + protocol;
++    if (protocol.endsWith("s")) {
++      p.setProperty(prefix + ".socketFactory.class", "net.suberic.pooka.ssl.PookaSSLSocketFactory");
++      p.setProperty(prefix + ".socketFactory.fallback", "false");
++    } else {
++      // for STARTTLS
++      p.setProperty(prefix + ".ssl.socketFactory.class", "net.suberic.pooka.ssl.PookaSSLSocketFactory");
++      p.setProperty(prefix + ".ssl.socketFactory.fallback", "false");
++    }
++    p.setProperty(prefix + ".ssl.protocols", Pooka.getProperty("Pooka.SSL.protocols", "TLSv1.3 TLSv1.2"));
++    p.setProperty(prefix + ".ssl.checkserveridentity", Pooka.getProperty("Pooka.SSL.checkServerIdentity", "true"));
++  }
++
+   /**
+    * Gets a default PookaSSLSocketFactory.
+    */
+@@ -86,6 +92,13 @@ public class PookaSSLSocketFactory extends SSLSocketFactory {
+     return new PookaSSLSocketFactory();
+   }
+   
++  /**
++   * Creates an SSL Socket that is not connected yet.
++   */
++  public Socket createSocket() throws IOException {
++    return wrappedFactory.createSocket();
++  }
++
+   /**
+    * Creates an SSL Socket.
+    */
+@@ -135,7 +148,7 @@ public class PookaSSLSocketFactory extends SSLSocketFactory {
+    * Retuns the default cipher suites.
+    */
+   public String[] getDefaultCipherSuites() {
+-    return wrappedFactory.getSupportedCipherSuites();
++    return wrappedFactory.getDefaultCipherSuites();
+   }
+ 
+   /**
+diff --git a/net/suberic/pooka/ssl/PookaTrustManager.java b/net/suberic/pooka/ssl/PookaTrustManager.java
+index 188b279..e225c7c 100644
+--- a/net/suberic/pooka/ssl/PookaTrustManager.java
++++ b/net/suberic/pooka/ssl/PookaTrustManager.java
+@@ -106,6 +106,18 @@ public class PookaTrustManager implements X509TrustManager {
+     return wrappedManager.getAcceptedIssuers();
+   }
+ 
++  /**
++   * JAmiga: a certificate as a key for the sets. equals() of certificates does
++   * not work in every Java.
++   */
++  static String key(Certificate cert) {
++    try {
++      return new String(cert.getEncoded(), "ISO-8859-1");
++    } catch (Exception e) {
++      return cert.toString();
++    }
++  }
++
+   /**
+    * Checks to see if this certificate is in the local certificate store.
+    * If it's not, then we ask if it should be.
+@@ -118,12 +130,12 @@ public class PookaTrustManager implements X509TrustManager {
+ 
+     boolean rejected = false;
+ 
+-    for (int i = 0; ! found && ! rejected && i < cert.length; i++) {
+-      if (trustedCerts.contains(cert[i]))
+-	found = true;
+-      else if (rejectedCerts.contains(cert[i]))
+-	rejected = true;
+-    }
++    // JAmiga: only the certificate of the server itself counts. The others come
++    // from the server, too, and prove nothing.
++    if (trustedCerts.contains(key(cert[0])))
++      found = true;
++    else if (rejectedCerts.contains(key(cert[0])))
++      rejected = true;
+ 
+     if (found)
+       return true;
+@@ -156,13 +168,17 @@ public class PookaTrustManager implements X509TrustManager {
+ 
+     int response = -1;
+     if (certToPrint != null) {
+-      StringBuffer msg = new StringBuffer("The following certificates are not trusted.  Accpet them anyway?\n\n");
+-      msg.append("Issuer:  ");
++      StringBuffer msg = new StringBuffer(net.suberic.pooka.Pooka.getProperty("info.ssl.untrusted", "The certificate of this server is not trusted.  Accept it anyway?"));
++      msg.append("\n\n");
++      msg.append(certToPrint.getSubjectDN().getName());
++      msg.append("\n");
++      msg.append(net.suberic.pooka.Pooka.getProperty("info.ssl.issuer", "Issuer:"));
++      msg.append("  ");
+       msg.append(certToPrint.getIssuerDN().getName());
+       msg.append("\n");
+-      response = net.suberic.pooka.Pooka.getUIFactory().showConfirmDialog(msg.toString(), "Accpet SSL certificate?", javax.swing.JOptionPane.YES_NO_OPTION);
++      response = confirm(msg.toString(), net.suberic.pooka.Pooka.getProperty("info.ssl.untrusted.title", "Accept SSL certificate?"), javax.swing.JOptionPane.YES_NO_OPTION);
+     } else {
+-      response = net.suberic.pooka.Pooka.getUIFactory().showConfirmDialog("The certificate(s) for this server are not trusted.  Accpet them anyway?", "Accpet SSL certificate?", javax.swing.JOptionPane.YES_NO_OPTION);
++      response = confirm(net.suberic.pooka.Pooka.getProperty("info.ssl.untrusted", "The certificate of this server is not trusted.  Accept it anyway?"), net.suberic.pooka.Pooka.getProperty("info.ssl.untrusted.title", "Accept SSL certificate?"), javax.swing.JOptionPane.YES_NO_OPTION);
+     }
+ 
+     if (response == javax.swing.JOptionPane.YES_OPTION)
+@@ -171,6 +187,29 @@ public class PookaTrustManager implements X509TrustManager {
+       return false;
+   }
+ 
++  /**
++   * JAmiga: asks in a window of its own. An internal window that opens over
++   * another one gives no answer, and the connection would fail.
++   */
++  private static int confirm(final String message, final String title, final int type) {
++    final int[] answer = { javax.swing.JOptionPane.CLOSED_OPTION };
++    Runnable question = new Runnable() {
++	public void run() {
++	  answer[0] = javax.swing.JOptionPane.showConfirmDialog(net.suberic.pooka.Pooka.getMainPanel(), net.suberic.pooka.Pooka.getUIFactory().formatMessage(message), title, type);
++	}
++      };
++    if (javax.swing.SwingUtilities.isEventDispatchThread()) {
++      question.run();
++    } else {
++      try {
++	javax.swing.SwingUtilities.invokeAndWait(question);
++      } catch (Exception e) {
++	// no answer is a no
++      }
++    }
++    return answer[0];
++  }
++
+   /**
+    * Adds the given certificate(s) to the local trusted store.
+    */
+@@ -202,14 +241,14 @@ public class PookaTrustManager implements X509TrustManager {
+       }
+ 
+       try {
+-	for (int i = 0; i < cert.length; i++) {
++	for (int i = 0; i < 1; i++) {
+ 	  if (cert[i] != null) {
+-	    trustedCerts.add(cert[i]);
++	    trustedCerts.add(key(cert[i]));
+ 	    
+ 	    if (fw != null) {
+ 	      fw.write("-----BEGIN CERTIFICATE-----");
+ 	      fw.newLine();
+-	      fw.write(new sun.misc.BASE64Encoder().encode(cert[i].getEncoded()));
++	      fw.write(new String(com.sun.mail.util.BASE64EncoderStream.encode(cert[i].getEncoded()), "US-ASCII"));
+ 	      fw.newLine();
+ 	      fw.write("-----END CERTIFICATE-----");
+ 	      fw.newLine();
+@@ -237,9 +276,9 @@ public class PookaTrustManager implements X509TrustManager {
+    */
+   public void addToRejected(X509Certificate[] cert) {
+     if (cert != null) {
+-      for (int i = 0; i < cert.length; i++) {
++      for (int i = 0; i < 1; i++) {
+ 	if (cert[i] != null)
+-	  rejectedCerts.add(cert[i]);
++	  rejectedCerts.add(key(cert[i]));
+       }
+     }
+   }
+@@ -260,7 +299,7 @@ public class PookaTrustManager implements X509TrustManager {
+ 	while (bais.available() > 0) {
+ 	  Certificate cert = cf.generateCertificate(bais);
+ 	  
+-	  trustedCerts.add(cert);
++	  trustedCerts.add(key(cert));
+ 	}
+       } catch (Exception ioe) {
+ 	// FIXME -- nothing for now.
+diff --git a/net/suberic/util/VariableBundle.java b/net/suberic/util/VariableBundle.java
+index 60defd2..abff33c 100644
+--- a/net/suberic/util/VariableBundle.java
++++ b/net/suberic/util/VariableBundle.java
+@@ -304,7 +304,7 @@ public class VariableBundle extends Object {
+ 	  if (! pSaveFile.exists())
+ 	    pSaveFile.createNewFile();
+ 	  
+-	  outputFile  = pSaveFile.createTempFile(pSaveFile.getName(), ".tmp", pSaveFile.getParentFile());
++	  outputFile  = new File(pSaveFile.getAbsolutePath() + ".new");
+ 	  
+ 	  BufferedReader readSaveFile = new BufferedReader(new FileReader(pSaveFile));
+ 	  BufferedWriter writeSaveFile = new BufferedWriter(new FileWriter(outputFile));
+diff --git a/net/suberic/util/gui/propedit/ColorSelectorPane.java b/net/suberic/util/gui/propedit/ColorSelectorPane.java
+index e14e9a3..38fc32e 100644
+--- a/net/suberic/util/gui/propedit/ColorSelectorPane.java
++++ b/net/suberic/util/gui/propedit/ColorSelectorPane.java
+@@ -54,7 +54,7 @@ public class ColorSelectorPane extends SwingPropertyEditor {
+ 
+     setCurrentColor(new Color(originalRgb));
+     
+-    inputButton.setPreferredSize(new java.awt.Dimension(150, label.getMinimumSize().height));
++    inputButton.setPreferredSize(new java.awt.Dimension(150, label.getPreferredSize().height));
+     
+     this.add(label);
+     labelComponent = label;
+diff --git a/net/suberic/util/gui/propedit/FileSelectorPane.java b/net/suberic/util/gui/propedit/FileSelectorPane.java
+index 5d592e2..5375fed 100644
+--- a/net/suberic/util/gui/propedit/FileSelectorPane.java
++++ b/net/suberic/util/gui/propedit/FileSelectorPane.java
+@@ -41,7 +41,7 @@ public class FileSelectorPane extends SwingPropertyEditor {
+     
+     inputButton = createInputButton();
+     
+-    valueDisplay.setPreferredSize(new java.awt.Dimension(150 - inputButton.getPreferredSize().width, valueDisplay.getMinimumSize().height));
++    valueDisplay.setPreferredSize(new java.awt.Dimension(150 - inputButton.getPreferredSize().width, valueDisplay.getPreferredSize().height));
+     
+     String selectionType = manager.getProperty(editorTemplate + ".propertyType", "File");
+     if (selectionType.equalsIgnoreCase("Directory")) {
+@@ -55,7 +55,7 @@ public class FileSelectorPane extends SwingPropertyEditor {
+     JPanel tmpPanel = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0,0));
+     tmpPanel.add(valueDisplay);
+     tmpPanel.add(inputButton);
+-    tmpPanel.setPreferredSize(new java.awt.Dimension(150, valueDisplay.getMinimumSize().height));
++    tmpPanel.setPreferredSize(new java.awt.Dimension(150, valueDisplay.getPreferredSize().height));
+     valueComponent = tmpPanel;
+ 
+     this.add(tmpPanel);
+diff --git a/net/suberic/util/gui/propedit/FontSelectorPane.java b/net/suberic/util/gui/propedit/FontSelectorPane.java
+index 8f02121..a0059c0 100644
+--- a/net/suberic/util/gui/propedit/FontSelectorPane.java
++++ b/net/suberic/util/gui/propedit/FontSelectorPane.java
+@@ -49,14 +49,14 @@ public class FontSelectorPane extends SwingPropertyEditor {
+     
+     inputButton = createInputButton();
+     
+-    valueDisplay.setPreferredSize(new java.awt.Dimension(150 - inputButton.getPreferredSize().width, valueDisplay.getMinimumSize().height));
++    valueDisplay.setPreferredSize(new java.awt.Dimension(150 - inputButton.getPreferredSize().width, valueDisplay.getPreferredSize().height));
+     
+     this.add(label);
+     labelComponent = label;
+     JPanel tmpPanel = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0,0));
+     tmpPanel.add(valueDisplay);
+     tmpPanel.add(inputButton);
+-    tmpPanel.setPreferredSize(new java.awt.Dimension(150, valueDisplay.getMinimumSize().height));
++    tmpPanel.setPreferredSize(new java.awt.Dimension(150, valueDisplay.getPreferredSize().height));
+ 
+     useEnabledBox = manager.getProperty(editorTemplate + "._enabledBox", "false").equalsIgnoreCase("true");
+     if (useEnabledBox) {
+diff --git a/net/suberic/util/gui/propedit/PasswordEditorPane.java b/net/suberic/util/gui/propedit/PasswordEditorPane.java
+index 1c3902d..ec14b69 100644
+--- a/net/suberic/util/gui/propedit/PasswordEditorPane.java
++++ b/net/suberic/util/gui/propedit/PasswordEditorPane.java
+@@ -34,7 +34,7 @@ public class PasswordEditorPane extends StringEditorPane {
+     label = createLabel();
+ 
+     inputField = new JPasswordField(originalValue);
+-    inputField.setPreferredSize(new java.awt.Dimension(150, inputField.getMinimumSize().height));
++    inputField.setPreferredSize(new java.awt.Dimension(150, inputField.getPreferredSize().height));
+     inputField.addFocusListener(new FocusAdapter() {
+ 	public void focusLost(FocusEvent e) {
+ 	  String newPassword = new String(((JPasswordField)inputField).getPassword());
+diff --git a/net/suberic/util/gui/propedit/StringEditorPane.java b/net/suberic/util/gui/propedit/StringEditorPane.java
+index d913030..87981a4 100644
+--- a/net/suberic/util/gui/propedit/StringEditorPane.java
++++ b/net/suberic/util/gui/propedit/StringEditorPane.java
+@@ -35,8 +35,8 @@ public class StringEditorPane extends SwingPropertyEditor {
+ 
+     label = createLabel();
+     inputField = new JTextField(originalValue);
+-    inputField.setPreferredSize(new java.awt.Dimension(150, inputField.getMinimumSize().height));
+-    inputField.setMinimumSize(new java.awt.Dimension(150, inputField.getMinimumSize().height));
++    inputField.setPreferredSize(new java.awt.Dimension(150, inputField.getPreferredSize().height));
++    inputField.setMinimumSize(new java.awt.Dimension(150, inputField.getPreferredSize().height));
+     inputField.addFocusListener(new FocusAdapter() {
+ 	public void focusLost(FocusEvent e) {
+ 	  if (! inputField.getText().equals(currentValue)) {
+diff --git a/net/suberic/util/swing/EntryTextArea.java b/net/suberic/util/swing/EntryTextArea.java
+index fdd74b7..3a60ef3 100644
+--- a/net/suberic/util/swing/EntryTextArea.java
++++ b/net/suberic/util/swing/EntryTextArea.java
+@@ -60,6 +60,18 @@ public class EntryTextArea extends JTextArea {
+     updateFocusTraversalKeys();
+   }
+ 
++  /**
++   * JAmiga: a text field has no keys for a focus cycle below it. Java 1.4 of
++   * JAmiga up to version 1.4.3 fails when it is asked for them.
++   */
++  public boolean areFocusTraversalKeysSet(int id) {
++    return id != KeyboardFocusManager.DOWN_CYCLE_TRAVERSAL_KEYS && super.areFocusTraversalKeysSet(id);
++  }
++
++  public Set getFocusTraversalKeys(int id) {
++    return id == KeyboardFocusManager.DOWN_CYCLE_TRAVERSAL_KEYS ? new HashSet() : super.getFocusTraversalKeys(id);
++  }
++
+   /**
+    * updates the focus traversal keys to include tab and shift-tab.
+    */
+diff --git a/net/ukrpost/storage/maildir/MaildirFilename.java b/net/ukrpost/storage/maildir/MaildirFilename.java
+index 396e5ef..5677f22 100644
+--- a/net/ukrpost/storage/maildir/MaildirFilename.java
++++ b/net/ukrpost/storage/maildir/MaildirFilename.java
+@@ -20,7 +20,6 @@ package net.ukrpost.storage.maildir;
+ 
+ import javax.mail.Flags;
+ import java.io.File;
+-import java.net.InetAddress;
+ 
+ //TODO: maybe we should extend MaildirFilename from File
+ 
+@@ -38,15 +37,11 @@ public class MaildirFilename implements Comparable {
+     private static String theHostname = null;
+ 
+     static {
+-        try {
+-            theHostname = InetAddress.getLocalHost().getHostName();
+-        } catch (Exception ex) {
+-            theHostname = "localhost";
+-        }
++        theHostname = "a";
+     }
+ 
+     private String hostname = null;
+-    protected int deliveryProcessId = Math.abs((Thread.currentThread().hashCode() % 65534 + 1));
++    protected int deliveryProcessId = Math.abs((Thread.currentThread().hashCode() % 999 + 1));
+ 
+     /**
+      * <tt>uniq</tt> and <tt>info</tt> are defined in Maildir specification
+@@ -60,14 +55,9 @@ public class MaildirFilename implements Comparable {
+     protected final Flags flags = new Flags();
+     private boolean modified = true;
+ 
+-    private static char colon = ':';
+-
+-    static {
+-        //windows does not support colons in file names
+-        if (System.getProperty("os.name").toLowerCase().indexOf("windows") != -1) {
+-            colon = ';';
+-        }
+-    }
++    // JAmiga: no colon in names of the Amiga, and 30 characters at most, so
++    // neither the size nor the name of the computer are part of it
++    private static final char colon = ';';
+ 
+     public MaildirFilename() {
+         hostname = theHostname;
+@@ -358,9 +348,6 @@ public class MaildirFilename implements Comparable {
+ 
+         sb.append(getUniq());
+ 
+-        if (size > 0)
+-            sb.append(",S=").append(size);
+-
+         sb.append(getInfo());
+         return sb.toString();
+     }
+diff --git a/net/ukrpost/storage/maildir/MaildirFolder.java b/net/ukrpost/storage/maildir/MaildirFolder.java
+index 13ca6d0..7e7dfa9 100644
+--- a/net/ukrpost/storage/maildir/MaildirFolder.java
++++ b/net/ukrpost/storage/maildir/MaildirFolder.java
+@@ -967,9 +967,7 @@ public class MaildirFolder extends Folder implements UIDFolder {
+         final String tmpparent = root + str.substring(0, str.lastIndexOf("."));
+         final boolean result = (!tmpparent.equals(root)) &&
+                 new File(tmpparent).isDirectory();
+-        debug("checking for parent of " + str);
+-        debug("possible parent: " + tmpparent);
+-        debug("hasparent?: " + result);
++        // JAmiga: no debug() here, it asks for the name and so comes back
+ 
+         return result;
+     }

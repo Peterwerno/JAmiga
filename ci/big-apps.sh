@@ -1,6 +1,7 @@
 #!/bin/sh
-# Fetches five larger programs by other authors for the drawer Apps and puts
-# each into a drawer of its own: jEdit, Jext, FreeMind, GanttProject, ImageJ.
+# Fetches six larger programs by other authors for the drawer Apps and puts
+# each into a drawer of its own: jEdit, Jext, FreeMind, GanttProject, ImageJ and
+# the mail program Pooka (ci/pooka.sh).
 # ci/make-hdf.sh and ci/make-apps.sh take them from there.
 # Usage: [CACHE=<dir>] ci/big-apps.sh <dir>
 # CACHE: a folder with files downloaded before (SourceForge limits how often)
@@ -91,4 +92,5 @@ for a in jEdit Jext FreeMind GanttProject ImageJ; do
 done
 cd "$OUT"
 rm -rf "${WORK:?}"
+CACHE=${CACHE:-} "$ROOT/ci/pooka.sh" "$OUT"
 du -sh jEdit Jext FreeMind GanttProject ImageJ

@@ -257,6 +257,7 @@ def icons():
     d['Telnet'] = (path('M15 36h18l3 8H12z', 'url(#grey)') + rect(3, 4, 42, 32, 'url(#grey)', 4) + rect(8, 9, 32, 22, 'url(#screen)', 2, INK, 1.4) + path('M12 14l6 5-6 5', 'none', '#6cf08c', 3) + plain(21, 23.4, 10, 3, '#6cf08c'))
     code = plain(10, 12, 9, 2.2, '#1f5fc4') + plain(20.5, 12, 11, 2.2, '#5a6880') + plain(13, 17, 13, 2.2, '#2a8f2a') + plain(13, 22, 8, 2.2, '#c84a10') + plain(22.5, 22, 7, 2.2, '#5a6880') + plain(13, 27, 11, 2.2, '#8a3ac0') + plain(10, 32, 5, 2.2, '#1f5fc4')
     d['jEdit'] = (sheet(5, 3, 33, 42, 8) + code + pencil(24, 41, .9, 38, 'url(#blue)'))
+    d['Pooka'] = (path('M4 20L24 5l20 15v24H4z', 'url(#orange)') + rect(10, 9, 28, 26, 'url(#paper)', 1.5) + lines(14, 14, [20, 20, 13], 5, '#5a6880', 2) + path('M4 20l20 15 20-15v24H4z', 'url(#yellow)') + path('M4 44l15-13M44 44L29 31', 'none', INK, 1.6))
     d['Jext'] = (sheet(6, 3, 36, 42, 10, '#fff8dc') + path('M21 14q-5 0-5 5v3q0 4-4 4 4 0 4 4v3q0 5 5 5', 'none', '#c84a10', 3.2) + path('M27 14q5 0 5 5v3q0 4 4 4-4 0-4 4v3q0 5-5 5', 'none', '#1f5fc4', 3.2) + dot(24, 26, 2, INK))
     node = lambda x, y, w, f: rect(x, y, w, 8, f, 4, INK, 1.4)
     links = 'M20 24Q14 10 13 9M20 24Q14 38 12 39M28 24Q34 12 37 9M28 24h10M28 24Q34 36 36 39'

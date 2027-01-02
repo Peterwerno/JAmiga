@@ -49,7 +49,7 @@ mkdir "$WORK/src/jeppers-jamiga"
 cp "$ROOT"/examples/apps/jeppers/*.java "$ROOT/ci/jeppers.sh" "$WORK/src/jeppers-jamiga/"
 cp "$ROOT"/examples/apps/hallo.* "$D/"
 mkdir "$D/Big"
-for a in jEdit Jext FreeMind GanttProject ImageJ; do cp -r "$APPS/$a" "$D/Big/"; done
+for a in jEdit Jext FreeMind GanttProject ImageJ Pooka; do cp -r "$APPS/$a" "$D/Big/"; done
 
 # directory below $WORK, file, path at SourceForge, sha256
 # (or a whole URL)
@@ -108,6 +108,8 @@ fetch src ganttproject-1.10.3-src.zip ganttproject/files/OldFiles/ganttproject-1
 # What was left out of the large programs, and what was changed in jEdit
 mkdir "$WORK/src/big-jamiga"
 cp "$ROOT/ci/big-apps.sh" "$ROOT/ci/jedit-paths.py" "$WORK/src/big-jamiga/"
+# Pooka with its libraries, and our changes
+CACHE=${CACHE:-} "$ROOT/ci/pooka.sh" "$WORK/pkg" "$WORK/src"
 # What was changed in ZPlet and Reversi: the script that makes the changes,
 # and the changed source of Reversi
 mkdir "$WORK/src/zplet-reversi-jamiga"

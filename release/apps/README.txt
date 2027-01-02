@@ -1,7 +1,7 @@
 JAmiga @VERSION@ - ready-made Java programs
 =====================================
 
-These twenty-four programs are not part of JAmiga, they were written by other
+These twenty-five programs are not part of JAmiga, they were written by other
 authors for other computers. Most of them run on the Amiga without any
 change, the changed ones are named below.
 
@@ -80,6 +80,10 @@ Games, with a window, too:
 With a network (needs a TCP/IP stack with bsdsocket.library):
 
   Telnet        for example  Execute Telnet 192.168.1.10 23
+  Pooka         mail (Swing, about 16 MB): fetches mail with IMAP or POP3
+                and sends it, encrypted with TLS. Asks for the account at
+                the first start. Read Big/Pooka/README first, for example
+                Outlook.com does not work
 
 In the Shell:
 
@@ -115,6 +119,8 @@ Where the programs come from, licenses
   FreeMind 0.7.1   sourceforge.net/projects/freemind     GPL 2 or later
   GanttProject 1.10.3  sourceforge.net/projects/ganttproject   GPL 2
   ImageJ 1.24      sourceforge.net/projects/imagej       public domain
+  Pooka 1.1        sourceforge.net/projects/pooka        GPL 2 or later; the
+                   libraries in it: Big/Pooka/README
 
 The license texts are in the drawer Apps/Licenses. For Jeppers
 several JAR files were put together into one, and some classes were changed
@@ -129,11 +135,12 @@ library of Jext; ImageJ was compiled from its source without QuickTime and
 TWAIN (2026-12-28, drawer big-jamiga). In jEdit three classes were changed for
 the paths of the Amiga (2026-12-29, jedit-paths.py in the same drawer). Their
 license texts are with each program in Apps/Big, that of GanttProject is in
-its JAR. The other JARs are the unchanged originals. Zork is a trademark of
-its owner.
+its JAR. Pooka was compiled from its source and changed for JAmiga (2027-01-02,
+drawer pooka-jamiga). The other JARs are the unchanged originals. Zork is a
+trademark of its owner.
 
 The sources of JIU, HSolitaire, Jeppers, JHotDraw, JTA, ZPlet, Reversi,
-jEdit, Jext, FreeMind and GanttProject are in the file
+jEdit, Jext, FreeMind, GanttProject and Pooka are in the file
 @SOURCES@ with the same release on GitHub:
   https://github.com/Peterwerno/JAmiga/releases
 
