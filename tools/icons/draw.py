@@ -270,6 +270,8 @@ def icons():
     gear = ''.join(move(35, 34, plain(-2.6, -11.6, 5.2, 6, INK), 1, a) for a in range(0, 360, 45)) + ''.join(move(35, 34, plain(-1.4, -10.4, 2.8, 5, '#ffc84a'), 1, a) for a in range(0, 360, 45)) + circle(35, 34, 7.4, 'url(#yellow)', INK, 1.4) + circle(35, 34, 2.8, '#fff', INK, 1.4)
     d['NetBeans'] = window(plain(3, 13, 11, 29, '#d2dff4') + path('M14.500 13v29', 'none', INK, 1.2) + ''.join(plain(5.5 + (i % 2) * 2, 16.5 + i * 4.6, 5, 2, c) for i, c in enumerate(('#e08a20', '#1f5fc4', '#1f5fc4', '#e08a20', '#1f5fc4'))) +
                            move(8, 4.6, code, .85) + gear, 2, 4, 42, 39, 'url(#violet)')
+    # Another NetBeans, for Java 17, can lie beside it
+    d['NetBeans'] += label(0, 33, '3.5.1')
     # ---- Drawers, the CD and what is on it
     d['JAmiga'] = drawer(mug(23, 15.5, .72))
     d['Programs'] = drawer(move(10, 3, rect(0, 0, 14, 20, 'url(#red)', 1) + plain(3, 4, 8, 2, '#ffe0d8')) + move(21, 1, rect(0, 0, 16, 22, 'url(#paper)', 1) + note(3.4, 14, .5)))
@@ -280,6 +282,22 @@ def icons():
     # For LIESMICH and README
     d['Text'] = sheet(8, 3, 32, 42, 9) + rect(13, 9, 11, 11, 'url(#blue)', 1, INK, 1.4) + plain(17.4, 10.8, 2.4, 2.2, '#fff') + plain(17.4, 14, 2.4, 4.6, '#fff') + lines(13, 24, [22, 22, 17, 22], 4.6)
     return d
+
+
+# Digits of 5 x 7 points, sharp at the size of the icons
+DIGITS = {'1': (3, '010 110 010 010 010 010 111'), '3': (5, '11110 00001 00001 01110 00001 00001 11110'),
+          '5': (5, '11111 10000 11110 00001 00001 10001 01110'), '.': (1, '0 0 0 0 0 0 1')}
+
+
+def label(x, y, text, size=1):
+    """A version number on a small sign, x and y at the left and top."""
+    out, at = '', x + 3
+    for c in text:
+        width, rows = DIGITS[c]
+        for j, row in enumerate(rows.split()):
+            out += ''.join(plain(at + i * size, y + 3 + j * size, size, size, INK) for i, on in enumerate(row) if on == '1')
+        at += (width + 1) * size
+    return rect(x + .5, y + .5, at - size - x + 2, 7 * size + 5, '#fff6b8', 1.5, INK, 1) + out
 
 
 def svg(body):
