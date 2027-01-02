@@ -169,8 +169,8 @@ still there in 17; of the 146 of 17, 143 are still there in 21.
    the network with https. Then start time and memory are measured.
 4. **VM, second part:** done: `invokedynamic` with `java.lang.invoke`, for
    lambdas, streams and for joining strings.
-5. **Windows and Swing:** done for PowerPC. Sound, printing and drag and drop
-   are still missing.
+5. **Windows and Swing:** done, also sound and MIDI (0.17.1). Printing and drag
+   and drop are still missing.
 6. **Fast 68k Amigas:** started. The tests of `ci/java17` run on an emulated
    68060. `HelloWorld` needs about 4 seconds there and starts with 8 MB of
    fast memory. Swing windows open. Next are speed and a test on real hardware.

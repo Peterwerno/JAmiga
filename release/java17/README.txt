@@ -99,6 +99,11 @@ and Zork. Unpack it in this drawer, it creates the drawer Apps here:
 The web server Tomcat 11 is in the archive JAmiga-Tomcat-@VERSION@.lha. It
 goes beside this drawer, so to Work:
 
+The development environment NetBeans 29 runs, too, with 512 MB of memory. The
+archive JAmiga-NetBeans-@VERSION@.lha also goes beside this drawer. NetBeans
+itself is not in it, "Execute NetBeansHolen" loads it from the Internet
+(54 MB). All the rest is in NetBeans.txt there.
+
 How fast is the FPU?
 --------------------
 
