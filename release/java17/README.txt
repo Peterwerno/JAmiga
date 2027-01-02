@@ -85,10 +85,11 @@ with a window have an icon; in the Shell all start with Execute:
   Data:       Adressen (addresses), Umwandeln (XML), Tresor (encrypts files)
   Network:    Browser, Holen (download), WebServer, Plauderei (chat),
               AdressServer and LdapSuche (LDAP)
+  Printing:   Drucken (preview, printer, PDF and PostScript)
   Shell:      Rechner (calculator), Fehlersuche (debugging)
 
-The examples Drucken (printing) and Ziehen (drag and drop) are missing, because
-Java 17 cannot do that yet. Their source is in examples of JAmiga on GitHub.
+The example Ziehen (drag and drop) is missing, because Java 17 cannot do that
+yet. Its source is in examples of JAmiga on GitHub.
 
 Larger programs by other authors are in the archive
 JAmiga-Apps-@VERSION@.lha, for example jEdit, ImageJ, FreeMind, GanttProject
@@ -133,8 +134,11 @@ Works:      the language and the classes of Java 17: lambdas, streams,
             (GIF, PNG, JPEG, IFF ILBM also with HAM), fonts (TrueType), sound
             (WAV, AU, AIFF, 8SVX) and MIDI with a synthesizer of its own. On
             MorphOS and AmigaOS 4.1 it goes through AHI, where "Unit 0" needs
-            a mode in the AHI preferences.
-Does not:   IPv6, printing, drag and drop, text from right to left.
+            a mode in the AHI preferences. Printing on the printer of the
+            Preferences and to PDF and PostScript files. With
+            -Dde.jamiga.print.file=file.pdf all goes to this file, without
+            a question.
+Does not:   IPv6, drag and drop, text from right to left.
 
 Known problem: in two emulators (A4000 in FS-UAE, AmigaOS 4.1 in QEMU) the
 whole machine stood still once, after many Java programs had run one after

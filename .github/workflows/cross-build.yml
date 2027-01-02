@@ -68,7 +68,7 @@ jobs:
           distribution: temurin
           java-version: "8"
       - name: Install QEMU and the compiler for its side of the tests
-        run: sudo apt-get update -q && sudo apt-get install -y -q qemu-user-static gcc-powerpc-linux-gnu fonts-dejavu-core fonts-dejavu-mono
+        run: sudo apt-get update -q && sudo apt-get install -y -q qemu-user-static gcc-powerpc-linux-gnu fonts-dejavu-core fonts-dejavu-mono poppler-utils ghostscript
       - name: Build
         run: ci/build-ppc.sh
       - uses: actions/upload-artifact@v5
@@ -90,6 +90,8 @@ jobs:
         run: ci/ppc-test.sh
       - name: Compare the version with Java 17 with the JDK
         run: ci/java17-test.sh
+      - name: Print with Java 17 to PDF and PostScript files
+        run: ci/java17-print-test.sh
 
   vamos:
     name: Run under vamos (${{ matrix.part }})
@@ -797,7 +799,7 @@ jobs:
       - name: Install FS-UAE and Xvfb
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq fs-uae xvfb libarchive-tools fonts-dejavu-core fonts-dejavu-mono >/dev/null
+          sudo apt-get install -y -qq fs-uae xvfb libarchive-tools fonts-dejavu-core fonts-dejavu-mono poppler-utils ghostscript >/dev/null
       - name: Fetch AROS kickstart and disk libraries
         run: ci/fetch-aros-libs.sh /tmp/aros-files
       - name: Compare with the JDK
@@ -806,6 +808,8 @@ jobs:
         run: JAVA17=$PWD/out/m68k-amigaos-17/java AROS_FILES=/tmp/aros-files ci/java17-68k-test.sh ColourTest DrawTest LanguageTest PictureTest
       - name: Play sounds and look at the recording
         run: AROS_FILES=/tmp/aros-files ci/java17-sound-test.sh
+      - name: Print to PDF and PostScript files
+        run: AROS_FILES=/tmp/aros-files ci/java17-print-test.sh 68k
 
   bench:
     name: Bench in FS-UAE (${{ matrix.machine }}, real speed)

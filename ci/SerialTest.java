@@ -99,6 +99,9 @@ public class SerialTest {
         private final int number = "abc".length();
     }
 
+    interface Marker extends Serializable {
+    }
+
     static class Bad implements Serializable {
         Object thread = new Object();
     }
@@ -159,6 +162,7 @@ public class SerialTest {
         uid(Sub.class);
         uid(Bad.class);
         uid(Point.class);
+        uid(Marker.class);
 
         Model m = new Model();
         m.listeners.add("not written");
@@ -186,6 +190,7 @@ public class SerialTest {
         System.out.println("map " + map.size() + " " + map.get(new Point(1, 2)) + " " + map.get("list") + " "
             + map.get("set") + " " + map.get("text").equals("\u00e4\u20ac"));
         System.out.println("bytes " + write(new Model()).length + " " + write(new Child()).length);
+        System.out.println("locale " + read(write(new Locale("de", "AT", "POSIX"))));
         try {
             write(new Bad());
         } catch (NotSerializableException e) {

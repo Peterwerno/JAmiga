@@ -36,24 +36,14 @@ final class PostScriptFile extends PageFile {
         "/q/gsave load def /Q/grestore load def /lw/setlinewidth load def /lc/setlinecap load def\n" +
         "/lj/setlinejoin load def /ml/setmiterlimit load def /sd/setdash load def /g/setgray load def /rg/setrgbcolor load def\n" +
         "/re{4 2 roll moveto 1 index 0 rlineto 0 exch rlineto neg 0 rlineto closepath}bind def\n" +
-        // font matrix text: every letter as wide as it is; the places come with xs
-        "/T{q concat exch findfont setfont 0 0 moveto show Q}bind def\n" +
-        "/X{q concat 3 -1 roll findfont setfont 0 0 moveto exch xshow Q}bind def\n" +
         // width height colours matrix: the data follow
         "/P{q concat 4 dict begin/n exch def/ih exch def/iw exch def/r currentfile/ASCII85Decode filter/RunLengthDecode filter def\n" +
         "/z iw n mul string def iw ih 8[1 0 0 1 0 0]{r z readstring pop}false n colorimage\n" +
-        "r flushfile end Q}bind def\n" +
-        // The characters of Windows
-        "/E ISOLatin1Encoding 256 array copy def E 39/quotesingle put E 45/hyphen put E 96/grave put E 173/hyphen put\n" +
-        "E 128[/Euro/.notdef/quotesinglbase/florin/quotedblbase/ellipsis/dagger/daggerdbl/circumflex/perthousand/Scaron\n" +
-        "/guilsinglleft/OE/.notdef/Zcaron/.notdef/.notdef/quoteleft/quoteright/quotedblleft/quotedblright/bullet/endash\n" +
-        "/emdash/tilde/trademark/scaron/guilsinglright/oe/.notdef/zcaron/Ydieresis]putinterval\n" +
-        "/F{findfont dup length dict begin{1 index/FID ne{def}{pop pop}ifelse}forall/Encoding E def currentdict end\n" +
-        "definefont pop}bind def\n";
+        "r flushfile end Q}bind def\n";
 
     private final OutputStream out;
     private int pages;
-    private final boolean[] fonts = new boolean[Outlines.NAMES.length];
+    private final PostScriptFonts fonts = new PostScriptFonts(this);
     private final String title;
 
     PostScriptFile(OutputStream out, String title) {
@@ -78,7 +68,7 @@ final class PostScriptFile extends PageFile {
                 b.append('\n');
             }
             b.append("%%LanguageLevel: 2\n%%DocumentData: Clean7Bit\n%%Pages: (atend)\n%%EndComments\n%%BeginProlog\n/JAmiga 40 dict def JAmiga begin\n");
-            b.append(PROLOG).append("end\n%%EndProlog\n");
+            b.append(PROLOG).append(PostScriptFonts.PROLOG).append("end\n%%EndProlog\n");
         }
         pages++;
         int w = (int)Math.round(width), h = (int)Math.round(height);
@@ -87,7 +77,7 @@ final class PostScriptFile extends PageFile {
         b.append("\n%%BeginPageSetup\n{<</PageSize[").append(w).append(' ').append(h).append("]>>setpagedevice}stopped{clear}if\n%%EndPageSetup\n");
         b.append("JAmiga begin save 0 ").append(h).append(" translate .1 -.1 scale\n");
         // (what is defined on a page is gone after it)
-        for(int i = 0; i < fonts.length; i++) fonts[i] = false;
+        fonts.page();
         reset();
     }
 
@@ -113,28 +103,7 @@ final class PostScriptFile extends PageFile {
     }
 
     void letters(int font, String s, AffineTransform t, float[] x) {
-        String name = "/F" + font;
-        if(!fonts[font]) {
-            // Outside of what the clip saves; fonts stay until the end of the page
-            b.append(name).append('/').append(Outlines.NAMES[font]).append(" F\n");
-            fonts[font] = true;
-        }
-        b.append(name).append(' ');
-        if(x != null) {
-            // The ways from letter to letter
-            b.append('[');
-            for(int i = 0; i < s.length(); i++) number(i + 1 < x.length && i + 1 < s.length() ? x[i + 1] - x[i] : 0, 4);
-            b.append("] ");
-        }
-        quote(s, 0, s.length());
-        double dx = t.getScaleX(), dy = t.getShearY(), left = t.getTranslateX(), top = t.getTranslateY();
-        if(x != null) {
-            left += x[0] * dx;
-            top += x[0] * dy;
-        }
-        b.append('[');
-        number(dx, 4).number(dy, 4).number(-t.getShearX(), 4).number(-t.getScaleY(), 4).number(left, 1).number(top, 1);
-        b.append(x == null ? "]T\n" : "]X\n");
+        fonts.text(font, s, t, x);
     }
 
     void picture(Picture p, AffineTransform t) throws IOException {

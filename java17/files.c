@@ -97,16 +97,36 @@ struct OpenFile *Java17FileInUse(const char *path) {
 	return found;
 }
 
+/* Around the use of the BPTR of a file that can be written: see OpenAgain() */
+void Java17Enter(struct OpenFile *f) {
+	Forbid();
+	while(f->busy < 0) {
+		Permit();
+		Delay(1);
+		Forbid();
+	}
+	f->busy++;
+	Permit();
+}
+
+void Java17Leave(struct OpenFile *f) {
+	Forbid();
+	f->busy--;
+	Permit();
+}
+
 /* Gives a file back; the last one closes it and does what had to wait */
 void Java17Release(struct OpenFile *f) {
 	struct OpenFile old;
 	int last;
 
+	Java17Enter(f);
 	Forbid();
 	last = f->users == 1;
 	old = *f;
 	if(!last) f->users--;
 	else f->closed = 1;
+	f->busy--;
 	Permit();
 	if(!last) return;
 	if(old.file) Close(old.file);
@@ -138,6 +158,7 @@ void Java17CloseFiles(void) {
 	for(i = 3; files && i < FILE_COUNT; i++) {
 		if(!files[i].users) continue;
 		files[i].users = 1;
+		files[i].busy = 0;
 		Java17Release(files + i);
 	}
 	free(files);
@@ -335,9 +356,42 @@ static int IsDirectory(const char *path) {
 	return is;
 }
 
+static void Share(const char *path, int again);
+static BPTR Empty(const char *path);
+
+/*
+ * Open(). Many programs never close a stream and open its file again later;
+ * that works on other systems, but here the file is in use then. When this
+ * program itself has it open, the garbage collector and the cleaner of Java
+ * get a moment to close the streams that nobody has any more. If there is
+ * still one, both share the file, as on other systems.
+ */
+BPTR Java17Open(JNIEnv *env, const char *path, LONG mode) {
+	BPTR file = Open((STRPTR)path, mode);
+	LONG error = IoErr();
+	int i;
+
+	if(file || error != ERROR_OBJECT_IN_USE || !Java17FileInUse(path)) {
+		if(!file) SetIoErr(error);
+		return file;
+	}
+	RunGC(env);
+	for(i = 0; !file && i < 4; i++) {
+		Delay(1);
+		file = Open((STRPTR)path, mode);
+	}
+	if(!file && mode == MODE_NEWFILE) file = Empty(path);
+	else for(i = 0; !file && i < 2; i++) {
+		Share(path, i);
+		file = Open((STRPTR)path, mode);
+	}
+	if(!file) SetIoErr(error);
+	return file;
+}
+
 /* MODE_READWRITE should make a new file, too, but that of AROS only opens */
-static BPTR OpenOrCreate(const char *path) {
-	BPTR file = Open((STRPTR)path, MODE_READWRITE);
+static BPTR OpenOrCreate(JNIEnv *env, const char *path) {
+	BPTR file = Java17Open(env, path, MODE_READWRITE);
 	if(!file && IoErr() == ERROR_OBJECT_NOT_FOUND) file = Open((STRPTR)path, MODE_NEWFILE);
 	return file;
 }
@@ -354,8 +408,8 @@ static void OpenIt(JNIEnv *env, struct MethodFrame *frame, int write, int append
 		file = 0;
 	}
 	else if(Java17IsRandom(path)) file = Open((STRPTR)"NIL:", MODE_NEWFILE);
-	else if(write && !create) file = OpenOrCreate(path);
-	else file = Open((STRPTR)path, write ? MODE_NEWFILE : MODE_OLDFILE);
+	else if(write && !create) file = OpenOrCreate(env, path);
+	else file = Java17Open(env, path, write ? MODE_NEWFILE : MODE_OLDFILE);
 	if(!file) Error(env, path, 1);
 	else {
 		if(appends) Seek(file, 0, OFFSET_END);
@@ -445,6 +499,114 @@ static struct FileWindow *WindowOf(struct OpenFile *f) {
 	return f->window;
 }
 
+/* Waits half a second until no thread uses the file; then they wait until busy is 0 */
+static int Hold(struct OpenFile *f) {
+	int i, free = 0;
+
+	for(i = 0; i < 25 && !free; i++) {
+		Forbid();
+		if(!f->busy && f->users && !f->closed && f->file) {
+			f->busy = -1;
+			free = 1;
+		}
+		Permit();
+		if(!free) Delay(1);
+	}
+	return free;
+}
+
+/*
+ * Not every file system can change the mode of an open file. Then a file that
+ * we write is closed and opened again, as AmigaDOS lets others read and write
+ * it, too, after MODE_OLDFILE.
+ */
+static void OpenAgain(struct OpenFile *f, const char *path) {
+	long at;
+
+	if(!Hold(f)) return;
+	at = IsInteractive(f->file) ? -1 : Seek(f->file, 0, OFFSET_CURRENT);
+	if(at >= 0) {
+		Close(f->file);
+		f->file = Open((STRPTR)path, MODE_OLDFILE);
+		if(f->file) Seek(f->file, at, OFFSET_BEGINNING);
+	}
+	f->busy = 0;
+}
+
+/* Lets others open the files with this path that we have open, too */
+static void Share(const char *path, int again) {
+	char *want = Java17FullName(path), *has;
+	struct OpenFile *f;
+	int i;
+
+	for(i = 3; want && files && i < FILE_COUNT; i++) {
+		f = files + i;
+		if(!f->users || !f->file) continue;
+		has = Java17FullName(f->name);
+		if(has && !strcasecmp(want, has)) {
+			if(!again) ChangeMode(CHANGE_FH, f->file, SHARED_LOCK);
+			else if(!f->reads) OpenAgain(f, has);
+		}
+		free(has);
+	}
+	free(want);
+}
+
+/*
+ * Makes a file empty that we have open. SetFileSize() would do that, too, but
+ * the FFS of AROS leaves a damaged file then. So all are closed, and opened
+ * again when there is the new one; for Java, they are behind its end.
+ */
+static BPTR Empty(const char *path) {
+	struct Held { struct OpenFile *f; long at; } *held = calloc(FILE_COUNT, sizeof(struct Held));
+	char *want = Java17FullName(path), *has;
+	struct OpenFile *f;
+	int i, n = 0, ok = held && want && LockWindows();
+	BPTR file = 0;
+
+	if(ok) {
+		for(i = 3; ok && i < FILE_COUNT; i++) {
+			f = files + i;
+			if(!f->users || !f->file) continue;
+			has = Java17FullName(f->name);
+			if(has && !strcasecmp(want, has)) {
+				ok = Hold(f);
+				if(ok) held[n++].f = f;
+			}
+			free(has);
+		}
+		for(i = 0; ok && i < n; i++) {
+			held[i].at = Seek(held[i].f->file, 0, OFFSET_CURRENT);
+			Close(held[i].f->file);
+		}
+		// (an open file with the mode of a new one is not for others)
+		if(ok && (file = Open((STRPTR)want, MODE_NEWFILE)) != 0) {
+			Close(file);
+			file = Open((STRPTR)want, MODE_OLDFILE);
+			written++;
+		}
+		for(i = 0; i < n; i++) {
+			f = held[i].f;
+			if(ok) {
+				f->file = Open((STRPTR)want, MODE_OLDFILE);
+				if(f->window) {
+					f->window->real = f->file ? 0 : -1;
+					f->window->size = 0;
+				}
+				else if(f->file && held[i].at > 0) {
+					if(!file) Seek(f->file, held[i].at, OFFSET_BEGINNING);
+					else if(!f->beyond) f->beyond = held[i].at;
+				}
+			}
+			f->busy = 0;
+		}
+		ReleaseSemaphore(windowLock);
+	}
+	free(want);
+	free(held);
+	return file;
+}
+
 /* From where the file is now, at most length bytes */
 static long ReadOn(struct OpenFile *f, struct FileWindow *w, void *data, long length) {
 	long n = Read(f->file, data, length);
@@ -522,8 +684,14 @@ long Java17ReadAt(struct OpenFile *f, void *data, long length, long position) {
  * position then. What is written there comes after zeros.
  */
 long Java17Position(struct OpenFile *f) {
+	long at;
+
 	if(f->window) return f->window->position;
-	return f->beyond ? f->beyond : Seek(f->file, 0, OFFSET_CURRENT);
+	if(f->beyond) return f->beyond;
+	Java17Enter(f);
+	at = Seek(f->file, 0, OFFSET_CURRENT);
+	Java17Leave(f);
+	return at;
 }
 
 long Java17Size(struct OpenFile *f) {
@@ -536,8 +704,11 @@ long Java17Size(struct OpenFile *f) {
 		ReleaseSemaphore(windowLock);
 		return at;
 	}
+	Java17Enter(f);
 	at = Seek(f->file, 0, OFFSET_END);
-	return at < 0 ? -1 : Seek(f->file, at, OFFSET_BEGINNING);
+	if(at >= 0) at = Seek(f->file, at, OFFSET_BEGINNING);
+	Java17Leave(f);
+	return at < 0 ? -1 : at;
 }
 
 int Java17Seek(struct OpenFile *f, long to) {
@@ -551,7 +722,10 @@ int Java17Seek(struct OpenFile *f, long to) {
 	size = Java17Size(f);
 	if(size < 0 || to < 0) return -1;
 	f->beyond = to > size ? to : 0;
-	return Seek(f->file, to > size ? size : to, OFFSET_BEGINNING) < 0 ? -1 : 0;
+	Java17Enter(f);
+	size = Seek(f->file, to > size ? size : to, OFFSET_BEGINNING);
+	Java17Leave(f);
+	return size < 0 ? -1 : 0;
 }
 
 long Java17Read(struct OpenFile *f, void *data, long length) {
@@ -568,7 +742,11 @@ long Java17Read(struct OpenFile *f, void *data, long length) {
 		ReleaseSemaphore(windowLock);
 		return n;
 	}
-	return f->beyond ? 0 : Read(f->file, data, length);
+	if(f->beyond) return 0;
+	Java17Enter(f);
+	n = Read(f->file, data, length);
+	Java17Leave(f);
+	return n;
 }
 
 /* Writes zeros up to the position "to", which is behind the end */
@@ -585,11 +763,18 @@ static int Fill(struct OpenFile *f, long to) {
 }
 
 long Java17Write(struct OpenFile *f, const void *data, long length) {
+	long n = 0;
+
 	written++;
+	Java17Enter(f);
 	if(f->appends) Seek(f->file, 0, OFFSET_END);
-	else if(f->beyond && length > 0 && Fill(f, f->beyond) < 0) return -1;
-	f->beyond = 0;
-	return length > 0 ? Write(f->file, (APTR)data, length) : 0;
+	else if(f->beyond && length > 0) n = Fill(f, f->beyond);
+	if(n == 0) {
+		f->beyond = 0;
+		if(length > 0) n = Write(f->file, (APTR)data, length);
+	}
+	Java17Leave(f);
+	return n;
 }
 
 /* The position stays, if the file is still that long */
@@ -598,7 +783,10 @@ int Java17SetSize(struct OpenFile *f, long size) {
 
 	if(at < 0 || now < 0) return -1;
 	written++;
-	if(size > now ? Fill(f, size) < 0 : SetFileSize(f->file, size, OFFSET_BEGINNING) < 0) return -1;
+	Java17Enter(f);
+	now = size > now ? Fill(f, size) : SetFileSize(f->file, size, OFFSET_BEGINNING);
+	Java17Leave(f);
+	if(now < 0) return -1;
 	return Java17Seek(f, at > size ? size : at);
 }
 

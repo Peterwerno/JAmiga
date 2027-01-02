@@ -60,7 +60,7 @@ rm "$ALL/Programs"/Selbst17*.class	# for javac on the Amiga
 for f in "$ROOT"/examples/java17/*.java "$ROOT"/examples/Mandelbrot.java "$ROOT"/examples/MandelbrotFPU.java; do
   iconv -f UTF-8 -t ISO-8859-1 "$f" > "$ALL/Programs/$(basename "$f")"
 done
-# Those of JAmiga 1.4 with their start scripts; no printing yet
+# Those of JAmiga 1.4 with their start scripts
 "$ROOT/ci/programs17.sh" "$ALL/Programs"
 # Names of more than 30 characters do not fit into the old file systems
 long=$(find "$ALL" | awk -F/ 'length($NF) > 30')

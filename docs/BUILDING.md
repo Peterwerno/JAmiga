@@ -456,6 +456,24 @@ with new guides.
   SF2 files, but it needs a fast processor. `AudioSystem.getAudioInputStream()`
   does not take MIDI files, as that would use it. Tests: `ci/java17/AudioTest.java`
   compares files with the JDK, `ci/java17-sound-test.sh` listens to a 68060.
+- **Open files** (`java17/files.c`): many programs never close a stream and open
+  its file again. AmigaDOS refuses that ("object is in use"), so `Java17Open()`
+  runs the garbage collector, and if the file is still open in this program,
+  both share it, as on other systems: with `ChangeMode()`, or by closing and
+  opening it again where the file system does not know that (the FFS of AROS).
+  Test: `LeakTest`.
+- **Printing** (`classpath/de/jamiga/print`, `java-print/`): the classes and the C
+  code of Java 1.4, see "Printing" below, in `java.desktop`. Five classes are
+  others in `java17/desktop/de/jamiga/print`, because texts are laid out and
+  drawn with the fonts of the screen: `TextGraphics` takes the glyphs of OpenJDK
+  (so attributes, `TextLayout` and turned texts are those of the JDK), `Outlines`
+  gives their shapes, and `PdfFonts` and `PostScriptFonts` put the letters that a
+  file needs into it as Type 3 fonts, with a table for searching and copying
+  text in PDF files. The `String` that an `Output` gets has our own codes for
+  these letters. `ci/java17-classes.sh` changes the lists of providers, and two
+  classes of OpenJDK: `ServiceUI` shows our dialog, and `LWComponentPeer` prints
+  what the controls of AWT look like. Test: `ci/java17-print-test.sh`, which reads
+  the files with other programs.
 - **Tests with windows:** with `OS4RUN_INPUT=file`, `ci/os4run` has a
   screen in memory; the file says what the user does and when to take a picture
   of the screen (`ci/os4run/windows.c`). SwingSet2 and J2Ddemo of OpenJDK run there.
@@ -464,7 +482,7 @@ with new guides.
   annotations, serialization, `StackWalker`, logging, XML, SQL, date and time,
   network with `HttpClient`, `HttpServer` and https (TLS 1.3 of OpenJDK).
   The Eclipse compiler, JUnit 5, Rhino, H2, Guava, Gson and Swing run.
-- **Not yet:** stack traces of other threads, printing, drag and drop.
+- **Not yet:** stack traces of other threads, drag and drop.
 
 ## Known state (December 2026)
 
@@ -841,7 +859,11 @@ with new guides.
   `serialVersionUID` is that of the JDK, so files can be exchanged with it.
   `ci/SerialTest.java` prints the same as the JDK. `SHA`, needed for the
   `serialVersionUID`, comes straight from the provider `Gnu`, which is built
-  in: `java.security.Security` reads no `.security` files.
+  in: `java.security.Security` reads no `.security` files. Up to version 1.4.3
+  the number of an interface without methods and the fields of `Locale` were
+  others than those of the JDK. Java 17 still reads these files
+  (`ci/Java17Streams.java` changes `ObjectStreamClass`): jEdit keeps its printer
+  settings in the same file with both versions of Java.
 - **Network** (`java-net`, `de.jamiga.io.Net`, `classpath/gnu/java/net`,
   `ci/net.py`): `Socket`, `ServerSocket`, `DatagramSocket`, `InetAddress`,
   `http:`, `ftp:` (passive mode) and `mailto:` URLs on top of `bsdsocket.library` (AmiTCP, Miami, Roadshow,
