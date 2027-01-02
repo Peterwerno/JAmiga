@@ -359,7 +359,9 @@ with new guides.
   in a file of 68 MB. So `java17/order.txt` lists the classes that programs
   load first, and `jlink` puts them at the front: `HelloWorld` starts in 4
   instead of 26 seconds from an FFS partition of the emulated 68060. A VM built
-  with `-DIMAGE_LIST` writes such a list. The VM also reads on instead of going
+  with `-DIMAGE_LIST` writes such a list. The second part of it is what the
+  first drag and drop, copying text and printing need (the first drag took up to
+  15 seconds on that partition before, now it takes half a second). The VM also reads on instead of going
   to another place when that is not far, and keeps what it has read (up to
   1/32 of the free memory, 256 KB to 16 MB).
 - **Files that are only read** (`Java17ReadAt()` in `java17/files.c`) get a
