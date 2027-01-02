@@ -76,7 +76,8 @@ mit einem Fenster haben ein Icon, in der Shell starten alle mit Execute:
   Execute MineSweeper
 
   Spiele:     TicTacToe, MineSweeper, Schlange
-  Fenster:    Uhr, Baelle, Mandelbrot, MandelbrotFPU, Bedienelemente
+  Fenster:    Uhr, Baelle, Mandelbrot, MandelbrotFPU, Bedienelemente,
+              Ziehen (Ziehen und Ablegen mit der Maus)
   Bilder:     Bilder (mit Galerie), Zeichenbrett, Geisterhand, Bildwandler
   Ton:        Klavier, Abspielen (Klaenge), MidiSpieler (Musik), MidiAufnahme,
               Tonaufnahme (Sampler am Parallelport, nur klassische Amigas)
@@ -84,9 +85,6 @@ mit einem Fenster haben ein Icon, in der Shell starten alle mit Execute:
   Netzwerk:   Browser, Holen, WebServer, Plauderei, AdressServer, LdapSuche
   Drucken:    Drucken (Vorschau, Drucker, PDF und PostScript)
   Shell:      Rechner, Fehlersuche
-
-Das Beispiel Ziehen fehlt, weil Java 17 das noch nicht kann. Sein Quelltext
-liegt bei JAmiga auf GitHub in examples.
 
 Größere Programme anderer Autoren sind im Archiv JAmiga-Apps-@VERSION@.lha,
 zum Beispiel jEdit, ImageJ, FreeMind, GanttProject und Zork. Man packt es in
@@ -135,8 +133,11 @@ Das geht:   die Sprache und die Klassen von Java 17: Lambdas, Streams,
             muss in den AHI-Einstellungen für "Unit 0" ein Modus gewählt sein.
             Drucken auf den Drucker der Voreinstellungen und in PDF- und
             PostScript-Dateien. Mit -Dde.jamiga.print.file=Datei.pdf geht
-            alles ohne Nachfrage in diese Datei.
-Geht nicht: IPv6, Ziehen und Ablegen, Texte von rechts nach links.
+            alles ohne Nachfrage in diese Datei. Ziehen und Ablegen mit der
+            Maus in einem Programm, und Symbole der Workbench lassen sich in
+            Fenster von Java ziehen.
+Geht nicht: IPv6, Ziehen aus Java heraus auf die Workbench oder in ein anderes
+            Programm, Texte von rechts nach links.
 
 Bekanntes Problem: In zwei Emulatoren (A4000 in FS-UAE, AmigaOS 4.1 in QEMU)
 ist einmal der ganze Rechner stehen geblieben, nachdem viele Java-Programme

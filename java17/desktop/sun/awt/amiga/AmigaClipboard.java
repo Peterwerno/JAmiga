@@ -29,6 +29,8 @@ import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Map;
@@ -41,6 +43,9 @@ final class AmigaClipboard extends SunClipboard {
     /** The name of flavormap.properties for text. */
     private static final String NAME = "UTF8_STRING";
     private static final long TEXT = 1;
+    /** Icons of the Workbench, see AmigaDrop. */
+    private static final String FILE_NAMES = "text/uri-list";
+    static final long FILES = 2;
 
     private int number;
     private boolean ours;
@@ -156,12 +161,25 @@ final class AmigaClipboard extends SunClipboard {
         @Override
         protected Long getFormatForNativeAsLong(String name) {
             // (the others only have to be different)
-            return NAME.equals(name) ? TEXT : 2 + (name.hashCode() & 0x7fffffffL);
+            return NAME.equals(name) ? TEXT : FILE_NAMES.equals(name) ? FILES : 3 + (name.hashCode() & 0x7fffffffL);
         }
 
         @Override
         protected String getNativeForFormat(long format) {
-            return format == TEXT ? NAME : "";
+            return format == TEXT ? NAME : format == FILES ? FILE_NAMES : "";
+        }
+
+        @Override
+        protected boolean isURIListFormat(long format) {
+            return format == FILES;
+        }
+
+        @Override
+        protected URI[] dragQueryURIs(InputStream in, long format, Transferable contents) throws IOException {
+            String[] lines = new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\r\n");
+            URI[] uris = new URI[lines.length];
+            for (int i = 0; i < lines.length; i++) uris[i] = URI.create(lines[i]);
+            return uris;
         }
 
         @Override

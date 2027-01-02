@@ -41,29 +41,33 @@
 #include <devices/input.h>
 #include <devices/inputevent.h>
 #include <devices/timer.h>
+#include <workbench/startup.h>
+#include <workbench/workbench.h>
 #include <proto/intuition.h>
 #include <proto/graphics.h>
 #include <proto/layers.h>
 #include <proto/gadtools.h>
 #include <proto/asl.h>
 #include <proto/keymap.h>
+#include <proto/wb.h>
 #include <proto/cybergraphics.h>
 #include <cybergraphx/cybergraphics.h>
 
 extern struct IntuitionBase *IntuitionBase;
 extern struct GfxBase *GfxBase;
 extern struct Library *LayersBase;
-extern struct Library *CyberGfxBase, *AslBase, *GadToolsBase;
+extern struct Library *CyberGfxBase, *AslBase, *GadToolsBase, *WorkbenchBase;
 struct Library *KeymapBase;
 
 /* jamiga/jamint/truecolour.c */
 void JamintInitTrueColour(void);
 BOOL JamintHasTrueColour(void);
 void JamintWritePixels(struct RastPort *rp, int x, int y, int w, int h, ULONG *pixels, ULONG rowBytes);
+JNIEXPORT jint JNICALL Java_de_jamiga_intuition_Window_nativeCreatePointer(JNIEnv *env, jclass clazz, jintArray rows);
 BOOL JamintReadPixels(struct RastPort *rp, int x, int y, int w, int h, ULONG *out);
 
 /* Those of Intuition.java */
-enum { EVENT_NOTHING, EVENT_CLOSE, EVENT_SHAPE, EVENT_ACTIVE, EVENT_INACTIVE, EVENT_BUTTON, EVENT_MOVE, EVENT_KEY, EVENT_WHEEL, EVENT_ICONIFY, EVENT_RESTORE, EVENT_MENU };
+enum { EVENT_NOTHING, EVENT_CLOSE, EVENT_SHAPE, EVENT_ACTIVE, EVENT_INACTIVE, EVENT_BUTTON, EVENT_MOVE, EVENT_KEY, EVENT_WHEEL, EVENT_ICONIFY, EVENT_RESTORE, EVENT_MENU, EVENT_ICONS };
 #define TITLED 1
 #define RESIZABLE 2
 #define LOOK_ACTIVE 4
@@ -79,6 +83,7 @@ struct Win {
 	APTR visual;
 	Object *pointer;	/* a picture of the program */
 	APTR picture;		/* its pixels */
+	struct AppWindow *app;	/* icons can be dropped on it */
 	long x, y, width, height;	/* as Java knows them */
 	int moved;		/* tell Java about them */
 	int ready;		/* Java wants events */
@@ -89,6 +94,8 @@ struct Win {
 static struct Win *windows;
 static struct SignalSemaphore lock;	/* of the list, and what the windows show */
 static struct MsgPort *port;		/* of all windows */
+static struct MsgPort *iconPort;	/* for the Workbench */
+static struct AppMessage *dropped;	/* from there, for icons() */
 static struct Task *reader;		/* the thread of the toolkit */
 static ULONG wakeSignal, dirtySignal;
 static struct MsgPort *timerPort;
@@ -103,6 +110,7 @@ static NATIVE(Begin) {
 	JamintInitTrueColour();
 	JamintHasTrueColour();
 	port = CreateMsgPort();
+	iconPort = CreateMsgPort();
 	timerPort = CreateMsgPort();
 	if(timerPort) timer = (struct timerequest *)CreateIORequest(timerPort, sizeof(struct timerequest));
 	if(a < 0 || b < 0 || !port || !timer || OpenDevice("timer.device", UNIT_MICROHZ, (struct IORequest *)timer, 0)) {
@@ -296,10 +304,33 @@ static void DropMenu(struct Win *w) {
 	w->items = NULL;
 }
 
+static void ReplyIcons(void) {
+	if(dropped) ReplyMsg((struct Message *)dropped);
+	dropped = NULL;
+}
+
+/* (also those that wait already) */
+static void RefuseIcons(struct Win *w) {
+	struct Node *node, *next;
+
+	if(!w->app) return;
+	RemoveAppWindow(w->app);
+	w->app = NULL;
+	if(dropped && (struct Win *)dropped->am_UserData == w) ReplyIcons();
+	Forbid();
+	for(node = iconPort->mp_MsgList.lh_Head; (next = node->ln_Succ); node = next) {
+		if((struct Win *)((struct AppMessage *)node)->am_UserData != w) continue;
+		Remove(node);
+		ReplyMsg((struct Message *)node);
+	}
+	Permit();
+}
+
 static void CloseWin(struct Win *w) {
 	struct Win **p;
 	struct Node *node, *next;
 
+	RefuseIcons(w);
 	for(p = &windows; *p != w; p = &(*p)->next);
 	*p = w->next;
 	if(w->surface) w->surface->watched = 0;
@@ -601,6 +632,87 @@ static NATIVE(SetPicture) {
 	}
 #endif
 	DONE;
+}
+
+/* sprite(int[] rows): for SetPointer(), which all systems have */
+static NATIVE(Sprite) { RESULT(Java_de_jamiga_intuition_Window_nativeCreatePointer(env, NULL, OBJ(0))); }
+
+/* setSprite(long window, int sprite, int height) */
+static NATIVE(SetSprite) {
+	struct Win *w = WINDOW;
+
+	if(!w) return;
+	// (the hardware starts a pixel later)
+	SetPointer(w->window, (UWORD *)ARG(2), ARG(3), 16, -1, 0);
+	FreePointer(w);
+	DONE;
+}
+
+/*
+ * Icons that the user drops on a window
+ */
+
+/* takeIcons(long window, boolean takes) */
+static NATIVE(TakeIcons) {
+	struct Win *w;
+
+	if(ARG(2) && !WorkbenchBase) WorkbenchBase = OpenLibrary("workbench.library", 37);
+	if(!WorkbenchBase || !iconPort || !(w = WINDOW)) return;
+	if(!ARG(2)) RefuseIcons(w);
+	// (NULL if the window is not on the screen of the Workbench)
+	else if(!w->app) w->app = AddAppWindowA(0, (ULONG)w, w->window, iconPort, NULL);
+	DONE;
+}
+
+/* Another message of the Workbench */
+static int NextIcons(jint *e) {
+	struct AppMessage *msg;
+
+	if(!iconPort) return 0;
+	while((msg = (struct AppMessage *)GetMsg(iconPort))) {
+		struct Win *w;
+
+		ReplyIcons();
+		for(w = windows; w && w != (struct Win *)msg->am_UserData; w = w->next);
+		if(!w || !w->ready) {
+			ReplyMsg((struct Message *)msg);
+			continue;
+		}
+		dropped = msg;
+		e[0] = EVENT_ICONS;
+		e[1] = (jint)w;
+		e[2] = msg->am_MouseX;
+		e[3] = msg->am_MouseY;
+		return 1;
+	}
+	return 0;
+}
+
+/* icons(): the files of that message. A disk or drawer comes as its lock only,
+   and an icon for something that is no file has no lock */
+static NATIVE(Icons) {
+	jobject result = NULL, name;
+	char *path = malloc(1024), *full;
+	long i;
+
+	ObtainSemaphore(&lock);
+	if(dropped && path) result = (*env)->NewObjectArray(env, dropped->am_NumArgs, (*env)->FindClass(env, "[B"), NULL);
+	if(result) for(i = 0; i < dropped->am_NumArgs; i++) {
+		struct WBArg *arg = &dropped->am_ArgList[i];
+
+		if(!arg->wa_Lock || !NameFromLock(arg->wa_Lock, path, 1024)) continue;
+		if(arg->wa_Name && *arg->wa_Name && !AddPart(path, (STRPTR)arg->wa_Name, 1024)) continue;
+		full = Java17JavaPath(path);
+		if(full && (name = (*env)->NewByteArray(env, strlen(full)))) {
+			memcpy(ELEMENTS(name), full, strlen(full));
+			(*env)->SetObjectArrayElement(env, result, i, name);
+		}
+		free(full);
+	}
+	ReplyIcons();
+	ReleaseSemaphore(&lock);
+	free(path);
+	RESULT(result);
 }
 
 /*
@@ -912,7 +1024,7 @@ static NATIVE(Next) {
 	for(;;) {
 		memset(e, 0, 8 * sizeof(jint));
 		ObtainSemaphore(&lock);
-		found = NextItem(e) || Moved(e);
+		found = NextItem(e) || Moved(e) || NextIcons(e);
 		while(!found && (msg = (struct IntuiMessage *)GetMsg(port))) {
 			if(msg->Class == IDCMP_MOUSEMOVE) {
 				// Only the last of several that follow each other. (Only
@@ -941,7 +1053,7 @@ static NATIVE(Next) {
 		}
 		// (CTRL-E: the VM ends)
 		JaWaitBegins(env);
-		got = Wait(1UL << port->mp_SigBit | 1UL << timerPort->mp_SigBit | wakeSignal | dirtySignal | SIGBREAKF_CTRL_E);
+		got = Wait(1UL << port->mp_SigBit | (iconPort ? 1UL << iconPort->mp_SigBit : 0) | 1UL << timerPort->mp_SigBit | wakeSignal | dirtySignal | SIGBREAKF_CTRL_E);
 		if(JaWaitEnds(env)) return;
 		if(jamigaStopping) {
 			End(env, frame);
@@ -1233,6 +1345,10 @@ static struct JNINativeMethod methods[] = {
 	METHOD("rightButton", "(JZ)V", RightButton),
 	METHOD("setPointer", "(JI)V", SetPointerType),
 	METHOD("setPicture", "(J[IIIII)V", SetPicture),
+	METHOD("sprite", "([I)I", Sprite),
+	METHOD("setSprite", "(JII)V", SetSprite),
+	METHOD("takeIcons", "(JZ)V", TakeIcons),
+	METHOD("icons", "()[[B", Icons),
 	METHOD("show", "(JLsun/java2d/SurfaceData;)V", Show),
 	METHOD("touch", "(Lsun/java2d/SurfaceData;IIII)V", TouchIt),
 	METHOD("flush", "()V", Flush17),

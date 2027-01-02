@@ -31,6 +31,10 @@
 #include <interfaces/gadtools.h>
 #include <interfaces/keymap.h>
 #include <interfaces/cybergraphics.h>
+#include <interfaces/wb.h>
+#include <devices/input.h>
+#include <workbench/startup.h>
+#include <workbench/workbench.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <netdb.h>
@@ -625,6 +629,7 @@ static struct SocketIFace iSocket;
 static struct Library dosBase, utilityBase, timerBase, socketBase;
 
 static struct Process *NewProcess(const struct TagItem *tags);
+static BPTR NewLock(const char *path);
 #include "windows.c"
 
 
@@ -642,6 +647,7 @@ static struct Known known[] = {
 	{ &gadtoolsBase, "gadtools.library", "main", &iGadTools, sizeof(iGadTools) },
 	{ &keymapBase, "keymap.library", "main", &iKeymap, sizeof(iKeymap) },
 	{ &cyberBase, "cybergraphics.library", "main", &iCyber, sizeof(iCyber) },
+	{ &workbenchBase, "workbench.library", "main", &iWorkbench, sizeof(iWorkbench) },
 	{ NULL }
 };
 
@@ -789,6 +795,10 @@ static LONG E_OpenDevice(struct ExecIFace *Self, CONST_STRPTR name, ULONG unit, 
 		io->io_Device = (struct Device *)&clipboardBase;
 		return io->io_Error = 0;
 	}
+	if(inputFile && !strcmp((const char *)name, "input.device")) {
+		io->io_Device = (struct Device *)&inputBase;
+		return io->io_Error = 0;
+	}
 	if(strcmp((const char *)name, "timer.device")) {
 		if(debug) Message("os4run: no %s\n", name);
 		io->io_Device = NULL;
@@ -816,8 +826,9 @@ static void E_BeginIO(struct ExecIFace *Self, struct IORequest *io) {
 	Enter();
 	io->io_Message.mn_Node.ln_Type = NT_MESSAGE;
 	io->io_Error = 0;
-	if(io->io_Device == (struct Device *)&clipboardBase) {
-		ClipboardIO((struct IOClipReq *)io);
+	if(io->io_Device == (struct Device *)&clipboardBase || io->io_Device == (struct Device *)&inputBase) {
+		if(io->io_Device == (struct Device *)&inputBase) InputIO((struct IOStdReq *)io);
+		else ClipboardIO((struct IOClipReq *)io);
 		if(!(io->io_Flags & IOF_QUICK)) DoPut(io->io_Message.mn_ReplyPort, &io->io_Message, NT_REPLYMSG);
 		Leave();
 		return;

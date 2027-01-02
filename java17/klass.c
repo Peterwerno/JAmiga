@@ -76,6 +76,24 @@ static char *NameArgument(JNIEnv *env, jstring string) {
 	return name;
 }
 
+/*
+ * Can this be the name of a class that somebody looks for? The VM itself
+ * finds int.class under the name "int", but a program must not get it with
+ * Class.forName(), and "[int" is no array.
+ */
+static int IsClassName(const char *name) {
+	static const char *const primitives[] = { "boolean", "byte", "char", "short", "int", "long", "float", "double", "void" };
+	unsigned int i;
+
+	if(name[0] == '[') {
+		while(*name == '[') name++;
+		if(*name == 'L') return name[1] && name[strlen(name) - 1] == ';';
+		return *name && !name[1] && strchr("ZBCSIJFD", *name);
+	}
+	for(i = 0; i < sizeof(primitives) / sizeof(primitives[0]); i++) if(!strcmp(name, primitives[i])) return 0;
+	return 1;
+}
+
 /* The class for one type of a descriptor */
 jclass Java17TypeClass(JNIEnv *env, HEAPHANDLE loader, const char *type) {
 	switch(*type) {
@@ -310,7 +328,7 @@ static NATIVE(ForName) {
 	if(!name) return;
 	// (a name with slashes, or L...; are no names of classes)
 	text = (*env)->GetStringUTFChars(env, OBJ(0), NULL);
-	if(text && !strchr(text, '/')) clazz = JaFindClass(env, (HEAPHANDLE)ARG(2), name);
+	if(text && !strchr(text, '/') && IsClassName(name)) clazz = JaFindClass(env, (HEAPHANDLE)ARG(2), name);
 	if(!clazz && !(*env)->ExceptionOccurred(env)) {
 		if(refused != osMemRefused) RaiseException(env, "java/lang/OutOfMemoryError", NULL);
 		else RaiseException(env, "java/lang/ClassNotFoundException", text);
@@ -325,10 +343,10 @@ static NATIVE(ForName) {
 /* static, without the caller's class: null if there is none */
 static NATIVE(FindBootstrapClass) {
 	char *name = NameArgument(env, OBJ(0));
-	jclass clazz;
+	jclass clazz = NULL;
 
 	if(!name) return;
-	clazz = (*env)->FindClass(env, name);
+	if(IsClassName(name)) clazz = (*env)->FindClass(env, name);
 	free(name);
 	if(!(*env)->ExceptionOccurred(env)) RESULT(clazz);
 }
@@ -336,10 +354,10 @@ static NATIVE(FindBootstrapClass) {
 static NATIVE(FindLoadedClass) {
 	JavaVM *vm = (JavaVM *)(*env)->reserved0;
 	char *name = NameArgument(env, OBJ(1));
-	jclass clazz;
+	jclass clazz = NULL;
 
 	if(!name) return;
-	clazz = (jclass)FindHeapClass(*vm, name, (void *)ARG(0));
+	if(IsClassName(name)) clazz = (jclass)FindHeapClass(*vm, name, (void *)ARG(0));
 	free(name);
 	RESULT(clazz && (CLASS(clazz)->status & CLASS_STATUS_NUMBERED) ? clazz : NULL);
 }

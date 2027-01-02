@@ -12,6 +12,7 @@
  *   menu 1 2             an item of a menu, from 0
  *   shot /tmp/x.ppm      a picture of the screen
  *   break                Ctrl-C in the shell
+ *   drop 100 50 /tmp/x   an icon for this file is dropped there
  *   read /tmp/more       waits for this file and goes on with it (move it there
  *                        when it is complete)
  *   quit                 ends the program
@@ -29,18 +30,21 @@ struct Pane {
 	ULONG *pixels;
 	int borders;
 	LONG minWidth, minHeight, maxWidth, maxHeight;
+	struct MsgPort *icons;	/* AddAppWindow() */
+	ULONG iconId, iconData;
 	char title[80];
 };
 
 static struct IntuitionBase intuitionBase;
 static struct GfxBase graphicsBase;
-static struct Library layersBase, gadtoolsBase, keymapBase, cyberBase;
+static struct Library layersBase, gadtoolsBase, keymapBase, cyberBase, workbenchBase, inputBase;
 static struct IntuitionIFace iIntuition;
 static struct GraphicsIFace iGraphics;
 static struct LayersIFace iLayers;
 static struct GadToolsIFace iGadTools;
 static struct KeymapIFace iKeymap;
 static struct CyberGfxIFace iCyber;
+static struct WorkbenchIFace iWorkbench;
 
 static struct Screen screen;
 static struct BitMap screenMap;
@@ -220,6 +224,7 @@ static void I_WindowToBack(struct IntuitionIFace *Self, struct Window *w) {
 
 static LONG I_ActivateWindow(struct IntuitionIFace *Self, struct Window *w) { MakeActive(w); return 1; }
 static void I_SetWindowPointerA(struct IntuitionIFace *Self, struct Window *w, const struct TagItem *tags) { if(debug) Message("os4run: pointer %ld\n", tags->ti_Data); }
+static void I_SetPointer(struct IntuitionIFace *Self, struct Window *w, UWORD *data, WORD height, WORD width, WORD x, WORD y) { if(debug) Message("os4run: pointer with %ld rows\n", (long)height); }
 static struct Preferences *I_GetPrefs(struct IntuitionIFace *Self, struct Preferences *p, LONG size) { return p; }
 static void I_DisplayBeep(struct IntuitionIFace *Self, struct Screen *s) { Message("os4run: beep\n"); }
 static BOOL I_SetMenuStrip(struct IntuitionIFace *Self, struct Window *w, struct Menu *menu) { if(debug) Message("os4run: menus\n"); w->MenuStrip = menu; return 1; }
@@ -298,6 +303,20 @@ static WORD K_MapRawKey(struct KeymapIFace *Self, const struct InputEvent *event
 	if(event->ie_Qualifier & 8) c &= 31;
 	if(!c) return 0;
 	*to = c;
+	return 1;
+}
+
+static struct AppWindow *W_AddAppWindowA(struct WorkbenchIFace *Self, ULONG id, ULONG data, struct Window *w, struct MsgPort *port, struct TagItem *tags) {
+	struct Pane *v = (struct Pane *)w;
+
+	v->iconId = id;
+	v->iconData = data;
+	v->icons = port;
+	return (struct AppWindow *)v;
+}
+
+static BOOL W_RemoveAppWindow(struct WorkbenchIFace *Self, struct AppWindow *app) {
+	((struct Pane *)app)->icons = NULL;
 	return 1;
 }
 
@@ -427,6 +446,56 @@ static void Button(int button, int down) {
 	Tell(intuitionBase.ActiveWindow, IDCMP_MOUSEBUTTONS, codes[button] | (down ? 0 : IECODE_UP_PREFIX), NULL);
 }
 
+/* java.awt.Robot */
+static void InputIO(struct IOStdReq *io) {
+	struct InputEvent *event = io->io_Data;
+	int code = event->ie_Code & ~IECODE_UP_PREFIX;
+
+	if(io->io_Command != IND_WRITEEVENT) io->io_Error = IOERR_NOCMD;
+	else if(event->ie_Class == IECLASS_NEWPOINTERPOS) {
+		struct IEPointerPixel *place = event->ie_EventAddress;
+
+		Move(place->iepp_Position.X, place->iepp_Position.Y);
+	} else if(event->ie_Class == IECLASS_RAWMOUSE && event->ie_Code != IECODE_NOBUTTON)
+		Button(code == IECODE_LBUTTON ? 1 : code == IECODE_MBUTTON ? 2 : 3, !(event->ie_Code & IECODE_UP_PREFIX));
+	else if(event->ie_Class == IECLASS_RAWKEY) {
+		qualifier = (qualifier & ~0xff) | (event->ie_Qualifier & 0xff);
+		Tell(intuitionBase.ActiveWindow, IDCMP_RAWKEY, event->ie_Code, NULL);
+	}
+}
+
+/* The Workbench: an icon is dropped on the window at a place */
+static void Drop(int x, int y, const char *file) {
+	struct Pane *v = TopAt(x, y);
+	struct AppMessage *m;
+	struct WBArg *arg;
+	char path[1024], *slash;
+
+	if(!v || !v->icons) {
+		Message("os4run: no icons there\n");
+		return;
+	}
+	strncpy(path, file, sizeof(path) - 1);
+	path[sizeof(path) - 1] = 0;
+	slash = strrchr(path, '/');
+	if(!slash) return;
+	*slash = 0;
+	m = Allocate(sizeof(*m) + sizeof(*arg) + sizeof(path), 16, 1);
+	arg = (struct WBArg *)(m + 1);
+	arg->wa_Lock = NewLock(*path ? path : "/");
+	arg->wa_Name = (STRPTR)(arg + 1);
+	strcpy((char *)arg->wa_Name, slash + 1);
+	m->am_Message.mn_ReplyPort = &replies;
+	m->am_Type = AMTYPE_APPWINDOW;
+	m->am_ID = v->iconId;
+	m->am_UserData = v->iconData;
+	m->am_NumArgs = 1;
+	m->am_ArgList = arg;
+	m->am_MouseX = x - v->w.LeftEdge;
+	m->am_MouseY = y - v->w.TopEdge;
+	DoPut(v->icons, &m->am_Message, NT_MESSAGE);
+}
+
 static void Shot(const char *path) {
 	int fd = HostOpen(path, 1), x, y;
 	char head[32];
@@ -545,6 +614,14 @@ static int User(char *args, int length, void *base) {
 			Shot(a);
 			Leave();
 		}
+		else if(!strcmp(line, "drop")) {
+			int x = Number(&a), y = Number(&a);
+
+			while(*a == ' ') a++;
+			Enter();
+			Drop(x, y, a);
+			Leave();
+		}
 		else if(!strcmp(line, "read")) {
 			while((fd = HostOpen(a, 0)) < 0) Sleep(100000);
 			n = HostRead(fd, text, 65535);
@@ -577,11 +654,12 @@ static void WindowsInit(void) {
 #define X(name) SET(iIntuition, I, name)
 	X(OpenWindowTagList); X(CloseWindow); X(LockPubScreen); X(UnlockPubScreen); X(ModifyIDCMP); X(SetWindowTitles); X(ChangeWindowBox);
 	X(WindowLimits); X(WindowToFront); X(WindowToBack); X(ActivateWindow); X(SetWindowPointerA); X(GetPrefs); X(DisplayBeep);
-	X(SetMenuStrip); X(ClearMenuStrip); X(ItemAddress); X(NewObjectA); X(DisposeObject);
+	X(SetMenuStrip); X(ClearMenuStrip); X(ItemAddress); X(NewObjectA); X(DisposeObject); X(SetPointer);
 #undef X
 	SET(iGraphics, G, GetBitMapAttr);
 	SET(iLayers, L, LockLayerInfo); SET(iLayers, L, UnlockLayerInfo); SET(iLayers, L, WhichLayer);
 	SET(iGadTools, GT, GetVisualInfoA); SET(iGadTools, GT, FreeVisualInfo); SET(iGadTools, GT, CreateMenusA); SET(iGadTools, GT, LayoutMenusA); SET(iGadTools, GT, FreeMenus);
 	SET(iKeymap, K, MapRawKey);
+	SET(iWorkbench, W, AddAppWindowA); SET(iWorkbench, W, RemoveAppWindow);
 	SET(iCyber, C, WritePixelArray); SET(iCyber, C, ReadPixelArray);
 }

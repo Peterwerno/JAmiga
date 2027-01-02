@@ -76,7 +76,7 @@ with a window have an icon; in the Shell all start with Execute:
 
   Games:      TicTacToe, MineSweeper, Schlange (snake)
   Windows:    Uhr (clock), Baelle (balls), Mandelbrot, MandelbrotFPU,
-              Bedienelemente (buttons and lists)
+              Bedienelemente (buttons and lists), Ziehen (drag and drop)
   Pictures:   Bilder (viewer, with Galerie), Zeichenbrett (drawing),
               Geisterhand (robot), Bildwandler (converter)
   Sound:      Klavier (piano), Abspielen (plays Klaenge), MidiSpieler (plays
@@ -87,9 +87,6 @@ with a window have an icon; in the Shell all start with Execute:
               AdressServer and LdapSuche (LDAP)
   Printing:   Drucken (preview, printer, PDF and PostScript)
   Shell:      Rechner (calculator), Fehlersuche (debugging)
-
-The example Ziehen (drag and drop) is missing, because Java 17 cannot do that
-yet. Its source is in examples of JAmiga on GitHub.
 
 Larger programs by other authors are in the archive
 JAmiga-Apps-@VERSION@.lha, for example jEdit, ImageJ, FreeMind, GanttProject
@@ -137,8 +134,10 @@ Works:      the language and the classes of Java 17: lambdas, streams,
             a mode in the AHI preferences. Printing on the printer of the
             Preferences and to PDF and PostScript files. With
             -Dde.jamiga.print.file=file.pdf all goes to this file, without
-            a question.
-Does not:   IPv6, drag and drop, text from right to left.
+            a question. Drag and drop inside a program, and icons of the
+            Workbench can be dropped on windows of Java.
+Does not:   IPv6, dragging out of Java to the Workbench or to another
+            program, text from right to left.
 
 Known problem: in two emulators (A4000 in FS-UAE, AmigaOS 4.1 in QEMU) the
 whole machine stood still once, after many Java programs had run one after

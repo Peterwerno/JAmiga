@@ -474,15 +474,27 @@ with new guides.
   classes of OpenJDK: `ServiceUI` shows our dialog, and `LWComponentPeer` prints
   what the controls of AWT look like. Test: `ci/java17-print-test.sh`, which reads
   the files with other programs.
+- **Drag and drop** (`AmigaDrag`, `AmigaDrop` and `DropCursor` in
+  `java17/desktop/sun/awt/amiga`): what a program sees comes from OpenJDK
+  (`SunDragSourceContextPeer`, `SunDropTargetContextPeer`, and all of Swing), and the
+  lower half works like `IntuiDrag` of Java 1.4, see "Drag and drop" below.
+  Intuition tells the active window about the mouse also when that is outside of it.
+  The thread of the toolkit only notes where it is, and the dispatch thread tells
+  the source and the target, so a slow program gets fewer events, not later ones.
+  Icons arrive as `text/uri-list`, which the `SystemFlavorMap` of OpenJDK makes a list
+  of files. The same things are missing as in Java 1.4. When the window of
+  the source closes, the drag ends without a drop (the JDK goes on).
+  Test: `ci/java17-dnd-test.sh`, with the program and the results of Java 1.4.
 - **Tests with windows:** with `OS4RUN_INPUT=file`, `ci/os4run` has a
   screen in memory; the file says what the user does and when to take a picture
-  of the screen (`ci/os4run/windows.c`). SwingSet2 and J2Ddemo of OpenJDK run there.
+  of the screen (`ci/os4run/windows.c`), or drops an icon on a window.
+  `java.awt.Robot` works, too. SwingSet2 and J2Ddemo of OpenJDK run there.
 - **What works:** the language with lambdas, collections, streams,
   `String.format()`, threads, files and channels, JAR files, reflection with
   annotations, serialization, `StackWalker`, logging, XML, SQL, date and time,
   network with `HttpClient`, `HttpServer` and https (TLS 1.3 of OpenJDK).
   The Eclipse compiler, JUnit 5, Rhino, H2, Guava, Gson and Swing run.
-- **Not yet:** stack traces of other threads, drag and drop.
+- **Not yet:** stack traces of other threads.
 
 ## Known state (December 2026)
 
@@ -1182,7 +1194,7 @@ with new guides.
     program. The Workbench has no way for the first. `isDragImageSupported()`
     is false, the pointer shows the action.
   - *Tests:* `ci/DndTest.java`, run by `ci/dnd-test.sh` with `tools/MouseRun.c`
-    at the mouse. `DndTest mouse` on a JDK uses `java.awt.Robot`. Try it with
+    at the mouse. `DndTest mouse` uses `java.awt.Robot`, also on a JDK. Try it with
     `examples/Ziehen.java`.
 - **BufferStrategy** (`java.awt.image`; `ci/buffers.py` puts it into Classpath):
   `createBufferStrategy()` of `Canvas` and `Window` gives one buffer in chip

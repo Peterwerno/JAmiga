@@ -92,6 +92,8 @@ jobs:
         run: ci/java17-test.sh
       - name: Print with Java 17 to PDF and PostScript files
         run: ci/java17-print-test.sh
+      - name: Drag and drop with Java 17
+        run: ci/java17-dnd-test.sh
 
   vamos:
     name: Run under vamos (${{ matrix.part }})
@@ -810,6 +812,8 @@ jobs:
         run: AROS_FILES=/tmp/aros-files ci/java17-sound-test.sh
       - name: Print to PDF and PostScript files
         run: AROS_FILES=/tmp/aros-files ci/java17-print-test.sh 68k
+      - name: Drag and drop
+        run: AROS_FILES=/tmp/aros-files ci/java17-dnd-test.sh 68k
 
   bench:
     name: Bench in FS-UAE (${{ matrix.machine }}, real speed)
