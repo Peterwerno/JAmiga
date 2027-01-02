@@ -938,6 +938,8 @@ static NATIVE(GetAttributes) {
 	if(path[0] == '/' && !path[1]) result = BA_EXISTS | BA_DIRECTORY;
 	else if((fib = AllocDosObject(DOS_FIB, NULL)) != NULL) {
 		if(Java17Examine(path, fib)) result = BA_EXISTS | (fib->fib_DirEntryType > 0 ? BA_DIRECTORY : BA_REGULAR);
+		// A file that somebody writes cannot be examined, but it is there
+		else if(IoErr() == ERROR_OBJECT_IN_USE) result = BA_EXISTS | BA_REGULAR;
 		FreeDosObject(DOS_FIB, fib);
 	}
 	free(path);
@@ -1112,13 +1114,54 @@ void Java17MissingPaths(const char *path) {
 	}
 }
 
-/* FileSystemPreferences.lockFile0(String, int permissions, boolean shared): a number and the error */
-static NATIVE(LockPreferences) {
-	jintArray result = (*env)->NewIntArray(env, 2);
+/*
+ * FileSystemPreferences.lockFile0(String, int permissions, boolean shared): a
+ * number and the error. Two programs that write preferences at the same time
+ * would otherwise want the same new file. It is always for one of them alone,
+ * since an open file cannot be made into a shared one. Java tries it five times
+ * within 1.5 seconds, but the first writing of a program takes 10 seconds on a
+ * 68060, so each try waits 5 seconds, too.
+ */
+#define LOCK_TRIES 50
+#define NO_LOCK 1	/* (never the number of a file, see Java17NewNumber()) */
+#define UNIX_EAGAIN 11
 
-	// (two programs that write preferences at the same time: the last one wins)
-	if(result) ((jint *)ELEMENTS(result))[0] = 1;
+static NATIVE(LockPreferences) {
+	char *path = PathArgument(env, OBJ(0));
+	jintArray result;
+	jint number = NO_LOCK, error = 0;
+	BPTR file = 0;
+	int i;
+
+	if(!path) return;
+	for(i = 0; i < LOCK_TRIES && !(file = Open((STRPTR)path, MODE_NEWFILE)) && IoErr() == ERROR_OBJECT_IN_USE; i++) Delay(5);
+	if(file) {
+		number = Java17NewNumber(file, path, 0);
+		if(number < 0) {
+			Close(file);
+			number = NO_LOCK;
+		}
+	}
+	else if(i == LOCK_TRIES) {
+		number = 0;
+		error = UNIX_EAGAIN;
+	}
+	// (else nothing can be written there, and Java finds out itself)
+	free(path);
+	result = (*env)->NewIntArray(env, 2);
+	if(result) {
+		((jint *)ELEMENTS(result))[0] = number;
+		((jint *)ELEMENTS(result))[1] = error;
+	}
 	RESULT(result);
+}
+
+/* unlockFile0(int number): 0 or the error */
+static NATIVE(UnlockPreferences) {
+	struct OpenFile *f = ARG(0) == NO_LOCK ? NULL : Java17File(ARG(0));
+
+	if(f) Java17Release(f);
+	RESULT(0);
 }
 
 #define INPUT(name, type, function) { "java/io/FileInputStream", name, type, function, SPECIAL }
@@ -1170,7 +1213,7 @@ static struct JNINativeMethod methods[] = {
 	UNIX("getNameMax0", "(Ljava/lang/String;)J", NameMax),
 	{ "java/util/prefs/FileSystemPreferences", "chmod", "(Ljava/lang/String;I)I", J17_Zero, SPECIAL },
 	{ "java/util/prefs/FileSystemPreferences", "lockFile0", "(Ljava/lang/String;IZ)[I", LockPreferences, SPECIAL },
-	{ "java/util/prefs/FileSystemPreferences", "unlockFile0", "(I)I", J17_Zero, SPECIAL },
+	{ "java/util/prefs/FileSystemPreferences", "unlockFile0", "(I)I", UnlockPreferences, SPECIAL },
 	{ "java/io/Console", "encoding", "()Ljava/lang/String;", J17_Zero, SPECIAL },
 	{ "java/io/Console", "ttyStatus", "()I", J17_Zero, SPECIAL },
 };

@@ -1,10 +1,10 @@
 #!/bin/sh
 # Written by Peter Werno <pwerno@gmx.de>, part of JAmiga (LGPL).
 # The class library for the version with Java 17: modules of a JDK 17. They
-# are unchanged except java.base, which gets java17/base, one class of java.xml,
-# and java.desktop, where java17/desktop and sun.lwawt of OpenJDK (its version
-# for the Mac) replace what draws on X11, de.jamiga.sound what plays and
-# de.jamiga.print what prints. The licence of
+# are unchanged except java.base, which gets java17/base, one class each of
+# java.xml and java.prefs, and java.desktop, where java17/desktop and sun.lwawt
+# of OpenJDK (its version for the Mac) replace what draws on X11,
+# de.jamiga.sound what plays and de.jamiga.print what prints. The licence of
 # OpenJDK (GPL 2 with Classpath Exception) has to go with it, OUT/licence has
 # the texts, and those of the fonts and libraries.
 #   ci/java17-classes.sh OUT   -> OUT/lib/, conf/, licence/, release
@@ -109,6 +109,18 @@ else curl -fsS --retry 5 -o "$WORK/xmlsrc/$RESOLVER.java" "https://raw.githubuse
 sed -i "s|if (secondColonIndex > 0)\$|if (secondColonIndex > 0 \&\& File.separatorChar != '/') // (JAmiga)|" "$WORK/xmlsrc/$RESOLVER.java"
 grep -q JAmiga "$WORK/xmlsrc/$RESOLVER.java"
 "$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.xml=$WORK/xmlsrc" -d "$WORK/xmlnew" "$WORK/xmlsrc/$RESOLVER.java"
+# java.prefs: a program reads again what another one has saved meanwhile only if
+# nothing has changed (also elsewhere, seen with JDK 17 on Linux), so the values of
+# two programs replace each other
+PREFS=java/util/prefs/FileSystemPreferences
+mkdir -p "$WORK/prefssrc/${PREFS%/*}" "$WORK/prefsnew"
+if [ -n "${LWAWT:-}" ]; then cp "$LWAWT/java.prefs/$PREFS.java" "$WORK/prefssrc/$PREFS.java"
+else
+  curl -fsS --retry 5 -o "$WORK/prefssrc/$PREFS.java" "https://raw.githubusercontent.com/openjdk/jdk17u/$TAG/src/java.prefs/unix/classes/$PREFS.java"
+  sed -i "s/\(RootModified = [a-z]*RootModTime\) == nmt;/\1 != nmt; \/\/ (JAmiga)/" "$WORK/prefssrc/$PREFS.java"
+fi
+[ "$(grep -c JAmiga "$WORK/prefssrc/$PREFS.java")" = 2 ]
+"$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.prefs=$WORK/prefssrc" -d "$WORK/prefsnew" "$WORK/prefssrc/$PREFS.java"
 # java.base: a program that lists all classes (NetBeans does when it opens a project)
 # waits for the names, which are put together from single bytes: three times each
 # here, with all drawers above it, although they lie in the drawer that is listed
@@ -121,12 +133,13 @@ else
     -e 's|^\( *\)static Resource create(Directory parent, ImageLocation loc,.*|\1Resource(String name, ImageLocation loc, BasicFileAttributes fileAttrs) { // (JAmiga)\n\1    super(name, fileAttrs);\n\1    this.loc = loc;\n\1}\n\n&|' "$WORK/basesrc/$READER.java"
 fi
 [ "$(grep -c JAmiga "$WORK/basesrc/$READER.java")" = 2 ]
-[ -z "${KEEP_LWAWT:-}" ] || { cp -r "$LW" "$KEEP_LWAWT"; cp -r "$WORK/xmlsrc" "$KEEP_LWAWT/java.xml"; cp -r "$WORK/basesrc" "$KEEP_LWAWT/java.base"; }	# for the archive with the source
+[ -z "${KEEP_LWAWT:-}" ] || { cp -r "$LW" "$KEEP_LWAWT"; cp -r "$WORK/xmlsrc" "$KEEP_LWAWT/java.xml"; cp -r "$WORK/prefssrc" "$KEEP_LWAWT/java.prefs"; cp -r "$WORK/basesrc" "$KEEP_LWAWT/java.base"; }	# for the archive with the source
 "$JDK17/bin/javac" -XDignore.symbol.file -nowarn -encoding UTF-8 --patch-module "java.desktop=$ROOT/java17/desktop:$LW" -d "$WORK/new" \
   $(find "$ROOT/java17/desktop" "$LW" -name '*.java') 2>&1 | grep -v '^Note' || true
 [ -f "$WORK/new/sun/awt/amiga/AmigaToolkit.class" ]
 "$JDK17/bin/jmod" extract --dir "$WORK/desktop" "$JMODS/java.desktop.jmod" &
 "$JDK17/bin/jmod" extract --dir "$WORK/xml" "$JMODS/java.xml.jmod" &
+"$JDK17/bin/jmod" extract --dir "$WORK/prefs" "$JMODS/java.prefs.jmod" &
 "$JDK17/bin/jmod" extract --dir "$WORK/base" "$JMODS/java.base.jmod"
 wait
 (cd "$WORK/desktop/classes" && rm -rf sun/awt/X11 sun/awt/X11* sun/java2d/x11 sun/java2d/xr sun/java2d/opengl sun/awt/UNIXToolkit* sun/awt/screencast \
@@ -150,9 +163,11 @@ rm "$WORK/base/classes/java/lang/"ProcessImpl*.class
 "$JDK17/bin/javac" -XDignore.symbol.file -XDstringConcat=inline -nowarn -encoding UTF-8 --patch-module "java.base=$ROOT/java17/base:$WORK/basesrc" -d "$WORK/base/classes" $(find "$ROOT/java17/base" "$WORK/basesrc" -name '*.java')
 "$JDK17/bin/java" --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED "$ROOT/ci/Java17Streams.java" "$WORK/base/classes/java/io/ObjectStreamClass.class"
 cp -r "$WORK/xmlnew/." "$WORK/xml/classes"
+cp -r "$WORK/prefsnew/." "$WORK/prefs/classes"
 python3 "$ROOT/ci/java17-nohashes.py" "$WORK/base/classes/module-info.class"
 "$JDK17/bin/jmod" create --class-path "$WORK/desktop/classes" --legal-notices "$WORK/desktop/legal" --config "$WORK/desktop/conf" "$WORK/jmods/java.desktop.jmod" &
 "$JDK17/bin/jmod" create --class-path "$WORK/xml/classes" --legal-notices "$WORK/xml/legal" "$WORK/jmods/java.xml.jmod" &
+"$JDK17/bin/jmod" create --class-path "$WORK/prefs/classes" --legal-notices "$WORK/prefs/legal" "$WORK/jmods/java.prefs.jmod" &
 "$JDK17/bin/jmod" create --class-path "$WORK/base/classes" --legal-notices "$WORK/base/legal" --config "$WORK/base/conf" --libs "$WORK/base/lib" "$WORK/jmods/java.base.jmod"
 wait
 for m in "$JMODS"/*.jmod; do [ -f "$WORK/jmods/$(basename "$m")" ] || ln -s "$m" "$WORK/jmods"; done

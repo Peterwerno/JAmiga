@@ -205,13 +205,16 @@ JNIEXPORT jboolean JNICALL Java_java_io_VMFile_setReadOnly(JNIEnv *env, jclass c
 JNIEXPORT jboolean JNICALL Java_java_io_VMFile_exists(JNIEnv *env, jclass clazz, jstring path) {
     const char *filename;
     BPTR lock;
+    int used;
 
     if(!path) return JNI_FALSE;
     filename = GetPath(env, path);
     if(!filename) return JNI_FALSE;
     lock = Lock((STRPTR)filename, SHARED_LOCK);
+    // A file that somebody writes cannot be locked, but it is there
+    used = !lock && IoErr() == ERROR_OBJECT_IN_USE;
     (*env)->ReleaseStringUTFChars(env, path, filename);
-    if(!lock) return JNI_FALSE;
+    if(!lock) return used ? JNI_TRUE : JNI_FALSE;
     UnLock(lock);
     return JNI_TRUE;
 }

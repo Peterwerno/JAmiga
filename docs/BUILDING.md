@@ -118,6 +118,12 @@ Both must write the same files.
 the emulator needs the AGA chips (A1200) and 2 MB chip RAM. The image starts
 `tools/ChipRev.c` first: AROS switches AGA on late, which distorts screens
 that are open already.
+`tools/UaeWecker.c` is for images in FS-UAE, which loses the reply of
+`uaehf.device` now and then, mostly while sound is playing: the file system and
+all programs that read from it then wait for ever. (`uae_int_requested` is changed
+by two threads without a lock, in 3.1.66 and 3.2.35.) The program asks the device
+for something 20 times a second, which brings lost replies back. Images for
+FS-UAE should start it first in the `Startup-Sequence`.
 
 For Intuition, AWT and anything multithreaded you need a real AmigaOS:
 
@@ -1112,7 +1118,8 @@ with new guides.
     are missing. `javax.xml.xpath` is there although it came with Java 5.
   - *`java.util.prefs`* (`de.jamiga.prefs`): each tree is one text file in
     `SYS:Prefs/JAmiga` (`user.home`), written by `flush()` and at the end of
-    the program.
+    the program. While a program writes, it holds a file `.lock` open, so that
+    two programs do not undo each other's changes.
   - *`java.beans`* with `XMLEncoder` and `XMLDecoder`, *`java.sql`* and
     `javax.sql` (the interfaces; a program brings its driver),
     *`java.util.logging`* with all handlers, `java.text.Collator` (a dictionary
@@ -1120,6 +1127,12 @@ with new guides.
 
   Tests with the same output as the JDK: `ci/XmlTest.java`,
   `ci/PrefsTest.java`, `ci/ExtraTest.java`. `XmlTest time <file>` measures.
+
+  `ci/ZweiTest.java` is for two programs at once (also with Java 17): started
+  with `Run` as `ZweiTest A SYS:z` and `ZweiTest B SYS:z`, both want the clipboard,
+  the serial and the parallel port, sound, the preferences, the same files, the
+  same network port and much memory at the same time. Each step must end, with
+  success or with a message, and the preferences of both must be there.
   Tried with JDOM 1.0, log4j 1.2.8 and the database HSQLDB 1.7.3 (which also
   showed what was wrong with the calendar of 0.12, now that of 0.92, and with
   `RandomAccessFile` on new files).

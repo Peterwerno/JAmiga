@@ -98,8 +98,8 @@ sources() {
   mkdir "$WORK/src/JAmiga-java.desktop"
   cp -r "$ROOT/java17/desktop/." "$WORK/src/JAmiga-java.desktop/"
   cp -r "$WORK/lwawt/." "$WORK/src/JAmiga-java.desktop/"
-  cp -r "$WORK/src/JAmiga-java.desktop/java.xml" "$WORK/src/JAmiga-java.desktop/java.base" "$WORK/src/"	# (the changed classes)
-  rm -r "${WORK:?}/src/JAmiga-java.desktop/java.xml" "${WORK:?}/src/JAmiga-java.desktop/java.base"
+  cp -r "$WORK/src/JAmiga-java.desktop/java.xml" "$WORK/src/JAmiga-java.desktop/java.prefs" "$WORK/src/JAmiga-java.desktop/java.base" "$WORK/src/"	# (the changed classes)
+  rm -r "${WORK:?}/src/JAmiga-java.desktop/java.xml" "${WORK:?}/src/JAmiga-java.desktop/java.prefs" "${WORK:?}/src/JAmiga-java.desktop/java.base"
   cp -r "$ROOT/java17/base/." "$WORK/src/java.base/"
   cp "$ROOT/ci/java17-classes.sh" "$ROOT/ci/java17-nohashes.py" "$ROOT/ci/java17-provides.py" "$ROOT/java17/order.txt" "$WORK/src/JAmiga-java.desktop/"
   cp "$ALL/Licenses/java.base/LICENSE" "$ALL/Licenses/java.base/ASSEMBLY_EXCEPTION" "$WORK/src/"

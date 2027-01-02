@@ -27,6 +27,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -49,8 +50,13 @@ import java.util.prefs.BackingStoreException;
  */
 final class Store
 {
+  /** About two seconds */
+  private static final int TRIES = 25;
+
   private final File file;
   private final File temporary;
+  /** Open while a program writes, also until the new file has its name */
+  private final File busy;
   private Properties data;
   /** Not in the file yet: line to value, or to null if it is to go */
   private final HashMap changes = new HashMap();
@@ -64,6 +70,7 @@ final class Store
     File dir = new File(new File(home == null ? "" : home, "Prefs"), "JAmiga");
     file = new File(dir, name);
     temporary = new File(dir, name + ".new");
+    busy = new File(dir, name + ".lock");
     try
       {
         data = read();
@@ -74,7 +81,23 @@ final class Store
       }
   }
 
+  /** Another program can have the file just now: then once more */
   private Properties read() throws IOException
+  {
+    for (int attempt = 0; ; attempt++)
+      try
+        {
+          return readOnce();
+        }
+      catch (IOException e)
+        {
+          if (attempt == TRIES)
+            throw e;
+          pause();
+        }
+  }
+
+  private Properties readOnce() throws IOException
   {
     Properties p = new Properties();
     // The old file is away for a moment while another program writes
@@ -205,42 +228,60 @@ final class Store
     try
       {
         file.getParentFile().mkdirs();
-        OutputStream out = new BufferedOutputStream(lock(), 4096);
-        boolean good = false;
-        Properties p;
+        OutputStream turn = lock();
         try
           {
-            // Nobody else writes while the temporary file is open
-            p = file.exists() ? read() : new Properties();
-            for (Iterator i = removed.iterator(); i.hasNext(); )
-              remove(p, (String) i.next());
-            for (Iterator i = changes.entrySet().iterator(); i.hasNext(); )
-              {
-                Map.Entry e = (Map.Entry) i.next();
-                if (e.getValue() == null)
-                  p.remove(e.getKey());
-                else
-                  p.put(e.getKey(), e.getValue());
-              }
-            store(p, out);
-            good = true;
+            replace();
           }
         finally
           {
-            out.close();
-            if (!good)
-              temporary.delete();
+            turn.close();
           }
-        if (file.exists() && !file.delete() || !temporary.renameTo(file))
-          throw new IOException("cannot write " + file);
-        data = p;
-        changes.clear();
-        removed.clear();
       }
     catch (IOException e)
       {
         throw new BackingStoreException(e);
       }
+  }
+
+  /** The new file. Nobody else writes meanwhile */
+  private void replace() throws IOException
+  {
+    OutputStream out = new BufferedOutputStream(new FileOutputStream(temporary), 4096);
+    boolean good = false;
+    Properties p;
+    try
+      {
+        p = file.exists() ? read() : new Properties();
+        for (Iterator i = removed.iterator(); i.hasNext(); )
+          remove(p, (String) i.next());
+        for (Iterator i = changes.entrySet().iterator(); i.hasNext(); )
+          {
+            Map.Entry e = (Map.Entry) i.next();
+            if (e.getValue() == null)
+              p.remove(e.getKey());
+            else
+              p.put(e.getKey(), e.getValue());
+          }
+        store(p, out);
+        good = true;
+      }
+    finally
+      {
+        out.close();
+        if (!good)
+          temporary.delete();
+      }
+    // (who reads the old file, without a lock, soon closes it)
+    for (int attempt = 0; file.exists() && !file.delete() || !temporary.renameTo(file); attempt++)
+      {
+        if (attempt == TRIES)
+          throw new IOException("cannot write " + file);
+        pause();
+      }
+    data = p;
+    changes.clear();
+    removed.clear();
   }
 
   /**
@@ -284,28 +325,38 @@ final class Store
       }
   }
 
-  /** AmigaDOS lets only one program write to a file: the others wait */
+  /**
+   * AmigaDOS lets only one program write to a file: the others wait, for
+   * up to ten seconds. The file stays when it is closed, so that a disk that
+   * cannot be written is told from one that is busy: there is none there
+   */
   private OutputStream lock() throws IOException
   {
     for (int attempt = 0; ; attempt++)
       try
         {
-          return new FileOutputStream(temporary);
+          return new FileOutputStream(busy);
         }
       catch (IOException e)
         {
-          if (attempt == 10 || !temporary.exists())
+          if (attempt == 5 * TRIES || attempt >= 2 && !busy.exists())
             throw e;
-          try
-            {
-              Thread.sleep(200);
-            }
-          catch (InterruptedException x)
-            {
-              Thread.currentThread().interrupt();
-              throw e;
-            }
+          pause();
         }
+  }
+
+  /** Not always the same time, so that two programs do not meet again and again */
+  private static void pause() throws IOException
+  {
+    try
+      {
+        Thread.sleep(50 + (System.currentTimeMillis() & 63));
+      }
+    catch (InterruptedException e)
+      {
+        Thread.currentThread().interrupt();
+        throw new InterruptedIOException();
+      }
   }
 
   /** Programs seldom call flush(): the end of the program does it */
