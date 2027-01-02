@@ -163,6 +163,7 @@ int Java17NewNumber(BPTR file, const char *path, int appends);
 long Java17ReadAt(struct OpenFile *f, void *data, long length, long position);
 struct OpenFile *Java17File(int number);
 struct OpenFile *Java17FileInUse(const char *path);
+BPTR Java17Open(JNIEnv *env, const char *path, LONG mode);
 void Java17Release(struct OpenFile *f);
 void Java17CloseNumber(int number);
 void Java17CloseFiles(void);

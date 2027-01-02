@@ -335,9 +335,44 @@ static int IsDirectory(const char *path) {
 	return is;
 }
 
+static void Share(const char *path, int empties);
+
+/*
+ * Open(). Many programs never close a stream and open its file again later;
+ * that works on other systems, but here the file is in use then. When this
+ * program itself has it open, the garbage collector and the cleaner of Java
+ * get a moment to close the streams that nobody has any more. If there is
+ * still one, both share the file, as on other systems.
+ */
+BPTR Java17Open(JNIEnv *env, const char *path, LONG mode) {
+	BPTR file = Open((STRPTR)path, mode);
+	LONG error = IoErr();
+	int i;
+
+	if(file || error != ERROR_OBJECT_IN_USE || !Java17FileInUse(path)) {
+		if(!file) SetIoErr(error);
+		return file;
+	}
+	RunGC(env);
+	for(i = 0; !file && i < 4; i++) {
+		Delay(1);
+		file = Open((STRPTR)path, mode);
+	}
+	if(!file) {
+		Share(path, mode == MODE_NEWFILE);
+		file = Open((STRPTR)path, mode == MODE_NEWFILE ? MODE_READWRITE : mode);
+		if(file && mode == MODE_NEWFILE && SetFileSize(file, 0, OFFSET_BEGINNING) != 0) {
+			Close(file);
+			file = 0;
+		}
+	}
+	if(!file) SetIoErr(error);
+	return file;
+}
+
 /* MODE_READWRITE should make a new file, too, but that of AROS only opens */
-static BPTR OpenOrCreate(const char *path) {
-	BPTR file = Open((STRPTR)path, MODE_READWRITE);
+static BPTR OpenOrCreate(JNIEnv *env, const char *path) {
+	BPTR file = Java17Open(env, path, MODE_READWRITE);
 	if(!file && IoErr() == ERROR_OBJECT_NOT_FOUND) file = Open((STRPTR)path, MODE_NEWFILE);
 	return file;
 }
@@ -354,8 +389,8 @@ static void OpenIt(JNIEnv *env, struct MethodFrame *frame, int write, int append
 		file = 0;
 	}
 	else if(Java17IsRandom(path)) file = Open((STRPTR)"NIL:", MODE_NEWFILE);
-	else if(write && !create) file = OpenOrCreate(path);
-	else file = Open((STRPTR)path, write ? MODE_NEWFILE : MODE_OLDFILE);
+	else if(write && !create) file = OpenOrCreate(env, path);
+	else file = Java17Open(env, path, write ? MODE_NEWFILE : MODE_OLDFILE);
 	if(!file) Error(env, path, 1);
 	else {
 		if(appends) Seek(file, 0, OFFSET_END);
@@ -443,6 +478,40 @@ static struct FileWindow *WindowOf(struct OpenFile *f) {
 	}
 	ReleaseSemaphore(windowLock);
 	return f->window;
+}
+
+/*
+ * Lets others open the files with this path that we have open, too. Before
+ * one empties it, all go to the start, because AmigaDOS leaves what is before
+ * the position of any of them; for Java, they are behind the end then.
+ */
+static void Share(const char *path, int empties) {
+	char *want = Java17FullName(path), *has;
+	struct OpenFile *f;
+	long at;
+	int i;
+
+	for(i = 3; want && files && i < FILE_COUNT; i++) {
+		f = files + i;
+		if(!f->users || !f->file) continue;
+		has = Java17FullName(f->name);
+		if(has && !strcasecmp(want, has)) {
+			ChangeMode(CHANGE_FH, f->file, SHARED_LOCK);
+			if(empties && f->window) {
+				ObtainSemaphore(windowLock);
+				f->window->real = Seek(f->file, 0, OFFSET_BEGINNING) < 0 ? -1 : 0;
+				f->window->size = 0;
+				ReleaseSemaphore(windowLock);
+			}
+			else if(empties) {
+				at = Seek(f->file, 0, OFFSET_BEGINNING);
+				if(at > 0 && !f->beyond) f->beyond = at;
+			}
+		}
+		free(has);
+	}
+	if(empties) written++;
+	free(want);
 }
 
 /* From where the file is now, at most length bytes */

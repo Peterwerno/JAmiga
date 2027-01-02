@@ -161,7 +161,7 @@ static NATIVE(OpenFile) {
 	}
 	else {
 		new = kind == -1 || (writes && (flags & O_TRUNC));
-		file = Java17IsRandom(path) ? Open((STRPTR)"NIL:", MODE_NEWFILE) : Open((STRPTR)path, new ? MODE_NEWFILE : MODE_OLDFILE);
+		file = Java17IsRandom(path) ? Open((STRPTR)"NIL:", MODE_NEWFILE) : Java17Open(env, path, new ? MODE_NEWFILE : MODE_OLDFILE);
 		if(!file) error = ErrorNow();
 	}
 	if(!error) {

@@ -456,6 +456,10 @@ with new guides.
   SF2 files, but it needs a fast processor. `AudioSystem.getAudioInputStream()`
   does not take MIDI files, as that would use it. Tests: `ci/java17/AudioTest.java`
   compares files with the JDK, `ci/java17-sound-test.sh` listens to a 68060.
+- **Open files** (`java17/files.c`): many programs never close a stream and open
+  its file again. AmigaDOS refuses that ("object is in use"), so `Java17Open()`
+  runs the garbage collector, and if the file is still open in this program,
+  both share it, as on other systems. Test: `LeakTest`.
 - **Printing** (`classpath/de/jamiga/print`, `java-print/`): the classes and the C
   code of Java 1.4, see "Printing" below, in `java.desktop`. Five classes are
   others in `java17/desktop/de/jamiga/print`, because texts are laid out and

@@ -21,7 +21,7 @@ mkdir -p "$OUT"
 one() {
   t=$1 screen=$2 w=$WORK/$1
   mkdir -p "$w/dh0/S" "$w/out" "$w/dh0/Java17"
-  (cd "$WORK/java17" && "$JDK17/bin/java" -cp test "$t"; rm -f left?.txt) > "$w/jdk.txt"
+  (cd "$WORK/java17" && "$JDK17/bin/java" -cp test "$t"; rm -f left?.txt leak.txt) > "$w/jdk.txt"
   cp -r "$AROS_FILES"/. "$w/dh0/"
   cp -rs "$WORK/java17/." "$w/dh0/Java17/"
   # The VM must not leave files open: nobody could use them until the next start
