@@ -126,6 +126,18 @@ void Java17ClassMade(JNIEnv *env, HEAPHANDLE clazz) {
 		FIELD(clazz, componentID) = (unsigned long)Java17TypeClass(env, cl->loader, (char *)cl->className + 1);
 }
 
+static void ClassMade(JNIEnv *env, HEAPHANDLE clazz, void *data) {
+	Java17ClassMade(env, clazz);
+}
+
+/* A new module, data: only a class from its packages gets another one */
+static void ModuleMade(JNIEnv *env, HEAPHANDLE clazz, void *data) {
+	struct ClassInfo *cl = CLASS(clazz);
+
+	if(loaderID && cl->className && cl->loader == ((struct Module *)data)->loader)
+		FIELD(clazz, moduleID) = (unsigned long)ModuleOf(cl);
+}
+
 /* java.lang.Class is there: now for those that were loaded before */
 void Java17ClassesReady(JNIEnv *env) {
 	jclass clazz = (*env)->FindClass(env, "java/lang/Class");
@@ -136,7 +148,7 @@ void Java17ClassesReady(JNIEnv *env) {
 	moduleID = (*env)->GetFieldID(env, clazz, "module", "Ljava/lang/Module;");
 	componentID = (*env)->GetFieldID(env, clazz, "componentType", "Ljava/lang/Class;");
 	loaderID = (*env)->GetFieldID(env, clazz, "classLoader", "Ljava/lang/ClassLoader;");
-	ForEachClass(env, Java17ClassMade);
+	ForEachClass(env, ClassMade, NULL);
 }
 
 /* Not garbage any more, whoever refers to it */
@@ -251,6 +263,7 @@ static NATIVE(DefineModule) {
 		baseModule = m->module;
 		(*env)->ReleaseStringUTFChars(env, (jstring)FIELD(ARG(0), nameField), text);
 		free(m);
+		ForEachClass(env, ClassMade, NULL);
 	}
 	else {
 		if(text) (*env)->ReleaseStringUTFChars(env, (jstring)FIELD(ARG(0), nameField), text);
@@ -263,8 +276,8 @@ static NATIVE(DefineModule) {
 		m->next = modules;
 		modules = m;
 		Permit();
+		if(m->packageCount) ForEachClass(env, ModuleMade, m);
 	}
-	ForEachClass(env, Java17ClassMade);
 }
 
 static NATIVE(SetBootUnnamedModule) {

@@ -274,6 +274,8 @@ on the real systems in QEMU (AmigaOS 4.1 Final Edition, MorphOS 3.22).
   `OS4RUN_NONET=1`: no TCP/IP stack. `ci/os4run/bin/vamos` takes the arguments of vamos, so the test
   scripts of the 68k version can run it. Ctrl-C or a time limit shows what
   every task does; the addresses are those in `java.map`.
+  `OS4RUN_PROF=x.prof` writes down 100 times per second which function runs,
+  `ci/os4run/prof.py` adds that up.
 - **`ci/ppc-test.sh`** compares with the JDK and tests threads and the GC with
   a change of tasks every 0.3 ms. It also runs random programs of
   `ci/random-java.py`; `RANDOM_FROM=1000 RANDOM_TO=1200 ci/ppc-test.sh` takes

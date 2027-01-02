@@ -197,7 +197,9 @@ long JitNative(JNIEnv *env, struct VMThread *thrd, struct MethodInfo *method, un
 	int i;
 
 	if((char *)(stack + NATIVE_SLOTS) > thrd->frameLimit || (char *)&i < thrd->nativeStackLimit) return 1;
-	for(i = 0; i < NATIVE_SLOTS; i++) stack[i] = 0;
+	// (no loop: gcc makes a call of memset() out of it)
+	stack[0] = stack[1] = stack[2] = stack[3] = stack[4] = 0;
+	stack[5] = stack[6] = stack[7] = stack[8] = stack[9] = 0;
 	frame->runningMethod = method;
 	frame->prev = NULL;			// as in RunMethod()
 	frame->ownHandle = NULL;

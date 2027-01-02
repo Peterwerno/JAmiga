@@ -86,10 +86,9 @@ void Jop_MultiANewArray(JNIEnv *env, struct MethodInfo *method, struct MethodFra
 
 /* Methods of virtual and interface calls by class and constant pool entry,
    for calls that see more than one class: a hash table, new entries come
-   first in their slot. The entries never change once they are in the table
+   first in their slot (size: jitcache.h). The entries never change once they are in the table
    (another thread may be reading them). A Swing program needs a few
    thousand of them. */
-#define JIT_CACHE_ENTRIES 8192
 struct JitCacheEntry *jitMethodCache[JIT_CACHE_SLOTS];
 static int jitCacheEntries = 0;
 
@@ -164,7 +163,7 @@ HEAPHANDLE JitAnewArray(JNIEnv *env, struct ConstPoolClassContent *what, long le
 }
 
 static int JitCacheSlot(void *ref, void *clazz) {
-	return ((((unsigned long)ref << 1) ^ ((unsigned long)clazz >> 2)) & 4092) >> 2;
+	return ((((unsigned long)ref << 1) ^ ((unsigned long)clazz >> 2)) & JIT_CACHE_MASK) >> 2;
 }
 
 /* Remembers the method a virtual or interface call found */
