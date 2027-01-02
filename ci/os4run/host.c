@@ -314,7 +314,25 @@ unsigned int *HostRegisters(void *context) {
 
 static void (*onTick)(void);
 
-static void Tick(int number) { onTick(); }
+/* OS4RUN_PROF=<file>: each tick adds 16 words, the PC, the LR and the callers
+   from the stack (ci/os4run/prof.py) */
+static FILE *profile;
+
+static void Tick(int number, siginfo_t *info, void *data) {
+	if(profile) {
+		unsigned long *r = (unsigned long *)((ucontext_t *)data)->uc_mcontext.uc_regs->gregs;
+		unsigned int words[16] = { r[32], r[36] }, *sp = (unsigned int *)r[1];
+		int i, error = errno;
+
+		for(i = 2; i < 16 && sp && !((unsigned int)sp & 3) && sp[0] > (unsigned int)sp && sp[0] < (unsigned int)sp + 0x100000; i++) {
+			sp = (unsigned int *)sp[0];
+			words[i] = sp[1];
+		}
+		if(write(fileno(profile), words, sizeof(words)) < 0) profile = NULL;
+		errno = error;
+	}
+	onTick();
+}
 
 void HostTicks(void (*tick)(void)) {
 	struct sigaction action;
@@ -324,10 +342,12 @@ void HostTicks(void (*tick)(void)) {
 
 	onTick = tick;
 	memset(&action, 0, sizeof(action));
-	action.sa_handler = Tick;
+	if(getenv("OS4RUN_PROF")) profile = fopen(getenv("OS4RUN_PROF"), "w");
+	unsetenv("OS4RUN_PROF");	// (not for the programs that it starts)
+	action.sa_sigaction = Tick;
 	// (another tick meanwhile finds nest at 1. With a blocked signal in
 	// swapcontext() qemu forgets the ticks)
-	action.sa_flags = SA_RESTART | SA_NODEFER;
+	action.sa_flags = SA_RESTART | SA_NODEFER | SA_SIGINFO;
 	sigaction(SIGALRM, &action, NULL);
 	if(micro) setitimer(ITIMER_REAL, &timer, NULL);
 }
