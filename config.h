@@ -27,8 +27,8 @@
 
 // The one place for the version: java -version, "Version java" in the Shell
 // and the file names of ci/make-release.sh come from here
-#define JAMIGA_VERSION_NUMBER "0.17.0"
-#define JAMIGA_VERSION_DATE "01.01.2027"
+#define JAMIGA_VERSION_NUMBER "0.17.1"
+#define JAMIGA_VERSION_DATE "02.01.2027"
 #define JAMIGA_VERSION "JAmiga " JAMIGA_VERSION_NUMBER " (C) 2003-2027 Peter Werno"
 
 #define JA_CLASSIC 	1

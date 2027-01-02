@@ -96,6 +96,11 @@ dieser Schublade aus, es legt hier die Schublade Apps an:
 Der Web-Server Tomcat 11 ist im Archiv JAmiga-Tomcat-@VERSION@.lha. Er kommt
 neben diese Schublade, also nach Work:
 
+Auch die Entwicklungsumgebung NetBeans 29 läuft, mit 512 MB Speicher. Das
+Archiv JAmiga-NetBeans-@VERSION@.lha kommt ebenfalls neben diese Schublade.
+NetBeans selbst liegt nicht darin, "Execute NetBeansHolen" lädt es aus dem
+Internet (54 MB). Alles Weitere steht dort in NetBeans.txt.
+
 Wie schnell ist die FPU?
 ------------------------
 
